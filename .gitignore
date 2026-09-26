@@ -1,0 +1,78 @@
+# ==========================================
+# TnTask - Root .gitignore
+# ==========================================
+
+# --- Node / Frontend (tntask-frontend) ---
+**/node_modules/
+**/dist/
+**/dist-ssr/
+**/*.local
+**/.env.local
+**/.env.*.local
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# npm / yarn / pnpm logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# --- Java / Maven / Backend (tntask-backend) ---
+**/target/
+**/*.class
+**/*.jar
+**/*.war
+**/*.nar
+**/*.ear
+**/*.zip
+**/*.tar.gz
+**/*.rar
+hs_err_pid*
+replay_pid*
+.flattened-pom.xml
+
+# --- Environment & Secrets ---
+.env
+*.env
+!.env.example
+
+# --- IDEs & Editors ---
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.sublime-project
+*.sublime-workspace
+.project
+.classpath
+.settings/
+
+# --- Operating System Files ---
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# --- Docker & Databases ---
+postgres_data/
+redis_data/
+*.db
+*.sqlite
+
+# --- Logs & Temp ---
+logs/
+*.log
+scratch/
+tmp/
+temp/

@@ -1,0 +1,98 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700;1,800;1,900&family=Plus+Jakarta+Sans:ital,wght@0,300..800;1,300..800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: 'Plus Jakarta Sans', 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: #fff8f6;
+    color: #211a18;
+  }
+
+  body {
+    overscroll-behavior: none;
+  }
+
+  main > :first-child {
+    margin-top: 0 !important;
+  }
+
+  main > :last-child {
+    margin-bottom: 0 !important;
+  }
+}
+
+::-webkit-scrollbar {
+  display: none;
+}
+
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.material-symbols-outlined {
+  font-variation-settings:
+    'FILL' 0,
+    'wght' 400,
+    'GRAD' 0,
+    'opsz' 24;
+}
+
+/* --- Motion Design System (Warm Minimalist & Premium Easing) --- */
+:root {
+  --ease-signature: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.stagger-1 { animation-delay: 50ms; }
+.stagger-2 { animation-delay: 100ms; }
+.stagger-3 { animation-delay: 150ms; }
+.stagger-4 { animation-delay: 200ms; }
+.stagger-5 { animation-delay: 250ms; }
+
+.motion-press {
+  transition: transform 150ms var(--ease-signature), opacity 150ms var(--ease-signature);
+}
+.motion-press:active {
+  transform: scale(0.98);
+  opacity: 0.92;
+}
+
+.motion-card {
+  transition: transform 250ms var(--ease-signature), box-shadow 250ms var(--ease-signature), border-color 200ms var(--ease-signature);
+}
+.motion-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px -4px rgba(44, 37, 35, 0.06), 0 2px 6px -1px rgba(44, 37, 35, 0.03);
+}
+
+.motion-row {
+  transition: transform 200ms var(--ease-signature), background-color 200ms var(--ease-signature), border-color 200ms var(--ease-signature);
+}
+.motion-row:hover {
+  transform: translateX(3px);
+}
+
+.motion-checkbox {
+  transition: transform 150ms var(--ease-spring), background-color 150ms var(--ease-signature), border-color 150ms var(--ease-signature);
+}
+.motion-checkbox:active {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

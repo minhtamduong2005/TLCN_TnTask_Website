@@ -1,0 +1,33 @@
+import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { SignInPage } from '@/features/auth/components/SignInPage';
+import { RegisterPage } from '@/features/auth/components/RegisterPage';
+import { ForgotPasswordPage } from '@/features/auth/components/ForgotPasswordPage';
+import { HomePage } from '@/features/workspace/components/HomePage';
+import { LandingPage } from '@/features/landing/components/LandingPage';
+
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <LandingPage />,
+  },
+  {
+    path: '/workspace',
+    element: <HomePage />,
+  },
+  {
+    path: '/login',
+    element: <SignInPage />,
+  },
+  {
+    path: '/register',
+    element: <RegisterPage />,
+  },
+  {
+    path: '/forgot-password',
+    element: <ForgotPasswordPage />,
+  },
+  {
+    path: '*',
+    element: <Navigate to="/" replace />,
+  },
+]);

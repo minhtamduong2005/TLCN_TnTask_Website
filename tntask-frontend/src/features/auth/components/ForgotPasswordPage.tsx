@@ -1,0 +1,160 @@
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Header } from '@/shared/components/Header';
+import { Footer } from '@/shared/components/Footer';
+
+export const ForgotPasswordPage: React.FC = () => {
+  const [email, setEmail] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [feedbackSent, setFeedbackSent] = useState(false);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email) return;
+
+    setIsLoading(true);
+    setTimeout(() => {
+      setIsLoading(false);
+      setFeedbackSent(true);
+    }, 800);
+  };
+
+  return (
+    <div className="bg-surface font-sans text-on-surface min-h-screen flex flex-col justify-between selection:bg-secondary-container selection:text-on-secondary-fixed-variant">
+      <Header />
+
+      <main className="w-full flex-1 flex flex-col items-center justify-center py-space-xl px-gutter-sm lg:px-gutter-lg">
+        <div className="flex flex-col w-full items-center justify-center">
+          <div className="w-full max-w-[440px] flex flex-col items-center">
+            {/* Subtle Zen Botanical Accent */}
+            <div className="mb-space-lg flex items-center justify-center w-12 h-12 rounded-full bg-surface-container text-primary shadow-sm">
+              <span className="material-symbols-outlined text-[24px]">key_vertical</span>
+            </div>
+
+            {/* Main Auth Card */}
+            <div className="w-full bg-surface-container-lowest rounded-xl shadow-sm p-gutter sm:p-space-lg flex flex-col relative overflow-hidden border border-outline-variant/40">
+              {/* Top Subtle Warm Gradient Band */}
+              <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-secondary-container via-primary-container to-secondary-container opacity-40"></div>
+
+              {/* Header Typography */}
+              <div className="flex flex-col items-center text-center mb-space-lg">
+                <span className="text-label-sm text-secondary uppercase tracking-widest mb-space-xs font-medium">
+                  Khôi phục truy cập
+                </span>
+                <h1 className="text-headline-md text-on-surface font-normal">Đặt lại mật khẩu</h1>
+                <p className="text-body-sm text-on-surface-variant mt-space-xs leading-relaxed max-w-[340px]">
+                  Nhập địa chỉ email của bạn để nhận liên kết khôi phục tài khoản.
+                </p>
+              </div>
+
+              {/* Reset Form */}
+              <form className="flex flex-col gap-space-md" onSubmit={handleSubmit}>
+                <div className="flex flex-col gap-space-xs text-left">
+                  <label
+                    className="text-label-md text-on-surface-variant flex items-center justify-between"
+                    htmlFor="recovery-email"
+                  >
+                    <span>Email đăng ký</span>
+                    <span className="text-label-sm text-outline">Bắt buộc</span>
+                  </label>
+                  <div className="relative flex items-center">
+                    <span className="material-symbols-outlined absolute left-space-md text-outline text-[18px] pointer-events-none">
+                      mail
+                    </span>
+                    <input
+                      id="recovery-email"
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="name@company.com"
+                      className="w-full h-11 pl-11 pr-space-md bg-surface rounded text-on-surface text-body-md border border-outline-variant/60 placeholder:text-outline/70 focus:outline-none focus:bg-surface-container-low focus:border-primary-container transition-colors"
+                    />
+                  </div>
+                </div>
+
+                {/* Feedback Banner */}
+                {feedbackSent && (
+                  <div className="p-space-md bg-surface-container rounded flex items-start gap-space-sm text-on-surface-variant">
+                    <span className="material-symbols-outlined text-primary text-[20px] flex-shrink-0 mt-0.5">
+                      check_circle
+                    </span>
+                    <div className="flex flex-col text-left">
+                      <span className="text-label-md text-primary font-medium">
+                        Đã gửi thư hướng dẫn
+                      </span>
+                      <p className="text-body-sm text-on-surface-variant mt-0.5">
+                        Vui lòng kiểm tra hộp thư đến và làm theo hướng dẫn để tạo mật khẩu mới.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Primary Action Button */}
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className={`w-full h-11 mt-space-xs bg-primary-container hover:bg-primary text-surface text-label-md tracking-wider uppercase rounded transition-all duration-200 flex items-center justify-center gap-space-xs shadow-sm hover:shadow active:scale-[0.99] ${
+                    isLoading ? 'opacity-75 cursor-not-allowed' : ''
+                  }`}
+                >
+                  {isLoading ? (
+                    <>
+                      <span className="material-symbols-outlined text-[16px] animate-spin">
+                        progress_activity
+                      </span>
+                      <span>Đang gửi thư...</span>
+                    </>
+                  ) : feedbackSent ? (
+                    <>
+                      <span>Gửi lại liên kết</span>
+                      <span className="material-symbols-outlined text-[16px]">refresh</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Gửi liên kết khôi phục</span>
+                      <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                    </>
+                  )}
+                </button>
+              </form>
+
+              {/* Return Navigation */}
+              <div className="mt-space-lg pt-space-md flex flex-col items-center gap-space-xs">
+                <Link
+                  to="/login"
+                  className="text-label-md text-primary hover:text-on-primary-fixed-variant transition-colors inline-flex items-center gap-1.5 py-1 px-2 rounded hover:bg-surface-container"
+                >
+                  <span className="material-symbols-outlined text-[16px]">west</span>
+                  <span>Quay lại đăng nhập</span>
+                </Link>
+              </div>
+            </div>
+
+            {/* Editorial Mindful Assistance Note */}
+            <div className="mt-space-lg flex flex-col items-center text-center gap-space-xs">
+              <div className="flex items-center gap-space-xs text-on-surface-variant text-label-sm">
+                <span className="material-symbols-outlined text-[14px] text-outline">
+                  support_agent
+                </span>
+                <span>Hỗ trợ kỹ thuật:</span>
+                <a
+                  className="text-primary hover:underline underline-offset-4"
+                  href="mailto:support@tntask.dev"
+                >
+                  support@tntask.dev
+                </a>
+              </div>
+              <p className="text-body-sm text-outline/80 max-w-[280px]">
+                Nếu bạn không còn quyền truy cập email, hãy liên hệ bảo mật nội bộ để xác minh danh
+                tính.
+              </p>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <Footer />
+    </div>
+  );
+};

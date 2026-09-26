@@ -41,4 +41,12 @@ public interface AuthService {
      * @return UserResponse
      */
     UserResponse getCurrentUser(UUID userId);
+
+    /**
+     * Authenticates or registers a user via Google OAuth2 ID Token.
+     *
+     * @param request the google login request containing idToken
+     * @return AuthResponse containing tokens and user info
+     */
+    AuthResponse loginWithGoogle(com.tntask.modules.auth.dto.GoogleLoginRequest request);
 }

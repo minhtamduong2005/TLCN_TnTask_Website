@@ -315,28 +315,6 @@ export const HomePage: React.FC = () => {
             </nav>
           </div>
 
-          {/* Quick Navigation to Login & Register for easy authentication */}
-          <div className="px-space-sm pt-space-xs border-t border-outline-variant/30">
-            <div className="text-outline text-[11px] font-label-sm uppercase tracking-wider mb-space-xs font-semibold">
-              Tài khoản & Xác thực
-            </div>
-            <div className="flex flex-col gap-1">
-              <Link
-                to="/login"
-                className="flex items-center gap-space-sm px-space-sm py-1.5 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-body-sm"
-              >
-                <span className="material-symbols-outlined text-[18px] text-primary">login</span>
-                <span>Đăng nhập</span>
-              </Link>
-              <Link
-                to="/register"
-                className="flex items-center gap-space-sm px-space-sm py-1.5 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors font-body-sm"
-              >
-                <span className="material-symbols-outlined text-[18px] text-secondary">person_add</span>
-                <span>Đăng ký mới</span>
-              </Link>
-            </div>
-          </div>
         </div>
 
         {/* Sidebar Footer User Card */}

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { AutumnLeafLogo } from './AutumnLeafLogo';
 
 interface HeaderProps {
   showBackHome?: boolean;
@@ -12,7 +13,7 @@ export const Header: React.FC<HeaderProps> = ({ showBackHome = true }) => {
         to="/"
         className="flex items-center gap-space-xs text-primary font-medium text-headline-md tracking-tight hover:opacity-80 transition-opacity"
       >
-        <span className="material-symbols-outlined text-primary text-[20px]">filter_vintage</span>
+        <AutumnLeafLogo className="w-5 h-5 drop-shadow-xs" />
         <span>TnTask</span>
       </Link>
       <div className="flex items-center gap-space-md">

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { authApi } from '@/features/auth/api/authApi';
+import { AutumnLeafLogo } from '@/shared/components/AutumnLeafLogo';
 
 export const LandingPage: React.FC = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -9,15 +10,146 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-background text-on-surface font-sans selection:bg-secondary-container selection:text-on-secondary-fixed-variant flex flex-col relative overflow-x-hidden">
-      {/* Ambient Warm Glows (Layer 3: Ambient Motion) */}
+      {/* Ambient Organic Breathing Auras (Zen Motion Layers) */}
+      <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+        {/* 1. Top Center Golden Terracotta Aura */}
+        <div
+          aria-hidden="true"
+          style={{
+            background: 'radial-gradient(ellipse 60% 60% at 50% 35%, rgba(240, 125, 75, 0.6) 0%, rgba(248, 170, 115, 0.38) 45%, rgba(255, 215, 185, 0.15) 70%, transparent 85%)',
+          }}
+          className="absolute -top-[160px] left-1/2 w-[1100px] h-[700px] rounded-full blur-2xl animate-ambient-top"
+        />
+        {/* 2. Middle-Left Morning Sun Aura */}
+        <div
+          aria-hidden="true"
+          style={{
+            background: 'radial-gradient(circle at 45% 45%, rgba(235, 115, 65, 0.48) 0%, rgba(246, 175, 125, 0.3) 50%, transparent 75%)',
+          }}
+          className="absolute top-[30%] -left-[160px] w-[700px] h-[700px] rounded-full blur-2xl animate-ambient-mid"
+        />
+        {/* 3. Bottom-Right Warm Clay Aura */}
+        <div
+          aria-hidden="true"
+          style={{
+            background: 'radial-gradient(circle at 55% 55%, rgba(225, 130, 80, 0.52) 0%, rgba(248, 190, 145, 0.3) 50%, transparent 80%)',
+          }}
+          className="absolute -bottom-[100px] -right-[100px] w-[800px] h-[650px] rounded-full blur-2xl animate-ambient-bottom"
+        />
+      </div>
+
+      {/* Falling Autumn Leaves (Zen Autumn Atmosphere - Top Right Corner) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed top-[-10%] left-1/2 -translate-x-1/2 w-[900px] h-[500px] bg-gradient-to-b from-secondary-container/25 via-primary-container/10 to-transparent rounded-full blur-3xl -z-10 opacity-70 animate-pulse-subtle"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed bottom-[-10%] right-[-5%] w-[600px] h-[400px] bg-gradient-to-t from-surface-container/50 to-transparent rounded-full blur-3xl -z-10"
-      />
+        className="pointer-events-none fixed top-0 right-0 w-[450px] h-[650px] z-30 overflow-hidden"
+      >
+        {/* SVG Gradient Definitions for Botanical Autumn Leaves */}
+        <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
+          <defs>
+            {/* 1. Scarlet Maple Gradient */}
+            <linearGradient id="mapleRedGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#c0392b" />
+              <stop offset="45%" stopColor="#e67e22" />
+              <stop offset="100%" stopColor="#f39c12" />
+            </linearGradient>
+            {/* 2. Golden Amber Ginkgo Gradient */}
+            <linearGradient id="ginkgoGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#f1c40f" />
+              <stop offset="65%" stopColor="#e67e22" />
+              <stop offset="100%" stopColor="#d35400" />
+            </linearGradient>
+            {/* 3. Russet Oak Gradient */}
+            <linearGradient id="oakRussetGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#e67e22" />
+              <stop offset="55%" stopColor="#ba4a00" />
+              <stop offset="100%" stopColor="#7e340d" />
+            </linearGradient>
+          </defs>
+        </svg>
+
+        {/* Leaf 1: Red Japanese Maple Leaf (Lá Phong Đỏ Momiji) */}
+        <div
+          style={{ animationDelay: '0s' }}
+          className="absolute -top-10 right-20 animate-leaf-1"
+        >
+          <svg className="w-8 h-8 drop-shadow-md" viewBox="0 0 100 100">
+            {/* 5-Lobed Japanese Maple Body */}
+            <path
+              d="M50 8 C52 18, 56 22, 64 16 C63 25, 71 27, 82 23 C76 31, 85 36, 94 37 C84 43, 85 52, 90 60 C78 57, 75 64, 76 75 C67 67, 63 71, 62 82 C56 74, 53 74, 51 86 L49 86 C47 74, 44 74, 38 82 C37 71, 33 67, 24 75 C25 64, 22 57, 10 60 C15 52, 16 43, 6 37 C15 36, 24 31, 18 23 C29 27, 37 25, 36 16 C44 22, 48 18, 50 8 Z"
+              fill="url(#mapleRedGrad)"
+            />
+            {/* Stem */}
+            <path d="M50 85 Q49 94 43 98" stroke="#7e2a1d" strokeWidth="3" strokeLinecap="round" fill="none" />
+            {/* Veins */}
+            <path d="M50 84 L50 25 M50 65 L72 38 M50 65 L28 38 M50 75 L70 60 M50 75 L30 60" stroke="#fef08a" strokeWidth="1.2" strokeOpacity="0.6" strokeLinecap="round" fill="none" />
+          </svg>
+        </div>
+
+        {/* Leaf 2: Golden Ginkgo Fan Leaf (Lá Ngân Hạnh Vàng) */}
+        <div
+          style={{ animationDelay: '3.4s' }}
+          className="absolute -top-8 right-44 animate-leaf-2"
+        >
+          <svg className="w-7 h-7 drop-shadow-md" viewBox="0 0 100 100">
+            {/* Ginkgo Fan Shape with Notch */}
+            <path
+              d="M48 65 C48 65, 20 50, 15 28 C28 20, 42 22, 48 30 C54 22, 68 20, 81 28 C76 50, 48 65, 48 65 Z"
+              fill="url(#ginkgoGoldGrad)"
+            />
+            {/* Stem */}
+            <path d="M48 65 Q46 80 38 92" stroke="#b45309" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+            {/* Radiating Veins */}
+            <path d="M48 65 L24 26 M48 65 L36 23 M48 65 L48 31 M48 65 L60 23 M48 65 L72 26" stroke="#fef3c7" strokeWidth="1" strokeOpacity="0.7" strokeLinecap="round" fill="none" />
+          </svg>
+        </div>
+
+        {/* Leaf 3: Golden Russet Oak Leaf (Lá Sồi Mùa Thu) */}
+        <div
+          style={{ animationDelay: '6.8s' }}
+          className="absolute -top-10 right-28 animate-leaf-3"
+        >
+          <svg className="w-8 h-8 drop-shadow-md" viewBox="0 0 100 100">
+            {/* Lobed Oak Leaf Shape */}
+            <path
+              d="M50 10 C56 16, 68 14, 70 24 C64 28, 76 34, 75 44 C67 46, 74 54, 71 64 C64 65, 66 74, 58 78 C54 80, 52 85, 50 85 C48 85, 46 80, 42 78 C34 74, 36 65, 29 64 C26 54, 33 46, 25 44 C24 34, 36 28, 30 24 C32 14, 44 16, 50 10 Z"
+              fill="url(#oakRussetGrad)"
+            />
+            {/* Stem */}
+            <path d="M50 85 Q49 92 46 96" stroke="#451a03" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+            {/* Veins */}
+            <path d="M50 84 L50 20 M50 40 L65 32 M50 40 L35 32 M50 55 L65 48 M50 55 L35 48 M50 70 L62 65 M50 70 L38 65" stroke="#fde68a" strokeWidth="1" strokeOpacity="0.6" strokeLinecap="round" fill="none" />
+          </svg>
+        </div>
+
+        {/* Leaf 4: Mini Japanese Maple (Lá Phong Nhỏ) */}
+        <div
+          style={{ animationDelay: '1.9s' }}
+          className="absolute -top-6 right-64 animate-leaf-1"
+        >
+          <svg className="w-6 h-6 drop-shadow-sm" viewBox="0 0 100 100">
+            <path
+              d="M50 8 C52 18, 56 22, 64 16 C63 25, 71 27, 82 23 C76 31, 85 36, 94 37 C84 43, 85 52, 90 60 C78 57, 75 64, 76 75 C67 67, 63 71, 62 82 C56 74, 53 74, 51 86 L49 86 C47 74, 44 74, 38 82 C37 71, 33 67, 24 75 C25 64, 22 57, 10 60 C15 52, 16 43, 6 37 C15 36, 24 31, 18 23 C29 27, 37 25, 36 16 C44 22, 48 18, 50 8 Z"
+              fill="url(#mapleRedGrad)"
+            />
+            <path d="M50 85 Q49 94 43 98" stroke="#7e2a1d" strokeWidth="3" strokeLinecap="round" fill="none" />
+            <path d="M50 84 L50 25 M50 65 L72 38 M50 65 L28 38" stroke="#fef08a" strokeWidth="1.2" strokeOpacity="0.6" strokeLinecap="round" fill="none" />
+          </svg>
+        </div>
+
+        {/* Leaf 5: Mini Ginkgo Fan (Lá Ngân Hạnh Nhỏ) */}
+        <div
+          style={{ animationDelay: '8.6s' }}
+          className="absolute -top-6 right-80 animate-leaf-2"
+        >
+          <svg className="w-5 h-5 drop-shadow-sm" viewBox="0 0 100 100">
+            <path
+              d="M48 65 C48 65, 20 50, 15 28 C28 20, 42 22, 48 30 C54 22, 68 20, 81 28 C76 50, 48 65, 48 65 Z"
+              fill="url(#ginkgoGoldGrad)"
+            />
+            <path d="M48 65 Q46 80 38 92" stroke="#b45309" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+          </svg>
+        </div>
+      </div>
 
       {/* Navigation Header */}
       <header className="sticky top-0 z-40 w-full bg-background/80 backdrop-blur-md border-b border-outline-variant/30">
@@ -28,7 +160,7 @@ export const LandingPage: React.FC = () => {
             className="flex items-center gap-2.5 text-primary hover:opacity-90 transition-opacity motion-press"
           >
             <div className="w-9 h-9 rounded-lg bg-surface-container flex items-center justify-center text-primary shadow-2xs border border-outline-variant/40">
-              <span className="material-symbols-outlined text-[20px]">filter_vintage</span>
+              <AutumnLeafLogo className="w-5 h-5 drop-shadow-xs" />
             </div>
             <div className="flex flex-col">
               <span
@@ -137,7 +269,7 @@ export const LandingPage: React.FC = () => {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col items-center">
+      <main className="flex-1 flex flex-col items-center relative z-10">
         {/* HERO SECTION */}
         <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-20 pb-16 sm:pb-24 flex flex-col items-center text-center">
           {/* Top Ambient Pill Badge */}
@@ -493,7 +625,7 @@ export const LandingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <div className="w-7 h-7 rounded bg-surface-container flex items-center justify-center text-primary">
-              <span className="material-symbols-outlined text-[16px]">filter_vintage</span>
+              <AutumnLeafLogo className="w-4 h-4" />
             </div>
             <span
               style={{ fontFamily: '"Playfair Display", Georgia, serif' }}

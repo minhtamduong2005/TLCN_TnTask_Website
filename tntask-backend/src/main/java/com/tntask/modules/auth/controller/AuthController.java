@@ -45,6 +45,13 @@ public class AuthController {
         return ResponseEntity.ok(BaseResponse.ok("Đăng nhập thành công", response));
     }
 
+    @PostMapping("/google")
+    @Operation(summary = "Đăng nhập bằng tài khoản Google", description = "Xác thực Google ID Token và trả về Access Token / Refresh Token")
+    public ResponseEntity<BaseResponse<AuthResponse>> loginWithGoogle(@Valid @RequestBody com.tntask.modules.auth.dto.GoogleLoginRequest request) {
+        AuthResponse response = authService.loginWithGoogle(request);
+        return ResponseEntity.ok(BaseResponse.ok("Đăng nhập Google thành công", response));
+    }
+
     @PostMapping("/refresh")
     @Operation(summary = "Làm mới Access Token", description = "Cấp mới Access Token khi hết hạn sử dụng Refresh Token")
     public ResponseEntity<BaseResponse<AuthResponse>> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {

@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Header } from '@/shared/components/Header';
 import { Footer } from '@/shared/components/Footer';
+import { AutumnLeafLogo } from '@/shared/components/AutumnLeafLogo';
 
 import { authApi } from '../api/authApi';
+import { GoogleSignInButton } from './GoogleSignInButton';
 
 export const SignInPage: React.FC = () => {
   const navigate = useNavigate();
@@ -42,6 +44,25 @@ export const SignInPage: React.FC = () => {
     }
   };
 
+  const handleGoogleSignInSuccess = async (idToken: string) => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const authData = await authApi.loginWithGoogle(idToken);
+      authApi.saveAuthSession(authData, rememberMe);
+      setSuccessMessage(`Đăng nhập Google thành công! Chào mừng ${authData.user.fullName}. Đang chuyển tiếp...`);
+      setTimeout(() => {
+        navigate('/workspace');
+      }, 500);
+    } catch (err: any) {
+      const msg = err.response?.data?.message || err.message || 'Đăng nhập Google thất bại, vui lòng thử lại';
+      setErrorMessage(msg);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div className="bg-surface font-sans text-on-surface min-h-screen flex flex-col justify-between selection:bg-secondary-container selection:text-on-secondary-fixed-variant">
       <Header />
@@ -51,8 +72,8 @@ export const SignInPage: React.FC = () => {
           <div className="w-full max-w-[440px] mx-auto flex flex-col items-center">
             {/* Brand Emblem & Header */}
             <div className="flex flex-col items-center text-center mb-space-xl">
-              <div className="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center text-primary mb-space-md shadow-sm">
-                <span className="material-symbols-outlined text-[24px]">filter_vintage</span>
+              <div className="w-12 h-12 rounded-full bg-surface-container flex items-center justify-center mb-space-md shadow-sm">
+                <AutumnLeafLogo className="w-7 h-7 drop-shadow-xs" />
               </div>
               <h1 className="text-headline-lg text-primary tracking-normal mb-space-xs font-normal leading-normal">
                 Chào mừng trở lại
@@ -170,31 +191,12 @@ export const SignInPage: React.FC = () => {
                 </span>
               </div>
 
-              {/* Social / Federated Auth */}
-              <button
-                type="button"
-                className="w-full h-11 bg-surface hover:bg-surface-container text-on-surface text-label-md rounded border border-outline-variant/50 transition-all motion-press shadow-2xs flex items-center justify-center gap-space-md"
-              >
-                <svg className="w-4 h-4" viewBox="0 0 24 24">
-                  <path
-                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.8-2.4 3.65v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.14z"
-                    fill="#4285F4"
-                  />
-                  <path
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"
-                    fill="#34A853"
-                  />
-                  <path
-                    d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.16 0 9.98 0 12c0 2.02.45 3.84 1.25 5.42l4.03-3.15z"
-                    fill="#FBBC05"
-                  />
-                  <path
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                    fill="#EA4335"
-                  />
-                </svg>
-                <span>Tiếp tục với Google</span>
-              </button>
+              {/* Social / Federated Auth with Google */}
+              <GoogleSignInButton
+                onSuccess={handleGoogleSignInSuccess}
+                onError={(err) => setErrorMessage(err)}
+                disabled={isLoading}
+              />
 
               {/* Feedback Banners */}
               {errorMessage && (

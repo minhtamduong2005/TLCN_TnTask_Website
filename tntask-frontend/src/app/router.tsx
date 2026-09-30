@@ -3,6 +3,7 @@ import { SignInPage } from '@/features/auth/components/SignInPage';
 import { RegisterPage } from '@/features/auth/components/RegisterPage';
 import { ForgotPasswordPage } from '@/features/auth/components/ForgotPasswordPage';
 import { HomePage } from '@/features/workspace/components/HomePage';
+import { WorkspaceSettingsPage } from '@/features/workspace/components/WorkspaceSettingsPage';
 import { LandingPage } from '@/features/landing/components/LandingPage';
 
 export const router = createBrowserRouter([
@@ -13,6 +14,10 @@ export const router = createBrowserRouter([
   {
     path: '/workspace',
     element: <HomePage />,
+  },
+  {
+    path: '/workspace/settings',
+    element: <WorkspaceSettingsPage />,
   },
   {
     path: '/login',

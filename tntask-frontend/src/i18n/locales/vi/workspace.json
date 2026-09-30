@@ -1,0 +1,98 @@
+{
+  "title": "Không gian làm việc",
+  "welcome": "Chào mừng trở lại, {{name}}",
+  "empty": {
+    "title": "Chưa có Không gian làm việc",
+    "subtitle": "Bạn chưa tham gia Không gian làm việc nào. Hãy tạo một Không gian làm việc mới để bắt đầu quản lý dự án cùng đội ngũ.",
+    "createButton": "Tạo Không gian làm việc đầu tiên"
+  },
+  "switcher": {
+    "current": "Hiện tại",
+    "switch": "Chuyển không gian làm việc",
+    "createNew": "Tạo Không gian làm việc mới",
+    "settings": "Cài đặt & Thành viên",
+    "noOther": "Không có không gian làm việc khác",
+    "role": {
+      "OWNER": "Chủ sở hữu",
+      "PROJECT_MANAGER": "Quản lý dự án",
+      "PROJECT_MEMBER": "Thành viên"
+    }
+  },
+  "createModal": {
+    "title": "Tạo Không gian làm việc mới",
+    "subtitle": "Khởi tạo môi trường làm việc tập trung cho các dự án của đội ngũ bạn",
+    "nameLabel": "Tên Không gian làm việc",
+    "namePlaceholder": "Ví dụ: TnTask Core Engineering",
+    "descriptionLabel": "Mô tả",
+    "descriptionPlaceholder": "Mục tiêu và phạm vi làm việc của nhóm...",
+    "submit": "Tạo Không gian làm việc",
+    "submitting": "Đang khởi tạo...",
+    "success": "Tạo Không gian làm việc thành công!"
+  },
+  "settings": {
+    "title": "Cài đặt Không gian làm việc",
+    "subtitle": "Quản lý thông tin chung, thành viên và phân quyền trong không gian làm việc",
+    "backToWorkspace": "Quay lại không gian làm việc",
+    "tabs": {
+      "general": "Cài đặt chung",
+      "members": "Thành viên & Phân quyền",
+      "invitations": "Lời mời đang chờ"
+    },
+    "general": {
+      "header": "Thông tin cơ bản",
+      "save": "Lưu thay đổi",
+      "saving": "Đang lưu...",
+      "success": "Cập nhật thông tin thành công!",
+      "dangerZone": "Vùng nguy hiểm",
+      "deleteTitle": "Xóa Không gian làm việc",
+      "deleteDesc": "Thao tác này sẽ lưu trữ và ẩn toàn bộ Dự án, Sprint, Nhiệm vụ và dữ liệu trao đổi trong Không gian làm việc này. Chỉ Chủ sở hữu mới có quyền thực hiện.",
+      "deleteButton": "Xóa Không gian làm việc",
+      "confirmDeleteTitle": "Xác nhận xóa Không gian làm việc",
+      "confirmDeleteDesc": "Vui lòng nhập chính xác tên Không gian làm việc '{{name}}' để xác nhận xóa:",
+      "confirmDeleteButton": "Tôi hiểu rủi ro, hãy xóa"
+    },
+    "members": {
+      "header": "Danh sách thành viên",
+      "inviteButton": "Mời thành viên",
+      "searchPlaceholder": "Tìm kiếm theo tên hoặc email...",
+      "filterRoleAll": "Tất cả vai trò",
+      "thUser": "Thành viên",
+      "thRole": "Vai trò",
+      "thJoinedAt": "Ngày tham gia",
+      "thActions": "Thao tác",
+      "changeRole": "Đổi vai trò",
+      "remove": "Loại bỏ khỏi nhóm",
+      "leaveWorkspace": "Rời khỏi không gian làm việc",
+      "confirmRemove": "Bạn có chắc muốn loại bỏ thành viên này khỏi Không gian làm việc?",
+      "confirmLeave": "Bạn có chắc chắn muốn rời khỏi Không gian làm việc này?",
+      "empty": "Không tìm thấy thành viên nào phù hợp"
+    },
+    "invitations": {
+      "header": "Lời mời tham gia đang chờ",
+      "thEmail": "Email nhận lời mời",
+      "thRole": "Vai trò dự kiến",
+      "thInvitedBy": "Người mời",
+      "thExpiresAt": "Hạn hiệu lực",
+      "copyLink": "Sao chép liên kết",
+      "copied": "Đã sao chép!",
+      "empty": "Hiện không có lời mời nào đang chờ xử lý"
+    }
+  },
+  "inviteModal": {
+    "title": "Mời thành viên vào Không gian làm việc",
+    "subtitle": "Gửi lời mời qua email để thành viên gia nhập đội ngũ của bạn",
+    "emailLabel": "Địa chỉ Email",
+    "emailPlaceholder": "colleague@company.com",
+    "roleLabel": "Vai trò dự kiến",
+    "submit": "Gửi lời mời",
+    "submitting": "Đang gửi...",
+    "success": "Đã tạo và gửi lời mời thành công!"
+  },
+  "invitationsBanner": {
+    "title": "Bạn có lời mời tham gia Không gian làm việc!",
+    "from": "{{inviter}} đã mời bạn tham gia '{{workspace}}' với vai trò {{role}}.",
+    "accept": "Chấp nhận",
+    "reject": "Từ chối",
+    "accepting": "Đang tham gia..."
+  }
+}

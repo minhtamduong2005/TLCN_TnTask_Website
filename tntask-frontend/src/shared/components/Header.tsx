@@ -1,12 +1,16 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { AutumnLeafLogo } from './AutumnLeafLogo';
+import { LanguageSwitcher } from './LanguageSwitcher';
 
 interface HeaderProps {
   showBackHome?: boolean;
 }
 
 export const Header: React.FC<HeaderProps> = ({ showBackHome = true }) => {
+  const { t } = useTranslation('common');
+
   return (
     <header className="w-full max-w-[1080px] mx-auto px-gutter-sm lg:px-gutter-lg pt-space-lg flex items-center justify-between">
       <Link
@@ -17,17 +21,14 @@ export const Header: React.FC<HeaderProps> = ({ showBackHome = true }) => {
         <span>TnTask</span>
       </Link>
       <div className="flex items-center gap-space-md">
-        <div className="flex items-center gap-space-xs text-on-surface-variant font-medium text-label-md cursor-pointer hover:text-on-surface transition-colors">
-          <span className="material-symbols-outlined text-[16px]">language</span>
-          <span>VI</span>
-        </div>
+        <LanguageSwitcher />
         {showBackHome && (
           <Link
             to="/"
             className="flex items-center gap-space-xs text-on-surface-variant font-medium text-label-md hover:text-on-surface transition-colors"
           >
             <span className="material-symbols-outlined text-[16px]">arrow_back</span>
-            <span>Trang chủ</span>
+            <span>{t('actions.backHome', 'Trang chủ')}</span>
           </Link>
         )}
       </div>

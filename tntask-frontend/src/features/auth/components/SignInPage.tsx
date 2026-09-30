@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Header } from '@/shared/components/Header';
 import { Footer } from '@/shared/components/Footer';
 import { AutumnLeafLogo } from '@/shared/components/AutumnLeafLogo';
@@ -8,6 +9,7 @@ import { authApi } from '../api/authApi';
 import { GoogleSignInButton } from './GoogleSignInButton';
 
 export const SignInPage: React.FC = () => {
+  const { t } = useTranslation(['auth', 'common']);
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -33,12 +35,19 @@ export const SignInPage: React.FC = () => {
     try {
       const authData = await authApi.login({ email, password });
       authApi.saveAuthSession(authData, rememberMe);
-      setSuccessMessage(`Đăng nhập thành công! Chào mừng ${authData.user.fullName}. Đang chuyển tiếp...`);
+      setSuccessMessage(
+        t('auth:signIn.loginSuccess', {
+          name: authData.user.fullName,
+          defaultValue: `Đăng nhập thành công! Chào mừng ${authData.user.fullName}. Đang chuyển tiếp...`,
+        })
+      );
       setTimeout(() => {
         navigate('/workspace');
       }, 500);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Email hoặc mật khẩu không chính xác');
+      setErrorMessage(
+        err.message || t('auth:signIn.invalidCredentials', 'Email hoặc mật khẩu không chính xác')
+      );
     } finally {
       setIsLoading(false);
     }
@@ -51,12 +60,20 @@ export const SignInPage: React.FC = () => {
     try {
       const authData = await authApi.loginWithGoogle(idToken);
       authApi.saveAuthSession(authData, rememberMe);
-      setSuccessMessage(`Đăng nhập Google thành công! Chào mừng ${authData.user.fullName}. Đang chuyển tiếp...`);
+      setSuccessMessage(
+        t('auth:signIn.googleSuccess', {
+          name: authData.user.fullName,
+          defaultValue: `Đăng nhập Google thành công! Chào mừng ${authData.user.fullName}. Đang chuyển tiếp...`,
+        })
+      );
       setTimeout(() => {
         navigate('/workspace');
       }, 500);
     } catch (err: any) {
-      const msg = err.response?.data?.message || err.message || 'Đăng nhập Google thất bại, vui lòng thử lại';
+      const msg =
+        err.response?.data?.message ||
+        err.message ||
+        t('auth:signIn.googleFailed', 'Đăng nhập Google thất bại, vui lòng thử lại');
       setErrorMessage(msg);
     } finally {
       setIsLoading(false);
@@ -76,10 +93,10 @@ export const SignInPage: React.FC = () => {
                 <AutumnLeafLogo className="w-7 h-7 drop-shadow-xs" />
               </div>
               <h1 className="text-headline-lg text-primary tracking-normal mb-space-xs font-normal leading-normal">
-                Chào mừng trở lại
+                {t('auth:signIn.title', 'Chào mừng trở lại')}
               </h1>
               <p className="text-body-md text-on-surface-variant max-w-[340px] leading-relaxed">
-                Không gian làm việc tĩnh lặng cho kỹ sư phần mềm và người kiến tạo.
+                {t('auth:signIn.subtitle', 'Không gian làm việc tĩnh lặng cho kỹ sư phần mềm và người kiến tạo.')}
               </p>
             </div>
 
@@ -92,7 +109,7 @@ export const SignInPage: React.FC = () => {
                     className="text-label-md text-on-surface tracking-wide"
                     htmlFor="work-email"
                   >
-                    Email công việc
+                    {t('auth:signIn.emailLabel', 'Email công việc')}
                   </label>
                   <div className="relative flex items-center">
                     <input
@@ -101,7 +118,7 @@ export const SignInPage: React.FC = () => {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="ten@congty.com"
+                      placeholder={t('auth:signIn.emailPlaceholder', 'ten@congty.com')}
                       className="w-full h-11 px-space-md bg-surface text-on-surface text-body-md rounded transition-colors border border-outline-variant/60 placeholder:text-outline/60 focus:bg-surface-container-lowest focus:border-primary-container focus:outline-none"
                     />
                     <span className="material-symbols-outlined absolute right-space-md text-outline-variant text-[18px] pointer-events-none">
@@ -117,13 +134,13 @@ export const SignInPage: React.FC = () => {
                       className="text-label-md text-on-surface tracking-wide"
                       htmlFor="account-password"
                     >
-                      Mật khẩu
+                      {t('auth:signIn.passwordLabel', 'Mật khẩu')}
                     </label>
                     <Link
                       to="/forgot-password"
                       className="text-label-sm text-secondary hover:text-primary transition-colors"
                     >
-                      Quên mật khẩu?
+                      {t('auth:signIn.forgotPassword', 'Quên mật khẩu?')}
                     </Link>
                   </div>
                   <div className="relative flex items-center">
@@ -133,7 +150,7 @@ export const SignInPage: React.FC = () => {
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
+                      placeholder={t('auth:signIn.passwordPlaceholder', '••••••••')}
                       className="w-full h-11 pl-space-md pr-12 bg-surface text-on-surface text-body-md rounded transition-colors border border-outline-variant/60 placeholder:text-outline/60 focus:bg-surface-container-lowest focus:border-primary-container focus:outline-none"
                     />
                     <button
@@ -162,7 +179,7 @@ export const SignInPage: React.FC = () => {
                     htmlFor="remember-me"
                     className="text-body-sm text-on-surface-variant cursor-pointer select-none"
                   >
-                    Ghi nhớ phiên đăng nhập trên thiết bị này
+                    {t('auth:signIn.rememberMe', 'Ghi nhớ phiên đăng nhập trên thiết bị này')}
                   </label>
                 </div>
 
@@ -174,7 +191,11 @@ export const SignInPage: React.FC = () => {
                     isLoading ? 'opacity-75 cursor-not-allowed' : ''
                   }`}
                 >
-                  <span>{isLoading ? 'Đang xác thực...' : 'Đăng nhập'}</span>
+                  <span>
+                    {isLoading
+                      ? t('auth:signIn.submitting', 'Đang xác thực...')
+                      : t('auth:signIn.submitButton', 'Đăng nhập')}
+                  </span>
                   <span className={`material-symbols-outlined text-[16px] ${isLoading ? 'animate-spin' : ''}`}>
                     {isLoading ? 'progress_activity' : 'arrow_forward'}
                   </span>
@@ -187,7 +208,7 @@ export const SignInPage: React.FC = () => {
                   <div className="w-full h-[1px] bg-surface-container-highest"></div>
                 </div>
                 <span className="relative px-space-md bg-surface-container-lowest text-label-sm text-on-surface-variant uppercase tracking-widest">
-                  hoặc
+                  {t('auth:signIn.orContinueWith', 'hoặc')}
                 </span>
               </div>
 
@@ -216,12 +237,12 @@ export const SignInPage: React.FC = () => {
             {/* Registration Link & Footnote */}
             <div className="mt-space-lg text-center flex flex-col items-center gap-space-xs">
               <p className="text-body-md text-on-surface-variant">
-                Chưa có tài khoản?{' '}
+                {t('auth:signIn.noAccount', 'Chưa có tài khoản?')}{' '}
                 <Link
                   to="/register"
                   className="text-label-md text-primary font-medium hover:text-primary-container ml-1 transition-colors"
                 >
-                  Đăng ký ngay
+                  {t('auth:signIn.registerNow', 'Đăng ký ngay')}
                 </Link>
               </p>
               <span className="text-label-sm text-outline-variant flex items-center gap-1 mt-space-xs">

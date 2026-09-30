@@ -1,0 +1,42 @@
+{
+  "actions": {
+    "save": "Lưu",
+    "cancel": "Hủy",
+    "delete": "Xóa",
+    "edit": "Chỉnh sửa",
+    "create": "Tạo mới",
+    "back": "Quay lại",
+    "backHome": "Trang chủ",
+    "confirm": "Xác nhận",
+    "close": "Đóng",
+    "search": "Tìm kiếm...",
+    "filter": "Lọc",
+    "loading": "Đang tải...",
+    "submitting": "Đang xử lý...",
+    "markAsDone": "Đánh dấu hoàn thành"
+  },
+  "language": {
+    "selectTitle": "Chọn ngôn ngữ của bạn",
+    "selectDescription": "Vui lòng chọn ngôn ngữ hiển thị ưa thích để trải nghiệm TnTask tốt nhất.",
+    "vi": "Tiếng Việt",
+    "en": "English",
+    "continue": "Tiếp tục"
+  },
+  "nav": {
+    "home": "Trang chủ",
+    "workspace": "Không gian làm việc",
+    "projects": "Dự án",
+    "tasks": "Nhiệm vụ",
+    "kanban": "Bảng Kanban",
+    "chat": "Tin nhắn",
+    "meetings": "Cuộc họp",
+    "aiAssistant": "Trợ lý AI",
+    "notifications": "Thông báo",
+    "settings": "Cài đặt",
+    "logout": "Đăng xuất"
+  },
+  "errors": {
+    "generic": "Đã xảy ra lỗi không xác định, vui lòng thử lại sau.",
+    "network": "Lỗi kết nối mạng, vui lòng kiểm tra lại đường truyền."
+  }
+}

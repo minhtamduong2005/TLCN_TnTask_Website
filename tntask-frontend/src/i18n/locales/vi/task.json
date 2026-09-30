@@ -1,0 +1,21 @@
+{
+  "actions": {
+    "markAsDone": "Đánh dấu hoàn thành",
+    "editTask": "Sửa công việc",
+    "deleteTask": "Xóa công việc",
+    "assignMember": "Gán thành viên"
+  },
+  "status": {
+    "todo": "Cần làm",
+    "in_progress": "Đang thực hiện",
+    "review": "Đang duyệt",
+    "done": "Đã xong",
+    "blocked": "Bị chặn"
+  },
+  "priority": {
+    "low": "Thấp",
+    "medium": "Trung bình",
+    "high": "Cao",
+    "urgent": "Khẩn cấp"
+  }
+}

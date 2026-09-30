@@ -1,0 +1,47 @@
+import i18n from 'i18next';
+import { initReactI18next } from 'react-i18next';
+import LanguageDetector from 'i18next-browser-languagedetector';
+
+import viCommon from './locales/vi/common.json';
+import viAuth from './locales/vi/auth.json';
+import viWorkspace from './locales/vi/workspace.json';
+import viTask from './locales/vi/task.json';
+
+import enCommon from './locales/en/common.json';
+import enAuth from './locales/en/auth.json';
+import enWorkspace from './locales/en/workspace.json';
+import enTask from './locales/en/task.json';
+
+export const defaultNS = 'common';
+export const resources = {
+  vi: {
+    common: viCommon,
+    auth: viAuth,
+    workspace: viWorkspace,
+    task: viTask,
+  },
+  en: {
+    common: enCommon,
+    auth: enAuth,
+    workspace: enWorkspace,
+    task: enTask,
+  },
+} as const;
+
+i18n
+  .use(LanguageDetector)
+  .use(initReactI18next)
+  .init({
+    resources,
+    fallbackLng: 'vi',
+    ns: ['common', 'auth', 'workspace', 'task'],
+    defaultNS: 'common',
+    interpolation: { escapeValue: false },
+    detection: {
+      order: ['localStorage', 'navigator'],
+      caches: ['localStorage'],
+      lookupLocalStorage: 'tntask_language',
+    },
+  });
+
+export default i18n;

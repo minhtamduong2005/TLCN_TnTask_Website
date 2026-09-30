@@ -1,0 +1,159 @@
+package com.tntask.modules.workspace.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.common.exception.ResourceNotFoundException;
+import com.tntask.modules.workspace.dto.WorkspaceMemberResponse;
+import com.tntask.modules.workspace.entity.MemberStatus;
+import com.tntask.modules.workspace.entity.WorkspaceMember;
+import com.tntask.modules.workspace.entity.WorkspaceRole;
+import com.tntask.modules.workspace.repository.WorkspaceMemberRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class WorkspaceMemberService {
+
+    private final WorkspaceMemberRepository workspaceMemberRepository;
+    private final WorkspaceSecurityService workspaceSecurityService;
+
+    /**
+     * FR-WS-08: Quản lý danh sách thành viên Workspace.
+     */
+    @Transactional(readOnly = true)
+    public Page<WorkspaceMemberResponse> getMembers(
+            UUID workspaceId,
+            UUID userId,
+            int page,
+            int size,
+            String keyword,
+            WorkspaceRole role
+    ) {
+        workspaceSecurityService.requireActiveMember(workspaceId, userId);
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
+
+        Page<WorkspaceMember> members = workspaceMemberRepository.findMembersWithFilter(
+                workspaceId,
+                MemberStatus.ACTIVE,
+                role,
+                (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null,
+                pageable
+        );
+
+        return members.map(m -> new WorkspaceMemberResponse(
+                m.getId(),
+                m.getUser().getId(),
+                m.getUser().getFullName(),
+                m.getUser().getEmail(),
+                m.getUser().getAvatarUrl(),
+                m.getRole(),
+                m.getStatus(),
+                m.getCreatedAt()
+        ));
+    }
+
+    /**
+     * FR-WS-09: Thay đổi vai trò thành viên trong Workspace (Chỉ OWNER).
+     */
+    @Transactional
+    public WorkspaceMemberResponse changeMemberRole(
+            UUID workspaceId,
+            UUID actorId,
+            UUID memberId,
+            WorkspaceRole newRole
+    ) {
+        workspaceSecurityService.requireOwner(workspaceId, actorId);
+
+        WorkspaceMember targetMember = workspaceMemberRepository.findById(memberId)
+                .filter(m -> m.getWorkspace().getId().equals(workspaceId))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thành viên trong Không gian làm việc"));
+
+        // BR-WS-01: Không thể tự hạ quyền nếu là OWNER duy nhất
+        if (targetMember.getRole() == WorkspaceRole.OWNER && newRole != WorkspaceRole.OWNER) {
+            long ownerCount = workspaceMemberRepository.countByWorkspaceIdAndRoleAndStatus(
+                    workspaceId, WorkspaceRole.OWNER, MemberStatus.ACTIVE
+            );
+            if (ownerCount <= 1) {
+                throw new AppException("Không thể hạ quyền vì đây là Chủ sở hữu (Owner) duy nhất của Không gian làm việc");
+            }
+        }
+
+        targetMember.setRole(newRole);
+        targetMember = workspaceMemberRepository.save(targetMember);
+
+        return new WorkspaceMemberResponse(
+                targetMember.getId(),
+                targetMember.getUser().getId(),
+                targetMember.getUser().getFullName(),
+                targetMember.getUser().getEmail(),
+                targetMember.getUser().getAvatarUrl(),
+                targetMember.getRole(),
+                targetMember.getStatus(),
+                targetMember.getCreatedAt()
+        );
+    }
+
+    /**
+     * FR-WS-10: Loại bỏ thành viên khỏi Workspace (status REMOVED).
+     */
+    @Transactional
+    public void removeMember(UUID workspaceId, UUID actorId, UUID memberId) {
+        WorkspaceMember actor = workspaceSecurityService.requireOwnerOrManager(workspaceId, actorId);
+
+        WorkspaceMember targetMember = workspaceMemberRepository.findById(memberId)
+                .filter(m -> m.getWorkspace().getId().equals(workspaceId))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thành viên trong Không gian làm việc"));
+
+        if (targetMember.getStatus() == MemberStatus.REMOVED) {
+            return;
+        }
+
+        // BR-WS-01: Không thể xóa OWNER duy nhất
+        if (targetMember.getRole() == WorkspaceRole.OWNER) {
+            long ownerCount = workspaceMemberRepository.countByWorkspaceIdAndRoleAndStatus(
+                    workspaceId, WorkspaceRole.OWNER, MemberStatus.ACTIVE
+            );
+            if (ownerCount <= 1) {
+                throw new AppException("Không thể xóa Chủ sở hữu duy nhất của Không gian làm việc");
+            }
+        }
+
+        // Project Manager chỉ được loại bỏ Member, không được xóa PM khác hoặc Owner
+        if (actor.getRole() == WorkspaceRole.PROJECT_MANAGER) {
+            if (targetMember.getRole() != WorkspaceRole.PROJECT_MEMBER) {
+                throw new AppException("Trưởng dự án chỉ có quyền loại bỏ Thành viên thông thường", HttpStatus.FORBIDDEN);
+            }
+        }
+
+        targetMember.setStatus(MemberStatus.REMOVED);
+        workspaceMemberRepository.save(targetMember);
+    }
+
+    /**
+     * FR-WS-11: Rời khỏi Workspace (BR-WS-02).
+     */
+    @Transactional
+    public void leaveWorkspace(UUID workspaceId, UUID userId) {
+        WorkspaceMember member = workspaceSecurityService.requireActiveMember(workspaceId, userId);
+
+        // BR-WS-02: Workspace Owner không thể tự rời nếu chưa chuyển quyền sở hữu
+        if (member.getRole() == WorkspaceRole.OWNER) {
+            long ownerCount = workspaceMemberRepository.countByWorkspaceIdAndRoleAndStatus(
+                    workspaceId, WorkspaceRole.OWNER, MemberStatus.ACTIVE
+            );
+            if (ownerCount <= 1) {
+                throw new AppException("Bạn là Chủ sở hữu duy nhất. Vui lòng chuyển giao quyền Chủ sở hữu cho thành viên khác trước khi rời.");
+            }
+        }
+
+        member.setStatus(MemberStatus.REMOVED);
+        workspaceMemberRepository.save(member);
+    }
+}

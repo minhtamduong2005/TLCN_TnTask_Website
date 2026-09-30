@@ -1,11 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Header } from '@/shared/components/Header';
 import { Footer } from '@/shared/components/Footer';
 
 import { authApi } from '../api/authApi';
 
 export const RegisterPage: React.FC = () => {
+  const { t } = useTranslation(['auth', 'common']);
   const navigate = useNavigate();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -27,7 +29,9 @@ export const RegisterPage: React.FC = () => {
 
   // Password strength calculation
   const strength = useMemo(() => {
-    if (!password) return { score: 0, label: 'Chưa nhập', color: 'bg-surface-variant' };
+    if (!password) {
+      return { score: 0, label: t('auth:register.strength.empty', 'Chưa nhập'), color: 'bg-surface-variant' };
+    }
     let score = 0;
     if (password.length >= 8) score++;
     if (/[A-Z]/.test(password)) score++;
@@ -35,14 +39,14 @@ export const RegisterPage: React.FC = () => {
     if (/[^A-Za-z0-9]/.test(password)) score++;
 
     const levels = [
-      { score: 0, label: 'Chưa nhập', color: 'bg-surface-variant' },
-      { score: 1, label: 'Cơ bản', color: 'bg-outline' },
-      { score: 2, label: 'Tương đối', color: 'bg-secondary' },
-      { score: 3, label: 'Tốt', color: 'bg-primary-container' },
-      { score: 4, label: 'Rất an toàn', color: 'bg-primary' },
+      { score: 0, label: t('auth:register.strength.empty', 'Chưa nhập'), color: 'bg-surface-variant' },
+      { score: 1, label: t('auth:register.strength.weak', 'Cơ bản'), color: 'bg-outline' },
+      { score: 2, label: t('auth:register.strength.fair', 'Tương đối'), color: 'bg-secondary' },
+      { score: 3, label: t('auth:register.strength.good', 'Tốt'), color: 'bg-primary-container' },
+      { score: 4, label: t('auth:register.strength.strong', 'Rất an toàn'), color: 'bg-primary' },
     ];
     return levels[score] || levels[0];
-  }, [password]);
+  }, [password, t]);
 
   // Match check
   const passwordsMatch = useMemo(() => {
@@ -56,15 +60,21 @@ export const RegisterPage: React.FC = () => {
     setSuccessMessage(null);
 
     if (!termsAccepted) {
-      setErrorMessage('Vui lòng đồng ý với Điều khoản dịch vụ và Chính sách quyền riêng tư');
+      setErrorMessage(
+        t('auth:register.errors.termsRequired', 'Vui lòng đồng ý với Điều khoản dịch vụ và Chính sách quyền riêng tư')
+      );
       return;
     }
     if (password !== confirmPassword) {
-      setErrorMessage('Mật khẩu xác nhận chưa khớp với mật khẩu đã nhập');
+      setErrorMessage(
+        t('auth:register.errors.passwordMismatch', 'Mật khẩu xác nhận chưa khớp với mật khẩu đã nhập')
+      );
       return;
     }
     if (password.length < 8) {
-      setErrorMessage('Mật khẩu phải có độ dài tối thiểu 8 ký tự');
+      setErrorMessage(
+        t('auth:register.errors.passwordLength', 'Mật khẩu phải có độ dài tối thiểu 8 ký tự')
+      );
       return;
     }
 
@@ -76,12 +86,16 @@ export const RegisterPage: React.FC = () => {
         fullName,
       });
       authApi.saveAuthSession(authData, true);
-      setSuccessMessage('Đăng ký tài khoản thành công! Đang chuyển tiếp vào không gian làm việc...');
+      setSuccessMessage(
+        t('auth:register.success', 'Đăng ký tài khoản thành công! Đang chuyển tiếp vào không gian làm việc...')
+      );
       setTimeout(() => {
         navigate('/workspace');
       }, 700);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Đăng ký tài khoản không thành công. Vui lòng thử lại');
+      setErrorMessage(
+        err.message || t('auth:register.errors.generic', 'Đăng ký tài khoản không thành công. Vui lòng thử lại')
+      );
     } finally {
       setIsLoading(false);
     }
@@ -155,7 +169,7 @@ export const RegisterPage: React.FC = () => {
                 {/* Full Name */}
                 <div className="space-y-space-xs text-left">
                   <label className="block text-label-md text-on-surface" htmlFor="fullname">
-                    Họ và tên
+                    {t('auth:register.fullNameLabel', 'Họ và tên')}
                   </label>
                   <div className="relative">
                     <input
@@ -164,7 +178,7 @@ export const RegisterPage: React.FC = () => {
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Nguyễn Minh Triết"
+                      placeholder={t('auth:register.fullNamePlaceholder', 'Nguyễn Minh Triết')}
                       className="w-full bg-surface-container-lowest text-on-surface placeholder:text-outline/70 px-space-md py-3 rounded-lg text-body-md border border-outline-variant/60 focus:bg-surface focus:border-primary-container focus:outline-none transition-colors"
                     />
                   </div>
@@ -173,7 +187,7 @@ export const RegisterPage: React.FC = () => {
                 {/* Work Email */}
                 <div className="space-y-space-xs text-left">
                   <label className="block text-label-md text-on-surface" htmlFor="email">
-                    Email công việc
+                    {t('auth:register.emailLabel', 'Email công việc')}
                   </label>
                   <div className="relative">
                     <input
@@ -182,7 +196,7 @@ export const RegisterPage: React.FC = () => {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="triet.nguyen@congty.vn"
+                      placeholder={t('auth:register.emailPlaceholder', 'triet.nguyen@congty.vn')}
                       className="w-full bg-surface-container-lowest text-on-surface placeholder:text-outline/70 px-space-md py-3 rounded-lg text-body-md border border-outline-variant/60 focus:bg-surface focus:border-primary-container focus:outline-none transition-colors"
                     />
                   </div>
@@ -191,7 +205,7 @@ export const RegisterPage: React.FC = () => {
                 {/* Password */}
                 <div className="space-y-space-xs text-left">
                   <label className="block text-label-md text-on-surface" htmlFor="password">
-                    Mật khẩu
+                    {t('auth:register.passwordLabel', 'Mật khẩu')}
                   </label>
                   <div className="relative">
                     <input
@@ -200,7 +214,7 @@ export const RegisterPage: React.FC = () => {
                       required
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Tối thiểu 8 ký tự"
+                      placeholder={t('auth:register.passwordPlaceholder', 'Tối thiểu 8 ký tự')}
                       className="w-full bg-surface-container-lowest text-on-surface placeholder:text-outline/70 pl-space-md pr-10 py-3 rounded-lg text-body-md border border-outline-variant/60 focus:bg-surface focus:border-primary-container focus:outline-none transition-colors"
                     />
                     <button
@@ -230,7 +244,7 @@ export const RegisterPage: React.FC = () => {
                       ))}
                     </div>
                     <div className="flex justify-between items-center text-label-sm text-outline pt-0.5">
-                      <span>Độ bảo mật</span>
+                      <span>{t('auth:register.strengthLabel', 'Độ bảo mật')}</span>
                       <span>{strength.label}</span>
                     </div>
                   </div>
@@ -239,7 +253,7 @@ export const RegisterPage: React.FC = () => {
                 {/* Confirm Password */}
                 <div className="space-y-space-xs text-left">
                   <label className="block text-label-md text-on-surface" htmlFor="confirm-password">
-                    Xác nhận mật khẩu
+                    {t('auth:register.confirmPasswordLabel', 'Xác nhận mật khẩu')}
                   </label>
                   <div className="relative">
                     <input
@@ -248,7 +262,7 @@ export const RegisterPage: React.FC = () => {
                       required
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Nhập lại mật khẩu"
+                      placeholder={t('auth:register.confirmPasswordPlaceholder', 'Nhập lại mật khẩu')}
                       className="w-full bg-surface-container-lowest text-on-surface placeholder:text-outline/70 pl-space-md pr-10 py-3 rounded-lg text-body-md border border-outline-variant/60 focus:bg-surface focus:border-primary-container focus:outline-none transition-colors"
                     />
                     <button
@@ -269,7 +283,9 @@ export const RegisterPage: React.FC = () => {
                         passwordsMatch ? 'text-primary' : 'text-error'
                       }`}
                     >
-                      {passwordsMatch ? 'Mật khẩu trùng khớp' : 'Mật khẩu chưa khớp'}
+                      {passwordsMatch
+                        ? t('auth:register.passwordMatch', 'Mật khẩu trùng khớp')
+                        : t('auth:register.passwordMismatch', 'Mật khẩu chưa khớp')}
                     </p>
                   )}
                 </div>
@@ -301,19 +317,19 @@ export const RegisterPage: React.FC = () => {
                       </div>
                     </div>
                     <span className="text-body-sm text-on-surface-variant leading-snug">
-                      Tôi đồng ý với{' '}
+                      {t('auth:register.terms', 'Tôi đồng ý với')}{' '}
                       <Link
                         to="/terms"
                         className="text-primary underline underline-offset-2 hover:opacity-80"
                       >
-                        Điều khoản dịch vụ
+                        {t('auth:register.termsOfService', 'Điều khoản dịch vụ')}
                       </Link>{' '}
-                      và{' '}
+                      {t('auth:register.and', 'và')}{' '}
                       <Link
                         to="/privacy"
                         className="text-primary underline underline-offset-2 hover:opacity-80"
                       >
-                        Chính sách quyền riêng tư
+                        {t('auth:register.privacyPolicy', 'Chính sách quyền riêng tư')}
                       </Link>
                     </span>
                   </label>
@@ -342,7 +358,11 @@ export const RegisterPage: React.FC = () => {
                       isLoading ? 'opacity-75 cursor-not-allowed' : ''
                     }`}
                   >
-                    <span>{isLoading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản'}</span>
+                    <span>
+                      {isLoading
+                        ? t('auth:register.submitting', 'Đang tạo tài khoản...')
+                        : t('auth:register.submitButton', 'Tạo tài khoản')}
+                    </span>
                     <span className={`material-symbols-outlined text-[18px] ${isLoading ? 'animate-spin' : ''}`}>
                       {isLoading ? 'progress_activity' : 'arrow_forward'}
                     </span>
@@ -354,12 +374,12 @@ export const RegisterPage: React.FC = () => {
             {/* Footnote & Switching Flow */}
             <div className="mt-space-lg text-center">
               <p className="text-body-md text-on-surface-variant">
-                Đã có tài khoản?{' '}
+                {t('auth:register.hasAccount', 'Đã có tài khoản?')}{' '}
                 <Link
                   to="/login"
                   className="text-label-md text-primary hover:underline underline-offset-4 ml-1"
                 >
-                  Đăng nhập ngay
+                  {t('auth:register.signInNow', 'Đăng nhập ngay')}
                 </Link>
               </p>
             </div>

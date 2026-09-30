@@ -1,7 +1,13 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { authApi } from '@/features/auth/api/authApi';
 import { UserResponse } from '@/features/auth/types';
+import { useWorkspace } from '../hooks/useWorkspace';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher';
+import { CreateWorkspaceModal } from './CreateWorkspaceModal';
+import { PendingInvitationsBanner } from './PendingInvitationsBanner';
+import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher';
 
 interface TaskItem {
   id: string;
@@ -58,7 +64,10 @@ const initialTasks: TaskItem[] = [
 ];
 
 export const HomePage: React.FC = () => {
+  const { t } = useTranslation(['workspace', 'common']);
   const navigate = useNavigate();
+  const { activeWorkspace, workspaces, isLoading: isLoadingWorkspaces } = useWorkspace();
+  const [isCreateWsModalOpen, setIsCreateWsModalOpen] = useState(false);
 
   const [activeNav, setActiveNav] = useState<'overview' | 'tasks' | 'board' | 'notes-and-chat' | 'meetings'>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -202,7 +211,7 @@ export const HomePage: React.FC = () => {
       >
         <div className="flex flex-col gap-space-lg">
           {/* Logo & Workspace Selector */}
-          <div className="flex items-center justify-between px-space-sm pt-space-xs">
+          <div className="flex flex-col gap-3 px-space-sm pt-space-xs">
             <Link to="/" className="flex items-center gap-space-sm group">
               <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center text-on-primary font-headline-sm text-headline-sm transition-transform group-hover:scale-105">
                 T
@@ -212,14 +221,7 @@ export const HomePage: React.FC = () => {
               </span>
             </Link>
 
-            <div className="flex items-center gap-1 bg-surface-container-high px-2 py-0.5 rounded cursor-pointer hover:bg-surface-container transition-colors">
-              <span className="font-label-sm text-label-sm text-on-surface-variant font-medium">
-                Acme Dev
-              </span>
-              <span className="material-symbols-outlined text-outline text-[14px]">
-                unfold_more
-              </span>
-            </div>
+            <WorkspaceSwitcher className="w-full" />
           </div>
 
           {/* Navigation Links */}
@@ -402,8 +404,8 @@ export const HomePage: React.FC = () => {
 
             {/* Breadcrumb Path */}
             <div className="hidden sm:flex items-center text-outline font-label-md text-label-md gap-1.5">
-              <span className="hover:text-on-surface cursor-pointer transition-colors">
-                Acme Dev
+              <span className="hover:text-on-surface cursor-pointer transition-colors font-medium">
+                {activeWorkspace?.name || t('workspace:title', 'Không gian làm việc')}
               </span>
               <span>/</span>
               <span className="text-on-surface font-medium capitalize">{activeNav}</span>
@@ -436,6 +438,8 @@ export const HomePage: React.FC = () => {
 
           {/* Right Header Actions & Login Navigation */}
           <div className="flex items-center gap-space-sm sm:gap-space-md">
+            <LanguageSwitcher showLabel={false} />
+
             {/* New Task Button */}
             <button
               type="button"
@@ -578,6 +582,36 @@ export const HomePage: React.FC = () => {
                       Đăng ký tài khoản
                     </Link>
                   </div>
+                </div>
+              )}
+
+              {/* Pending Invitations for Logged-in User */}
+              {currentUser && <PendingInvitationsBanner />}
+
+              {/* No Workspace Banner / Callout */}
+              {currentUser && !isLoadingWorkspaces && workspaces.length === 0 && (
+                <div className="mb-space-lg p-space-lg rounded-2xl bg-surface-container/70 border border-primary/20 flex flex-col md:flex-row items-start md:items-center justify-between gap-space-md animate-fade-in-up">
+                  <div className="flex items-start gap-space-md">
+                    <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                      <span className="material-symbols-outlined text-[24px]">domain_add</span>
+                    </div>
+                    <div>
+                      <h3 className="font-headline-sm text-headline-sm text-on-surface font-medium">
+                        {t('workspace:empty.title', 'Bắt đầu với Không gian làm việc')}
+                      </h3>
+                      <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">
+                        {t('workspace:empty.description', 'Bạn chưa thuộc không gian làm việc nào. Hãy tạo mới để tổ chức các dự án và mời đồng đội cùng làm việc.')}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsCreateWsModalOpen(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-on-primary font-label-md text-label-md rounded-xl hover:bg-primary-container transition-all motion-press shrink-0 shadow-2xs"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">add</span>
+                    <span>{t('workspace:modal.createTitle', 'Tạo không gian làm việc')}</span>
+                  </button>
                 </div>
               )}
 
@@ -1014,6 +1048,12 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Create Workspace Modal */}
+      <CreateWorkspaceModal
+        isOpen={isCreateWsModalOpen}
+        onClose={() => setIsCreateWsModalOpen(false)}
+      />
     </div>
   );
 };

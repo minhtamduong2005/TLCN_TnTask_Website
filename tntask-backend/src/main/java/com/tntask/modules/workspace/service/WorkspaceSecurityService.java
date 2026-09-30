@@ -1,0 +1,55 @@
+package com.tntask.modules.workspace.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.modules.workspace.entity.MemberStatus;
+import com.tntask.modules.workspace.entity.WorkspaceMember;
+import com.tntask.modules.workspace.entity.WorkspaceRole;
+import com.tntask.modules.workspace.repository.WorkspaceMemberRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class WorkspaceSecurityService {
+
+    private final WorkspaceMemberRepository workspaceMemberRepository;
+
+    /**
+     * BR-ACL-02: Kiểm tra người dùng có phải là thành viên ACTIVE trong Workspace hay không.
+     */
+    public WorkspaceMember requireActiveMember(UUID workspaceId, UUID userId) {
+        return workspaceMemberRepository.findByWorkspaceIdAndUserIdAndStatus(workspaceId, userId, MemberStatus.ACTIVE)
+                .orElseThrow(() -> new AppException("Bạn không phải là thành viên của Không gian làm việc này", HttpStatus.FORBIDDEN));
+    }
+
+    /**
+     * Kiểm tra quyền OWNER hoặc PROJECT_MANAGER.
+     */
+    public WorkspaceMember requireOwnerOrManager(UUID workspaceId, UUID userId) {
+        WorkspaceMember member = requireActiveMember(workspaceId, userId);
+        if (member.getRole() != WorkspaceRole.OWNER && member.getRole() != WorkspaceRole.PROJECT_MANAGER) {
+            throw new AppException("Chỉ Trưởng dự án hoặc Chủ sở hữu mới có quyền thực hiện thao tác này", HttpStatus.FORBIDDEN);
+        }
+        return member;
+    }
+
+    /**
+     * BR-WS-01 / BR-WS-02 / BR-WS-04: Yêu cầu quyền OWNER duy nhất.
+     */
+    public WorkspaceMember requireOwner(UUID workspaceId, UUID userId) {
+        WorkspaceMember member = requireActiveMember(workspaceId, userId);
+        if (member.getRole() != WorkspaceRole.OWNER) {
+            throw new AppException("Chỉ Chủ sở hữu (Owner) mới có quyền thực hiện thao tác này", HttpStatus.FORBIDDEN);
+        }
+        return member;
+    }
+
+    public WorkspaceRole getRole(UUID workspaceId, UUID userId) {
+        return workspaceMemberRepository.findByWorkspaceIdAndUserIdAndStatus(workspaceId, userId, MemberStatus.ACTIVE)
+                .map(WorkspaceMember::getRole)
+                .orElse(null);
+    }
+}

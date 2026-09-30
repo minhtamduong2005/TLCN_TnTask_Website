@@ -1,0 +1,21 @@
+{
+  "actions": {
+    "markAsDone": "Mark as Done",
+    "editTask": "Edit Task",
+    "deleteTask": "Delete Task",
+    "assignMember": "Assign Member"
+  },
+  "status": {
+    "todo": "To Do",
+    "in_progress": "In Progress",
+    "review": "In Review",
+    "done": "Done",
+    "blocked": "Blocked"
+  },
+  "priority": {
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "urgent": "Urgent"
+  }
+}

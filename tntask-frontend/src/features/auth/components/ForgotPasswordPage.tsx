@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { Header } from '@/shared/components/Header';
 import { Footer } from '@/shared/components/Footer';
 
 export const ForgotPasswordPage: React.FC = () => {
+  const { t } = useTranslation(['auth', 'common']);
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [feedbackSent, setFeedbackSent] = useState(false);
@@ -39,11 +41,13 @@ export const ForgotPasswordPage: React.FC = () => {
               {/* Header Typography */}
               <div className="flex flex-col items-center text-center mb-space-lg">
                 <span className="text-label-sm text-secondary uppercase tracking-widest mb-space-xs font-medium">
-                  Khôi phục truy cập
+                  {t('auth:forgotPassword.title', 'Khôi phục mật khẩu')}
                 </span>
-                <h1 className="text-headline-md text-on-surface font-normal">Đặt lại mật khẩu</h1>
+                <h1 className="text-headline-md text-on-surface font-normal">
+                  {t('auth:forgotPassword.title', 'Đặt lại mật khẩu')}
+                </h1>
                 <p className="text-body-sm text-on-surface-variant mt-space-xs leading-relaxed max-w-[340px]">
-                  Nhập địa chỉ email của bạn để nhận liên kết khôi phục tài khoản.
+                  {t('auth:forgotPassword.subtitle', 'Nhập email của bạn để nhận liên kết đặt lại mật khẩu')}
                 </p>
               </div>
 
@@ -54,8 +58,7 @@ export const ForgotPasswordPage: React.FC = () => {
                     className="text-label-md text-on-surface-variant flex items-center justify-between"
                     htmlFor="recovery-email"
                   >
-                    <span>Email đăng ký</span>
-                    <span className="text-label-sm text-outline">Bắt buộc</span>
+                    <span>{t('auth:forgotPassword.emailLabel', 'Địa chỉ Email')}</span>
                   </label>
                   <div className="relative flex items-center">
                     <span className="material-symbols-outlined absolute left-space-md text-outline text-[18px] pointer-events-none">
@@ -67,7 +70,7 @@ export const ForgotPasswordPage: React.FC = () => {
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@company.com"
+                      placeholder={t('auth:forgotPassword.emailPlaceholder', 'name@company.com')}
                       className="w-full h-11 pl-11 pr-space-md bg-surface rounded text-on-surface text-body-md border border-outline-variant/60 placeholder:text-outline/70 focus:outline-none focus:bg-surface-container-low focus:border-primary-container transition-colors"
                     />
                   </div>
@@ -80,11 +83,8 @@ export const ForgotPasswordPage: React.FC = () => {
                       check_circle
                     </span>
                     <div className="flex flex-col text-left">
-                      <span className="text-label-md text-primary font-medium">
-                        Đã gửi thư hướng dẫn
-                      </span>
                       <p className="text-body-sm text-on-surface-variant mt-0.5">
-                        Vui lòng kiểm tra hộp thư đến và làm theo hướng dẫn để tạo mật khẩu mới.
+                        {t('auth:forgotPassword.success', 'Liên kết đặt lại mật khẩu đã được gửi đến email của bạn nếu tài khoản tồn tại.')}
                       </p>
                     </div>
                   </div>
@@ -103,16 +103,11 @@ export const ForgotPasswordPage: React.FC = () => {
                       <span className="material-symbols-outlined text-[16px] animate-spin">
                         progress_activity
                       </span>
-                      <span>Đang gửi thư...</span>
-                    </>
-                  ) : feedbackSent ? (
-                    <>
-                      <span>Gửi lại liên kết</span>
-                      <span className="material-symbols-outlined text-[16px]">refresh</span>
+                      <span>{t('auth:forgotPassword.submitting', 'Đang gửi yêu cầu...')}</span>
                     </>
                   ) : (
                     <>
-                      <span>Gửi liên kết khôi phục</span>
+                      <span>{t('auth:forgotPassword.submitButton', 'Gửi liên kết khôi phục')}</span>
                       <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
                     </>
                   )}
@@ -126,7 +121,7 @@ export const ForgotPasswordPage: React.FC = () => {
                   className="text-label-md text-primary hover:text-on-primary-fixed-variant transition-colors inline-flex items-center gap-1.5 py-1 px-2 rounded hover:bg-surface-container"
                 >
                   <span className="material-symbols-outlined text-[16px]">west</span>
-                  <span>Quay lại đăng nhập</span>
+                  <span>{t('auth:forgotPassword.backToSignIn', 'Quay lại đăng nhập')}</span>
                 </Link>
               </div>
             </div>

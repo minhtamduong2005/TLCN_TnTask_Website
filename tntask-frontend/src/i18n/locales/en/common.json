@@ -1,0 +1,42 @@
+{
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "create": "Create",
+    "back": "Back",
+    "backHome": "Home",
+    "confirm": "Confirm",
+    "close": "Close",
+    "search": "Search...",
+    "filter": "Filter",
+    "loading": "Loading...",
+    "submitting": "Processing...",
+    "markAsDone": "Mark as Done"
+  },
+  "language": {
+    "selectTitle": "Choose your language",
+    "selectDescription": "Please select your preferred display language for the best TnTask experience.",
+    "vi": "Tiếng Việt",
+    "en": "English",
+    "continue": "Continue"
+  },
+  "nav": {
+    "home": "Home",
+    "workspace": "Workspace",
+    "projects": "Projects",
+    "tasks": "Tasks",
+    "kanban": "Kanban Board",
+    "chat": "Chat",
+    "meetings": "Meetings",
+    "aiAssistant": "AI Assistant",
+    "notifications": "Notifications",
+    "settings": "Settings",
+    "logout": "Log out"
+  },
+  "errors": {
+    "generic": "An unexpected error occurred. Please try again later.",
+    "network": "Network connection error. Please check your connection."
+  }
+}

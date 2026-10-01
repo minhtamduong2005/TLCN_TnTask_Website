@@ -132,7 +132,7 @@ export const ForgotPasswordPage: React.FC = () => {
                 <span className="material-symbols-outlined text-[14px] text-outline">
                   support_agent
                 </span>
-                <span>Hỗ trợ kỹ thuật:</span>
+                <span>{t('auth:forgotPassword.support', 'Hỗ trợ kỹ thuật:')}</span>
                 <a
                   className="text-primary hover:underline underline-offset-4"
                   href="mailto:support@tntask.dev"
@@ -141,8 +141,10 @@ export const ForgotPasswordPage: React.FC = () => {
                 </a>
               </div>
               <p className="text-body-sm text-outline/80 max-w-[280px]">
-                Nếu bạn không còn quyền truy cập email, hãy liên hệ bảo mật nội bộ để xác minh danh
-                tính.
+                {t(
+                  'auth:forgotPassword.supportNote',
+                  'Nếu bạn không còn quyền truy cập email, hãy liên hệ bảo mật nội bộ để xác minh danh tính.'
+                )}
               </p>
             </div>
           </div>

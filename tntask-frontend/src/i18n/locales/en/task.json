@@ -1,5 +1,7 @@
 {
   "actions": {
+    "newTask": "New Task",
+    "addTask": "Add Task",
     "markAsDone": "Mark as Done",
     "editTask": "Edit Task",
     "deleteTask": "Delete Task",
@@ -16,6 +18,24 @@
     "low": "Low",
     "medium": "Medium",
     "high": "High",
-    "urgent": "Urgent"
+    "urgent": "Urgent",
+    "high_focus": "High Focus",
+    "research": "Research",
+    "quality": "Quality",
+    "a11y": "A11y",
+    "standard": "Standard"
+  },
+  "modal": {
+    "newTitle": "Add New Task",
+    "titleLabel": "Task Title",
+    "titlePlaceholder": "e.g. Complete system architecture documentation",
+    "priorityLabel": "Priority",
+    "categoryLabel": "Project / Category",
+    "timeLabel": "Estimated Time",
+    "timePlaceholder": "e.g. 3:00 PM or Today",
+    "submit": "Create Task"
+  },
+  "empty": {
+    "noTasksFound": "No tasks found matching keyword."
   }
 }

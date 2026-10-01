@@ -10,10 +10,15 @@
     "confirm": "Confirm",
     "close": "Close",
     "search": "Search...",
+    "searchPlaceholder": "Search tasks, documents (⌘K)...",
     "filter": "Filter",
     "loading": "Loading...",
     "submitting": "Processing...",
-    "markAsDone": "Mark as Done"
+    "markAsDone": "Mark as Done",
+    "login": "Sign in",
+    "register": "Register",
+    "join": "Join",
+    "notes": "Notes"
   },
   "language": {
     "selectTitle": "Choose your language",
@@ -22,18 +27,31 @@
     "en": "English",
     "continue": "Continue"
   },
+  "user": {
+    "guest": "Guest",
+    "notLoggedIn": "Not logged in"
+  },
   "nav": {
     "home": "Home",
+    "overview": "Overview",
     "workspace": "Workspace",
     "projects": "Projects",
     "tasks": "Tasks",
     "kanban": "Kanban Board",
     "chat": "Chat",
+    "notesAndChat": "Notes & Chat",
     "meetings": "Meetings",
     "aiAssistant": "AI Assistant",
     "notifications": "Notifications",
     "settings": "Settings",
     "logout": "Log out"
+  },
+  "footer": {
+    "copyright": "© 2025 TnTask Inc.",
+    "tagline": "Mindful task architecture.",
+    "privacy": "Privacy",
+    "terms": "Terms",
+    "security": "Security"
   },
   "errors": {
     "generic": "An unexpected error occurred. Please try again later.",

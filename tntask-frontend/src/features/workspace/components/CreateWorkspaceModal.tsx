@@ -42,7 +42,7 @@ export const CreateWorkspaceModal: React.FC<CreateWorkspaceModalProps> = ({
       onSuccess?.(created.id);
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Không thể tạo không gian làm việc');
+      setError(err.message || t('workspace:createModal.createError', 'Không thể tạo không gian làm việc'));
     } finally {
       setIsLoading(false);
     }

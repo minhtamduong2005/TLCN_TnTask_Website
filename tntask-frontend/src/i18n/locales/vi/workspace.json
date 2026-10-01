@@ -4,7 +4,13 @@
   "empty": {
     "title": "Chưa có Không gian làm việc",
     "subtitle": "Bạn chưa tham gia Không gian làm việc nào. Hãy tạo một Không gian làm việc mới để bắt đầu quản lý dự án cùng đội ngũ.",
+    "description": "Bạn chưa thuộc không gian làm việc nào. Hãy tạo mới để tổ chức các dự án và mời đồng đội cùng làm việc.",
     "createButton": "Tạo Không gian làm việc đầu tiên"
+  },
+  "guestBanner": {
+    "message": "Bạn đang trải nghiệm TnTask ở chế độ Khách. Hãy đăng nhập để lưu trữ dữ liệu an toàn trên hệ thống.",
+    "login": "Đăng nhập ngay",
+    "register": "Đăng ký tài khoản"
   },
   "switcher": {
     "current": "Hiện tại",
@@ -18,6 +24,16 @@
       "PROJECT_MEMBER": "Thành viên"
     }
   },
+  "status": {
+    "ACTIVE": "Đang hoạt động",
+    "REMOVED": "Đã rời nhóm"
+  },
+  "invitationStatus": {
+    "PENDING": "Đang chờ",
+    "ACCEPTED": "Đã tham gia",
+    "REJECTED": "Đã từ chối",
+    "EXPIRED": "Đã hết hạn"
+  },
   "createModal": {
     "title": "Tạo Không gian làm việc mới",
     "subtitle": "Khởi tạo môi trường làm việc tập trung cho các dự án của đội ngũ bạn",
@@ -27,7 +43,8 @@
     "descriptionPlaceholder": "Mục tiêu và phạm vi làm việc của nhóm...",
     "submit": "Tạo Không gian làm việc",
     "submitting": "Đang khởi tạo...",
-    "success": "Tạo Không gian làm việc thành công!"
+    "success": "Tạo Không gian làm việc thành công!",
+    "createError": "Không thể tạo không gian làm việc"
   },
   "settings": {
     "title": "Cài đặt Không gian làm việc",
@@ -40,6 +57,7 @@
     },
     "general": {
       "header": "Thông tin cơ bản",
+      "createdAt": "Được tạo ngày:",
       "save": "Lưu thay đổi",
       "saving": "Đang lưu...",
       "success": "Cập nhật thông tin thành công!",
@@ -49,7 +67,10 @@
       "deleteButton": "Xóa Không gian làm việc",
       "confirmDeleteTitle": "Xác nhận xóa Không gian làm việc",
       "confirmDeleteDesc": "Vui lòng nhập chính xác tên Không gian làm việc '{{name}}' để xác nhận xóa:",
-      "confirmDeleteButton": "Tôi hiểu rủi ro, hãy xóa"
+      "confirmDeleteButton": "Tôi hiểu rủi ro, hãy xóa",
+      "deleting": "Đang xóa...",
+      "updateError": "Lỗi khi lưu thông tin",
+      "deleteError": "Không thể xóa Không gian làm việc"
     },
     "members": {
       "header": "Danh sách thành viên",
@@ -65,7 +86,10 @@
       "leaveWorkspace": "Rời khỏi không gian làm việc",
       "confirmRemove": "Bạn có chắc muốn loại bỏ thành viên này khỏi Không gian làm việc?",
       "confirmLeave": "Bạn có chắc chắn muốn rời khỏi Không gian làm việc này?",
-      "empty": "Không tìm thấy thành viên nào phù hợp"
+      "empty": "Không tìm thấy thành viên nào phù hợp",
+      "changeRoleError": "Không thể đổi vai trò",
+      "removeMemberError": "Không thể loại bỏ thành viên",
+      "leaveError": "Không thể rời khỏi Không gian làm việc"
     },
     "invitations": {
       "header": "Lời mời tham gia đang chờ",
@@ -73,6 +97,7 @@
       "thRole": "Vai trò dự kiến",
       "thInvitedBy": "Người mời",
       "thExpiresAt": "Hạn hiệu lực",
+      "thLink": "Liên kết",
       "copyLink": "Sao chép liên kết",
       "copied": "Đã sao chép!",
       "empty": "Hiện không có lời mời nào đang chờ xử lý"
@@ -86,7 +111,12 @@
     "roleLabel": "Vai trò dự kiến",
     "submit": "Gửi lời mời",
     "submitting": "Đang gửi...",
-    "success": "Đã tạo và gửi lời mời thành công!"
+    "success": "Đã tạo và gửi lời mời thành công!",
+    "directLinkNotice": "Liên kết chấp nhận lời mời trực tiếp:",
+    "emailNotice": "Email nhận lời mời:",
+    "memberRoleDesc": "Tham gia thực hiện công việc",
+    "managerRoleDesc": "Quản lý dự án & mời thành viên",
+    "inviteError": "Không thể gửi lời mời"
   },
   "invitationsBanner": {
     "title": "Bạn có lời mời tham gia Không gian làm việc!",
@@ -94,5 +124,37 @@
     "accept": "Chấp nhận",
     "reject": "Từ chối",
     "accepting": "Đang tham gia..."
+  },
+  "home": {
+    "calmTag": "Không gian làm việc tĩnh lặng · TnTask Platform",
+    "calmTagAuth": "Quiet Architecture · Sprint 24",
+    "greetingAuth": "Chào buổi sáng, {{name}}.",
+    "greetingGuest": "Chào mừng bạn đến với TnTask.",
+    "subGreetingAuth": "Thứ Ba, 14 tháng 11 · Lộ trình hôm nay sẵn sàng để bàn giao thiết kế.",
+    "subGreetingGuest": "Nền tảng quản lý tác vụ tinh gọn và tĩnh lặng cho kỹ sư phần mềm. Đăng nhập để bắt đầu đồng bộ công việc của bạn.",
+    "stats": {
+      "immediateFocus": "Tiêu điểm trước mắt",
+      "tasksDueBeforeSunset": "Tác vụ cần xong trước hoàng hôn",
+      "activeScope": "Phạm vi hiện tại",
+      "allocatedInSprint": "Phân bổ trong sprint 24",
+      "teamSync": "Đồng bộ nhóm",
+      "collaborativeSessions": "Phiên làm việc cộng tác"
+    },
+    "quote": "“Cấu trúc không phải là sự giam cầm; đó là không gian để những suy nghĩ sáng suốt xuất hiện tự nhiên.”",
+    "sanctuaryWorkspace": "Không gian làm việc tĩnh lặng — Studio 03",
+    "focusPreserved": "3 giờ tập trung không ngắt quãng được duy trì",
+    "focusForToday": "Tiêu điểm hôm nay",
+    "remaining": "còn lại",
+    "pacingOnTrack": "Tiến độ đúng hạn. Không có trở ngại nào được ghi nhận trong cuộc họp standup.",
+    "moments": "Thời khắc",
+    "today": "Hôm nay",
+    "join": "Tham gia",
+    "notes": "Ghi chú",
+    "tomorrowGlance": "Xem nhanh ngày mai",
+    "eventsCount": "{{count}} sự kiện",
+    "weeklyTheme": "Chủ đề tuần",
+    "clarityOverVelocity": "Rõ ràng hơn Tốc độ",
+    "clarityDesc": "Bảo vệ khoảng thời gian làm việc tập trung cao độ. Dành các cuộc trao đổi vào buổi chiều để giữ buổi sáng thông suốt.",
+    "curatedBy": "Được tuyển chọn bởi Trưởng nhóm Kỹ thuật"
   }
 }

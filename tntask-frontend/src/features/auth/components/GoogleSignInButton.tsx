@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 interface GoogleSignInButtonProps {
   onSuccess: (idToken: string) => void;
@@ -17,6 +18,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   onError,
   disabled = false,
 }) => {
+  const { t } = useTranslation('auth');
   const buttonRef = useRef<HTMLDivElement>(null);
   const [isGsiLoaded, setIsGsiLoaded] = useState(false);
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
@@ -33,7 +35,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
               if (response.credential) {
                 onSuccess(response.credential);
               } else {
-                onError?.('Không nhận được thông tin xác thực từ Google');
+                onError?.(t('signIn.googleFailed', 'Không nhận được thông tin xác thực từ Google'));
               }
             },
           });
@@ -71,7 +73,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
     return () => {
       if (checkInterval) clearInterval(checkInterval);
     };
-  }, [googleClientId, onSuccess, onError]);
+  }, [googleClientId, onSuccess, onError, t]);
 
   const handleManualClick = () => {
     if (!googleClientId || googleClientId === 'YOUR_GOOGLE_CLIENT_ID') {
@@ -81,7 +83,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
     if (window.google?.accounts?.id) {
       window.google.accounts.id.prompt();
     } else {
-      onError?.('Google Identity Services đang được tải, vui lòng thử lại sau giây lát');
+      onError?.(t('signIn.googleFailed', 'Google Identity Services đang được tải, vui lòng thử lại sau giây lát'));
     }
   };
 
@@ -119,7 +121,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
               fill="#EA4335"
             />
           </svg>
-          <span>Tiếp tục với Google</span>
+          <span>{t('signIn.continueWithGoogle', 'Tiếp tục với Google')}</span>
         </button>
       )}
     </div>

@@ -11,7 +11,7 @@ interface WorkspaceSwitcherProps {
 export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({ className = '' }) => {
   const { t } = useTranslation(['workspace', 'common']);
   const navigate = useNavigate();
-  const { workspaces, activeWorkspace, setActiveWorkspaceId } = useWorkspace();
+  const { workspaces, activeWorkspace, setActiveWorkspaceId, isManager } = useWorkspace();
 
   const [isOpen, setIsOpen] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -134,7 +134,7 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({ className 
             <div className="my-1 border-t border-outline-variant/30"></div>
 
             {/* Actions */}
-            {activeWorkspace && (
+            {activeWorkspace && isManager && (
               <button
                 type="button"
                 onClick={() => {

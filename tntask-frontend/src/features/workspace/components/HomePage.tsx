@@ -1,3 +1,4 @@
+
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -23,50 +24,80 @@ interface TaskItem {
 const initialTasks: TaskItem[] = [
   {
     id: 'task-1',
-    title: 'Refine typography scale tokens & line-height harmonies',
+    title: 'Thiết kế luồng xác thực bảo mật với JWT & HttpOnly Cookie',
     tag: 'High Focus',
     tagType: 'focus',
-    time: '11:30 AM',
-    category: 'System Core',
-    assignedTo: 'Assigned to You',
-    completed: false,
+    time: '10:00 AM',
+    category: 'Security',
+    assignedTo: 'Admin TnTask, Alex Chen',
+    completed: true,
   },
   {
     id: 'task-2',
-    title: 'Synthesize qualitative interview recordings with product leads',
-    tag: 'Research',
-    tagType: 'research',
-    time: '1:15 PM',
-    category: 'Discovery',
-    assignedTo: 'Elena R., Alex C.',
-    completed: false,
+    title: 'Đồng bộ hóa đa ngôn ngữ i18n cho toàn bộ Frontend',
+    tag: 'High Focus',
+    tagType: 'focus',
+    time: '11:30 AM',
+    category: 'Frontend',
+    assignedTo: 'Dương Minh Tâm',
+    completed: true,
   },
   {
     id: 'task-3',
-    title: 'Prepare cross-browser visual review for release candidate 1.4',
-    tag: 'Quality',
-    tagType: 'quality',
-    time: '4:00 PM',
-    category: 'Web App',
-    assignedTo: 'Dev Team',
+    title: 'Áp dụng Motion Design Skills & Easing Curve vào Task List',
+    tag: 'High Focus',
+    tagType: 'focus',
+    time: '02:00 PM',
+    category: 'UI/UX',
+    assignedTo: 'Elena Rostova, Bạn',
     completed: false,
   },
   {
     id: 'task-4',
-    title: 'Audit contrast ratios across dark mode surfaces and floating menus',
+    title: 'Tối ưu hóa chỉ mục PostgreSQL & Cấu hình Docker port 5433',
+    tag: 'Research',
+    tagType: 'research',
+    time: '03:15 PM',
+    category: 'Database',
+    assignedTo: 'Alex Chen',
+    completed: false,
+  },
+  {
+    id: 'task-5',
+    title: 'Kiểm thử bảo mật phân quyền Workspace Member RBAC',
+    tag: 'Quality',
+    tagType: 'quality',
+    time: '04:30 PM',
+    category: 'QA',
+    assignedTo: 'Sarah Jenkins',
+    completed: false,
+  },
+  {
+    id: 'task-6',
+    title: 'Kiểm tra tỷ lệ tương phản chuẩn A11y trên Dark Mode',
     tag: 'A11y',
     tagType: 'a11y',
-    time: '5:30 PM',
+    time: '05:30 PM',
     category: 'Standards',
-    assignedTo: 'Assigned to You',
+    assignedTo: 'Elena Rostova',
+    completed: false,
+  },
+  {
+    id: 'task-7',
+    title: 'Tích hợp Gemini 1.5 Flash trích xuất Action Items từ cuộc họp',
+    tag: 'Research',
+    tagType: 'research',
+    time: 'Tomorrow',
+    category: 'AI Labs',
+    assignedTo: 'Admin TnTask',
     completed: false,
   },
 ];
 
 export const HomePage: React.FC = () => {
-  const { t } = useTranslation(['workspace', 'common']);
+  const { t } = useTranslation(['workspace', 'common', 'task']);
   const navigate = useNavigate();
-  const { activeWorkspace, workspaces, isLoading: isLoadingWorkspaces } = useWorkspace();
+  const { activeWorkspace, workspaces, isLoading: isLoadingWorkspaces, isManager } = useWorkspace();
   const [isCreateWsModalOpen, setIsCreateWsModalOpen] = useState(false);
 
   const [activeNav, setActiveNav] = useState<'overview' | 'tasks' | 'board' | 'notes-and-chat' | 'meetings'>('overview');
@@ -205,9 +236,8 @@ export const HomePage: React.FC = () => {
 
       {/* Aside Sidebar */}
       <aside
-        className={`fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col justify-between p-space-md transition-transform duration-300 ease-in-out ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-        } border-r border-outline-variant/30`}
+        className={`fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col justify-between p-space-md transition-transform duration-300 ease-in-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          } border-r border-outline-variant/30`}
       >
         <div className="flex flex-col gap-space-lg">
           {/* Logo & Workspace Selector */}
@@ -236,14 +266,13 @@ export const HomePage: React.FC = () => {
                   setActiveNav('overview');
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${
-                  activeNav === 'overview'
+                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'overview'
                     ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
                     : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-                }`}
+                  }`}
               >
                 <span className="material-symbols-outlined text-[18px]">space_dashboard</span>
-                <span className="font-body-sm text-body-sm">Overview</span>
+                <span className="font-body-sm text-body-sm">{t('common:nav.overview', 'Overview')}</span>
               </button>
 
               <button
@@ -252,14 +281,13 @@ export const HomePage: React.FC = () => {
                   setActiveNav('tasks');
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${
-                  activeNav === 'tasks'
+                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'tasks'
                     ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
                     : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-                }`}
+                  }`}
               >
                 <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                <span className="font-body-sm text-body-sm">Tasks</span>
+                <span className="font-body-sm text-body-sm">{t('common:nav.tasks', 'Tasks')}</span>
                 {remainingCount > 0 && (
                   <span className="ml-auto text-[10px] px-1.5 py-0.2 rounded-full bg-surface-container-highest text-on-surface-variant font-medium">
                     {remainingCount}
@@ -273,14 +301,13 @@ export const HomePage: React.FC = () => {
                   setActiveNav('board');
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${
-                  activeNav === 'board'
+                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'board'
                     ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
                     : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-                }`}
+                  }`}
               >
                 <span className="material-symbols-outlined text-[18px]">view_kanban</span>
-                <span className="font-body-sm text-body-sm">Board</span>
+                <span className="font-body-sm text-body-sm">{t('common:nav.kanban', 'Board')}</span>
               </button>
 
               <button
@@ -289,14 +316,13 @@ export const HomePage: React.FC = () => {
                   setActiveNav('notes-and-chat');
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${
-                  activeNav === 'notes-and-chat'
+                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'notes-and-chat'
                     ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
                     : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-                }`}
+                  }`}
               >
                 <span className="material-symbols-outlined text-[18px]">chat_bubble_outline</span>
-                <span className="font-body-sm text-body-sm">Notes & Chat</span>
+                <span className="font-body-sm text-body-sm">{t('common:nav.notesAndChat', 'Notes & Chat')}</span>
               </button>
 
               <button
@@ -305,15 +331,28 @@ export const HomePage: React.FC = () => {
                   setActiveNav('meetings');
                   setSidebarOpen(false);
                 }}
-                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${
-                  activeNav === 'meetings'
+                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'meetings'
                     ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
                     : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-                }`}
+                  }`}
               >
                 <span className="material-symbols-outlined text-[18px]">calendar_today</span>
-                <span className="font-body-sm text-body-sm">Meetings</span>
+                <span className="font-body-sm text-body-sm">{t('common:nav.meetings', 'Meetings')}</span>
               </button>
+
+              {isManager && (
+                <>
+                  <div className="my-2 border-t border-outline-variant/20" />
+                  <Link
+                    to="/workspace/settings"
+                    onClick={() => setSidebarOpen(false)}
+                    className="w-full flex items-center gap-space-sm px-space-sm py-2 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors text-left motion-press"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">settings</span>
+                    <span className="font-body-sm text-body-sm">{t('workspace:settings.title', 'Cài đặt Workspace')}</span>
+                  </Link>
+                </>
+              )}
             </nav>
           </div>
 
@@ -340,27 +379,35 @@ export const HomePage: React.FC = () => {
                   )}
                 </div>
                 <span
-                  className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ${
-                    currentUser ? 'bg-primary' : 'bg-outline-variant'
-                  } ring-2 ring-surface-container-low`}
+                  className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full ${currentUser ? 'bg-primary' : 'bg-outline-variant'
+                    } ring-2 ring-surface-container-low`}
                 />
               </div>
               <div className="flex flex-col text-left">
                 <span className="font-body-sm text-body-sm text-on-surface leading-tight font-medium truncate max-w-[130px]">
-                  {currentUser ? currentUser.fullName : 'Khách vãng lai'}
+                  {currentUser ? currentUser.fullName : t('common:user.guest', 'Khách vãng lai')}
                 </span>
                 <span className="font-label-sm text-label-sm text-outline truncate max-w-[130px]">
-                  {currentUser ? currentUser.email : 'Chưa đăng nhập'}
+                  {currentUser ? currentUser.email : t('common:user.notLoggedIn', 'Chưa đăng nhập')}
                 </span>
               </div>
             </div>
 
             <div className="flex items-center gap-0.5">
+              {isManager && (
+                <Link
+                  to="/workspace/settings"
+                  title={t('workspace:settings.title', 'Cài đặt Không gian làm việc')}
+                  className="text-outline hover:text-on-surface transition-colors p-1 rounded"
+                >
+                  <span className="material-symbols-outlined text-[18px]">settings</span>
+                </Link>
+              )}
               {currentUser ? (
                 <button
                   type="button"
                   onClick={handleLogout}
-                  title="Đăng xuất"
+                  title={t('common:nav.logout', 'Đăng xuất')}
                   className="text-outline hover:text-error transition-colors p-1 rounded"
                 >
                   <span className="material-symbols-outlined text-[18px]">logout</span>
@@ -368,7 +415,7 @@ export const HomePage: React.FC = () => {
               ) : (
                 <Link
                   to="/login"
-                  title="Đăng nhập"
+                  title={t('common:actions.login', 'Đăng nhập')}
                   className="text-outline hover:text-primary transition-colors p-1 rounded"
                 >
                   <span className="material-symbols-outlined text-[18px]">login</span>
@@ -404,9 +451,20 @@ export const HomePage: React.FC = () => {
 
             {/* Breadcrumb Path */}
             <div className="hidden sm:flex items-center text-outline font-label-md text-label-md gap-1.5">
-              <span className="hover:text-on-surface cursor-pointer transition-colors font-medium">
-                {activeWorkspace?.name || t('workspace:title', 'Không gian làm việc')}
-              </span>
+              {isManager ? (
+                <Link
+                  to="/workspace/settings"
+                  title={t('workspace:settings.title', 'Cài đặt Không gian làm việc')}
+                  className="hover:text-primary transition-colors font-medium flex items-center gap-1 group"
+                >
+                  <span>{activeWorkspace?.name || t('workspace:title', 'Không gian làm việc')}</span>
+                  <span className="material-symbols-outlined text-[15px] opacity-60 group-hover:opacity-100">settings</span>
+                </Link>
+              ) : (
+                <span className="text-on-surface font-medium">
+                  {activeWorkspace?.name || t('workspace:title', 'Không gian làm việc')}
+                </span>
+              )}
               <span>/</span>
               <span className="text-on-surface font-medium capitalize">{activeNav}</span>
             </div>
@@ -421,7 +479,7 @@ export const HomePage: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm kiếm tác vụ, tài liệu (⌘K)..."
+                placeholder={t('common:actions.searchPlaceholder', 'Tìm kiếm tác vụ, tài liệu (⌘K)...')}
                 className="w-48 sm:w-72 md:w-80 h-9 pl-9 pr-3 bg-surface-container-low/70 rounded text-on-surface placeholder:text-outline font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-high transition-colors border border-transparent focus:border-outline-variant/40"
               />
               {searchQuery && (
@@ -447,11 +505,22 @@ export const HomePage: React.FC = () => {
               className="flex items-center gap-1.5 h-8 px-3 bg-primary text-on-primary rounded font-label-md text-label-md hover:bg-primary-container transition-all motion-press shadow-2xs"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
-              <span className="hidden sm:inline">New Task</span>
+              <span className="hidden sm:inline">{t('task:actions.newTask', 'New Task')}</span>
             </button>
 
             {currentUser ? (
               <>
+                {/* Settings Gear Button */}
+                {isManager && (
+                  <Link
+                    to="/workspace/settings"
+                    title={t('workspace:settings.title', 'Cài đặt Không gian làm việc')}
+                    className="w-8 h-8 flex items-center justify-center rounded text-outline hover:text-on-surface hover:bg-surface-container transition-colors motion-press"
+                  >
+                    <span className="material-symbols-outlined text-[20px]">settings</span>
+                  </Link>
+                )}
+
                 {/* Notification Bell */}
                 <button
                   type="button"
@@ -492,6 +561,16 @@ export const HomePage: React.FC = () => {
                       </div>
 
                       <div className="py-1">
+                        {isManager && (
+                          <Link
+                            to="/workspace/settings"
+                            onClick={() => setUserMenuOpen(false)}
+                            className="flex items-center gap-2 px-4 py-2 text-body-sm text-on-surface hover:bg-surface-container transition-colors"
+                          >
+                            <span className="material-symbols-outlined text-[18px] text-primary">settings</span>
+                            <span>{t('workspace:settings.title', 'Cài đặt Workspace')}</span>
+                          </Link>
+                        )}
                         <Link
                           to="/login"
                           onClick={() => setUserMenuOpen(false)}
@@ -565,7 +644,7 @@ export const HomePage: React.FC = () => {
                       info
                     </span>
                     <span className="font-body-sm text-body-sm text-on-surface">
-                      Bạn đang trải nghiệm <strong>TnTask</strong> ở chế độ Khách. Hãy đăng nhập để lưu trữ dữ liệu an toàn trên hệ thống.
+                      {t('workspace:guestBanner.message', 'Bạn đang trải nghiệm TnTask ở chế độ Khách. Hãy đăng nhập để lưu trữ dữ liệu an toàn trên hệ thống.')}
                     </span>
                   </div>
                   <div className="flex items-center gap-space-xs shrink-0">
@@ -573,13 +652,13 @@ export const HomePage: React.FC = () => {
                       to="/login"
                       className="px-3 py-1 bg-primary text-on-primary text-label-sm rounded hover:bg-primary-container transition-all motion-press"
                     >
-                      Đăng nhập ngay
+                      {t('workspace:guestBanner.login', 'Đăng nhập ngay')}
                     </Link>
                     <Link
                       to="/register"
                       className="px-3 py-1 bg-surface-container-high text-on-surface text-label-sm rounded hover:bg-surface-container transition-all motion-press"
                     >
-                      Đăng ký tài khoản
+                      {t('workspace:guestBanner.register', 'Đăng ký tài khoản')}
                     </Link>
                   </div>
                 </div>
@@ -610,7 +689,7 @@ export const HomePage: React.FC = () => {
                     className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-on-primary font-label-md text-label-md rounded-xl hover:bg-primary-container transition-all motion-press shrink-0 shadow-2xs"
                   >
                     <span className="material-symbols-outlined text-[18px]">add</span>
-                    <span>{t('workspace:modal.createTitle', 'Tạo không gian làm việc')}</span>
+                    <span>{t('workspace:createModal.title', 'Tạo không gian làm việc')}</span>
                   </button>
                 </div>
               )}
@@ -620,18 +699,29 @@ export const HomePage: React.FC = () => {
                 <div className="flex items-center gap-space-sm mb-space-xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse-subtle"></span>
                   <span className="font-label-md text-label-md text-outline uppercase tracking-wider font-medium">
-                    {currentUser ? 'Quiet Architecture · Sprint 24' : 'Không gian làm việc tĩnh lặng · TnTask Platform'}
+                    {currentUser
+                      ? t('workspace:home.calmTagAuth', 'Quiet Architecture · Sprint 24')
+                      : t('workspace:home.calmTag', 'Không gian làm việc tĩnh lặng · TnTask Platform')}
                   </span>
                 </div>
                 <h1 className="font-headline-xl text-headline-xl text-primary font-normal tracking-normal leading-normal">
                   {currentUser
-                    ? `Good morning, ${currentUser.fullName.split(' ')[0]}.`
-                    : 'Chào mừng bạn đến với TnTask.'}
+                    ? t('workspace:home.greetingAuth', {
+                      name: currentUser.fullName.split(' ')[0],
+                      defaultValue: `Good morning, ${currentUser.fullName.split(' ')[0]}.`,
+                    })
+                    : t('workspace:home.greetingGuest', 'Chào mừng bạn đến với TnTask.')}
                 </h1>
                 <p className="font-body-lg text-body-lg text-on-surface-variant mt-1 font-light">
                   {currentUser
-                    ? 'Tuesday, November 14 · You have a clear path to wrap up the design handoff today.'
-                    : 'Nền tảng quản lý tác vụ tinh gọn và tĩnh lặng cho kỹ sư phần mềm. Đăng nhập để bắt đầu đồng bộ công việc của bạn.'}
+                    ? t(
+                      'workspace:home.subGreetingAuth',
+                      'Tuesday, November 14 · You have a clear path to wrap up the design handoff today.'
+                    )
+                    : t(
+                      'workspace:home.subGreetingGuest',
+                      'Nền tảng quản lý tác vụ tinh gọn và tĩnh lặng cho kỹ sư phần mềm. Đăng nhập để bắt đầu đồng bộ công việc của bạn.'
+                    )}
                 </p>
               </section>
 
@@ -640,14 +730,14 @@ export const HomePage: React.FC = () => {
                 {/* Immediate Focus */}
                 <div className="flex flex-col gap-1 p-space-lg rounded-xl bg-surface-container-lowest/60 border border-outline-variant/20 hover:border-outline-variant/40 motion-card shadow-2xs animate-fade-in-up stagger-1">
                   <div className="font-label-sm text-label-sm text-outline uppercase tracking-widest font-semibold">
-                    Immediate Focus
+                    {t('workspace:home.stats.immediateFocus', 'Immediate Focus')}
                   </div>
                   <div className="flex items-baseline gap-space-sm mt-space-xs">
                     <span className="font-headline-xl text-headline-xl text-primary font-normal">
                       {remainingCount < 10 ? `0${remainingCount}` : remainingCount}
                     </span>
                     <span className="font-body-sm text-body-sm text-secondary">
-                      Tasks due before sunset
+                      {t('workspace:home.stats.tasksDueBeforeSunset', 'Tasks due before sunset')}
                     </span>
                   </div>
                   <div className="w-full bg-surface-container h-1 rounded-full mt-space-md overflow-hidden">
@@ -661,14 +751,14 @@ export const HomePage: React.FC = () => {
                 {/* Active Scope */}
                 <div className="flex flex-col gap-1 p-space-lg rounded-xl bg-surface-container-lowest/60 border border-outline-variant/20 hover:border-outline-variant/40 motion-card shadow-2xs animate-fade-in-up stagger-2">
                   <div className="font-label-sm text-label-sm text-outline uppercase tracking-widest font-semibold">
-                    Active Scope
+                    {t('workspace:home.stats.activeScope', 'Active Scope')}
                   </div>
                   <div className="flex items-baseline gap-space-sm mt-space-xs">
                     <span className="font-headline-xl text-headline-xl text-primary font-normal">
                       12
                     </span>
                     <span className="font-body-sm text-body-sm text-on-surface-variant">
-                      Allocated in sprint 24
+                      {t('workspace:home.stats.allocatedInSprint', 'Allocated in sprint 24')}
                     </span>
                   </div>
                   <div className="w-full bg-surface-container h-1 rounded-full mt-space-md overflow-hidden">
@@ -682,14 +772,14 @@ export const HomePage: React.FC = () => {
                 {/* Team Sync */}
                 <div className="flex flex-col gap-1 p-space-lg rounded-xl bg-surface-container-lowest/60 border border-outline-variant/20 hover:border-outline-variant/40 motion-card shadow-2xs animate-fade-in-up stagger-3">
                   <div className="font-label-sm text-label-sm text-outline uppercase tracking-widest font-semibold">
-                    Team Sync
+                    {t('workspace:home.stats.teamSync', 'Team Sync')}
                   </div>
                   <div className="flex items-baseline gap-space-sm mt-space-xs">
                     <span className="font-headline-xl text-headline-xl text-primary font-normal">
                       02
                     </span>
                     <span className="font-body-sm text-body-sm text-secondary">
-                      Collaborative sessions
+                      {t('workspace:home.stats.collaborativeSessions', 'Collaborative sessions')}
                     </span>
                   </div>
                   <div className="w-full bg-surface-container h-1 rounded-full mt-space-md overflow-hidden">
@@ -710,15 +800,18 @@ export const HomePage: React.FC = () => {
                     </span>
                   </div>
                   <p className="font-headline-md text-headline-md text-primary font-normal leading-relaxed">
-                    “Structure isn't confinement; it is the space through which clear thoughts emerge effortlessly.”
+                    {t(
+                      'workspace:home.quote',
+                      '“Structure isn’t confinement; it is the space through which clear thoughts emerge effortlessly.”'
+                    )}
                   </p>
                   <div className="flex flex-wrap items-center gap-space-md mt-space-md">
                     <span className="font-body-sm text-body-sm text-outline">
-                      Sanctuary Workspace — Studio 03
+                      {t('workspace:home.sanctuaryWorkspace', 'Sanctuary Workspace — Studio 03')}
                     </span>
                     <span className="w-1 h-1 rounded-full bg-outline-variant"></span>
                     <span className="font-body-sm text-body-sm text-secondary">
-                      3h uninterrupted focus preserved
+                      {t('workspace:home.focusPreserved', '3h uninterrupted focus preserved')}
                     </span>
                   </div>
                 </div>
@@ -742,10 +835,10 @@ export const HomePage: React.FC = () => {
                   <div className="flex items-center justify-between pb-space-md">
                     <div className="flex items-center gap-space-sm">
                       <h2 className="font-headline-sm text-headline-sm text-primary font-medium">
-                        Focus for Today
+                        {t('workspace:home.focusForToday', 'Focus for Today')}
                       </h2>
                       <span className="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-medium">
-                        {remainingCount} remaining
+                        {remainingCount} {t('workspace:home.remaining', 'remaining')}
                       </span>
                     </div>
 
@@ -755,7 +848,7 @@ export const HomePage: React.FC = () => {
                       className="flex items-center gap-1 font-label-md text-label-md text-secondary hover:text-primary transition-colors cursor-pointer motion-press"
                     >
                       <span className="material-symbols-outlined text-[16px]">add</span>
-                      <span>Add Task</span>
+                      <span>{t('task:actions.addTask', 'Add Task')}</span>
                     </button>
                   </div>
 
@@ -763,31 +856,28 @@ export const HomePage: React.FC = () => {
                   <div className="flex flex-col gap-space-xs" id="task-list-container">
                     {filteredTasks.length === 0 ? (
                       <div className="p-space-xl text-center text-outline bg-surface-container-low/30 rounded-xl animate-fade-in-up">
-                        Không tìm thấy tác vụ phù hợp với từ khoá.
+                        {t('task:empty.noTasksFound', 'Không tìm thấy tác vụ phù hợp với từ khoá.')}
                       </div>
                     ) : (
                       filteredTasks.map((task, index) => (
                         <div
                           key={task.id}
-                          className={`group flex items-start gap-space-md p-space-md rounded-lg hover:bg-surface-container-low motion-row border border-transparent hover:border-outline-variant/20 animate-fade-in-up stagger-${
-                            (index % 4) + 1
-                          }`}
+                          className={`group flex items-start gap-space-md p-space-md rounded-lg hover:bg-surface-container-low motion-row border border-transparent hover:border-outline-variant/20 animate-fade-in-up stagger-${(index % 4) + 1
+                            }`}
                         >
                           {/* Custom Wabi-sabi Checkbox */}
                           <button
                             type="button"
                             aria-label={`Đánh dấu ${task.title}`}
                             onClick={() => handleToggleTask(task.id)}
-                            className={`mt-1 w-5 h-5 rounded flex items-center justify-center motion-checkbox cursor-pointer ${
-                              task.completed
+                            className={`mt-1 w-5 h-5 rounded flex items-center justify-center motion-checkbox cursor-pointer ${task.completed
                                 ? 'bg-primary text-on-primary shadow-2xs'
                                 : 'bg-surface-container-high/60 text-transparent hover:border hover:border-outline'
-                            }`}
+                              }`}
                           >
                             <span
-                              className={`material-symbols-outlined text-[14px] transition-all duration-200 ease-out-back ${
-                                task.completed ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
-                              }`}
+                              className={`material-symbols-outlined text-[14px] transition-all duration-200 ease-out-back ${task.completed ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
+                                }`}
                             >
                               check
                             </span>
@@ -797,11 +887,10 @@ export const HomePage: React.FC = () => {
                           <div className="flex flex-col flex-1 min-w-0">
                             <div className="flex items-center justify-between gap-space-sm">
                               <span
-                                className={`font-body-lg text-body-lg transition-all duration-250 ease-signature truncate cursor-pointer ${
-                                  task.completed
+                                className={`font-body-lg text-body-lg transition-all duration-250 ease-signature truncate cursor-pointer ${task.completed
                                     ? 'line-through text-outline'
                                     : 'text-on-surface font-normal'
-                                }`}
+                                  }`}
                                 onClick={() => handleToggleTask(task.id)}
                               >
                                 {task.title}
@@ -847,7 +936,7 @@ export const HomePage: React.FC = () => {
                         spa
                       </span>
                       <span className="font-body-sm text-body-sm text-on-surface-variant">
-                        Pacing on track. No pending blockers flagged in standup.
+                        {t('workspace:home.pacingOnTrack', 'Pacing on track. No pending blockers flagged in standup.')}
                       </span>
                     </div>
                     <span className="font-label-sm text-label-sm text-outline">Week 46</span>
@@ -861,12 +950,12 @@ export const HomePage: React.FC = () => {
                     <div className="flex items-center justify-between pb-space-md">
                       <div className="flex items-center gap-space-xs">
                         <h2 className="font-headline-sm text-headline-sm text-primary font-medium">
-                          Moments
+                          {t('workspace:home.moments', 'Moments')}
                         </h2>
                         <span className="w-1.5 h-1.5 rounded-full bg-secondary"></span>
                       </div>
                       <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider font-semibold">
-                        Today
+                        {t('workspace:home.today', 'Today')}
                       </span>
                     </div>
 
@@ -881,7 +970,7 @@ export const HomePage: React.FC = () => {
                             type="button"
                             className="font-label-sm text-label-sm font-medium text-primary hover:text-primary-container inline-flex items-center gap-1 transition-colors motion-press"
                           >
-                            <span>Join</span>
+                            <span>{t('workspace:home.join', 'Join')}</span>
                             <span className="material-symbols-outlined text-[14px]">
                               arrow_outward
                             </span>
@@ -906,7 +995,7 @@ export const HomePage: React.FC = () => {
                             type="button"
                             className="font-label-sm text-label-sm font-medium text-primary hover:text-primary-container inline-flex items-center gap-1 transition-colors motion-press"
                           >
-                            <span>Notes</span>
+                            <span>{t('workspace:home.notes', 'Notes')}</span>
                             <span className="material-symbols-outlined text-[14px]">
                               article
                             </span>
@@ -924,10 +1013,10 @@ export const HomePage: React.FC = () => {
 
                     <div className="mt-space-md pt-space-sm flex items-center justify-between border-t border-outline-variant/20">
                       <span className="font-body-sm text-body-sm text-outline">
-                        Tomorrow at a glance
+                        {t('workspace:home.tomorrowGlance', 'Tomorrow at a glance')}
                       </span>
                       <span className="font-label-sm text-label-sm text-secondary font-medium">
-                        3 events
+                        {t('workspace:home.eventsCount', { count: 3, defaultValue: '3 events' })}
                       </span>
                     </div>
                   </div>
@@ -936,13 +1025,13 @@ export const HomePage: React.FC = () => {
                   <div className="p-space-lg rounded-xl bg-surface-container-low flex flex-col justify-between relative overflow-hidden border border-outline-variant/20 motion-card animate-fade-in-up stagger-4">
                     <div className="flex flex-col gap-1">
                       <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider font-semibold">
-                        Weekly Theme
+                        {t('workspace:home.weeklyTheme', 'Weekly Theme')}
                       </span>
                       <h3 className="font-headline-sm text-headline-sm text-primary font-normal">
-                        Clarity over Velocity
+                        {t('workspace:home.clarityOverVelocity', 'Clarity over Velocity')}
                       </h3>
                       <p className="font-body-sm text-body-sm text-on-surface-variant mt-1 leading-relaxed">
-                        Protect deep execution windows. Batch conversations after midday to keep early hours unburdened.
+                        {t('workspace:home.clarityDesc', 'Protect deep execution windows. Batch conversations after midday to keep early hours unburdened.')}
                       </p>
                     </div>
                     <div className="flex items-center gap-space-sm mt-space-md pt-space-sm border-t border-outline-variant/20">
@@ -950,7 +1039,7 @@ export const HomePage: React.FC = () => {
                         T
                       </div>
                       <span className="font-label-sm text-label-sm text-outline">
-                        Curated by Engineering Lead
+                        {t('workspace:home.curatedBy', 'Curated by Engineering Lead')}
                       </span>
                     </div>
                   </div>
@@ -966,7 +1055,7 @@ export const HomePage: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/40 backdrop-blur-xs transition-opacity duration-300">
           <div className="w-full max-w-md bg-surface-container-lowest rounded-xl p-space-lg shadow-xl border border-outline-variant/40 animate-scale-in">
             <div className="flex items-center justify-between pb-space-sm border-b border-outline-variant/20">
-              <h3 className="text-headline-sm text-primary font-medium">Thêm tác vụ mới</h3>
+              <h3 className="text-headline-sm text-primary font-medium">{t('task:modal.newTitle', 'Thêm tác vụ mới')}</h3>
               <button
                 type="button"
                 onClick={() => setIsNewTaskModalOpen(false)}
@@ -978,36 +1067,36 @@ export const HomePage: React.FC = () => {
 
             <form onSubmit={handleAddTask} className="flex flex-col gap-space-md mt-space-md">
               <div>
-                <label className="block text-label-md text-on-surface mb-1">Tên tác vụ</label>
+                <label className="block text-label-md text-on-surface mb-1">{t('task:modal.titleLabel', 'Tên tác vụ')}</label>
                 <input
                   type="text"
                   required
                   autoFocus
                   value={newTaskTitle}
                   onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder="Ví dụ: Hoàn thiện tài liệu kiến trúc hệ thống"
+                  placeholder={t('task:modal.titlePlaceholder', 'Ví dụ: Hoàn thiện tài liệu kiến trúc hệ thống')}
                   className="w-full h-10 px-3 bg-surface text-on-surface text-body-md rounded border border-outline-variant/60 focus:outline-none focus:border-primary-container transition-colors duration-150"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-space-sm">
                 <div>
-                  <label className="block text-label-md text-on-surface mb-1">Mức độ ưu tiên</label>
+                  <label className="block text-label-md text-on-surface mb-1">{t('task:modal.priorityLabel', 'Mức độ ưu tiên')}</label>
                   <select
                     value={newTaskTag}
                     onChange={(e) => setNewTaskTag(e.target.value)}
                     className="w-full h-10 px-2 bg-surface text-on-surface text-body-sm rounded border border-outline-variant/60 focus:outline-none focus:border-primary-container transition-colors duration-150"
                   >
-                    <option value="High Focus">High Focus</option>
-                    <option value="Research">Research</option>
-                    <option value="Quality">Quality</option>
-                    <option value="A11y">A11y</option>
-                    <option value="Standard">Standard</option>
+                    <option value="High Focus">{t('task:priority.high_focus', 'High Focus')}</option>
+                    <option value="Research">{t('task:priority.research', 'Research')}</option>
+                    <option value="Quality">{t('task:priority.quality', 'Quality')}</option>
+                    <option value="A11y">{t('task:priority.a11y', 'A11y')}</option>
+                    <option value="Standard">{t('task:priority.standard', 'Standard')}</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-label-md text-on-surface mb-1">Dự án / Phân mục</label>
+                  <label className="block text-label-md text-on-surface mb-1">{t('task:modal.categoryLabel', 'Dự án / Phân mục')}</label>
                   <input
                     type="text"
                     value={newTaskCategory}
@@ -1019,12 +1108,12 @@ export const HomePage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-label-md text-on-surface mb-1">Thời gian dự kiến</label>
+                <label className="block text-label-md text-on-surface mb-1">{t('task:modal.timeLabel', 'Thời gian dự kiến')}</label>
                 <input
                   type="text"
                   value={newTaskTime}
                   onChange={(e) => setNewTaskTime(e.target.value)}
-                  placeholder="Ví dụ: 3:00 PM hoặc Hôm nay"
+                  placeholder={t('task:modal.timePlaceholder', 'Ví dụ: 3:00 PM hoặc Hôm nay')}
                   className="w-full h-10 px-3 bg-surface text-on-surface text-body-sm rounded border border-outline-variant/60 focus:outline-none focus:border-primary-container transition-colors duration-150"
                 />
               </div>
@@ -1035,13 +1124,13 @@ export const HomePage: React.FC = () => {
                   onClick={() => setIsNewTaskModalOpen(false)}
                   className="px-4 py-2 text-label-md text-outline hover:text-on-surface transition-colors motion-press"
                 >
-                  Huỷ
+                  {t('common:actions.cancel', 'Huỷ')}
                 </button>
                 <button
                   type="submit"
                   className="px-4 py-2 bg-primary text-on-primary text-label-md rounded hover:bg-primary-container transition-all motion-press shadow-2xs"
                 >
-                  Tạo tác vụ
+                  {t('task:modal.submit', 'Tạo tác vụ')}
                 </button>
               </div>
             </form>

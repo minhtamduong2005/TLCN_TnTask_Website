@@ -10,10 +10,15 @@
     "confirm": "Xác nhận",
     "close": "Đóng",
     "search": "Tìm kiếm...",
+    "searchPlaceholder": "Tìm kiếm tác vụ, tài liệu (⌘K)...",
     "filter": "Lọc",
     "loading": "Đang tải...",
     "submitting": "Đang xử lý...",
-    "markAsDone": "Đánh dấu hoàn thành"
+    "markAsDone": "Đánh dấu hoàn thành",
+    "login": "Đăng nhập",
+    "register": "Đăng ký",
+    "join": "Tham gia",
+    "notes": "Ghi chú"
   },
   "language": {
     "selectTitle": "Chọn ngôn ngữ của bạn",
@@ -22,18 +27,31 @@
     "en": "English",
     "continue": "Tiếp tục"
   },
+  "user": {
+    "guest": "Khách vãng lai",
+    "notLoggedIn": "Chưa đăng nhập"
+  },
   "nav": {
     "home": "Trang chủ",
+    "overview": "Tổng quan",
     "workspace": "Không gian làm việc",
     "projects": "Dự án",
     "tasks": "Nhiệm vụ",
     "kanban": "Bảng Kanban",
     "chat": "Tin nhắn",
+    "notesAndChat": "Ghi chú & Chat",
     "meetings": "Cuộc họp",
     "aiAssistant": "Trợ lý AI",
     "notifications": "Thông báo",
     "settings": "Cài đặt",
     "logout": "Đăng xuất"
+  },
+  "footer": {
+    "copyright": "© 2025 TnTask Inc.",
+    "tagline": "Kiến trúc quản lý tác vụ tinh gọn.",
+    "privacy": "Bảo mật",
+    "terms": "Điều khoản",
+    "security": "An toàn"
   },
   "errors": {
     "generic": "Đã xảy ra lỗi không xác định, vui lòng thử lại sau.",

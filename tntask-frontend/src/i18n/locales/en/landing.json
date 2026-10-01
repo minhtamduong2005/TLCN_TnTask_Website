@@ -1,0 +1,77 @@
+{
+  "nav": {
+    "features": "Features",
+    "workflow": "Workflow",
+    "principles": "Principles",
+    "demo": "Demo",
+    "goToWorkspace": "Go to Workspace",
+    "signIn": "Sign In",
+    "getStarted": "Get Started Free",
+    "tryWorkspaceNow": "Experience Workspace Now"
+  },
+  "hero": {
+    "badge": "Serene workspace & next-generation project management",
+    "titleLine1": "Work serenely.",
+    "titleLine2Italic": "Craft masterpieces",
+    "titleLine2Normal": "effortlessly.",
+    "subtitle": "TnTask redefines workspace in a Warm Minimalist aesthetic — freeing your mind from notification chaos to focus purely on what matters most.",
+    "ctaAuth": "Open your Workspace ({{name}})",
+    "ctaFree": "Get Started — Completely Free",
+    "ctaDemo": "Explore Demo",
+    "statIndependent": "Independent & Ad-free",
+    "statExperience": "Zen Workspace Experience"
+  },
+  "mockup": {
+    "inProgress": "In Progress",
+    "card1Title": "Design secure auth flow",
+    "card1Desc": "Secure with JWT and HttpOnly cookies",
+    "today": "Today",
+    "highPriority": "High Priority",
+    "card2Title": "Apply Motion Design Skill",
+    "card2Desc": "Signature easing curves and stagger cadence",
+    "twoDaysLater": "In 2 days",
+    "completed": "Done",
+    "card3Title": "Connect PostgreSQL Docker",
+    "card3Desc": "Initialize production user data on port 5433",
+    "verified": "Verified",
+    "exploreFull": "Explore the full live workspace"
+  },
+  "features": {
+    "badge": "Tailored for high performance",
+    "title": "Everything you need, nothing superfluous",
+    "subtitle": "A curated suite of essential tools for developers and creators, optimized for pure focus.",
+    "feature1Title": "Kanban & Task Management",
+    "feature1Desc": "Categorize work by status, priority, and tags visually, smoothly without lag.",
+    "feature1Cta": "Visualize workflow",
+    "feature2Title": "Notes & Real-time Discussions",
+    "feature2Desc": "Store ideas, technical specs, and discuss with teammates in a single cohesive sanctuary.",
+    "feature2Cta": "Uninterrupted note-taking",
+    "feature3Title": "Subtle Motion & Warm Aesthetic",
+    "feature3Desc": "Every interaction and easing curve adheres to mindful Motion Design standards, easing strain on eyes throughout long days.",
+    "feature3Cta": "Warm Minimalist Style"
+  },
+  "principles": {
+    "badge": "Design Philosophy",
+    "title": "Stillness creates depth in software",
+    "desc": "We believe work management software should never be a source of stress. TnTask is crafted as a quiet sanctuary, empowering you to finish work naturally and coherently.",
+    "ctaJoin": "Join us today",
+    "card1Title": "Instant Speed",
+    "card1Desc": "No loading spinners or interruptions",
+    "card2Title": "Standard Security",
+    "card2Desc": "Secure end-to-end encrypted storage",
+    "card3Title": "Eye-comfort Palette",
+    "card3Desc": "Warm terracotta and restful tones"
+  },
+  "ctaBanner": {
+    "title": "Begin your mindful work journey",
+    "subtitle": "Create a free account in 30 seconds and experience the serenity of a quiet workspace.",
+    "createAccount": "Create Account Now",
+    "hasAccount": "Already have an account? Sign In"
+  },
+  "footer": {
+    "tagline": "© 2025 Mindful Task Architecture.",
+    "workspace": "Workspace",
+    "signIn": "Sign In",
+    "register": "Register"
+  }
+}

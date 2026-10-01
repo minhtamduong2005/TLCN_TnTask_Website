@@ -121,7 +121,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
       await refreshWorkspaces();
       setTimeout(() => setGeneralSuccess(false), 3000);
     } catch (err: any) {
-      setGeneralError(err.message || 'Lỗi khi lưu thông tin');
+      setGeneralError(err.message || t('workspace:settings.general.updateError', 'Lỗi khi lưu thông tin'));
     } finally {
       setIsSavingGeneral(false);
     }
@@ -135,7 +135,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
       await refreshWorkspaces();
       navigate('/workspace');
     } catch (err: any) {
-      alert(err.message || 'Không thể xóa Không gian làm việc');
+      alert(err.message || t('workspace:settings.general.deleteError', 'Không thể xóa Không gian làm việc'));
     } finally {
       setIsDeleting(false);
       setIsDeleteModalOpen(false);
@@ -148,7 +148,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
       await workspaceApi.changeMemberRole(activeWorkspaceId, memberId, { role: newRole });
       loadMembers();
     } catch (err: any) {
-      alert(err.message || 'Không thể đổi vai trò');
+      alert(err.message || t('workspace:settings.members.changeRoleError', 'Không thể đổi vai trò'));
     }
   };
 
@@ -161,7 +161,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
       await workspaceApi.removeMember(activeWorkspaceId, memberId);
       loadMembers();
     } catch (err: any) {
-      alert(err.message || 'Không thể loại bỏ thành viên');
+      alert(err.message || t('workspace:settings.members.removeMemberError', 'Không thể loại bỏ thành viên'));
     }
   };
 
@@ -175,7 +175,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
       await refreshWorkspaces();
       navigate('/workspace');
     } catch (err: any) {
-      alert(err.message || 'Không thể rời khỏi Không gian làm việc');
+      alert(err.message || t('workspace:settings.members.leaveError', 'Không thể rời khỏi Không gian làm việc'));
     }
   };
 
@@ -213,20 +213,55 @@ export const WorkspaceSettingsPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Tabs Header */}
-        <div className="flex items-center gap-1 border-b border-outline-variant/30 mb-6">
-          <button
-            type="button"
-            onClick={() => setActiveTab('general')}
-            className={`px-4 py-2.5 text-xs font-medium border-b-2 transition-all flex items-center gap-1.5 ${
-              activeTab === 'general'
-                ? 'border-primary text-primary font-semibold'
-                : 'border-transparent text-on-surface-variant hover:text-on-surface'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[16px]">settings</span>
-            <span>{t('workspace:settings.tabs.general', 'Cài đặt chung')}</span>
-          </button>
+        {!activeWorkspaceId ? (
+          <div className="p-8 text-center bg-surface-container-low rounded-2xl border border-outline-variant/30 my-8 max-w-lg mx-auto">
+            <span className="material-symbols-outlined text-[48px] text-outline mb-2">workspaces</span>
+            <h3 className="text-base font-semibold text-on-surface">Chưa chọn Không gian làm việc</h3>
+            <p className="text-xs text-on-surface-variant mt-1 mb-4">
+              Vui lòng đăng nhập hoặc chọn một không gian làm việc để quản lý cài đặt.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/workspace')}
+              className="px-4 py-2 bg-primary text-on-primary rounded-lg text-xs font-medium hover:bg-primary-container transition-colors"
+            >
+              Về trang Không gian làm việc
+            </button>
+          </div>
+        ) : !isManager ? (
+          <div className="p-8 text-center bg-surface-container-low rounded-2xl border border-outline-variant/30 my-8 max-w-lg mx-auto animate-fade-in shadow-sm">
+            <div className="w-16 h-16 rounded-2xl bg-error-container/20 text-error flex items-center justify-center mx-auto mb-3">
+              <span className="material-symbols-outlined text-[36px]">shield_person</span>
+            </div>
+            <h3 className="text-base font-bold text-on-surface">Không có quyền truy cập (403)</h3>
+            <p className="text-xs text-on-surface-variant mt-2 mb-6 max-w-md mx-auto leading-relaxed">
+              Theo quy định phân quyền chuẩn hệ thống (SRS Mục 3.2), chỉ <strong>Chủ sở hữu (Owner)</strong> hoặc <strong>Quản lý dự án (Project Manager)</strong> mới có quyền quản lý và thiết lập Không gian làm việc.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate('/workspace')}
+              className="px-5 py-2.5 bg-primary text-on-primary rounded-xl text-xs font-semibold hover:bg-primary-container transition-all shadow-sm flex items-center gap-2 mx-auto motion-press"
+            >
+              <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+              <span>Quay lại trang Không gian làm việc</span>
+            </button>
+          </div>
+        ) : (
+          <>
+            {/* Tabs Header */}
+            <div className="flex items-center gap-1 border-b border-outline-variant/30 mb-6">
+              <button
+                type="button"
+                onClick={() => setActiveTab('general')}
+                className={`px-4 py-2.5 text-xs font-medium border-b-2 transition-all flex items-center gap-1.5 ${
+                  activeTab === 'general'
+                    ? 'border-primary text-primary font-semibold'
+                    : 'border-transparent text-on-surface-variant hover:text-on-surface'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[16px]">settings</span>
+                <span>{t('workspace:settings.tabs.general', 'Cài đặt chung')}</span>
+              </button>
 
           <button
             type="button"
@@ -514,7 +549,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
                     <th className="py-3 px-4">{t('workspace:settings.invitations.thRole', 'Vai trò dự kiến')}</th>
                     <th className="py-3 px-4">{t('workspace:settings.invitations.thInvitedBy', 'Người mời')}</th>
                     <th className="py-3 px-4">{t('workspace:settings.invitations.thExpiresAt', 'Hạn hiệu lực')}</th>
-                    <th className="py-3 px-4 text-right">Liên kết</th>
+                    <th className="py-3 px-4 text-right">{t('workspace:settings.invitations.thLink', 'Liên kết')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant/20">
@@ -556,6 +591,8 @@ export const WorkspaceSettingsPage: React.FC = () => {
             </div>
           </div>
         )}
+          </>
+        )}
       </main>
 
       {/* Delete Confirmation Modal */}
@@ -592,7 +629,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
                 onClick={handleDeleteWorkspace}
                 className="px-4 py-2 text-xs font-semibold bg-error text-on-error rounded-lg disabled:opacity-40"
               >
-                {isDeleting ? 'Đang xóa...' : t('workspace:settings.general.confirmDeleteButton', 'Xóa')}
+                {isDeleting ? t('workspace:settings.general.deleting', 'Đang xóa...') : t('workspace:settings.general.confirmDeleteButton', 'Xóa')}
               </button>
             </div>
           </div>

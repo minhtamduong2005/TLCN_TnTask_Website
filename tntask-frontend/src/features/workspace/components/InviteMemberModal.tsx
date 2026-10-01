@@ -40,7 +40,7 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
       setSuccessResult(invitation);
       onSuccess?.(invitation);
     } catch (err: any) {
-      setError(err.message || 'Không thể gửi lời mời');
+      setError(err.message || t('workspace:inviteModal.inviteError', 'Không thể gửi lời mời'));
     } finally {
       setIsLoading(false);
     }
@@ -97,13 +97,16 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
               <div>
                 <p className="font-semibold">{t('workspace:inviteModal.success', 'Đã tạo và gửi lời mời thành công!')}</p>
                 <p className="text-[11px] text-on-surface-variant mt-0.5">
-                  Email nhận lời mời: <span className="font-medium text-on-surface">{successResult.email}</span>
+                  {t('workspace:inviteModal.emailNotice', 'Email nhận lời mời:')}{' '}
+                  <span className="font-medium text-on-surface">{successResult.email}</span>
                 </p>
               </div>
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-medium text-on-surface">Liên kết chấp nhận lời mời trực tiếp:</label>
+              <label className="text-xs font-medium text-on-surface">
+                {t('workspace:inviteModal.directLinkNotice', 'Liên kết chấp nhận lời mời trực tiếp:')}
+              </label>
               <div className="flex items-center gap-2">
                 <input
                   type="text"
@@ -168,7 +171,9 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                   }`}
                 >
                   <div className="font-semibold">{t('workspace:switcher.role.PROJECT_MEMBER', 'Thành viên')}</div>
-                  <div className="text-[10px] text-on-surface-variant mt-0.5">Tham gia thực hiện công việc</div>
+                  <div className="text-[10px] text-on-surface-variant mt-0.5">
+                    {t('workspace:inviteModal.memberRoleDesc', 'Tham gia thực hiện công việc')}
+                  </div>
                 </button>
 
                 <button
@@ -181,7 +186,9 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
                   }`}
                 >
                   <div className="font-semibold">{t('workspace:switcher.role.PROJECT_MANAGER', 'Quản lý dự án')}</div>
-                  <div className="text-[10px] text-on-surface-variant mt-0.5">Quản lý dự án & mời thành viên</div>
+                  <div className="text-[10px] text-on-surface-variant mt-0.5">
+                    {t('workspace:inviteModal.managerRoleDesc', 'Quản lý dự án & mời thành viên')}
+                  </div>
                 </button>
               </div>
             </div>

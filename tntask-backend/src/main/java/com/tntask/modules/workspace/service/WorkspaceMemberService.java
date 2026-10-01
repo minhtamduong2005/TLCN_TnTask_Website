@@ -38,12 +38,15 @@ public class WorkspaceMemberService {
     ) {
         workspaceSecurityService.requireActiveMember(workspaceId, userId);
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
+        String searchPattern = (keyword != null && !keyword.trim().isEmpty())
+                ? "%" + keyword.trim().toLowerCase() + "%"
+                : null;
 
         Page<WorkspaceMember> members = workspaceMemberRepository.findMembersWithFilter(
                 workspaceId,
                 MemberStatus.ACTIVE,
                 role,
-                (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null,
+                searchPattern,
                 pageable
         );
 

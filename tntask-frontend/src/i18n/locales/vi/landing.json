@@ -1,0 +1,77 @@
+{
+  "nav": {
+    "features": "Tính năng",
+    "workflow": "Quy trình",
+    "principles": "Triết lý",
+    "demo": "Bản dùng thử",
+    "goToWorkspace": "Vào Workspace",
+    "signIn": "Đăng nhập",
+    "getStarted": "Bắt đầu miễn phí",
+    "tryWorkspaceNow": "Trải nghiệm Workspace ngay"
+  },
+  "hero": {
+    "badge": "Nền tảng làm việc tĩnh lặng & quản lý dự án thế hệ mới",
+    "titleLine1": "Làm việc tĩnh lặng.",
+    "titleLine2Italic": "Kiến tạo kiệt tác",
+    "titleLine2Normal": "vượt trội.",
+    "subtitle": "TnTask tái định nghĩa không gian làm việc với phong cách Warm Minimalist — giải phóng tâm trí khỏi sự hỗn loạn của thông báo, tập trung tối đa vào điều quan trọng nhất.",
+    "ctaAuth": "Mở Workspace của bạn ({{name}})",
+    "ctaFree": "Bắt đầu ngay — Hoàn toàn miễn phí",
+    "ctaDemo": "Xem bản demo",
+    "statIndependent": "Độc lập & Không quảng cáo",
+    "statExperience": "Trải nghiệm Zen Workspace"
+  },
+  "mockup": {
+    "inProgress": "Đang xử lý",
+    "card1Title": "Thiết kế luồng xác thực bảo mật",
+    "card1Desc": "Bảo đảm an toàn với JWT và cookie HttpOnly",
+    "today": "Hôm nay",
+    "highPriority": "Ưu tiên cao",
+    "card2Title": "Áp dụng Motion Design Skill",
+    "card2Desc": "Đường cong easing signature và nhịp stagger",
+    "twoDaysLater": "2 ngày nữa",
+    "completed": "Hoàn thành",
+    "card3Title": "Kết nối PostgreSQL Docker",
+    "card3Desc": "Khởi tạo dữ liệu người dùng thật tại port 5433",
+    "verified": "Đã xác thực",
+    "exploreFull": "Khám phá toàn bộ không gian làm việc thực tế"
+  },
+  "features": {
+    "badge": "Được may đo cho hiệu suất cao",
+    "title": "Mọi thứ bạn cần, không dư thừa một chi tiết",
+    "subtitle": "Tập hợp những công cụ thiết yếu nhất cho lập trình viên và người sáng tạo, được tối ưu hóa cho sự tập trung tuyệt đối.",
+    "feature1Title": "Kanban & Quản lý Tác vụ",
+    "feature1Desc": "Phân loại công việc theo trạng thái, mức độ ưu tiên và nhãn gắn một cách trực quan, mượt mà không chút độ trễ.",
+    "feature1Cta": "Trực quan hóa luồng công việc",
+    "feature2Title": "Ghi chú & Thảo luận tức thì",
+    "feature2Desc": "Lưu trữ ý tưởng, tài liệu kiến trúc kỹ thuật và thảo luận với đồng đội ngay trong cùng một không gian thống nhất.",
+    "feature2Cta": "Ghi chép không gián đoạn",
+    "feature3Title": "Chuyển động & Cảm xúc Tinh tế",
+    "feature3Desc": "Từng phản hồi xúc giác, đường cong chuyển động đều tuân thủ chuẩn Motion Design, tạo cảm giác êm ái cho đôi mắt suốt ngày dài.",
+    "feature3Cta": "Phong cách Warm Minimalist"
+  },
+  "principles": {
+    "badge": "Triết lý thiết kế",
+    "title": "Sự tĩnh lặng tạo nên chiều sâu của sản phẩm",
+    "desc": "Chúng tôi tin rằng phần mềm quản lý công việc không nên là nguồn cơn của sự căng thẳng. TnTask được xây dựng để trở thành nơi chốn tĩnh tại, giúp bạn hoàn thành công việc một cách tự nhiên và mạch lạc nhất.",
+    "ctaJoin": "Tham gia cùng chúng tôi",
+    "card1Title": "Tốc độ tức thì",
+    "card1Desc": "Không chờ tải trang hay gián đoạn",
+    "card2Title": "Bảo mật chuẩn mực",
+    "card2Desc": "Dữ liệu lưu trữ mã hóa an toàn",
+    "card3Title": "Tông màu dịu mắt",
+    "card3Desc": "Màu nâu đất ấm và tối giản"
+  },
+  "ctaBanner": {
+    "title": "Bắt đầu hành trình làm việc tập trung",
+    "subtitle": "Tạo tài khoản miễn phí trong 30 giây và cảm nhận sự khác biệt từ không gian làm việc tĩnh lặng.",
+    "createAccount": "Tạo tài khoản ngay",
+    "hasAccount": "Đã có tài khoản? Đăng nhập"
+  },
+  "footer": {
+    "tagline": "© 2025 Mindful Task Architecture.",
+    "workspace": "Workspace",
+    "signIn": "Đăng nhập",
+    "register": "Đăng ký"
+  }
+}

@@ -2,9 +2,15 @@
   "title": "Workspace",
   "welcome": "Welcome back, {{name}}",
   "empty": {
-    "title": "No Workspaces Found",
-    "subtitle": "You are not a member of any workspace yet. Create a new workspace to start collaborating with your team.",
-    "createButton": "Create your first Workspace"
+    "title": "No Workspace Found",
+    "subtitle": "You haven't joined any Workspace yet. Create a new Workspace to start managing projects with your team.",
+    "description": "You do not belong to any workspace yet. Create one to organize projects and invite teammates.",
+    "createButton": "Create First Workspace"
+  },
+  "guestBanner": {
+    "message": "You are experiencing TnTask in Guest mode. Sign in to save your data securely.",
+    "login": "Sign In Now",
+    "register": "Register Account"
   },
   "switcher": {
     "current": "Current",
@@ -18,41 +24,56 @@
       "PROJECT_MEMBER": "Member"
     }
   },
+  "status": {
+    "ACTIVE": "Active",
+    "REMOVED": "Removed"
+  },
+  "invitationStatus": {
+    "PENDING": "Pending",
+    "ACCEPTED": "Accepted",
+    "REJECTED": "Rejected",
+    "EXPIRED": "Expired"
+  },
   "createModal": {
     "title": "Create New Workspace",
-    "subtitle": "Set up a centralized workspace for your team's projects",
+    "subtitle": "Set up a centralized workspace for your team projects",
     "nameLabel": "Workspace Name",
     "namePlaceholder": "e.g. TnTask Core Engineering",
     "descriptionLabel": "Description",
-    "descriptionPlaceholder": "Goals and scope of this workspace...",
+    "descriptionPlaceholder": "Team goals and work scope...",
     "submit": "Create Workspace",
     "submitting": "Creating...",
-    "success": "Workspace created successfully!"
+    "success": "Workspace created successfully!",
+    "createError": "Failed to create workspace"
   },
   "settings": {
     "title": "Workspace Settings",
-    "subtitle": "Manage general settings, members, and access control",
-    "backToWorkspace": "Back to Workspace",
+    "subtitle": "Manage general information, members, and roles in this workspace",
+    "backToWorkspace": "Back to workspace",
     "tabs": {
       "general": "General",
-      "members": "Members & Permissions",
+      "members": "Members & Roles",
       "invitations": "Pending Invitations"
     },
     "general": {
       "header": "Basic Information",
+      "createdAt": "Created on:",
       "save": "Save Changes",
       "saving": "Saving...",
       "success": "Information updated successfully!",
       "dangerZone": "Danger Zone",
       "deleteTitle": "Delete Workspace",
-      "deleteDesc": "This will archive and hide all Projects, Sprints, Tasks, and Chat messages in this Workspace. Only the Owner can perform this action.",
+      "deleteDesc": "This will archive and hide all Projects, Sprints, Tasks, and discussions in this Workspace. Only the Owner can perform this action.",
       "deleteButton": "Delete Workspace",
       "confirmDeleteTitle": "Confirm Workspace Deletion",
-      "confirmDeleteDesc": "Please type the exact workspace name '{{name}}' to confirm deletion:",
-      "confirmDeleteButton": "I understand the consequences, delete this workspace"
+      "confirmDeleteDesc": "Please enter the exact workspace name '{{name}}' to confirm deletion:",
+      "confirmDeleteButton": "I understand the risks, delete it",
+      "deleting": "Deleting...",
+      "updateError": "Failed to save information",
+      "deleteError": "Failed to delete workspace"
     },
     "members": {
-      "header": "Members List",
+      "header": "Member List",
       "inviteButton": "Invite Member",
       "searchPlaceholder": "Search by name or email...",
       "filterRoleAll": "All Roles",
@@ -65,14 +86,18 @@
       "leaveWorkspace": "Leave Workspace",
       "confirmRemove": "Are you sure you want to remove this member from the Workspace?",
       "confirmLeave": "Are you sure you want to leave this Workspace?",
-      "empty": "No members found matching your search"
+      "empty": "No matching members found",
+      "changeRoleError": "Failed to change member role",
+      "removeMemberError": "Failed to remove member",
+      "leaveError": "Failed to leave workspace"
     },
     "invitations": {
-      "header": "Pending Workspace Invitations",
-      "thEmail": "Invitee Email",
-      "thRole": "Proposed Role",
+      "header": "Pending Invitations",
+      "thEmail": "Recipient Email",
+      "thRole": "Assigned Role",
       "thInvitedBy": "Invited By",
       "thExpiresAt": "Expires At",
+      "thLink": "Link",
       "copyLink": "Copy Link",
       "copied": "Copied!",
       "empty": "No pending invitations at this time"
@@ -80,13 +105,18 @@
   },
   "inviteModal": {
     "title": "Invite Member to Workspace",
-    "subtitle": "Send an invitation by email to have them join your team",
+    "subtitle": "Send an invitation via email to have members join your team",
     "emailLabel": "Email Address",
     "emailPlaceholder": "colleague@company.com",
     "roleLabel": "Assigned Role",
     "submit": "Send Invitation",
     "submitting": "Sending...",
-    "success": "Invitation created and sent successfully!"
+    "success": "Invitation created and sent successfully!",
+    "directLinkNotice": "Direct invitation acceptance link:",
+    "emailNotice": "Recipient email:",
+    "memberRoleDesc": "Participate in work execution",
+    "managerRoleDesc": "Manage projects & invite members",
+    "inviteError": "Failed to send invitation"
   },
   "invitationsBanner": {
     "title": "You have a workspace invitation!",
@@ -94,5 +124,37 @@
     "accept": "Accept",
     "reject": "Decline",
     "accepting": "Joining..."
+  },
+  "home": {
+    "calmTag": "Quiet Workspace · TnTask Platform",
+    "calmTagAuth": "Quiet Architecture · Sprint 24",
+    "greetingAuth": "Good morning, {{name}}.",
+    "greetingGuest": "Welcome to TnTask.",
+    "subGreetingAuth": "Tuesday, November 14 · You have a clear path to wrap up the design handoff today.",
+    "subGreetingGuest": "A serene, mindful task management platform for software engineers. Sign in to start synchronizing your work.",
+    "stats": {
+      "immediateFocus": "Immediate Focus",
+      "tasksDueBeforeSunset": "Tasks due before sunset",
+      "activeScope": "Active Scope",
+      "allocatedInSprint": "Allocated in sprint 24",
+      "teamSync": "Team Sync",
+      "collaborativeSessions": "Collaborative sessions"
+    },
+    "quote": "“Structure isn't confinement; it is the space through which clear thoughts emerge effortlessly.”",
+    "sanctuaryWorkspace": "Sanctuary Workspace — Studio 03",
+    "focusPreserved": "3h uninterrupted focus preserved",
+    "focusForToday": "Focus for Today",
+    "remaining": "remaining",
+    "pacingOnTrack": "Pacing on track. No pending blockers flagged in standup.",
+    "moments": "Moments",
+    "today": "Today",
+    "join": "Join",
+    "notes": "Notes",
+    "tomorrowGlance": "Tomorrow at a glance",
+    "eventsCount": "{{count}} events",
+    "weeklyTheme": "Weekly Theme",
+    "clarityOverVelocity": "Clarity over Velocity",
+    "clarityDesc": "Protect deep execution windows. Batch conversations after midday to keep early hours unburdened.",
+    "curatedBy": "Curated by Engineering Lead"
   }
 }

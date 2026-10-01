@@ -155,7 +155,7 @@ export const SignInPage: React.FC = () => {
                     />
                     <button
                       type="button"
-                      aria-label="Hiện hoặc ẩn mật khẩu"
+                      aria-label={t('auth:signIn.togglePassword', 'Hiện hoặc ẩn mật khẩu')}
                       onClick={() => setShowPassword(!showPassword)}
                       className="absolute right-0 top-0 h-11 w-11 flex items-center justify-center text-on-surface-variant hover:text-on-surface transition-colors"
                     >
@@ -247,7 +247,7 @@ export const SignInPage: React.FC = () => {
               </p>
               <span className="text-label-sm text-outline-variant flex items-center gap-1 mt-space-xs">
                 <span className="material-symbols-outlined text-[13px]">lock</span>
-                Bảo mật 256-bit theo chuẩn kỹ thuật số
+                {t('auth:signIn.secureNotice', 'Bảo mật 256-bit theo chuẩn kỹ thuật số')}
               </span>
             </div>
           </div>

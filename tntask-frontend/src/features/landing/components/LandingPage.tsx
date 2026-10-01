@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { authApi } from '@/features/auth/api/authApi';
 import { AutumnLeafLogo } from '@/shared/components/AutumnLeafLogo';
+import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher';
 
 export const LandingPage: React.FC = () => {
+  const { t } = useTranslation(['landing', 'common']);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const isAuthenticated = authApi.isAuthenticated();
   const currentUser = authApi.getStoredUser();
@@ -73,14 +76,11 @@ export const LandingPage: React.FC = () => {
           className="absolute -top-10 right-20 animate-leaf-1"
         >
           <svg className="w-8 h-8 drop-shadow-md" viewBox="0 0 100 100">
-            {/* 5-Lobed Japanese Maple Body */}
             <path
               d="M50 8 C52 18, 56 22, 64 16 C63 25, 71 27, 82 23 C76 31, 85 36, 94 37 C84 43, 85 52, 90 60 C78 57, 75 64, 76 75 C67 67, 63 71, 62 82 C56 74, 53 74, 51 86 L49 86 C47 74, 44 74, 38 82 C37 71, 33 67, 24 75 C25 64, 22 57, 10 60 C15 52, 16 43, 6 37 C15 36, 24 31, 18 23 C29 27, 37 25, 36 16 C44 22, 48 18, 50 8 Z"
               fill="url(#mapleRedGrad)"
             />
-            {/* Stem */}
             <path d="M50 85 Q49 94 43 98" stroke="#7e2a1d" strokeWidth="3" strokeLinecap="round" fill="none" />
-            {/* Veins */}
             <path d="M50 84 L50 25 M50 65 L72 38 M50 65 L28 38 M50 75 L70 60 M50 75 L30 60" stroke="#fef08a" strokeWidth="1.2" strokeOpacity="0.6" strokeLinecap="round" fill="none" />
           </svg>
         </div>
@@ -91,14 +91,11 @@ export const LandingPage: React.FC = () => {
           className="absolute -top-8 right-44 animate-leaf-2"
         >
           <svg className="w-7 h-7 drop-shadow-md" viewBox="0 0 100 100">
-            {/* Ginkgo Fan Shape with Notch */}
             <path
               d="M48 65 C48 65, 20 50, 15 28 C28 20, 42 22, 48 30 C54 22, 68 20, 81 28 C76 50, 48 65, 48 65 Z"
               fill="url(#ginkgoGoldGrad)"
             />
-            {/* Stem */}
             <path d="M48 65 Q46 80 38 92" stroke="#b45309" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-            {/* Radiating Veins */}
             <path d="M48 65 L24 26 M48 65 L36 23 M48 65 L48 31 M48 65 L60 23 M48 65 L72 26" stroke="#fef3c7" strokeWidth="1" strokeOpacity="0.7" strokeLinecap="round" fill="none" />
           </svg>
         </div>
@@ -109,14 +106,11 @@ export const LandingPage: React.FC = () => {
           className="absolute -top-10 right-28 animate-leaf-3"
         >
           <svg className="w-8 h-8 drop-shadow-md" viewBox="0 0 100 100">
-            {/* Lobed Oak Leaf Shape */}
             <path
               d="M50 10 C56 16, 68 14, 70 24 C64 28, 76 34, 75 44 C67 46, 74 54, 71 64 C64 65, 66 74, 58 78 C54 80, 52 85, 50 85 C48 85, 46 80, 42 78 C34 74, 36 65, 29 64 C26 54, 33 46, 25 44 C24 34, 36 28, 30 24 C32 14, 44 16, 50 10 Z"
               fill="url(#oakRussetGrad)"
             />
-            {/* Stem */}
             <path d="M50 85 Q49 92 46 96" stroke="#451a03" strokeWidth="2.5" strokeLinecap="round" fill="none" />
-            {/* Veins */}
             <path d="M50 84 L50 20 M50 40 L65 32 M50 40 L35 32 M50 55 L65 48 M50 55 L35 48 M50 70 L62 65 M50 70 L38 65" stroke="#fde68a" strokeWidth="1" strokeOpacity="0.6" strokeLinecap="round" fill="none" />
           </svg>
         </div>
@@ -178,27 +172,29 @@ export const LandingPage: React.FC = () => {
           {/* Center Navigation Links (Desktop) */}
           <nav className="hidden md:flex items-center gap-8 font-label-md text-label-md text-on-surface-variant">
             <a href="#features" className="hover:text-primary transition-colors">
-              Tính năng
+              {t('landing:nav.features')}
             </a>
             <a href="#workflow" className="hover:text-primary transition-colors">
-              Quy trình
+              {t('landing:nav.workflow')}
             </a>
             <a href="#principles" className="hover:text-primary transition-colors">
-              Triết lý
+              {t('landing:nav.principles')}
             </a>
             <Link to="/workspace" className="hover:text-primary transition-colors">
-              Bản dùng thử
+              {t('landing:nav.demo')}
             </Link>
           </nav>
 
           {/* Right Action CTAs */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <LanguageSwitcher showLabel={false} />
+
             {isAuthenticated ? (
               <Link
                 to="/workspace"
                 className="flex items-center gap-2 px-4 py-2 rounded-full bg-primary text-on-primary hover:bg-primary-container font-label-md text-label-md transition-all motion-press shadow-sm"
               >
-                <span>Vào Workspace</span>
+                <span>{t('landing:nav.goToWorkspace')}</span>
                 <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
               </Link>
             ) : (
@@ -207,13 +203,13 @@ export const LandingPage: React.FC = () => {
                   to="/login"
                   className="px-3.5 py-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded-lg font-label-md text-label-md transition-all motion-press"
                 >
-                  Đăng nhập
+                  {t('landing:nav.signIn')}
                 </Link>
                 <Link
                   to="/register"
                   className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-primary text-on-primary hover:bg-primary-container font-label-md text-label-md transition-all motion-press shadow-2xs"
                 >
-                  <span>Bắt đầu miễn phí</span>
+                  <span>{t('landing:nav.getStarted')}</span>
                   <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
                 </Link>
               </>
@@ -241,29 +237,33 @@ export const LandingPage: React.FC = () => {
               onClick={() => setIsMenuOpen(false)}
               className="block py-2 text-body-md text-on-surface hover:text-primary"
             >
-              Tính năng
+              {t('landing:nav.features')}
             </a>
             <a
               href="#workflow"
               onClick={() => setIsMenuOpen(false)}
               className="block py-2 text-body-md text-on-surface hover:text-primary"
             >
-              Quy trình
+              {t('landing:nav.workflow')}
             </a>
             <a
               href="#principles"
               onClick={() => setIsMenuOpen(false)}
               className="block py-2 text-body-md text-on-surface hover:text-primary"
             >
-              Triết lý
+              {t('landing:nav.principles')}
             </a>
             <Link
               to="/workspace"
               onClick={() => setIsMenuOpen(false)}
               className="block py-2 text-body-md text-primary font-medium"
             >
-              Trải nghiệm Workspace ngay
+              {t('landing:nav.tryWorkspaceNow')}
             </Link>
+            <div className="pt-2 border-t border-outline-variant/30 flex items-center justify-between">
+              <span className="text-body-sm text-outline">Ngôn ngữ / Language:</span>
+              <LanguageSwitcher showLabel={true} />
+            </div>
           </div>
         )}
       </header>
@@ -275,7 +275,7 @@ export const LandingPage: React.FC = () => {
           {/* Top Ambient Pill Badge */}
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-container border border-outline-variant/50 text-secondary font-label-sm text-label-sm mb-4 shadow-2xs animate-fade-in-up">
             <span className="material-symbols-outlined text-[16px] text-secondary">spa</span>
-            <span>Nền tảng làm việc tĩnh lặng & quản lý dự án thế hệ mới</span>
+            <span>{t('landing:hero.badge')}</span>
           </div>
 
           {/* Hero Main Headline */}
@@ -284,22 +284,22 @@ export const LandingPage: React.FC = () => {
             className="text-4xl sm:text-6xl lg:text-7xl font-bold tracking-normal text-primary max-w-4xl mb-8 animate-fade-in-up stagger-1"
           >
             <span className="block leading-[1.3] pb-3 sm:pb-4">
-              Làm việc tĩnh lặng.
+              {t('landing:hero.titleLine1')}
             </span>
             <span className="block leading-[0.5]">
               <span
                 style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
                 className="text-secondary font-normal italic"
               >
-                Kiến tạo kiệt tác
+                {t('landing:hero.titleLine2Italic')}
               </span>{' '}
-              vượt trội.
+              {t('landing:hero.titleLine2Normal')}
             </span>
           </h1>
 
           {/* Subtitle */}
           <p className="font-sans text-body-lg sm:text-title-md text-on-surface-variant max-w-2xl leading-relaxed mb-10 animate-fade-in-up stagger-2">
-            TnTask tái định nghĩa không gian làm việc với phong cách Warm Minimalist — giải phóng tâm trí khỏi sự hỗn loạn của thông báo, tập trung tối đa vào điều quan trọng nhất.
+            {t('landing:hero.subtitle')}
           </p>
 
           {/* Action Button Row */}
@@ -309,7 +309,7 @@ export const LandingPage: React.FC = () => {
                 to="/workspace"
                 className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-8 py-3.5 rounded-full bg-primary text-on-primary hover:bg-primary-container font-label-lg text-label-lg transition-all motion-press shadow-md"
               >
-                <span>Mở Workspace của bạn ({currentUser?.fullName})</span>
+                <span>{t('landing:hero.ctaAuth', { name: currentUser?.fullName || '' })}</span>
                 <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
               </Link>
             ) : (
@@ -318,7 +318,7 @@ export const LandingPage: React.FC = () => {
                   to="/register"
                   className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-8 py-3.5 rounded-full bg-primary text-on-primary hover:bg-primary-container font-label-lg text-label-lg transition-all motion-press shadow-md"
                 >
-                  <span>Bắt đầu ngay — Hoàn toàn miễn phí</span>
+                  <span>{t('landing:hero.ctaFree')}</span>
                   <span className="material-symbols-outlined text-[20px]">arrow_forward</span>
                 </Link>
                 <Link
@@ -326,7 +326,7 @@ export const LandingPage: React.FC = () => {
                   className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3.5 rounded-full bg-surface-container-low hover:bg-surface-container border border-outline-variant/60 text-on-surface font-label-lg text-label-lg transition-all motion-press"
                 >
                   <span className="material-symbols-outlined text-[20px] text-secondary">visibility</span>
-                  <span>Xem bản demo</span>
+                  <span>{t('landing:hero.ctaDemo')}</span>
                 </Link>
               </>
             )}
@@ -336,12 +336,12 @@ export const LandingPage: React.FC = () => {
           <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-10 text-on-surface-variant font-label-md text-label-md pt-4 border-t border-outline-variant/30 w-full max-w-xl animate-fade-in-up stagger-4">
             <div className="flex items-center gap-2">
               <span className="text-primary font-bold text-headline-sm">100%</span>
-              <span>Độc lập & Không quảng cáo</span>
+              <span>{t('landing:hero.statIndependent')}</span>
             </div>
             <div className="hidden sm:block w-1.5 h-1.5 rounded-full bg-outline-variant" />
             <div className="flex items-center gap-2">
               <span className="text-primary font-bold text-headline-sm">4.9/5</span>
-              <span>Trải nghiệm Zen Workspace</span>
+              <span>{t('landing:hero.statExperience')}</span>
             </div>
           </div>
 
@@ -368,20 +368,20 @@ export const LandingPage: React.FC = () => {
                 <div className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant/40 shadow-xs">
                   <div className="flex items-center justify-between mb-3">
                     <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-secondary-container text-on-secondary-container">
-                      Đang xử lý
+                      {t('landing:mockup.inProgress')}
                     </span>
                     <span className="material-symbols-outlined text-outline text-[16px]">more_horiz</span>
                   </div>
                   <h4 className="font-body-md font-medium text-on-surface mb-1">
-                    Thiết kế luồng xác thực bảo mật
+                    {t('landing:mockup.card1Title')}
                   </h4>
                   <p className="font-label-sm text-outline mb-3">
-                    Bảo đảm an toàn với JWT và cookie HttpOnly
+                    {t('landing:mockup.card1Desc')}
                   </p>
                   <div className="flex items-center justify-between text-label-sm text-on-surface-variant pt-2 border-t border-outline-variant/20">
                     <span className="flex items-center gap-1">
                       <span className="material-symbols-outlined text-[14px]">calendar_today</span>
-                      Hôm nay
+                      {t('landing:mockup.today')}
                     </span>
                     <span className="w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center text-[10px] font-bold">
                       TN
@@ -393,20 +393,20 @@ export const LandingPage: React.FC = () => {
                 <div className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant/40 shadow-xs">
                   <div className="flex items-center justify-between mb-3">
                     <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-surface-container text-primary">
-                      Ưu tiên cao
+                      {t('landing:mockup.highPriority')}
                     </span>
                     <span className="material-symbols-outlined text-outline text-[16px]">more_horiz</span>
                   </div>
                   <h4 className="font-body-md font-medium text-on-surface mb-1">
-                    Áp dụng Motion Design Skill
+                    {t('landing:mockup.card2Title')}
                   </h4>
                   <p className="font-label-sm text-outline mb-3">
-                    Đường cong easing signature và nhịp stagger
+                    {t('landing:mockup.card2Desc')}
                   </p>
                   <div className="flex items-center justify-between text-label-sm text-on-surface-variant pt-2 border-t border-outline-variant/20">
                     <span className="flex items-center gap-1">
                       <span className="material-symbols-outlined text-[14px]">schedule</span>
-                      2 ngày nữa
+                      {t('landing:mockup.twoDaysLater')}
                     </span>
                     <span className="w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center text-[10px] font-bold">
                       UI
@@ -418,18 +418,18 @@ export const LandingPage: React.FC = () => {
                 <div className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant/40 shadow-xs">
                   <div className="flex items-center justify-between mb-3">
                     <span className="px-2 py-0.5 rounded text-[11px] font-medium bg-green-100 text-green-800">
-                      Hoàn thành
+                      {t('landing:mockup.completed')}
                     </span>
                     <span className="material-symbols-outlined text-outline text-[16px]">check_circle</span>
                   </div>
                   <h4 className="font-body-md font-medium text-on-surface mb-1">
-                    Kết nối PostgreSQL Docker
+                    {t('landing:mockup.card3Title')}
                   </h4>
                   <p className="font-label-sm text-outline mb-3">
-                    Khởi tạo dữ liệu người dùng thật tại port 5433
+                    {t('landing:mockup.card3Desc')}
                   </p>
                   <div className="flex items-center justify-between text-label-sm text-on-surface-variant pt-2 border-t border-outline-variant/20">
-                    <span className="text-secondary font-medium text-[11px]">Đã xác thực</span>
+                    <span className="text-secondary font-medium text-[11px]">{t('landing:mockup.verified')}</span>
                     <span className="w-6 h-6 rounded-full bg-surface-variant text-primary flex items-center justify-center text-[10px] font-bold">
                       DB
                     </span>
@@ -443,7 +443,7 @@ export const LandingPage: React.FC = () => {
                   to="/workspace"
                   className="inline-flex items-center gap-1 text-label-md text-primary font-medium hover:underline underline-offset-4"
                 >
-                  <span>Khám phá toàn bộ không gian làm việc thực tế</span>
+                  <span>{t('landing:mockup.exploreFull')}</span>
                   <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
                 </Link>
               </div>
@@ -456,16 +456,16 @@ export const LandingPage: React.FC = () => {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center max-w-3xl mx-auto mb-16">
               <span className="text-label-sm text-secondary uppercase tracking-widest font-semibold">
-                Được may đo cho hiệu suất cao
+                {t('landing:features.badge')}
               </span>
               <h2
                 style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
                 className="text-3xl sm:text-5xl font-bold text-primary tracking-normal leading-[1.4] sm:leading-[1.35] mt-2 mb-4"
               >
-                Mọi thứ bạn cần, không dư thừa một chi tiết
+                {t('landing:features.title')}
               </h2>
               <p className="text-body-md text-on-surface-variant leading-relaxed">
-                Tập hợp những công cụ thiết yếu nhất cho lập trình viên và người sáng tạo, được tối ưu hóa cho sự tập trung tuyệt đối.
+                {t('landing:features.subtitle')}
               </p>
             </div>
 
@@ -479,13 +479,13 @@ export const LandingPage: React.FC = () => {
                   style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
                   className="text-xl font-bold text-primary mb-3 leading-snug tracking-normal"
                 >
-                  Kanban & Quản lý Tác vụ
+                  {t('landing:features.feature1Title')}
                 </h3>
                 <p className="text-body-sm text-on-surface-variant leading-relaxed mb-4">
-                  Phân loại công việc theo trạng thái, mức độ ưu tiên và nhãn gắn một cách trực quan, mượt mà không chút độ trễ.
+                  {t('landing:features.feature1Desc')}
                 </p>
                 <div className="flex items-center gap-1.5 text-label-sm text-secondary font-medium">
-                  <span>Trực quan hóa luồng công việc</span>
+                  <span>{t('landing:features.feature1Cta')}</span>
                   <span className="material-symbols-outlined text-[16px]">arrow_right_alt</span>
                 </div>
               </div>
@@ -499,13 +499,13 @@ export const LandingPage: React.FC = () => {
                   style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
                   className="text-xl font-bold text-primary mb-3 leading-snug tracking-normal"
                 >
-                  Ghi chú & Thảo luận tức thì
+                  {t('landing:features.feature2Title')}
                 </h3>
                 <p className="text-body-sm text-on-surface-variant leading-relaxed mb-4">
-                  Lưu trữ ý tưởng, tài liệu kiến trúc kỹ thuật và thảo luận với đồng đội ngay trong cùng một không gian thống nhất.
+                  {t('landing:features.feature2Desc')}
                 </p>
                 <div className="flex items-center gap-1.5 text-label-sm text-secondary font-medium">
-                  <span>Ghi chép không gián đoạn</span>
+                  <span>{t('landing:features.feature2Cta')}</span>
                   <span className="material-symbols-outlined text-[16px]">arrow_right_alt</span>
                 </div>
               </div>
@@ -519,13 +519,13 @@ export const LandingPage: React.FC = () => {
                   style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
                   className="text-xl font-bold text-primary mb-3 leading-snug tracking-normal"
                 >
-                  Chuyển động & Cảm xúc Tinh tế
+                  {t('landing:features.feature3Title')}
                 </h3>
                 <p className="text-body-sm text-on-surface-variant leading-relaxed mb-4">
-                  Từng phản hồi xúc giác, đường cong chuyển động đều tuân thủ chuẩn Motion Design, tạo cảm giác êm ái cho đôi mắt suốt ngày dài.
+                  {t('landing:features.feature3Desc')}
                 </p>
                 <div className="flex items-center gap-1.5 text-label-sm text-secondary font-medium">
-                  <span>Phong cách Warm Minimalist</span>
+                  <span>{t('landing:features.feature3Cta')}</span>
                   <span className="material-symbols-outlined text-[16px]">arrow_right_alt</span>
                 </div>
               </div>
@@ -538,23 +538,23 @@ export const LandingPage: React.FC = () => {
           <div className="bg-surface-container-low rounded-3xl p-8 sm:p-14 border border-outline-variant/50 flex flex-col lg:flex-row items-center justify-between gap-10">
             <div className="max-w-xl text-left">
               <span className="text-label-sm text-secondary uppercase tracking-widest font-semibold">
-                Triết lý thiết kế
+                {t('landing:principles.badge')}
               </span>
               <h2
                 style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
                 className="text-3xl sm:text-4xl font-bold text-primary tracking-normal leading-[1.4] sm:leading-[1.35] mt-2 mb-4"
               >
-                Sự tĩnh lặng tạo nên chiều sâu của sản phẩm
+                {t('landing:principles.title')}
               </h2>
               <p className="text-body-md text-on-surface-variant leading-relaxed mb-6">
-                Chúng tôi tin rằng phần mềm quản lý công việc không nên là nguồn cơn của sự căng thẳng. TnTask được xây dựng để trở thành nơi chốn tĩnh tại, giúp bạn hoàn thành công việc một cách tự nhiên và mạch lạc nhất.
+                {t('landing:principles.desc')}
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link
                   to="/register"
                   className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full bg-primary text-on-primary hover:bg-primary-container font-label-md text-label-md transition-all motion-press"
                 >
-                  <span>Tham gia cùng chúng tôi</span>
+                  <span>{t('landing:principles.ctaJoin')}</span>
                   <span className="material-symbols-outlined text-[18px]">east</span>
                 </Link>
               </div>
@@ -564,22 +564,22 @@ export const LandingPage: React.FC = () => {
               <div className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant/30 flex items-center gap-4">
                 <span className="material-symbols-outlined text-primary text-[28px]">speed</span>
                 <div>
-                  <h4 className="font-body-md font-medium text-on-surface">Tốc độ tức thì</h4>
-                  <p className="font-label-sm text-outline">Không chờ tải trang hay gián đoạn</p>
+                  <h4 className="font-body-md font-medium text-on-surface">{t('landing:principles.card1Title')}</h4>
+                  <p className="font-label-sm text-outline">{t('landing:principles.card1Desc')}</p>
                 </div>
               </div>
               <div className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant/30 flex items-center gap-4">
                 <span className="material-symbols-outlined text-primary text-[28px]">security</span>
                 <div>
-                  <h4 className="font-body-md font-medium text-on-surface">Bảo mật chuẩn mực</h4>
-                  <p className="font-label-sm text-outline">Dữ liệu lưu trữ mã hóa an toàn</p>
+                  <h4 className="font-body-md font-medium text-on-surface">{t('landing:principles.card2Title')}</h4>
+                  <p className="font-label-sm text-outline">{t('landing:principles.card2Desc')}</p>
                 </div>
               </div>
               <div className="p-4 rounded-xl bg-surface-container-lowest border border-outline-variant/30 flex items-center gap-4">
                 <span className="material-symbols-outlined text-primary text-[28px]">dark_mode</span>
                 <div>
-                  <h4 className="font-body-md font-medium text-on-surface">Tông màu dịu mắt</h4>
-                  <p className="font-label-sm text-outline">Màu nâu đất ấm và tối giản</p>
+                  <h4 className="font-body-md font-medium text-on-surface">{t('landing:principles.card3Title')}</h4>
+                  <p className="font-label-sm text-outline">{t('landing:principles.card3Desc')}</p>
                 </div>
               </div>
             </div>
@@ -596,23 +596,23 @@ export const LandingPage: React.FC = () => {
                 style={{ fontFamily: '"Playfair Display", Georgia, serif' }}
                 className="text-3xl sm:text-5xl font-bold tracking-normal leading-[1.4] sm:leading-[1.35] mb-4"
               >
-                Bắt đầu hành trình làm việc tập trung
+                {t('landing:ctaBanner.title')}
               </h2>
               <p className="text-body-md text-surface-container-high/90 max-w-lg mb-8 leading-relaxed">
-                Tạo tài khoản miễn phí trong 30 giây và cảm nhận sự khác biệt từ không gian làm việc tĩnh lặng.
+                {t('landing:ctaBanner.subtitle')}
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link
                   to="/register"
                   className="px-8 py-3.5 rounded-full bg-surface text-primary hover:bg-surface-container-lowest font-label-lg text-label-lg transition-all motion-press shadow-md font-semibold"
                 >
-                  Tạo tài khoản ngay
+                  {t('landing:ctaBanner.createAccount')}
                 </Link>
                 <Link
                   to="/login"
                   className="px-8 py-3.5 rounded-full bg-primary-container text-on-primary hover:bg-surface/10 border border-outline-variant/40 font-label-lg text-label-lg transition-all motion-press"
                 >
-                  Đã có tài khoản? Đăng nhập
+                  {t('landing:ctaBanner.hasAccount')}
                 </Link>
               </div>
             </div>
@@ -633,18 +633,18 @@ export const LandingPage: React.FC = () => {
             >
               TnTask Inc.
             </span>
-            <span className="text-outline text-label-sm">© 2025 Mindful Task Architecture.</span>
+            <span className="text-outline text-label-sm">{t('landing:footer.tagline')}</span>
           </div>
 
           <div className="flex items-center gap-6 text-label-md text-on-surface-variant">
             <Link to="/workspace" className="hover:text-primary transition-colors">
-              Workspace
+              {t('landing:footer.workspace')}
             </Link>
             <Link to="/login" className="hover:text-primary transition-colors">
-              Đăng nhập
+              {t('landing:footer.signIn')}
             </Link>
             <Link to="/register" className="hover:text-primary transition-colors">
-              Đăng ký
+              {t('landing:footer.register')}
             </Link>
           </div>
         </div>
@@ -652,3 +652,4 @@ export const LandingPage: React.FC = () => {
     </div>
   );
 };
+

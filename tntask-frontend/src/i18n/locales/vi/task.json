@@ -1,5 +1,7 @@
 {
   "actions": {
+    "newTask": "Tạo tác vụ mới",
+    "addTask": "Thêm tác vụ",
     "markAsDone": "Đánh dấu hoàn thành",
     "editTask": "Sửa công việc",
     "deleteTask": "Xóa công việc",
@@ -16,6 +18,24 @@
     "low": "Thấp",
     "medium": "Trung bình",
     "high": "Cao",
-    "urgent": "Khẩn cấp"
+    "urgent": "Khẩn cấp",
+    "high_focus": "Tập trung cao",
+    "research": "Nghiên cứu",
+    "quality": "Chất lượng",
+    "a11y": "Khả năng tiếp cận",
+    "standard": "Tiêu chuẩn"
+  },
+  "modal": {
+    "newTitle": "Thêm tác vụ mới",
+    "titleLabel": "Tên tác vụ",
+    "titlePlaceholder": "Ví dụ: Hoàn thiện tài liệu kiến trúc hệ thống",
+    "priorityLabel": "Mức độ ưu tiên",
+    "categoryLabel": "Dự án / Phân mục",
+    "timeLabel": "Thời gian dự kiến",
+    "timePlaceholder": "Ví dụ: 3:00 PM hoặc Hôm nay",
+    "submit": "Tạo tác vụ"
+  },
+  "empty": {
+    "noTasksFound": "Không tìm thấy tác vụ phù hợp với từ khoá."
   }
 }

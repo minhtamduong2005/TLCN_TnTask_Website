@@ -390,27 +390,33 @@ export const RegisterPage: React.FC = () => {
                 <span className="material-symbols-outlined text-primary text-[20px] mb-1">
                   spa
                 </span>
-                <h2 className="text-label-md text-on-surface font-medium">Không sao nhãng</h2>
+                <h2 className="text-label-md text-on-surface font-medium">
+                  {t('auth:register.features.distractionFree', 'Không sao nhãng')}
+                </h2>
                 <p className="text-label-sm text-outline mt-0.5">
-                  Không gian tối giản cho sự tập trung thuần khiết
+                  {t('auth:register.features.distractionFreeDesc', 'Không gian tối giản cho sự tập trung thuần khiết')}
                 </p>
               </div>
               <div className="p-space-md rounded-lg bg-surface-container/50 border border-outline-variant/30">
                 <span className="material-symbols-outlined text-primary text-[20px] mb-1">
                   lock
                 </span>
-                <h2 className="text-label-md text-on-surface font-medium">Bảo mật cao cấp</h2>
+                <h2 className="text-label-md text-on-surface font-medium">
+                  {t('auth:register.features.highSecurity', 'Bảo mật cao cấp')}
+                </h2>
                 <p className="text-label-sm text-outline mt-0.5">
-                  Mã hoá đầu cuối cho tài liệu công việc
+                  {t('auth:register.features.highSecurityDesc', 'Mã hoá đầu cuối cho tài liệu công việc')}
                 </p>
               </div>
               <div className="p-space-md rounded-lg bg-surface-container/50 border border-outline-variant/30">
                 <span className="material-symbols-outlined text-primary text-[20px] mb-1">
                   all_inclusive
                 </span>
-                <h2 className="text-label-md text-on-surface font-medium">14 ngày trải nghiệm</h2>
+                <h2 className="text-label-md text-on-surface font-medium">
+                  {t('auth:register.features.trial', '14 ngày trải nghiệm')}
+                </h2>
                 <p className="text-label-sm text-outline mt-0.5">
-                  Không yêu cầu thẻ thanh toán quốc tế
+                  {t('auth:register.features.trialDesc', 'Không yêu cầu thẻ thanh toán quốc tế')}
                 </p>
               </div>
             </div>

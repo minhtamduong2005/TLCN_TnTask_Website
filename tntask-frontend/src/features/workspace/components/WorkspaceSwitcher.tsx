@@ -77,13 +77,16 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({ className 
         </button>
 
         {isOpen && (
-          <div className="absolute left-0 mt-1.5 w-64 rounded-xl bg-surface border border-outline-variant/40 shadow-xl py-1.5 z-50 backdrop-blur-md animate-fade-in">
+          <div className="absolute left-0 mt-1.5 w-72 rounded-xl bg-surface border border-outline-variant/40 shadow-xl py-1.5 z-50 backdrop-blur-md animate-fade-in">
             {/* Header / Current */}
-            <div className="px-3 py-1.5 text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider">
-              {t('workspace:switcher.switch', 'Chuyển không gian làm việc')}
+            <div className="px-3 py-1.5 flex items-center justify-between text-[11px] font-semibold text-on-surface-variant uppercase tracking-wider border-b border-outline-variant/20 mb-1">
+              <span>{t('workspace:switcher.switch', 'Không gian làm việc')}</span>
+              <span className="text-[10px] font-normal normal-case text-on-surface-variant/70">
+                {workspaces.length} {t('workspace:switcher.count', 'không gian')}
+              </span>
             </div>
 
-            <div className="max-h-56 overflow-y-auto py-1">
+            <div className="max-h-60 overflow-y-auto py-1 space-y-0.5">
               {workspaces.map((ws) => {
                 const isActive = ws.id === activeWorkspace?.id;
                 return (
@@ -91,26 +94,33 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({ className 
                     key={ws.id}
                     type="button"
                     onClick={() => handleSelectWorkspace(ws.id)}
-                    className={`w-full px-3 py-2 flex items-center justify-between text-left transition-colors ${
+                    className={`w-full px-3 py-2 flex items-center justify-between text-left transition-all ${
                       isActive
-                        ? 'bg-primary/10 text-primary font-medium'
-                        : 'text-on-surface hover:bg-surface-variant/30'
+                        ? 'bg-primary/10 text-primary font-medium border-l-[3px] border-primary pl-[9px]'
+                        : 'text-on-surface hover:bg-surface-variant/30 border-l-[3px] border-transparent'
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div
                         className={`w-7 h-7 rounded-lg flex items-center justify-center font-bold text-xs shrink-0 ${
                           isActive
-                            ? 'bg-primary text-on-primary'
+                            ? 'bg-primary text-on-primary shadow-xs'
                             : 'bg-surface-container text-on-surface-variant'
                         }`}
                       >
                         {ws.name.charAt(0).toUpperCase()}
                       </div>
                       <div className="truncate">
-                        <div className="text-xs truncate">{ws.name}</div>
+                        <div className="text-xs truncate font-medium flex items-center gap-1.5">
+                          <span className="truncate">{ws.name}</span>
+                          {isActive && (
+                            <span className="text-[9px] px-1 py-0.2 rounded bg-primary/20 text-primary font-semibold shrink-0">
+                              {t('workspace:switcher.current', 'Hiện tại')}
+                            </span>
+                          )}
+                        </div>
                         <span
-                          className={`text-[9px] px-1.5 py-0.2 rounded-full border inline-block ${getRoleBadge(
+                          className={`text-[9px] px-1.5 py-0.2 rounded-full border inline-block mt-0.5 ${getRoleBadge(
                             ws.myRole
                           )}`}
                         >
@@ -119,7 +129,9 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({ className 
                       </div>
                     </div>
                     {isActive && (
-                      <span className="material-symbols-outlined text-[16px] text-primary">check</span>
+                      <span className="material-symbols-outlined text-[18px] text-primary shrink-0 ml-1">
+                        check_circle
+                      </span>
                     )}
                   </button>
                 );

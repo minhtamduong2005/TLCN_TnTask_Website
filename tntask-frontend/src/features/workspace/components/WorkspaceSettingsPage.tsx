@@ -154,9 +154,13 @@ export const WorkspaceSettingsPage: React.FC = () => {
 
   const handleRemoveMember = async (memberId: string) => {
     if (!activeWorkspaceId) return;
-    if (!window.confirm(t('workspace:settings.members.confirmRemove', 'Bạn có chắc muốn loại bỏ thành viên này?'))) {
-      return;
-    }
+    const confirmed = window.confirm(
+      t(
+        'workspace:settings.members.confirmRemove',
+        'Bạn có chắc muốn loại bỏ thành viên này?\n\nLưu ý: Các công việc (Task) chưa hoàn thành mà thành viên này đang được giao sẽ được đánh dấu "Cần phân công lại" để quản lý dự án có thể giao cho người khác.'
+      )
+    );
+    if (!confirmed) return;
     try {
       await workspaceApi.removeMember(activeWorkspaceId, memberId);
       loadMembers();
@@ -167,9 +171,13 @@ export const WorkspaceSettingsPage: React.FC = () => {
 
   const handleLeaveWorkspace = async () => {
     if (!activeWorkspaceId) return;
-    if (!window.confirm(t('workspace:settings.members.confirmLeave', 'Bạn có chắc muốn rời khỏi Không gian làm việc?'))) {
-      return;
-    }
+    const confirmed = window.confirm(
+      t(
+        'workspace:settings.members.confirmLeave',
+        'Bạn có chắc muốn rời khỏi Không gian làm việc?\n\nLưu ý: Các công việc (Task) chưa hoàn thành mà bạn đang đảm nhận sẽ được đánh dấu "Cần phân công lại".'
+      )
+    );
+    if (!confirmed) return;
     try {
       await workspaceApi.leaveWorkspace(activeWorkspaceId);
       await refreshWorkspaces();

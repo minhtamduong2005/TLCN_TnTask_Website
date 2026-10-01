@@ -22,6 +22,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import com.tntask.modules.task.repository.TaskRepository;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -32,6 +33,9 @@ class WorkspaceMemberServiceTest {
 
     @Mock
     private WorkspaceSecurityService workspaceSecurityService;
+
+    @Mock
+    private TaskRepository taskRepository;
 
     @InjectMocks
     private WorkspaceMemberService workspaceMemberService;
@@ -159,7 +163,7 @@ class WorkspaceMemberServiceTest {
     }
 
     @Test
-    @DisplayName("Normal member can leave workspace")
+    @DisplayName("Normal member can leave workspace and unfinished tasks get marked needs reassignment (BR-WS-03)")
     void leaveWorkspace_whenNormalMember_shouldSucceed() {
         WorkspaceMember normalMember = createMember(memberId, memberUser, WorkspaceRole.PROJECT_MEMBER, MemberStatus.ACTIVE);
 
@@ -169,5 +173,22 @@ class WorkspaceMemberServiceTest {
 
         assertThat(normalMember.getStatus()).isEqualTo(MemberStatus.REMOVED);
         verify(workspaceMemberRepository).save(normalMember);
+        verify(taskRepository).markNeedsReassignmentByUserInWorkspace(memberUser.getId(), workspaceId);
+    }
+
+    @Test
+    @DisplayName("BR-WS-03: Removing a member marks their unfinished tasks as needs_reassignment")
+    void removeMember_whenValid_shouldMarkTasksNeedsReassignment() {
+        WorkspaceMember ownerActor = createMember(UUID.randomUUID(), actorUser, WorkspaceRole.OWNER, MemberStatus.ACTIVE);
+        WorkspaceMember targetMember = createMember(memberId, memberUser, WorkspaceRole.PROJECT_MEMBER, MemberStatus.ACTIVE);
+
+        when(workspaceSecurityService.requireOwnerOrManager(workspaceId, actorId)).thenReturn(ownerActor);
+        when(workspaceMemberRepository.findById(memberId)).thenReturn(Optional.of(targetMember));
+
+        workspaceMemberService.removeMember(workspaceId, actorId, memberId);
+
+        assertThat(targetMember.getStatus()).isEqualTo(MemberStatus.REMOVED);
+        verify(workspaceMemberRepository).save(targetMember);
+        verify(taskRepository).markNeedsReassignmentByUserInWorkspace(memberUser.getId(), workspaceId);
     }
 }

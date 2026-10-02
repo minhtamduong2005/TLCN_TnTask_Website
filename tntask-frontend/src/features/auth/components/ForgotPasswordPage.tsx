@@ -3,22 +3,32 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Header } from '@/shared/components/Header';
 import { Footer } from '@/shared/components/Footer';
+import { authApi } from '../api/authApi';
 
 export const ForgotPasswordPage: React.FC = () => {
   const { t } = useTranslation(['auth', 'common']);
   const [email, setEmail] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [feedbackSent, setFeedbackSent] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email) return;
+    const trimmed = email.trim();
+    if (!trimmed) return;
 
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    setErrorMessage(null);
+    setFeedbackSent(false);
+
+    try {
+      await authApi.forgotPassword(trimmed);
       setFeedbackSent(true);
-    }, 800);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Không thể gửi yêu cầu đặt lại mật khẩu, vui lòng thử lại sau.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -78,13 +88,26 @@ export const ForgotPasswordPage: React.FC = () => {
 
                 {/* Feedback Banner */}
                 {feedbackSent && (
-                  <div className="p-space-md bg-surface-container rounded flex items-start gap-space-sm text-on-surface-variant">
+                  <div className="p-space-md bg-surface-container rounded flex items-start gap-space-sm text-on-surface-variant animate-scale-in">
                     <span className="material-symbols-outlined text-primary text-[20px] flex-shrink-0 mt-0.5">
                       check_circle
                     </span>
                     <div className="flex flex-col text-left">
                       <p className="text-body-sm text-on-surface-variant mt-0.5">
                         {t('auth:forgotPassword.success', 'Liên kết đặt lại mật khẩu đã được gửi đến email của bạn nếu tài khoản tồn tại.')}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {errorMessage && (
+                  <div className="p-space-md bg-error-container text-on-error-container rounded flex items-start gap-space-sm border border-error/20 animate-shake">
+                    <span className="material-symbols-outlined text-error text-[20px] flex-shrink-0 mt-0.5">
+                      error
+                    </span>
+                    <div className="flex flex-col text-left">
+                      <p className="text-body-sm mt-0.5">
+                        {errorMessage}
                       </p>
                     </div>
                   </div>

@@ -2,8 +2,12 @@ import { apiClient } from '@/shared/lib/api-client';
 import {
   AuthResponse,
   BaseResponse,
+  ChangePasswordRequest,
+  ForgotPasswordRequest,
   LoginRequest,
   RegisterRequest,
+  ResetPasswordRequest,
+  UpdateProfileRequest,
   UserResponse,
 } from '../types';
 
@@ -83,5 +87,73 @@ export const authApi = {
     return !!(
       localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)
     );
+  },
+
+  /**
+   * FR-AUTH-07: Cập nhật thông tin cá nhân (fullName, avatarUrl).
+   * Email không thay đổi được qua endpoint này.
+   */
+  async updateProfile(data: UpdateProfileRequest): Promise<UserResponse> {
+    const res = await apiClient.put<BaseResponse<UserResponse>>('/auth/me/profile', data);
+    return res.data.data;
+  },
+
+  /**
+   * FR-AUTH-08: Đổi mật khẩu với xác thực mật khẩu hiện tại.
+   */
+  async changePassword(data: ChangePasswordRequest): Promise<void> {
+    await apiClient.put('/auth/me/password', data);
+  },
+
+  /**
+   * FR-AUTH-07: Tải lên ảnh đại diện trực tiếp từ máy tính.
+   */
+  async uploadAvatar(file: File): Promise<UserResponse> {
+    const formData = new FormData();
+    formData.append('file', file);
+    const res = await apiClient.post<BaseResponse<UserResponse>>('/auth/me/avatar', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return res.data.data;
+  },
+
+  /**
+   * FR-AUTH-07: Xóa ảnh đại diện hiện tại.
+   */
+  async deleteAvatar(): Promise<UserResponse> {
+    const res = await apiClient.delete<BaseResponse<UserResponse>>('/auth/me/avatar');
+    return res.data.data;
+  },
+
+  /**
+   * FR-AUTH-06: Gửi yêu cầu đặt lại mật khẩu qua email.
+   */
+  async forgotPassword(email: string): Promise<string> {
+    const res = await apiClient.post<BaseResponse<void>>('/auth/forgot-password', { email });
+    return res.data.message;
+  },
+
+  /**
+   * FR-AUTH-06: Đặt lại mật khẩu mới với token từ email.
+   */
+  async resetPassword(data: ResetPasswordRequest): Promise<string> {
+    const res = await apiClient.post<BaseResponse<void>>('/auth/reset-password', data);
+    return res.data.message;
+  },
+
+  /**
+   * Cập nhật thông tin người dùng đã lưu trong storage.
+   * Cần gọi sau updateProfile/uploadAvatar để UI phản ánh ngay (SRS FR-AUTH-07).
+   */
+  updateStoredUser(updatedUser: UserResponse): void {
+    const serialized = JSON.stringify(updatedUser);
+    if (localStorage.getItem(USER_KEY)) {
+      localStorage.setItem(USER_KEY, serialized);
+    }
+    if (sessionStorage.getItem(USER_KEY)) {
+      sessionStorage.setItem(USER_KEY, serialized);
+    }
   },
 };

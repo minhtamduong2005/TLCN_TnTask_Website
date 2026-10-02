@@ -1,0 +1,70 @@
+{
+  "profile": {
+    "title": "My Profile",
+    "subtitle": "Manage your account information and security settings",
+    "tabs": {
+      "personalInfo": "Personal Info",
+      "security": "Security"
+    },
+    "personalInfo": {
+      "sectionTitle": "Personal Information",
+      "sectionDesc": "Update your display name and upload an avatar from your computer. Your email address cannot be changed here.",
+      "avatarLabel": "Profile Avatar",
+      "avatarUploadButton": "Upload from computer",
+      "avatarChangeButton": "Change photo",
+      "avatarRemoveButton": "Remove photo",
+      "avatarUploading": "Uploading photo...",
+      "avatarUploadHint": "Supports JPG, PNG, WEBP, GIF (up to 5MB)",
+      "avatarUploadSuccess": "Avatar updated successfully",
+      "avatarDeleteSuccess": "Avatar removed successfully",
+      "avatarUploadError": "Failed to upload avatar, please try again",
+      "fullNameLabel": "Full Name",
+      "fullNamePlaceholder": "John Doe",
+      "emailLabel": "Email Address",
+      "emailReadOnly": "Email cannot be changed here",
+      "memberSince": "Member since",
+      "systemRole": "System role",
+      "roles": {
+        "USER": "User",
+        "SYSTEM_ADMIN": "System Administrator"
+      },
+      "saveButton": "Save Changes",
+      "saving": "Saving...",
+      "successMessage": "Your profile has been updated successfully",
+      "noChanges": "No changes to save"
+    },
+    "security": {
+      "sectionTitle": "Change Password",
+      "sectionDesc": "Protect your account with a strong password. The new password must be different from your current one.",
+      "currentPasswordLabel": "Current Password",
+      "currentPasswordPlaceholder": "Enter your current password",
+      "newPasswordLabel": "New Password",
+      "newPasswordPlaceholder": "Minimum 8 characters",
+      "confirmPasswordLabel": "Confirm New Password",
+      "confirmPasswordPlaceholder": "Re-enter new password",
+      "passwordRulesTitle": "Password Requirements",
+      "rules": {
+        "minLength": "At least 8 characters",
+        "uppercase": "At least 1 uppercase letter (A-Z)",
+        "lowercase": "At least 1 lowercase letter (a-z)",
+        "number": "At least 1 digit (0-9)"
+      },
+      "strengthLabel": "Password strength",
+      "strength": {
+        "empty": "Not entered",
+        "weak": "Weak",
+        "fair": "Fair",
+        "good": "Good",
+        "strong": "Strong"
+      },
+      "passwordMatch": "Passwords match",
+      "passwordMismatch": "Passwords do not match",
+      "changeButton": "Change Password",
+      "changing": "Processing...",
+      "successMessage": "Password changed successfully! Please use your new password on your next sign in.",
+      "togglePassword": "Show or hide password"
+    },
+    "backToWorkspace": "Back to Workspace",
+    "loading": "Loading profile..."
+  }
+}

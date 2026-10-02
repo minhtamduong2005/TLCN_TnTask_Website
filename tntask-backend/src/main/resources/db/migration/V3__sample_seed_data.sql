@@ -9,6 +9,8 @@
 -- Hash BCrypt: $2a$10$TsHphmon.MbsANfvzG127Ob4eZbxDY5J/AkGWl8dQewr1.0qk/c1i
 INSERT INTO "user" (id, email, password_hash, full_name, avatar_url, status, system_role, created_at, updated_at)
 VALUES
+    ('3fca253f-1e6d-405e-9d39-5d8070587d46', 'admin@tntask.dev', '$2a$10$TsHphmon.MbsANfvzG127Ob4eZbxDY5J/AkGWl8dQewr1.0qk/c1i', 'Administrator', 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150', 'ACTIVE', 'SYSTEM_ADMIN', now(), now()),
+    ('284509b6-90fd-432d-b457-d30d456347a8', 'duongminhtam199@gmail.com', '$2a$10$TsHphmon.MbsANfvzG127Ob4eZbxDY5J/AkGWl8dQewr1.0qk/c1i', 'Dương Minh Tâm', 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150', 'ACTIVE', 'USER', now(), now()),
     ('a1111111-1111-1111-1111-111111111111', 'elena.rostova@tntask.dev', '$2a$10$TsHphmon.MbsANfvzG127Ob4eZbxDY5J/AkGWl8dQewr1.0qk/c1i', 'Elena Rostova', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150', 'ACTIVE', 'USER', now(), now()),
     ('a2222222-2222-2222-2222-222222222222', 'alex.chen@tntask.dev', '$2a$10$TsHphmon.MbsANfvzG127Ob4eZbxDY5J/AkGWl8dQewr1.0qk/c1i', 'Alex Chen', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150', 'ACTIVE', 'USER', now(), now()),
     ('a3333333-3333-3333-3333-333333333333', 'sarah.jenkins@tntask.dev', '$2a$10$TsHphmon.MbsANfvzG127Ob4eZbxDY5J/AkGWl8dQewr1.0qk/c1i', 'Sarah Jenkins', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150', 'ACTIVE', 'USER', now(), now())

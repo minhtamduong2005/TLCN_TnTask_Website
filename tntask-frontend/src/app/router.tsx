@@ -2,6 +2,8 @@ import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { SignInPage } from '@/features/auth/components/SignInPage';
 import { RegisterPage } from '@/features/auth/components/RegisterPage';
 import { ForgotPasswordPage } from '@/features/auth/components/ForgotPasswordPage';
+import { ResetPasswordPage } from '@/features/auth/components/ResetPasswordPage';
+import { ProfilePage } from '@/features/auth/components/ProfilePage';
 import { HomePage } from '@/features/workspace/components/HomePage';
 import { WorkspaceSettingsPage } from '@/features/workspace/components/WorkspaceSettingsPage';
 import { LandingPage } from '@/features/landing/components/LandingPage';
@@ -20,6 +22,10 @@ export const router = createBrowserRouter([
     element: <WorkspaceSettingsPage />,
   },
   {
+    path: '/profile',
+    element: <ProfilePage />,
+  },
+  {
     path: '/login',
     element: <SignInPage />,
   },
@@ -30,6 +36,10 @@ export const router = createBrowserRouter([
   {
     path: '/forgot-password',
     element: <ForgotPasswordPage />,
+  },
+  {
+    path: '/reset-password',
+    element: <ResetPasswordPage />,
   },
   {
     path: '*',

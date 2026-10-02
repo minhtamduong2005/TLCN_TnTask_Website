@@ -366,8 +366,14 @@ export const HomePage: React.FC = () => {
               onClick={() => setUserMenuOpen((prev) => !prev)}
             >
               <div className="relative">
-                <div className="w-8 h-8 rounded-full bg-surface-variant flex items-center justify-center text-secondary font-headline-sm text-headline-sm font-medium">
-                  {currentUser ? (
+                <div className="w-8 h-8 rounded-full overflow-hidden bg-surface-variant flex items-center justify-center text-secondary font-headline-sm text-headline-sm font-medium shrink-0 border border-outline-variant/30">
+                  {currentUser?.avatarUrl ? (
+                    <img
+                      src={currentUser.avatarUrl}
+                      alt={currentUser.fullName}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : currentUser ? (
                     currentUser.fullName
                       .split(' ')
                       .map((n) => n[0])
@@ -537,30 +543,65 @@ export const HomePage: React.FC = () => {
                     onClick={() => setUserMenuOpen((prev) => !prev)}
                     className="w-8 h-8 rounded-full overflow-hidden ring-2 ring-outline-variant hover:ring-secondary transition-all flex items-center justify-center bg-surface-variant text-primary font-headline-sm text-[12px] font-semibold motion-press"
                   >
-                    {currentUser.fullName
-                      .split(' ')
-                      .map((n) => n[0])
-                      .join('')
-                      .slice(0, 2)
-                      .toUpperCase()}
+                    {currentUser.avatarUrl ? (
+                      <img
+                        src={currentUser.avatarUrl}
+                        alt={currentUser.fullName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      currentUser.fullName
+                        .split(' ')
+                        .map((n) => n[0])
+                        .join('')
+                        .slice(0, 2)
+                        .toUpperCase()
+                    )}
                   </button>
 
                   {/* User Dropdown Menu */}
                   {userMenuOpen && (
-                    <div className="absolute right-0 mt-2 w-56 bg-surface-container-lowest rounded-xl shadow-lg border border-outline-variant/40 py-2 z-50 animate-fade-in-down">
-                      <div className="px-4 py-2 border-b border-outline-variant/30">
-                        <p className="font-body-sm font-medium text-on-surface">
-                          {currentUser.fullName}
-                        </p>
-                        <p className="font-label-sm text-outline truncate">
-                          {currentUser.email}
-                        </p>
-                        <span className="inline-block mt-1 text-[10px] px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-medium">
-                          Vai trò: {currentUser.systemRole}
-                        </span>
+                    <div className="absolute right-0 mt-2 w-60 bg-surface-container-lowest rounded-xl shadow-lg border border-outline-variant/40 py-2 z-50 animate-fade-in-down">
+                      <div className="px-4 py-2 border-b border-outline-variant/30 flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-full overflow-hidden bg-surface-variant flex items-center justify-center text-secondary font-medium shrink-0 border border-outline-variant/20">
+                          {currentUser.avatarUrl ? (
+                            <img
+                              src={currentUser.avatarUrl}
+                              alt={currentUser.fullName}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            currentUser.fullName
+                              .split(' ')
+                              .map((n) => n[0])
+                              .join('')
+                              .slice(0, 2)
+                              .toUpperCase()
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-body-sm font-medium text-on-surface truncate">
+                            {currentUser.fullName}
+                          </p>
+                          <p className="font-label-sm text-outline truncate">
+                            {currentUser.email}
+                          </p>
+                          <span className="inline-block mt-0.5 text-[10px] px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-medium">
+                            Vai trò: {currentUser.systemRole}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="py-1">
+                        {/* FR-AUTH-07: Link đến trang hồ sơ cá nhân */}
+                        <Link
+                          to="/profile"
+                          onClick={() => setUserMenuOpen(false)}
+                          className="flex items-center gap-2 px-4 py-2 text-body-sm text-on-surface hover:bg-surface-container transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[18px] text-primary">manage_accounts</span>
+                          <span>Hồ sơ cá nhân</span>
+                        </Link>
                         {isManager && (
                           <Link
                             to="/workspace/settings"
@@ -596,6 +637,7 @@ export const HomePage: React.FC = () => {
                           <span>Quên mật khẩu</span>
                         </Link>
                       </div>
+
 
                       <div className="border-t border-outline-variant/30 pt-1">
                         <button

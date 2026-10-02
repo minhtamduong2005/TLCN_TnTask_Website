@@ -1,14 +1,19 @@
 package com.tntask.modules.auth.service;
 
+import com.tntask.common.exception.AppException;
 import com.tntask.common.exception.DuplicateResourceException;
 import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.common.exception.UnauthorizedException;
 import com.tntask.common.security.TokenProvider;
 import com.tntask.modules.auth.dto.AuthResponse;
+import com.tntask.modules.auth.dto.ChangePasswordRequest;
+import com.tntask.modules.auth.dto.ForgotPasswordRequest;
 import com.tntask.modules.auth.dto.GoogleLoginRequest;
 import com.tntask.modules.auth.dto.LoginRequest;
 import com.tntask.modules.auth.dto.RefreshTokenRequest;
 import com.tntask.modules.auth.dto.RegisterRequest;
+import com.tntask.modules.auth.dto.ResetPasswordRequest;
+import com.tntask.modules.auth.dto.UpdateProfileRequest;
 import com.tntask.modules.auth.dto.UserResponse;
 import com.tntask.modules.auth.entity.SystemRole;
 import com.tntask.modules.auth.entity.User;
@@ -16,10 +21,19 @@ import com.tntask.modules.auth.entity.UserStatus;
 import com.tntask.modules.auth.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -31,6 +45,9 @@ public class AuthServiceImpl implements AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenProvider tokenProvider;
     private final GoogleAuthService googleAuthService;
+    private final EmailService emailService;
+    private final CloudinaryService cloudinaryService;
+
 
     @Override
     @Transactional
@@ -192,4 +209,236 @@ public class AuthServiceImpl implements AuthService {
                 .user(UserResponse.fromEntity(user))
                 .build();
     }
+
+    /**
+     * FR-AUTH-07: Cập nhật thông tin cá nhân.
+     * Chỉ cho phép đổi fullName và avatarUrl — email không thay đổi qua endpoint này.
+     * Thay đổi phải phản ánh ngay trên toàn bộ UI (SRS FR-AUTH-07).
+     */
+    @Override
+    @Transactional
+    public UserResponse updateProfile(UUID userId, UpdateProfileRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin người dùng"));
+
+        if (user.getStatus() == UserStatus.LOCKED) {
+            throw new UnauthorizedException("Tài khoản của bạn đã bị khóa, không thể cập nhật thông tin");
+        }
+
+        String trimmedFullName = request.getFullName().trim();
+        if (trimmedFullName.isEmpty()) {
+            throw new AppException("Họ và tên không được để trống");
+        }
+
+        user.setFullName(trimmedFullName);
+
+        // avatarUrl: null = giữ nguyên, empty string = xóa avatar, URL hợp lệ = cập nhật
+        if (request.getAvatarUrl() != null) {
+            String avatarUrl = request.getAvatarUrl().trim();
+            user.setAvatarUrl(avatarUrl.isEmpty() ? null : avatarUrl);
+        }
+
+        User savedUser = userRepository.save(user);
+        log.info("User profile updated: id={}, fullName={}", savedUser.getId(), savedUser.getFullName());
+
+        return UserResponse.fromEntity(savedUser);
+    }
+
+    /**
+     * FR-AUTH-08: Đổi mật khẩu.
+     * Quy tắc độ phức tạp (SRS 7.1): ≥8 ký tự, có chữ hoa, chữ thường, chữ số.
+     * Xác thực mật khẩu hiện tại trước khi cho phép đổi.
+     */
+    @Override
+    @Transactional
+    public void changePassword(UUID userId, ChangePasswordRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin người dùng"));
+
+        if (user.getStatus() == UserStatus.LOCKED) {
+            throw new UnauthorizedException("Tài khoản của bạn đã bị khóa, không thể đổi mật khẩu");
+        }
+
+        // Xác thực mật khẩu hiện tại (SRS FR-AUTH-08: phải kiểm tra trước khi đổi)
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+            throw new UnauthorizedException("Mật khẩu hiện tại không chính xác");
+        }
+
+        // Kiểm tra mật khẩu mới ≠ mật khẩu cũ
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new AppException("Mật khẩu mới phải khác mật khẩu hiện tại");
+        }
+
+        // Kiểm tra xác nhận mật khẩu khớp
+        if (!request.getNewPassword().equals(request.getConfirmPassword())) {
+            throw new AppException("Xác nhận mật khẩu không khớp với mật khẩu mới");
+        }
+
+        // Validate độ phức tạp mật khẩu (SRS 7.1: tham chiếu quy tắc tối thiểu)
+        validatePasswordComplexity(request.getNewPassword());
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+        log.info("Password changed successfully for user: id={}", userId);
+    }
+
+    /**
+     * Kiểm tra độ phức tạp mật khẩu theo SRS Section 7.1.
+     * Quy tắc: ≥8 ký tự, ít nhất 1 chữ hoa (A-Z), 1 chữ thường (a-z), 1 chữ số (0-9).
+     */
+    private void validatePasswordComplexity(String password) {
+        if (password.length() < 8) {
+            throw new AppException("Mật khẩu phải có ít nhất 8 ký tự");
+        }
+        if (!password.matches(".*[A-Z].*")) {
+            throw new AppException("Mật khẩu phải chứa ít nhất 1 chữ hoa (A-Z)");
+        }
+        if (!password.matches(".*[a-z].*")) {
+            throw new AppException("Mật khẩu phải chứa ít nhất 1 chữ thường (a-z)");
+        }
+        if (!password.matches(".*[0-9].*")) {
+            throw new AppException("Mật khẩu phải chứa ít nhất 1 chữ số (0-9)");
+        }
+    }
+
+    /**
+     * FR-AUTH-07: Tải lên ảnh đại diện từ máy tính.
+     */
+    @Override
+    @Transactional
+    public UserResponse uploadAvatar(UUID userId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new AppException("Vui lòng chọn tệp ảnh để tải lên");
+        }
+
+        // Giới hạn 5MB
+        if (file.getSize() > 5 * 1024 * 1024) {
+            throw new AppException("Kích thước tệp ảnh không được vượt quá 5MB");
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin người dùng"));
+
+        if (user.getStatus() == UserStatus.LOCKED) {
+            throw new UnauthorizedException("Tài khoản của bạn đã bị khóa");
+        }
+
+        // Xóa ảnh đại diện cũ trước khi cập nhật ảnh mới (tránh lưu tệp rác trên cloud)
+        if (user.getAvatarUrl() != null) {
+            cloudinaryService.deleteImage(user.getAvatarUrl());
+        }
+
+        String newAvatarUrl = cloudinaryService.uploadAvatar(file, userId);
+        user.setAvatarUrl(newAvatarUrl);
+        User savedUser = userRepository.save(user);
+
+        log.info("Uploaded avatar successfully via CloudinaryService: userId={}, url={}", userId, newAvatarUrl);
+        return UserResponse.fromEntity(savedUser);
+    }
+
+    /**
+     * FR-AUTH-07: Xóa ảnh đại diện hiện tại.
+     */
+    @Override
+    @Transactional
+    public UserResponse deleteAvatar(UUID userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin người dùng"));
+
+        if (user.getStatus() == UserStatus.LOCKED) {
+            throw new UnauthorizedException("Tài khoản của bạn đã bị khóa");
+        }
+
+        if (user.getAvatarUrl() != null) {
+            cloudinaryService.deleteImage(user.getAvatarUrl());
+        }
+
+        user.setAvatarUrl(null);
+        User savedUser = userRepository.save(user);
+        log.info("Deleted avatar for userId={}", userId);
+
+        return UserResponse.fromEntity(savedUser);
+    }
+
+    /**
+     * FR-AUTH-06: Xử lý yêu cầu quên mật khẩu.
+     * Tạo token hạn 15 phút và gửi email chứa liên kết đặt lại mật khẩu.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public void forgotPassword(ForgotPasswordRequest request) {
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        Optional<User> userOpt = userRepository.findByEmail(normalizedEmail);
+
+        if (userOpt.isEmpty()) {
+            // Theo chuẩn an toàn OWASP: không để lộ tài khoản có tồn tại hay không
+            log.info("Yêu cầu quên mật khẩu cho email không tồn tại: {}", normalizedEmail);
+            return;
+        }
+
+        User user = userOpt.get();
+        if (user.getStatus() == UserStatus.LOCKED) {
+            log.warn("Yêu cầu quên mật khẩu cho tài khoản đã bị khóa: {}", normalizedEmail);
+            return;
+        }
+
+        // Lấy 16 ký tự đầu của password_hash làm tiền tố token để token tự động vô hiệu sau khi đổi mật khẩu thành công
+        String hashPrefix = user.getPasswordHash().length() >= 16
+                ? user.getPasswordHash().substring(0, 16)
+                : user.getPasswordHash();
+
+        String resetToken = tokenProvider.generatePasswordResetToken(user.getId(), user.getEmail(), hashPrefix);
+        emailService.sendPasswordResetEmail(user.getEmail(), user.getFullName(), resetToken);
+    }
+
+    /**
+     * FR-AUTH-06: Đặt lại mật khẩu với token từ email.
+     */
+    @Override
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String token = request.getToken();
+
+        if (!tokenProvider.validatePasswordResetToken(token)) {
+            throw new AppException("Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn (quá 15 phút)");
+        }
+
+        UUID userId = tokenProvider.extractUserId(token);
+        String tokenHashPrefix = tokenProvider.extractPasswordHashPrefix(token);
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException("Không tìm thấy thông tin tài khoản người dùng"));
+
+        if (user.getStatus() == UserStatus.LOCKED) {
+            throw new UnauthorizedException("Tài khoản của bạn đã bị khóa");
+        }
+
+        // Kiểm tra xem token này đã từng được sử dụng chưa (đối chiếu tiền tố hash tại thời điểm sinh token)
+        String currentHashPrefix = user.getPasswordHash().length() >= 16
+                ? user.getPasswordHash().substring(0, 16)
+                : user.getPasswordHash();
+
+        if (!currentHashPrefix.equals(tokenHashPrefix)) {
+            throw new AppException("Liên kết đặt lại mật khẩu này đã qua sử dụng. Vui lòng yêu cầu liên kết mới.");
+        }
+
+        // Kiểm tra xác nhận mật khẩu khớp
+        if (!request.getNewPassword().equals(request.getConfirmPassword())) {
+            throw new AppException("Xác nhận mật khẩu không khớp với mật khẩu mới");
+        }
+
+        // Validate độ phức tạp mật khẩu theo SRS 7.1
+        validatePasswordComplexity(request.getNewPassword());
+
+        // Kiểm tra mật khẩu mới không trùng với mật khẩu cũ
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new AppException("Mật khẩu mới phải khác mật khẩu trước đó");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+
+        log.info("Đặt lại mật khẩu thành công qua email cho userId={}, email={}", user.getId(), user.getEmail());
+    }
 }
+

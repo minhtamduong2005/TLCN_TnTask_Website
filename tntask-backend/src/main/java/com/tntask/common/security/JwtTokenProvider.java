@@ -98,6 +98,41 @@ public class JwtTokenProvider implements TokenProvider {
         return jwtExpirationMs;
     }
 
+    @Override
+    public String generatePasswordResetToken(UUID userId, String email, String passwordHashPrefix) {
+        Date now = new Date();
+        // Thời hạn 15 phút theo đặc tả SRS FR-AUTH-06
+        Date expiryDate = new Date(now.getTime() + 15 * 60 * 1000);
+
+        return Jwts.builder()
+                .subject(userId.toString())
+                .claim("email", email)
+                .claim("type", "PASSWORD_RESET")
+                .claim("ph", passwordHashPrefix)
+                .issuedAt(now)
+                .expiration(expiryDate)
+                .signWith(key)
+                .compact();
+    }
+
+    @Override
+    public boolean validatePasswordResetToken(String token) {
+        try {
+            Claims claims = getClaims(token);
+            String type = claims.get("type", String.class);
+            return "PASSWORD_RESET".equals(type);
+        } catch (Exception e) {
+            log.error("Invalid password reset token: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    @Override
+    public String extractPasswordHashPrefix(String token) {
+        Claims claims = getClaims(token);
+        return claims.get("ph", String.class);
+    }
+
     private Claims getClaims(String token) {
         return Jwts.parser()
                 .verifyWith(key)

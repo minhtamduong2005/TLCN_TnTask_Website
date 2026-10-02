@@ -1,0 +1,70 @@
+{
+  "profile": {
+    "title": "Hồ sơ cá nhân",
+    "subtitle": "Quản lý thông tin tài khoản và bảo mật của bạn",
+    "tabs": {
+      "personalInfo": "Thông tin cá nhân",
+      "security": "Bảo mật"
+    },
+    "personalInfo": {
+      "sectionTitle": "Thông tin cá nhân",
+      "sectionDesc": "Cập nhật tên hiển thị và tải lên ảnh đại diện từ máy tính của bạn. Email không thể thay đổi tại đây.",
+      "avatarLabel": "Ảnh đại diện",
+      "avatarUploadButton": "Tải ảnh từ máy",
+      "avatarChangeButton": "Chọn ảnh khác",
+      "avatarRemoveButton": "Xóa ảnh",
+      "avatarUploading": "Đang tải ảnh...",
+      "avatarUploadHint": "Hỗ trợ JPG, PNG, WEBP, GIF (tối đa 5MB)",
+      "avatarUploadSuccess": "Đã cập nhật ảnh đại diện thành công",
+      "avatarDeleteSuccess": "Đã xóa ảnh đại diện",
+      "avatarUploadError": "Không thể tải lên ảnh, vui lòng thử lại",
+      "fullNameLabel": "Họ và tên",
+      "fullNamePlaceholder": "Nguyễn Văn A",
+      "emailLabel": "Địa chỉ Email",
+      "emailReadOnly": "Email không thể thay đổi tại đây",
+      "memberSince": "Thành viên từ",
+      "systemRole": "Vai trò hệ thống",
+      "roles": {
+        "USER": "Người dùng",
+        "SYSTEM_ADMIN": "Quản trị viên hệ thống"
+      },
+      "saveButton": "Lưu thay đổi",
+      "saving": "Đang lưu...",
+      "successMessage": "Thông tin cá nhân đã được cập nhật thành công",
+      "noChanges": "Không có thay đổi nào để lưu"
+    },
+    "security": {
+      "sectionTitle": "Đổi mật khẩu",
+      "sectionDesc": "Bảo vệ tài khoản bằng mật khẩu mạnh. Mật khẩu mới phải khác mật khẩu hiện tại.",
+      "currentPasswordLabel": "Mật khẩu hiện tại",
+      "currentPasswordPlaceholder": "Nhập mật khẩu hiện tại",
+      "newPasswordLabel": "Mật khẩu mới",
+      "newPasswordPlaceholder": "Tối thiểu 8 ký tự",
+      "confirmPasswordLabel": "Xác nhận mật khẩu mới",
+      "confirmPasswordPlaceholder": "Nhập lại mật khẩu mới",
+      "passwordRulesTitle": "Yêu cầu mật khẩu",
+      "rules": {
+        "minLength": "Ít nhất 8 ký tự",
+        "uppercase": "Có ít nhất 1 chữ hoa (A-Z)",
+        "lowercase": "Có ít nhất 1 chữ thường (a-z)",
+        "number": "Có ít nhất 1 chữ số (0-9)"
+      },
+      "strengthLabel": "Đ độ bảo mật",
+      "strength": {
+        "empty": "Chưa nhập",
+        "weak": "Yếu",
+        "fair": "Trung bình",
+        "good": "Tốt",
+        "strong": "Rất mạnh"
+      },
+      "passwordMatch": "Mật khẩu khớp",
+      "passwordMismatch": "Mật khẩu không khớp",
+      "changeButton": "Đổi mật khẩu",
+      "changing": "Đang xử lý...",
+      "successMessage": "Đổi mật khẩu thành công! Vui lòng sử dụng mật khẩu mới cho lần đăng nhập tiếp theo.",
+      "togglePassword": "Hiện hoặc ẩn mật khẩu"
+    },
+    "backToWorkspace": "Quay lại Workspace",
+    "loading": "Đang tải thông tin..."
+  }
+}

@@ -29,7 +29,13 @@
   },
   "user": {
     "guest": "Khách vãng lai",
-    "notLoggedIn": "Chưa đăng nhập"
+    "notLoggedIn": "Chưa đăng nhập",
+    "role": "Vai trò: {{role}}",
+    "profile": "Hồ sơ cá nhân",
+    "switchAccount": "Chuyển tài khoản",
+    "registerAnother": "Đăng ký tài khoản khác",
+    "forgotPassword": "Quên mật khẩu",
+    "loginToSystem": "Đăng nhập vào hệ thống"
   },
   "nav": {
     "home": "Trang chủ",

@@ -9,6 +9,8 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 import { CreateWorkspaceModal } from './CreateWorkspaceModal';
 import { PendingInvitationsBanner } from './PendingInvitationsBanner';
 import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher';
+import { ProjectListPage } from '@/features/project/components/ProjectListPage';
+import { ProjectDetailPage } from '@/features/project/components/ProjectDetailPage';
 
 interface TaskItem {
   id: string;
@@ -95,12 +97,13 @@ const initialTasks: TaskItem[] = [
 ];
 
 export const HomePage: React.FC = () => {
-  const { t } = useTranslation(['workspace', 'common', 'task']);
+  const { t } = useTranslation(['workspace', 'common', 'task', 'project']);
   const navigate = useNavigate();
-  const { activeWorkspace, workspaces, isLoading: isLoadingWorkspaces, isManager } = useWorkspace();
+  const { activeWorkspace, workspaces, isLoading: isLoadingWorkspaces, isManager, isOwner } = useWorkspace();
   const [isCreateWsModalOpen, setIsCreateWsModalOpen] = useState(false);
 
-  const [activeNav, setActiveNav] = useState<'overview' | 'tasks' | 'board' | 'notes-and-chat' | 'meetings'>('overview');
+  const [activeNav, setActiveNav] = useState<'overview' | 'projects' | 'tasks' | 'board' | 'notes-and-chat' | 'meetings'>('overview');
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -278,6 +281,22 @@ export const HomePage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  setActiveNav('projects');
+                  setSelectedProjectId(null);
+                  setSidebarOpen(false);
+                }}
+                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'projects'
+                    ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
+                    : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                  }`}
+              >
+                <span className="material-symbols-outlined text-[18px]">folder_copy</span>
+                <span className="font-body-sm text-body-sm">{t('project:title', 'Dự án')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   setActiveNav('tasks');
                   setSidebarOpen(false);
                 }}
@@ -360,13 +379,14 @@ export const HomePage: React.FC = () => {
 
         {/* Sidebar Footer User Card */}
         <div className="relative">
-          <div className="flex items-center justify-between p-space-sm rounded-lg bg-surface-container/60 border border-outline-variant/20">
-            <div
-              className="flex items-center gap-space-sm cursor-pointer hover:opacity-90 transition-opacity"
-              onClick={() => setUserMenuOpen((prev) => !prev)}
+          <div className="flex items-center justify-between p-2 rounded-xl bg-surface-container/60 border border-outline-variant/20 gap-2 overflow-hidden">
+            <Link
+              to="/profile"
+              className="flex items-center gap-2 cursor-pointer hover:opacity-90 transition-opacity min-w-0 flex-1"
+              title={t('auth:profile.title', 'Hồ sơ cá nhân')}
             >
-              <div className="relative">
-                <div className="w-8 h-8 rounded-full overflow-hidden bg-surface-variant flex items-center justify-center text-secondary font-headline-sm text-headline-sm font-medium shrink-0 border border-outline-variant/30">
+              <div className="relative shrink-0">
+                <div className="w-8 h-8 rounded-full overflow-hidden bg-surface-variant flex items-center justify-center text-secondary font-headline-sm text-headline-sm font-medium border border-outline-variant/30">
                   {currentUser?.avatarUrl ? (
                     <img
                       src={currentUser.avatarUrl}
@@ -389,17 +409,17 @@ export const HomePage: React.FC = () => {
                     } ring-2 ring-surface-container-low`}
                 />
               </div>
-              <div className="flex flex-col text-left">
-                <span className="font-body-sm text-body-sm text-on-surface leading-tight font-medium truncate max-w-[130px]">
+              <div className="flex flex-col text-left min-w-0 flex-1">
+                <span className="font-body-sm text-body-sm text-on-surface leading-tight font-medium truncate">
                   {currentUser ? currentUser.fullName : t('common:user.guest', 'Khách vãng lai')}
                 </span>
-                <span className="font-label-sm text-label-sm text-outline truncate max-w-[130px]">
+                <span className="font-label-sm text-label-sm text-outline truncate">
                   {currentUser ? currentUser.email : t('common:user.notLoggedIn', 'Chưa đăng nhập')}
                 </span>
               </div>
-            </div>
+            </Link>
 
-            <div className="flex items-center gap-0.5">
+            <div className="flex items-center gap-0.5 shrink-0">
               {isManager && (
                 <Link
                   to="/workspace/settings"
@@ -427,14 +447,6 @@ export const HomePage: React.FC = () => {
                   <span className="material-symbols-outlined text-[18px]">login</span>
                 </Link>
               )}
-              <button
-                type="button"
-                aria-label="Settings"
-                onClick={() => setUserMenuOpen((prev) => !prev)}
-                className="text-outline hover:text-on-surface transition-colors p-1 rounded"
-              >
-                <span className="material-symbols-outlined text-[18px]">tune</span>
-              </button>
             </div>
           </div>
         </div>
@@ -587,7 +599,7 @@ export const HomePage: React.FC = () => {
                             {currentUser.email}
                           </p>
                           <span className="inline-block mt-0.5 text-[10px] px-2 py-0.5 rounded bg-surface-container text-on-surface-variant font-medium">
-                            Vai trò: {currentUser.systemRole}
+                            {t('common:user.role', 'Vai trò: {{role}}', { role: currentUser.systemRole })}
                           </span>
                         </div>
                       </div>
@@ -600,7 +612,7 @@ export const HomePage: React.FC = () => {
                           className="flex items-center gap-2 px-4 py-2 text-body-sm text-on-surface hover:bg-surface-container transition-colors"
                         >
                           <span className="material-symbols-outlined text-[18px] text-primary">manage_accounts</span>
-                          <span>Hồ sơ cá nhân</span>
+                          <span>{t('common:user.profile', 'Hồ sơ cá nhân')}</span>
                         </Link>
                         {isManager && (
                           <Link
@@ -618,7 +630,7 @@ export const HomePage: React.FC = () => {
                           className="flex items-center gap-2 px-4 py-2 text-body-sm text-on-surface hover:bg-surface-container transition-colors"
                         >
                           <span className="material-symbols-outlined text-[18px] text-primary">switch_account</span>
-                          <span>Chuyển tài khoản</span>
+                          <span>{t('common:user.switchAccount', 'Chuyển tài khoản')}</span>
                         </Link>
                         <Link
                           to="/register"
@@ -626,7 +638,7 @@ export const HomePage: React.FC = () => {
                           className="flex items-center gap-2 px-4 py-2 text-body-sm text-on-surface hover:bg-surface-container transition-colors"
                         >
                           <span className="material-symbols-outlined text-[18px] text-secondary">person_add</span>
-                          <span>Đăng ký tài khoản khác</span>
+                          <span>{t('common:user.registerAnother', 'Đăng ký tài khoản khác')}</span>
                         </Link>
                         <Link
                           to="/forgot-password"
@@ -634,7 +646,7 @@ export const HomePage: React.FC = () => {
                           className="flex items-center gap-2 px-4 py-2 text-body-sm text-on-surface hover:bg-surface-container transition-colors"
                         >
                           <span className="material-symbols-outlined text-[18px] text-outline">lock_reset</span>
-                          <span>Quên mật khẩu</span>
+                          <span>{t('common:user.forgotPassword', 'Quên mật khẩu')}</span>
                         </Link>
                       </div>
 
@@ -646,7 +658,7 @@ export const HomePage: React.FC = () => {
                           className="w-full flex items-center gap-2 px-4 py-2 text-body-sm text-error hover:bg-surface-container text-left transition-colors"
                         >
                           <span className="material-symbols-outlined text-[18px]">logout</span>
-                          <span>Đăng xuất</span>
+                          <span>{t('common:nav.logout', 'Đăng xuất')}</span>
                         </button>
                       </div>
                     </div>
@@ -659,15 +671,15 @@ export const HomePage: React.FC = () => {
                   to="/register"
                   className="hidden sm:inline-flex items-center h-8 px-3 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded font-label-md text-label-md transition-all motion-press"
                 >
-                  Đăng ký
+                  {t('common:actions.register', 'Đăng ký')}
                 </Link>
                 <Link
                   to="/login"
                   className="flex items-center gap-1.5 h-8 px-3.5 bg-primary text-on-primary hover:bg-primary-container rounded font-label-md text-label-md transition-all motion-press shadow-2xs"
-                  title="Đăng nhập vào hệ thống"
+                  title={t('common:user.loginToSystem', 'Đăng nhập vào hệ thống')}
                 >
                   <span className="material-symbols-outlined text-[16px]">login</span>
-                  <span>Đăng nhập</span>
+                  <span>{t('common:actions.login', 'Đăng nhập')}</span>
                 </Link>
               </div>
             )}
@@ -736,8 +748,27 @@ export const HomePage: React.FC = () => {
                 </div>
               )}
 
-              {/* Calm Header Greeting */}
-              <section className="flex flex-col pb-space-lg lg:pb-space-xl animate-fade-in-up">
+              {activeNav === 'projects' ? (
+                selectedProjectId ? (
+                  <ProjectDetailPage
+                    projectId={selectedProjectId}
+                    workspaceId={activeWorkspace?.id || ''}
+                    isWorkspaceOwner={isOwner}
+                    onBack={() => setSelectedProjectId(null)}
+                    onProjectDeleted={() => setSelectedProjectId(null)}
+                  />
+                ) : (
+                  <ProjectListPage
+                    workspaceId={activeWorkspace?.id || ''}
+                    isManager={isManager}
+                    onCreateWorkspace={() => setIsCreateWsModalOpen(true)}
+                    onSelectProject={(id) => setSelectedProjectId(id)}
+                  />
+                )
+              ) : (
+                <>
+                  {/* Calm Header Greeting */}
+                  <section className="flex flex-col pb-space-lg lg:pb-space-xl animate-fade-in-up">
                 <div className="flex items-center gap-space-sm mb-space-xs">
                   <span className="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse-subtle"></span>
                   <span className="font-label-md text-label-md text-outline uppercase tracking-wider font-medium">
@@ -1087,6 +1118,8 @@ export const HomePage: React.FC = () => {
                   </div>
                 </div>
               </div>
+            </>
+          )}
             </div>
           </div>
         </main>

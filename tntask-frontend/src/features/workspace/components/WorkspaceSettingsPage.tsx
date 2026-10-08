@@ -243,7 +243,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
             </div>
             <h3 className="text-base font-bold text-on-surface">Không có quyền truy cập (403)</h3>
             <p className="text-xs text-on-surface-variant mt-2 mb-6 max-w-md mx-auto leading-relaxed">
-              Theo quy định phân quyền chuẩn hệ thống (SRS Mục 3.2), chỉ <strong>Chủ sở hữu (Owner)</strong> hoặc <strong>Quản lý dự án (Project Manager)</strong> mới có quyền quản lý và thiết lập Không gian làm việc.
+              Chỉ <strong>Chủ sở hữu (Owner)</strong> hoặc <strong>Quản lý dự án (Project Manager)</strong> mới có quyền quản lý và thiết lập Không gian làm việc.
             </p>
             <button
               type="button"

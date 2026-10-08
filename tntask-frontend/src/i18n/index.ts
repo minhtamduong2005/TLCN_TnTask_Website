@@ -8,6 +8,7 @@ import viWorkspace from './locales/vi/workspace.json';
 import viTask from './locales/vi/task.json';
 import viLanding from './locales/vi/landing.json';
 import viProfile from './locales/vi/profile.json';
+import viProject from './locales/vi/project.json';
 
 import enCommon from './locales/en/common.json';
 import enAuth from './locales/en/auth.json';
@@ -15,6 +16,7 @@ import enWorkspace from './locales/en/workspace.json';
 import enTask from './locales/en/task.json';
 import enLanding from './locales/en/landing.json';
 import enProfile from './locales/en/profile.json';
+import enProject from './locales/en/project.json';
 
 export const defaultNS = 'common';
 export const resources = {
@@ -25,6 +27,7 @@ export const resources = {
     task: viTask,
     landing: viLanding,
     profile: viProfile,
+    project: viProject,
   },
   en: {
     common: enCommon,
@@ -33,6 +36,7 @@ export const resources = {
     task: enTask,
     landing: enLanding,
     profile: enProfile,
+    project: enProject,
   },
 } as const;
 
@@ -42,7 +46,7 @@ i18n
   .init({
     resources,
     fallbackLng: 'vi',
-    ns: ['common', 'auth', 'workspace', 'task', 'landing', 'profile'],
+    ns: ['common', 'auth', 'workspace', 'task', 'landing', 'profile', 'project'],
     defaultNS: 'common',
     interpolation: { escapeValue: false },
     detection: {

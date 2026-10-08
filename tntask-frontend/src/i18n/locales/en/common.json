@@ -29,7 +29,13 @@
   },
   "user": {
     "guest": "Guest",
-    "notLoggedIn": "Not logged in"
+    "notLoggedIn": "Not logged in",
+    "role": "Role: {{role}}",
+    "profile": "Personal Profile",
+    "switchAccount": "Switch Account",
+    "registerAnother": "Register Another Account",
+    "forgotPassword": "Forgot Password",
+    "loginToSystem": "Sign in to system"
   },
   "nav": {
     "home": "Home",

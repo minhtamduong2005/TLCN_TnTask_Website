@@ -49,4 +49,37 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
             @Param("userId") UUID userId,
             @Param("workspaceId") UUID workspaceId
     );
+
+    /**
+     * BR-PRJ-03: Đánh dấu needs_reassignment = TRUE cho tất cả Task trong Project
+     * mà user đang là Assignee, sau khi user bị loại khỏi Project.
+     */
+    @Modifying
+    @Query(nativeQuery = true, value = """
+        UPDATE task
+        SET needs_reassignment = TRUE,
+            updated_at = NOW()
+        WHERE deleted_at IS NULL
+          AND status != 'DONE'
+          AND project_id = :projectId
+          AND id IN (
+              SELECT ta.task_id
+              FROM task_assignee ta
+              WHERE ta.user_id = :userId
+          )
+    """)
+    int markNeedsReassignmentByUserInProject(
+            @Param("userId") UUID userId,
+            @Param("projectId") UUID projectId
+    );
+
+    /**
+     * Thống kê tổng số Task còn hiệu lực trong Project (FR-PRJ-10).
+     */
+    long countByProjectIdAndDeletedAtIsNull(UUID projectId);
+
+    /**
+     * Thống kê số lượng Task theo trạng thái trong Project (FR-PRJ-10).
+     */
+    long countByProjectIdAndStatusAndDeletedAtIsNull(UUID projectId, String status);
 }

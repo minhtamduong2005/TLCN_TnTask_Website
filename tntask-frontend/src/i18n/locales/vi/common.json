@@ -1,6 +1,7 @@
 {
   "actions": {
     "save": "Lưu",
+    "add": "Thêm",
     "cancel": "Hủy",
     "delete": "Xóa",
     "edit": "Chỉnh sửa",
@@ -12,6 +13,8 @@
     "search": "Tìm kiếm...",
     "searchPlaceholder": "Tìm kiếm tác vụ, tài liệu (⌘K)...",
     "filter": "Lọc",
+    "collapse": "Thu gọn",
+    "expand": "Mở rộng",
     "loading": "Đang tải...",
     "submitting": "Đang xử lý...",
     "markAsDone": "Đánh dấu hoàn thành",

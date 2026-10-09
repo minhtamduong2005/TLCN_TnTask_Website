@@ -157,7 +157,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
     const confirmed = window.confirm(
       t(
         'workspace:settings.members.confirmRemove',
-        'Bạn có chắc muốn loại bỏ thành viên này?\n\nLưu ý: Các công việc (Task) chưa hoàn thành mà thành viên này đang được giao sẽ được đánh dấu "Cần phân công lại" để quản lý dự án có thể giao cho người khác.'
+        'Bạn có chắc muốn loại bỏ thành viên này?\n\nLưu ý: Các công việc (Task) chưa hoàn thành mà thành viên này đang đảm nhận sẽ được gỡ phân công (chuyển về Chưa gán) và đánh dấu "Cần phân công lại" để quản lý có thể giao cho người khác.'
       )
     );
     if (!confirmed) return;

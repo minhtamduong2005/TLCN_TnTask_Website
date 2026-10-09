@@ -1,0 +1,40 @@
+package com.tntask.modules.task.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class TaskDetailResponse {
+
+    private UUID id;
+    private UUID projectId;
+    private UUID sprintId;
+    private String sprintName;
+    private String title;
+    private String description;
+    private String priority;
+    private String status;
+    private LocalDate deadline;
+    private String label;
+    private boolean needsReassignment;
+    private boolean isOverdue;
+    private List<TaskAssigneeResponse> assignees;
+    private List<SubtaskResponse> subtasks;
+    private List<TaskDependencyResponse> dependencies;
+    private List<TaskDependencyResponse> dependents;
+    private String warningMessage;
+    private Instant createdAt;
+    private Instant updatedAt;
+}

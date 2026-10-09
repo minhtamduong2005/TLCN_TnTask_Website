@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -74,9 +75,10 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
             @Param("projectId") UUID projectId
     );
 
-    /**
-     * Thống kê tổng số Task còn hiệu lực trong Project (FR-PRJ-10).
-     */
+    Optional<Task> findByIdAndDeletedAtIsNull(UUID id);
+
+    List<Task> findByProjectIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID projectId);
+
     long countByProjectIdAndDeletedAtIsNull(UUID projectId);
 
     long countByProjectIdAndStatusAndDeletedAtIsNull(UUID projectId, String status);

@@ -2,6 +2,8 @@ package com.tntask.modules.workspace.service;
 
 import com.tntask.common.exception.AppException;
 import com.tntask.common.exception.ResourceNotFoundException;
+import com.tntask.modules.task.repository.SubtaskRepository;
+import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskRepository;
 import com.tntask.modules.workspace.dto.WorkspaceMemberResponse;
 import com.tntask.modules.workspace.entity.MemberStatus;
@@ -27,6 +29,8 @@ public class WorkspaceMemberService {
     private final WorkspaceMemberRepository workspaceMemberRepository;
     private final WorkspaceSecurityService workspaceSecurityService;
     private final TaskRepository taskRepository;
+    private final TaskAssigneeRepository taskAssigneeRepository;
+    private final SubtaskRepository subtaskRepository;
 
     /**
      * FR-WS-08: Quản lý danh sách thành viên Workspace.
@@ -143,11 +147,13 @@ public class WorkspaceMemberService {
         workspaceMemberRepository.save(targetMember);
 
         // BR-WS-03: Đánh dấu tất cả Task chưa hoàn thành của thành viên bị loại
-        // là cần phân công lại (needs_reassignment = TRUE)
+        // là cần phân công lại (needs_reassignment = TRUE), đồng thời gỡ gán khỏi các Task và Subtask chưa xong
         UUID removedUserId = targetMember.getUser().getId();
         int markedCount = taskRepository.markNeedsReassignmentByUserInWorkspace(removedUserId, workspaceId);
+        taskAssigneeRepository.deleteUncompletedByUserIdAndWorkspaceId(removedUserId, workspaceId);
+        subtaskRepository.unassignUncompletedByUserIdAndWorkspaceId(removedUserId, workspaceId);
         if (markedCount > 0) {
-            log.info("[BR-WS-03] Đã đánh dấu {} Task cần phân công lại sau khi loại thành viên {} khỏi workspace {}",
+            log.info("[BR-WS-03] Đã đánh dấu {} Task cần phân công lại và gỡ gán thành viên {} khỏi workspace {}",
                     markedCount, removedUserId, workspaceId);
         }
     }
@@ -172,10 +178,12 @@ public class WorkspaceMemberService {
         member.setStatus(MemberStatus.REMOVED);
         workspaceMemberRepository.save(member);
 
-        // BR-WS-03: Đánh dấu Task cần phân công lại sau khi rời Workspace
+        // BR-WS-03: Đánh dấu Task cần phân công lại sau khi rời Workspace và gỡ gán
         int markedCount = taskRepository.markNeedsReassignmentByUserInWorkspace(userId, workspaceId);
+        taskAssigneeRepository.deleteUncompletedByUserIdAndWorkspaceId(userId, workspaceId);
+        subtaskRepository.unassignUncompletedByUserIdAndWorkspaceId(userId, workspaceId);
         if (markedCount > 0) {
-            log.info("[BR-WS-03] Đã đánh dấu {} Task cần phân công lại sau khi user {} rời workspace {}",
+            log.info("[BR-WS-03] Đã đánh dấu {} Task cần phân công lại và gỡ gán sau khi user {} rời workspace {}",
                     markedCount, userId, workspaceId);
         }
     }

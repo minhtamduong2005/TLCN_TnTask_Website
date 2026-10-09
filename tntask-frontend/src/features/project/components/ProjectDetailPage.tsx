@@ -4,11 +4,14 @@ import { projectApi } from '../api/projectApi';
 import { ProjectDetail, ProjectMember, ProjectRole } from '../types';
 import { AddProjectMemberModal } from './AddProjectMemberModal';
 import { SprintManagementView } from '@/features/sprint/components/SprintManagementView';
+import { TaskManagementView } from '@/features/task/components/TaskManagementView';
+import { authApi } from '@/features/auth/api/authApi';
 
 interface ProjectDetailPageProps {
   projectId: string;
   workspaceId: string;
   isWorkspaceOwner: boolean;
+  initialTab?: 'overview' | 'tasks' | 'sprints' | 'members' | 'settings';
   onBack: () => void;
   onProjectUpdated?: () => void;
   onProjectDeleted?: () => void;
@@ -18,16 +21,18 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   projectId,
   workspaceId,
   isWorkspaceOwner,
+  initialTab,
   onBack,
   onProjectUpdated,
   onProjectDeleted,
 }) => {
-  const { t } = useTranslation(['project', 'common', 'sprint']);
+  const { t } = useTranslation(['project', 'common', 'sprint', 'task']);
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'sprints' | 'members' | 'settings'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'tasks' | 'sprints' | 'members' | 'settings'>(initialTab || 'overview');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const currentUser = authApi.getStoredUser();
 
   // Settings tab form states
   const [editName, setEditName] = useState('');
@@ -180,7 +185,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const handleRemoveMember = async (memberId: string, memberName: string) => {
     if (
       !window.confirm(
-        `Bạn có chắc chắn muốn loại "${memberName}" khỏi dự án? Các công việc chưa hoàn thành của thành viên này sẽ được đánh dấu cần phân công lại.`
+        `Bạn có chắc chắn muốn loại "${memberName}" khỏi dự án?\n\nLưu ý: Các công việc chưa hoàn thành (chưa DONE) của thành viên này sẽ được gỡ phân công (chuyển về Chưa gán) và đánh dấu "Cần phân công lại" để quản lý dự án giao cho người khác.`
       )
     ) {
       return;
@@ -322,6 +327,24 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         >
           <span className="material-symbols-outlined text-[18px]">dashboard</span>
           <span>{t('project:tabs.overview', 'Tổng quan & Tiến độ')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('tasks')}
+          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
+            activeTab === 'tasks'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px]">check_circle</span>
+          <span>{t('task:title', 'Công việc')}</span>
+          {stats && (
+            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-container-high text-on-surface-variant">
+              {stats.total}
+            </span>
+          )}
         </button>
 
         <button
@@ -494,6 +517,32 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             </div>
           </div>
 
+          {/* Task Management Overview Card (FR-PRJ-02, FR-TASK-02) */}
+          <div className="p-6 rounded-2xl border border-outline-variant/40 bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[28px]">task_alt</span>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-on-surface">
+                  {t('task:title', 'Danh sách Công việc & Tác vụ')}
+                </h3>
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  {t('task:subtitle', 'Theo dõi, phân công và kiểm soát tiến độ các công việc trong dự án')}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('tasks')}
+              className="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold transition-colors flex items-center gap-1.5 self-start sm:self-auto shrink-0 motion-press"
+            >
+              <span>{t('task:title', 'Xem công việc')}</span>
+              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+            </button>
+          </div>
+
           {/* Sprint Management Overview Card (FR-PRJ-03, FR-SPR-02) */}
           <div className="p-6 rounded-2xl border border-outline-variant/40 bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-4">
@@ -522,12 +571,25 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         </div>
       )}
 
+      {/* Tab: TASKS (FR-TASK-01 -> FR-TASK-11, FR-SUBTASK-01 -> FR-SUBTASK-05) */}
+      {activeTab === 'tasks' && (
+        <TaskManagementView
+          projectId={projectId}
+          isPM={isPM}
+          isArchived={isArchived}
+          members={project.members}
+          currentUserId={currentUser?.id}
+        />
+      )}
+
       {/* Tab: SPRINTS (FR-SPR-01 -> FR-SPR-08) */}
       {activeTab === 'sprints' && (
         <SprintManagementView
           projectId={projectId}
           isPM={isPM}
           isArchived={isArchived}
+          members={project.members}
+          currentUserId={currentUser?.id}
         />
       )}
 

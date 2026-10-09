@@ -11,6 +11,7 @@ import { PendingInvitationsBanner } from './PendingInvitationsBanner';
 import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher';
 import { ProjectListPage } from '@/features/project/components/ProjectListPage';
 import { ProjectDetailPage } from '@/features/project/components/ProjectDetailPage';
+import { WorkspaceTaskPage } from '@/features/task/components/WorkspaceTaskPage';
 
 interface TaskItem {
   id: string;
@@ -309,11 +310,6 @@ export const HomePage: React.FC = () => {
               >
                 <span className="material-symbols-outlined text-[18px]">check_circle</span>
                 <span className="font-body-sm text-body-sm">{t('common:nav.tasks', 'Tasks')}</span>
-                {remainingCount > 0 && (
-                  <span className="ml-auto text-[10px] px-1.5 py-0.2 rounded-full bg-surface-container-highest text-on-surface-variant font-medium">
-                    {remainingCount}
-                  </span>
-                )}
               </button>
 
               <button
@@ -767,6 +763,16 @@ export const HomePage: React.FC = () => {
                     onSelectProject={(id) => setSelectedProjectId(id)}
                   />
                 )
+              ) : activeNav === 'tasks' ? (
+                <WorkspaceTaskPage
+                  workspaceId={activeWorkspace?.id || ''}
+                  isWorkspaceOwner={isOwner}
+                  currentUserId={currentUser?.id}
+                  onGoToProjects={() => {
+                    setActiveNav('projects');
+                    setSelectedProjectId(null);
+                  }}
+                />
               ) : (
                 <>
                   {/* Calm Header Greeting */}

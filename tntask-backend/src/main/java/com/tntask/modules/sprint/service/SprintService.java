@@ -1,8 +1,14 @@
 package com.tntask.modules.sprint.service;
 
 import com.tntask.common.exception.AppException;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.entity.ProjectMember;
+import com.tntask.modules.project.entity.ProjectMemberStatus;
+import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.entity.ProjectStatus;
+import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.sprint.dto.CompleteSprintRequest;
@@ -17,16 +23,22 @@ import com.tntask.modules.sprint.dto.UpdateSprintRequest;
 import com.tntask.modules.sprint.entity.Sprint;
 import com.tntask.modules.sprint.entity.SprintStatus;
 import com.tntask.modules.sprint.repository.SprintRepository;
+import com.tntask.modules.task.dto.TaskAssigneeResponse;
 import com.tntask.modules.task.entity.Task;
+import com.tntask.modules.task.entity.TaskAssignee;
+import com.tntask.modules.task.entity.TaskAssigneeId;
+import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -40,6 +52,9 @@ public class SprintService {
     private final ProjectRepository projectRepository;
     private final TaskRepository taskRepository;
     private final ProjectSecurityService projectSecurityService;
+    private final TaskAssigneeRepository taskAssigneeRepository;
+    private final UserRepository userRepository;
+    private final ProjectMemberRepository projectMemberRepository;
 
     /**
      * FR-SPR-01: Tạo Sprint mới trong Project.
@@ -301,12 +316,64 @@ public class SprintService {
                 .build();
 
         Task saved = taskRepository.save(task);
+
+        if (request.getAssigneeIds() != null && !request.getAssigneeIds().isEmpty()) {
+            boolean isPM = projectSecurityService.getCurrentUserRole(project, currentUserId) == ProjectRole.PROJECT_MANAGER;
+            for (UUID assigneeId : request.getAssigneeIds()) {
+                try {
+                    User assigneeUser = resolveActiveProjectUser(project, assigneeId);
+                    UUID resolvedUserId = assigneeUser.getId();
+
+                    if (!isPM && !resolvedUserId.equals(currentUserId)) {
+                        throw new AppException("Chỉ Trưởng dự án mới có quyền phân công cho thành viên khác", HttpStatus.FORBIDDEN);
+                    }
+
+                    TaskAssignee assignee = TaskAssignee.builder()
+                            .id(new TaskAssigneeId(saved.getId(), resolvedUserId))
+                            .task(saved)
+                            .user(assigneeUser)
+                            .assignedAt(Instant.now())
+                            .build();
+
+                    taskAssigneeRepository.save(assignee);
+                } catch (AppException e) {
+                    if ("Người dùng không phải thành viên hoạt động trong dự án này".equals(e.getMessage())) {
+                        continue;
+                    }
+                    throw e;
+                }
+            }
+        }
+
         return toTaskResponse(saved);
     }
 
     // =========================================================================
     // HELPER & MAPPING METHODS
     // =========================================================================
+
+    private User resolveActiveProjectUser(Project project, UUID assigneeId) {
+        // 1. Kiểm tra trực tiếp theo userId của ProjectMember có status ACTIVE
+        if (projectMemberRepository.existsByProjectIdAndUserIdAndStatus(project.getId(), assigneeId, ProjectMemberStatus.ACTIVE)) {
+            return userRepository.findById(assigneeId)
+                    .orElseThrow(() -> new AppException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
+        }
+
+        // 2. Dự phòng: Nếu client gửi ID của bản ghi ProjectMember
+        Optional<ProjectMember> pmOpt = projectMemberRepository.findById(assigneeId);
+        if (pmOpt.isPresent() && pmOpt.get().getProject().getId().equals(project.getId())
+                && pmOpt.get().getStatus() == ProjectMemberStatus.ACTIVE) {
+            return pmOpt.get().getUser();
+        }
+
+        // 3. Kiểm tra nếu là Chủ sở hữu Workspace chứa dự án
+        if (projectSecurityService.isWorkspaceOwner(project, assigneeId)) {
+            return userRepository.findById(assigneeId)
+                    .orElseThrow(() -> new AppException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
+        }
+
+        throw new AppException("Người dùng không phải thành viên hoạt động trong dự án này", HttpStatus.BAD_REQUEST);
+    }
 
     private Project getValidProject(UUID projectId) {
         return projectRepository.findByIdAndDeletedAtIsNull(projectId)
@@ -377,6 +444,18 @@ public class SprintService {
     }
 
     private SprintTaskResponse toTaskResponse(Task task) {
+        List<TaskAssigneeResponse> assignees = taskAssigneeRepository.findByTaskIdWithUser(task.getId())
+                .stream()
+                .filter(ta -> "DONE".equals(task.getStatus()) || projectMemberRepository.existsByProjectIdAndUserIdAndStatus(task.getProjectId(), ta.getUser().getId(), ProjectMemberStatus.ACTIVE))
+                .map(ta -> TaskAssigneeResponse.builder()
+                        .userId(ta.getUser().getId())
+                        .fullName(ta.getUser().getFullName())
+                        .email(ta.getUser().getEmail())
+                        .avatarUrl(ta.getUser().getAvatarUrl())
+                        .assignedAt(ta.getAssignedAt())
+                        .build())
+                .toList();
+
         return SprintTaskResponse.builder()
                 .id(task.getId())
                 .projectId(task.getProjectId())
@@ -388,6 +467,7 @@ public class SprintService {
                 .deadline(task.getDeadline())
                 .label(task.getLabel())
                 .needsReassignment(task.isNeedsReassignment())
+                .assignees(assignees)
                 .createdAt(task.getCreatedAt())
                 .build();
     }

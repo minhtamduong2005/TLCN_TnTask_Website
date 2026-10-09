@@ -32,6 +32,7 @@
     "active": "Chưa có Sprint nào đang diễn ra",
     "activeTip": "Bắt đầu một Sprint trong danh sách kế hoạch để đưa công việc vào chu kỳ làm việc.",
     "planned": "Chưa có Sprint nào trong kế hoạch",
+    "plannedTip": "Hãy bấm \"Tạo Sprint mới\" để lên kế hoạch.",
     "completed": "Chưa có Sprint nào hoàn thành",
     "backlog": "Backlog đang trống. Hãy tạo thêm tác vụ mới.",
     "all": "Chưa có Sprint nào được tạo trong dự án này."
@@ -66,8 +67,15 @@
     },
     "moveToSprint": "Gán vào Sprint",
     "moveToBacklog": "Chuyển về Backlog",
-    "selectSprint": "Chọn Sprint đích"
+    "selectSprint": "Chọn Sprint đích",
+    "assigneePlaceholder": "Gán người",
+    "unassigned": "Chưa giao",
+    "loading": "Đang tải danh sách công việc...",
+    "emptyInSprint": "Sprint này chưa có công việc nào. Bạn có thể thêm nhanh ở trên hoặc gán từ Backlog bên dưới.",
+    "activeRunning": "Đang chạy"
   },
+  "loading": "Đang tải kế hoạch Sprint...",
+  "startSprintWithName": "Bắt đầu \"{{name}}\"",
   "completeModal": {
     "title": "Kết thúc Sprint: {{name}}",
     "description": "Tổng kết kết quả của Sprint và xử lý các công việc chưa hoàn thành.",
@@ -78,6 +86,7 @@
     "moveToBacklog": "Đưa về Backlog (Khuyên dùng)",
     "moveToNextSprint": "Chuyển sang Sprint kế tiếp (Planned)",
     "targetSprint": "Chọn Sprint nhận công việc",
+    "allCompleted": "Tuyệt vời! Toàn bộ công việc trong Sprint này đều đã hoàn thành 100%.",
     "confirmComplete": "Xác nhận kết thúc Sprint"
   },
   "errors": {

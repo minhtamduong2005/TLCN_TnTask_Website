@@ -19,6 +19,8 @@ import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.entity.ProjectStatus;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.task.repository.SubtaskRepository;
+import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskRepository;
 import com.tntask.modules.workspace.entity.MemberStatus;
 import com.tntask.modules.workspace.entity.Workspace;
@@ -50,6 +52,8 @@ public class ProjectService {
     private final WorkspaceMemberRepository workspaceMemberRepository;
     private final UserRepository userRepository;
     private final TaskRepository taskRepository;
+    private final TaskAssigneeRepository taskAssigneeRepository;
+    private final SubtaskRepository subtaskRepository;
     private final WorkspaceSecurityService workspaceSecurityService;
     private final ProjectSecurityService projectSecurityService;
 
@@ -311,11 +315,14 @@ public class ProjectService {
         member.setStatus(ProjectMemberStatus.REMOVED);
         projectMemberRepository.save(member);
 
-        // BR-PRJ-03: Đánh dấu các Task chưa hoàn thành của thành viên bị loại trong Project là needs_reassignment = TRUE
+        // BR-PRJ-03: Đánh dấu các Task chưa hoàn thành của thành viên bị loại trong Project là needs_reassignment = TRUE,
+        // đồng thời gỡ phân công thành viên bị loại khỏi các Task và Subtask chưa hoàn thành để chuyển về Unassigned
         UUID removedUserId = member.getUser().getId();
         int markedCount = taskRepository.markNeedsReassignmentByUserInProject(removedUserId, projectId);
+        taskAssigneeRepository.deleteUncompletedByUserIdAndProjectId(removedUserId, projectId);
+        subtaskRepository.unassignUncompletedByUserIdAndProjectId(removedUserId, projectId);
         if (markedCount > 0) {
-            log.info("[BR-PRJ-03] Đã đánh dấu {} Task trong Project {} cần phân công lại sau khi loại thành viên {}",
+            log.info("[BR-PRJ-03] Đã đánh dấu {} Task trong Project {} cần phân công lại và gỡ gán thành viên bị loại {}",
                     markedCount, projectId, removedUserId);
         }
     }

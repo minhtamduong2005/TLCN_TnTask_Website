@@ -1,17 +1,24 @@
 {
+  "title": "Quản lý công việc",
+  "subtitle": "Theo dõi, phân công và kiểm soát tiến độ các công việc trong dự án",
   "actions": {
-    "newTask": "Tạo tác vụ mới",
-    "addTask": "Thêm tác vụ",
+    "newTask": "Tạo công việc",
+    "addTask": "Thêm công việc",
     "markAsDone": "Đánh dấu hoàn thành",
     "editTask": "Sửa công việc",
     "deleteTask": "Xóa công việc",
-    "assignMember": "Gán thành viên"
+    "assignMember": "Gán người thực hiện",
+    "saveAssignees": "Lưu phân công",
+    "reassignNow": "Phân công lại ngay",
+    "saveChanges": "Lưu thay đổi",
+    "cancel": "Hủy bỏ",
+    "backToList": "Quay lại danh sách"
   },
   "status": {
     "todo": "Cần làm",
-    "in_progress": "Đang thực hiện",
+    "in_progress": "Đang làm",
     "review": "Đang duyệt",
-    "done": "Đã xong",
+    "done": "Hoàn thành",
     "blocked": "Bị chặn"
   },
   "priority": {
@@ -25,17 +32,84 @@
     "a11y": "Khả năng tiếp cận",
     "standard": "Tiêu chuẩn"
   },
+  "filters": {
+    "allSprints": "Tất cả Sprint",
+    "backlogOnly": "Backlog (Chưa vào Sprint)",
+    "allStatuses": "Tất cả trạng thái",
+    "allPriorities": "Tất cả mức độ",
+    "allAssignees": "Tất cả người thực hiện",
+    "searchPlaceholder": "Tìm kiếm theo tiêu đề, mô tả, nhãn..."
+  },
+  "stats": {
+    "total": "Tổng số",
+    "inProgress": "Đang làm",
+    "done": "Đã xong",
+    "overdue": "Quá hạn",
+    "needsReassignment": "Cần phân công lại"
+  },
+  "fields": {
+    "title": "Tiêu đề công việc",
+    "titlePlaceholder": "Ví dụ: Thiết kế giao diện trang Đăng nhập",
+    "description": "Mô tả chi tiết",
+    "descriptionPlaceholder": "Mô tả chi tiết yêu cầu, tiêu chí nghiệm thu...",
+    "sprint": "Sprint / Giai đoạn",
+    "selectSprint": "Chọn Sprint (hoặc để Backlog)",
+    "priority": "Mức độ ưu tiên",
+    "status": "Trạng thái",
+    "deadline": "Hạn hoàn thành",
+    "label": "Nhãn (Label)",
+    "labelPlaceholder": "Frontend, API, Bug, Design...",
+    "assignees": "Người thực hiện",
+    "noAssignee": "Chưa có người nhận việc",
+    "noDescription": "Chưa có mô tả chi tiết cho công việc này.",
+    "selfAssignOnly": "(Thành viên chỉ được tự gán cho bản thân)",
+    "noMembers": "Không có thành viên trong dự án",
+    "you": "Bạn",
+    "subtasks": "Công việc con (Subtasks)",
+    "dependencies": "Ràng buộc phụ thuộc (Dependencies)"
+  },
+  "subtask": {
+    "title": "Công việc con",
+    "addPlaceholder": "Nhập tên việc con cần làm rồi nhấn Enter...",
+    "completedRatio": "{{done}}/{{total}} đã xong",
+    "completed": "hoàn thành",
+    "noSubtasks": "Chưa có việc con nào. Chia nhỏ công việc giúp kiểm soát tiến độ tốt hơn.",
+    "maxLevelNote": "Hệ thống hỗ trợ phân cấp tối đa 2 tầng: Công việc cha → Việc con.",
+    "deadline": "Hạn xong",
+    "assignee": "Gán người làm"
+  },
+  "dependency": {
+    "title": "Ràng buộc phụ thuộc",
+    "dependsOn": "Cần hoàn thành trước",
+    "dependedBy": "Đang chờ công việc này hoàn thành",
+    "addBtn": "Thêm phụ thuộc",
+    "remove": "Xóa phụ thuộc",
+    "selectTask": "Chọn công việc cần xong trước...",
+    "noDependencies": "Không phụ thuộc vào công việc nào."
+  },
+  "warnings": {
+    "needsReassignment": "Người thực hiện trước đây đã rời dự án. Cần Trưởng dự án phân công lại!",
+    "needsReassignmentBadge": "Cần gán lại",
+    "assigneeRemoved": "Người thực hiện trước đây đã rời khỏi dự án.",
+    "overdue": "Công việc này đã quá hạn hoàn thành!",
+    "cannotChangePriority": "Chỉ Trưởng dự án mới có quyền thay đổi mức độ ưu tiên.",
+    "cannotMoveSprint": "Chỉ Trưởng dự án mới có quyền di chuyển giữa các Sprint."
+  },
+  "loading": "Đang tải chi tiết công việc...",
   "modal": {
-    "newTitle": "Thêm tác vụ mới",
-    "titleLabel": "Tên tác vụ",
+    "newTitle": "Tạo công việc mới",
+    "editTitle": "Chi tiết công việc",
+    "titleLabel": "Tên công việc",
     "titlePlaceholder": "Ví dụ: Hoàn thiện tài liệu kiến trúc hệ thống",
     "priorityLabel": "Mức độ ưu tiên",
     "categoryLabel": "Dự án / Phân mục",
     "timeLabel": "Thời gian dự kiến",
     "timePlaceholder": "Ví dụ: 3:00 PM hoặc Hôm nay",
-    "submit": "Tạo tác vụ"
+    "submit": "Tạo công việc"
   },
   "empty": {
-    "noTasksFound": "Không tìm thấy tác vụ phù hợp với từ khoá."
+    "notFound": "Không tìm thấy công việc",
+    "noTasksFound": "Không tìm thấy công việc nào phù hợp với bộ lọc.",
+    "noTasksInProject": "Dự án chưa có công việc nào. Hãy tạo công việc đầu tiên ngay bây giờ!"
   }
 }

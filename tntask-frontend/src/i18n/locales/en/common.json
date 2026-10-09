@@ -1,6 +1,7 @@
 {
   "actions": {
     "save": "Save",
+    "add": "Add",
     "cancel": "Cancel",
     "delete": "Delete",
     "edit": "Edit",
@@ -12,6 +13,8 @@
     "search": "Search...",
     "searchPlaceholder": "Search tasks, documents (⌘K)...",
     "filter": "Filter",
+    "collapse": "Collapse",
+    "expand": "Expand",
     "loading": "Loading...",
     "submitting": "Processing...",
     "markAsDone": "Mark as Done",

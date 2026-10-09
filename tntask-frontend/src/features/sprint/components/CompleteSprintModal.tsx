@@ -181,7 +181,7 @@ export const CompleteSprintModal: React.FC<CompleteSprintModalProps> = ({
           ) : (
             <div className="p-3.5 rounded-xl bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 text-xs flex items-center gap-2">
               <span className="material-symbols-outlined text-[18px]">verified</span>
-              <span>Tuyệt vời! Toàn bộ công việc trong Sprint này đều đã hoàn thành 100%.</span>
+              <span>{t('sprint:completeModal.allCompleted', 'Tuyệt vời! Toàn bộ công việc trong Sprint này đều đã hoàn thành 100%.')}</span>
             </div>
           )}
 

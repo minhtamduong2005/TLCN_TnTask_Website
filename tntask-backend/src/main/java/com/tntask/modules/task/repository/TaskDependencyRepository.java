@@ -1,0 +1,33 @@
+package com.tntask.modules.task.repository;
+
+import com.tntask.modules.task.entity.TaskDependency;
+import com.tntask.modules.task.entity.TaskDependencyId;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.UUID;
+
+@Repository
+public interface TaskDependencyRepository extends JpaRepository<TaskDependency, TaskDependencyId> {
+
+    @Query("SELECT td FROM TaskDependency td JOIN FETCH td.dependsOnTask WHERE td.task.id = :taskId")
+    List<TaskDependency> findByTaskIdWithDependsOnTask(@Param("taskId") UUID taskId);
+
+    @Query("SELECT td FROM TaskDependency td JOIN FETCH td.task WHERE td.dependsOnTask.id = :dependsOnTaskId")
+    List<TaskDependency> findByDependsOnTaskIdWithTask(@Param("dependsOnTaskId") UUID dependsOnTaskId);
+
+    @Query("SELECT CASE WHEN COUNT(td) > 0 THEN true ELSE false END FROM TaskDependency td WHERE td.task.id = :taskId AND td.dependsOnTask.id = :dependsOnTaskId")
+    boolean existsByTaskIdAndDependsOnTaskId(@Param("taskId") UUID taskId, @Param("dependsOnTaskId") UUID dependsOnTaskId);
+
+    @Modifying
+    @Query("DELETE FROM TaskDependency td WHERE td.task.id = :taskId AND td.dependsOnTask.id = :dependsOnTaskId")
+    void deleteByTaskIdAndDependsOnTaskId(@Param("taskId") UUID taskId, @Param("dependsOnTaskId") UUID dependsOnTaskId);
+
+    @Modifying
+    @Query("DELETE FROM TaskDependency td WHERE td.task.id = :taskId OR td.dependsOnTask.id = :taskId")
+    void deleteAllByTaskId(@Param("taskId") UUID taskId);
+}

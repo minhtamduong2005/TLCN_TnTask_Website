@@ -1,0 +1,780 @@
+package com.tntask.modules.task.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.repository.UserRepository;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.entity.ProjectMember;
+import com.tntask.modules.project.entity.ProjectMemberStatus;
+import com.tntask.modules.project.entity.ProjectRole;
+import com.tntask.modules.project.entity.ProjectStatus;
+import com.tntask.modules.project.repository.ProjectMemberRepository;
+import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.sprint.entity.Sprint;
+import com.tntask.modules.sprint.entity.SprintStatus;
+import com.tntask.modules.sprint.repository.SprintRepository;
+import com.tntask.modules.task.dto.AssignTaskRequest;
+import com.tntask.modules.task.dto.CreateSubtaskRequest;
+import com.tntask.modules.task.dto.CreateTaskRequest;
+import com.tntask.modules.task.dto.SubtaskResponse;
+import com.tntask.modules.task.dto.TaskAssigneeResponse;
+import com.tntask.modules.task.dto.TaskDependencyResponse;
+import com.tntask.modules.task.dto.TaskDetailResponse;
+import com.tntask.modules.task.dto.TaskResponse;
+import com.tntask.modules.task.dto.UpdateSubtaskRequest;
+import com.tntask.modules.task.dto.UpdateTaskRequest;
+import com.tntask.modules.task.dto.UpdateTaskStatusRequest;
+import com.tntask.modules.task.entity.Subtask;
+import com.tntask.modules.task.entity.Task;
+import com.tntask.modules.task.entity.TaskAssignee;
+import com.tntask.modules.task.entity.TaskAssigneeId;
+import com.tntask.modules.task.entity.TaskDependency;
+import com.tntask.modules.task.entity.TaskDependencyId;
+import com.tntask.modules.task.repository.SubtaskRepository;
+import com.tntask.modules.task.repository.TaskAssigneeRepository;
+import com.tntask.modules.task.repository.TaskDependencyRepository;
+import com.tntask.modules.task.repository.TaskRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * TaskService — hiện thực nghiệp vụ quản lý Task và Subtask (SRS Mục 3.5, FR-TASK-01 -> FR-TASK-11, FR-SUBTASK-01 -> FR-SUBTASK-05).
+ */
+@Service
+@RequiredArgsConstructor
+public class TaskService {
+
+    private final TaskRepository taskRepository;
+    private final TaskAssigneeRepository taskAssigneeRepository;
+    private final SubtaskRepository subtaskRepository;
+    private final TaskDependencyRepository taskDependencyRepository;
+    private final ProjectRepository projectRepository;
+    private final ProjectMemberRepository projectMemberRepository;
+    private final SprintRepository sprintRepository;
+    private final UserRepository userRepository;
+    private final ProjectSecurityService projectSecurityService;
+    private final EntityManager entityManager;
+
+    // =========================================================================
+    // TASK CRUD & LIFECYCLE
+    // =========================================================================
+
+    /**
+     * FR-TASK-01: Tạo Task mới trong Project.
+     */
+    @Transactional
+    public TaskDetailResponse createTask(UUID projectId, UUID currentUserId, CreateTaskRequest request) {
+        Project project = getValidProject(projectId);
+        checkProjectActive(project);
+        projectSecurityService.requireProjectMember(project, currentUserId);
+
+        UUID sprintId = null;
+        if (request.getSprintId() != null) {
+            Sprint sprint = sprintRepository.findByIdAndProjectId(request.getSprintId(), projectId)
+                    .orElseThrow(() -> new AppException("Sprint không tồn tại trong dự án này", HttpStatus.BAD_REQUEST));
+            if (sprint.getStatus() == SprintStatus.COMPLETED) {
+                throw new AppException("Không thể thêm công việc vào Sprint đã hoàn thành", HttpStatus.BAD_REQUEST);
+            }
+            sprintId = sprint.getId();
+        }
+
+        String priority = validatePriority(request.getPriority());
+
+        Task task = Task.builder()
+                .projectId(projectId)
+                .sprintId(sprintId)
+                .title(request.getTitle().trim())
+                .description(request.getDescription() != null ? request.getDescription().trim() : null)
+                .priority(priority)
+                .status("TODO")
+                .deadline(request.getDeadline())
+                .label(request.getLabel() != null ? request.getLabel().trim() : null)
+                .needsReassignment(false)
+                .build();
+
+        Task savedTask = taskRepository.save(task);
+
+        // Xử lý Assignees nếu có
+        if (request.getAssigneeIds() != null && !request.getAssigneeIds().isEmpty()) {
+            boolean isPM = isProjectManagerOrOwner(project, currentUserId);
+            for (UUID assigneeId : request.getAssigneeIds()) {
+                User assigneeUser = resolveActiveProjectUser(project, assigneeId);
+                UUID resolvedUserId = assigneeUser.getId();
+
+                // Thành viên thông thường chỉ được tự gán cho chính mình khi tạo; PM được gán cho bất kỳ ai
+                if (!isPM && !resolvedUserId.equals(currentUserId)) {
+                    throw new AppException("Chỉ Trưởng dự án mới có quyền phân công công việc cho thành viên khác", HttpStatus.FORBIDDEN);
+                }
+
+                TaskAssignee assignee = TaskAssignee.builder()
+                        .id(new TaskAssigneeId(savedTask.getId(), resolvedUserId))
+                        .task(savedTask)
+                        .user(assigneeUser)
+                        .assignedAt(Instant.now())
+                        .build();
+
+                taskAssigneeRepository.save(assignee);
+            }
+        }
+
+        return getTaskDetail(savedTask.getId(), currentUserId);
+    }
+
+    /**
+     * FR-TASK-02: Xem danh sách Task có bộ lọc & tìm kiếm.
+     */
+    @Transactional(readOnly = true)
+    public List<TaskResponse> getProjectTasks(
+            UUID projectId,
+            UUID currentUserId,
+            UUID sprintId,
+            Boolean isBacklog,
+            String status,
+            String priority,
+            UUID assigneeId,
+            String search
+    ) {
+        Project project = getValidProject(projectId);
+        projectSecurityService.requireProjectMember(project, currentUserId);
+
+        boolean backlogFilter = Boolean.TRUE.equals(isBacklog);
+        String keyword = (search != null && !search.trim().isEmpty()) ? search.trim() : null;
+        String statusFilter = (status != null && !status.trim().isEmpty()) ? status.trim().toUpperCase() : null;
+        String priorityFilter = (priority != null && !priority.trim().isEmpty()) ? priority.trim().toUpperCase() : null;
+
+        StringBuilder jpql = new StringBuilder("SELECT DISTINCT t FROM Task t ");
+        UUID resolvedAssigneeId = assigneeId;
+        if (assigneeId != null) {
+            Optional<ProjectMember> pmOpt = projectMemberRepository.findById(assigneeId);
+            if (pmOpt.isPresent() && pmOpt.get().getProject().getId().equals(projectId)) {
+                resolvedAssigneeId = pmOpt.get().getUser().getId();
+            }
+            jpql.append("JOIN TaskAssignee ta ON ta.task.id = t.id ");
+        }
+        jpql.append("WHERE t.projectId = :projectId AND t.deletedAt IS NULL ");
+
+        Map<String, Object> params = new HashMap<>();
+        params.put("projectId", projectId);
+
+        if (backlogFilter) {
+            jpql.append("AND t.sprintId IS NULL ");
+        } else if (sprintId != null) {
+            jpql.append("AND t.sprintId = :sprintId ");
+            params.put("sprintId", sprintId);
+        }
+
+        if (statusFilter != null) {
+            jpql.append("AND t.status = :status ");
+            params.put("status", statusFilter);
+        }
+
+        if (priorityFilter != null) {
+            jpql.append("AND t.priority = :priority ");
+            params.put("priority", priorityFilter);
+        }
+
+        if (resolvedAssigneeId != null) {
+            jpql.append("AND ta.user.id = :assigneeId ");
+            params.put("assigneeId", resolvedAssigneeId);
+        }
+
+        if (keyword != null) {
+            jpql.append("AND LOWER(t.title) LIKE :keyword ");
+            params.put("keyword", "%" + keyword.toLowerCase() + "%");
+        }
+
+        jpql.append("ORDER BY t.createdAt DESC");
+
+        TypedQuery<Task> query = entityManager.createQuery(jpql.toString(), Task.class);
+        params.forEach(query::setParameter);
+        List<Task> tasks = query.getResultList();
+
+        return tasks.stream().map(this::toTaskResponse).toList();
+    }
+
+    /**
+     * FR-TASK-03: Xem chi tiết Task (gồm Assignees, Subtasks, Dependencies).
+     */
+    @Transactional(readOnly = true)
+    public TaskDetailResponse getTaskDetail(UUID taskId, UUID currentUserId) {
+        Task task = getValidTask(taskId);
+        Project project = getValidProject(task.getProjectId());
+        projectSecurityService.requireProjectMember(project, currentUserId);
+
+        return buildTaskDetailResponse(task, null);
+    }
+
+    /**
+     * FR-TASK-04: Cập nhật thông tin Task.
+     */
+    @Transactional
+    public TaskDetailResponse updateTask(UUID taskId, UUID currentUserId, UpdateTaskRequest request) {
+        Task task = getValidTask(taskId);
+        Project project = getValidProject(task.getProjectId());
+        checkProjectActive(project);
+
+        boolean isPM = isProjectManagerOrOwner(project, currentUserId);
+        boolean isAssignee = taskAssigneeRepository.existsByTaskIdAndUserId(taskId, currentUserId);
+
+        // BR-TASK-01: Chỉ PM hoặc Assignee của Task mới được cập nhật
+        if (!isPM && !isAssignee) {
+            throw new AppException("Bạn không có quyền chỉnh sửa công việc này (chỉ Trưởng dự án hoặc người thực hiện)", HttpStatus.FORBIDDEN);
+        }
+
+        // BR-TASK-01: Member không được tự đổi Priority của chính mình
+        if (request.getPriority() != null) {
+            if (!isPM && !request.getPriority().equalsIgnoreCase(task.getPriority())) {
+                throw new AppException("Chỉ Trưởng dự án mới có quyền thay đổi mức độ ưu tiên (Priority)", HttpStatus.FORBIDDEN);
+            }
+            task.setPriority(validatePriority(request.getPriority()));
+        }
+
+        if (request.getTitle() != null && !request.getTitle().trim().isEmpty()) {
+            task.setTitle(request.getTitle().trim());
+        }
+
+        if (request.getDescription() != null) {
+            task.setDescription(request.getDescription().trim());
+        }
+
+        if (request.getDeadline() != null) {
+            task.setDeadline(request.getDeadline());
+        }
+
+        if (request.getLabel() != null) {
+            task.setLabel(request.getLabel().trim());
+        }
+
+        // Đổi Sprint (nếu PM yêu cầu)
+        if (request.getSprintId() != null) {
+            if (!isPM) {
+                throw new AppException("Chỉ Trưởng dự án mới có quyền di chuyển công việc giữa các Sprint", HttpStatus.FORBIDDEN);
+            }
+            Sprint sprint = sprintRepository.findByIdAndProjectId(request.getSprintId(), project.getId())
+                    .orElseThrow(() -> new AppException("Sprint đích không tồn tại", HttpStatus.BAD_REQUEST));
+            task.setSprintId(sprint.getId());
+        }
+
+        Task saved = taskRepository.save(task);
+        return buildTaskDetailResponse(saved, null);
+    }
+
+    /**
+     * FR-TASK-08: Cập nhật trạng thái Task (hỗ trợ kéo-thả Kanban và cảnh báo mềm Dependency / Subtask).
+     */
+    @Transactional
+    public TaskDetailResponse updateTaskStatus(UUID taskId, UUID currentUserId, UpdateTaskStatusRequest request) {
+        Task task = getValidTask(taskId);
+        Project project = getValidProject(task.getProjectId());
+        checkProjectActive(project);
+
+        boolean isPM = isProjectManagerOrOwner(project, currentUserId);
+        boolean isAssignee = taskAssigneeRepository.existsByTaskIdAndUserId(taskId, currentUserId);
+
+        if (!isPM && !isAssignee) {
+            throw new AppException("Bạn không có quyền thay đổi trạng thái công việc này", HttpStatus.FORBIDDEN);
+        }
+
+        String targetStatus = validateStatus(request.getStatus());
+        String warningMsg = null;
+
+        // BR-TASK-04: Cảnh báo mềm nếu Task phụ thuộc (Dependency) chưa Done khi chuyển sang IN_PROGRESS
+        if ("IN_PROGRESS".equals(targetStatus)) {
+            List<TaskDependency> deps = taskDependencyRepository.findByTaskIdWithDependsOnTask(taskId);
+            List<String> unfinishedDeps = deps.stream()
+                    .map(TaskDependency::getDependsOnTask)
+                    .filter(t -> !"DONE".equals(t.getStatus()) && t.getDeletedAt() == null)
+                    .map(Task::getTitle)
+                    .toList();
+
+            if (!unfinishedDeps.isEmpty()) {
+                warningMsg = "Lưu ý (BR-TASK-04): Công việc phụ thuộc [" + String.join(", ", unfinishedDeps) + "] chưa hoàn thành (chưa DONE).";
+            }
+        }
+
+        // BR-TASK-03: Gợi ý mềm khi chuyển sang DONE mà còn Subtask chưa xong
+        if ("DONE".equals(targetStatus)) {
+            long unfinishedSubtasks = subtaskRepository.countByTaskIdAndStatus(taskId, "TODO");
+            if (unfinishedSubtasks > 0) {
+                warningMsg = "Gợi ý (BR-TASK-03): Công việc này vẫn còn " + unfinishedSubtasks + " việc con (Subtask) chưa hoàn thành.";
+            }
+        }
+
+        task.setStatus(targetStatus);
+        Task saved = taskRepository.save(task);
+
+        return buildTaskDetailResponse(saved, warningMsg);
+    }
+
+    /**
+     * FR-TASK-05: Gán / Thay đổi người thực hiện (Assignee).
+     */
+    @Transactional
+    public TaskDetailResponse updateTaskAssignees(UUID taskId, UUID currentUserId, AssignTaskRequest request) {
+        Task task = getValidTask(taskId);
+        Project project = getValidProject(task.getProjectId());
+        checkProjectActive(project);
+
+        // BR-TASK-02: Chỉ PM có quyền gán/thay đổi Assignee
+        projectSecurityService.requireProjectManager(project, currentUserId);
+
+        taskAssigneeRepository.deleteByTaskId(taskId);
+
+        if (request.getAssigneeIds() != null && !request.getAssigneeIds().isEmpty()) {
+            for (UUID assigneeId : request.getAssigneeIds()) {
+                try {
+                    User user = resolveActiveProjectUser(project, assigneeId);
+                    UUID resolvedUserId = user.getId();
+
+                    TaskAssignee assignee = TaskAssignee.builder()
+                            .id(new TaskAssigneeId(taskId, resolvedUserId))
+                            .task(task)
+                            .user(user)
+                            .assignedAt(Instant.now())
+                            .build();
+
+                    taskAssigneeRepository.save(assignee);
+                } catch (AppException e) {
+                    // Nếu là người dùng không còn hoạt động trong dự án, tự động bỏ qua thay vì ngắt quãng toàn bộ luồng phân công lại của PM
+                    if ("Người dùng không phải thành viên hoạt động trong dự án này".equals(e.getMessage())) {
+                        continue;
+                    }
+                    throw e;
+                }
+            }
+        }
+
+        task.setNeedsReassignment(false);
+        taskRepository.save(task);
+
+        return buildTaskDetailResponse(task, null);
+    }
+
+    /**
+     * FR-TASK-10: Xóa mềm Task.
+     */
+    @Transactional
+    public void deleteTask(UUID taskId, UUID currentUserId) {
+        Task task = getValidTask(taskId);
+        Project project = getValidProject(task.getProjectId());
+        checkProjectActive(project);
+
+        // Chỉ PM hoặc Workspace Owner được xóa Task
+        projectSecurityService.requireProjectManager(project, currentUserId);
+
+        task.setDeletedAt(Instant.now());
+        taskRepository.save(task);
+
+        // Xóa liên kết dependency liên quan để không cản trở các task khác
+        taskDependencyRepository.deleteAllByTaskId(taskId);
+    }
+
+    // =========================================================================
+    // TASK DEPENDENCY (FR-TASK-09, BR-TASK-02, BR-TASK-04)
+    // =========================================================================
+
+    /**
+     * FR-TASK-09: Thiết lập quan hệ phụ thuộc giữa 2 Task.
+     * Task A phụ thuộc vào Task B (Task B cần xong trước).
+     */
+    @Transactional
+    public void addDependency(UUID taskId, UUID dependsOnTaskId, UUID currentUserId) {
+        if (taskId.equals(dependsOnTaskId)) {
+            throw new AppException("Công việc không thể tự phụ thuộc vào chính nó", HttpStatus.BAD_REQUEST);
+        }
+
+        Task task = getValidTask(taskId);
+        Task dependsOnTask = getValidTask(dependsOnTaskId);
+
+        if (!task.getProjectId().equals(dependsOnTask.getProjectId())) {
+            throw new AppException("Hai công việc phải thuộc cùng một Dự án", HttpStatus.BAD_REQUEST);
+        }
+
+        Project project = getValidProject(task.getProjectId());
+        checkProjectActive(project);
+
+        // BR-TASK-02: Chỉ PM có quyền thiết lập Dependency
+        projectSecurityService.requireProjectManager(project, currentUserId);
+
+        // Chống phụ thuộc vòng tròn (Circular Dependency)
+        if (taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(dependsOnTaskId, taskId)) {
+            throw new AppException("Không thể thiết lập phụ thuộc vòng lặp giữa hai công việc này", HttpStatus.BAD_REQUEST);
+        }
+
+        TaskDependency dependency = TaskDependency.builder()
+                .id(new TaskDependencyId(taskId, dependsOnTaskId))
+                .task(task)
+                .dependsOnTask(dependsOnTask)
+                .createdAt(Instant.now())
+                .build();
+
+        taskDependencyRepository.save(dependency);
+    }
+
+    /**
+     * Xóa quan hệ phụ thuộc.
+     */
+    @Transactional
+    public void removeDependency(UUID taskId, UUID dependsOnTaskId, UUID currentUserId) {
+        Task task = getValidTask(taskId);
+        Project project = getValidProject(task.getProjectId());
+        checkProjectActive(project);
+
+        projectSecurityService.requireProjectManager(project, currentUserId);
+
+        taskDependencyRepository.deleteByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId);
+    }
+
+    // =========================================================================
+    // SUBTASK MANAGEMENT (FR-SUBTASK-01 -> FR-SUBTASK-05, BR-TASK-05)
+    // =========================================================================
+
+    /**
+     * FR-SUBTASK-01: Tạo Subtask thuộc Task cha.
+     */
+    @Transactional
+    public SubtaskResponse createSubtask(UUID taskId, UUID currentUserId, CreateSubtaskRequest request) {
+        Task task = getValidTask(taskId);
+        Project project = getValidProject(task.getProjectId());
+        checkProjectActive(project);
+
+        boolean isPM = isProjectManagerOrOwner(project, currentUserId);
+        boolean isAssignee = taskAssigneeRepository.existsByTaskIdAndUserId(taskId, currentUserId);
+
+        if (!isPM && !isAssignee) {
+            throw new AppException("Bạn không có quyền tạo công việc con cho Task này", HttpStatus.FORBIDDEN);
+        }
+
+        User assigneeUser = null;
+        if (request.getAssigneeId() != null) {
+            assigneeUser = resolveActiveProjectUser(project, request.getAssigneeId());
+        }
+
+        Subtask subtask = Subtask.builder()
+                .task(task)
+                .assignee(assigneeUser)
+                .title(request.getTitle().trim())
+                .deadline(request.getDeadline())
+                .status("TODO")
+                .build();
+
+        Subtask saved = subtaskRepository.save(subtask);
+        return toSubtaskResponse(saved);
+    }
+
+    /**
+     * FR-SUBTASK-02: Xem danh sách Subtask theo Task cha.
+     */
+    @Transactional(readOnly = true)
+    public List<SubtaskResponse> getSubtasks(UUID taskId, UUID currentUserId) {
+        Task task = getValidTask(taskId);
+        Project project = getValidProject(task.getProjectId());
+        projectSecurityService.requireProjectMember(project, currentUserId);
+
+        List<Subtask> subtasks = subtaskRepository.findByTaskIdWithAssignee(taskId);
+        return subtasks.stream().map(this::toSubtaskResponse).toList();
+    }
+
+    /**
+     * FR-SUBTASK-03: Cập nhật Subtask.
+     */
+    @Transactional
+    public SubtaskResponse updateSubtask(UUID subtaskId, UUID currentUserId, UpdateSubtaskRequest request) {
+        Subtask subtask = subtaskRepository.findById(subtaskId)
+                .orElseThrow(() -> new AppException("Không tìm thấy công việc con", HttpStatus.NOT_FOUND));
+
+        Task task = subtask.getTask();
+        Project project = getValidProject(task.getProjectId());
+        checkProjectActive(project);
+
+        boolean isPM = isProjectManagerOrOwner(project, currentUserId);
+        boolean isTaskAssignee = taskAssigneeRepository.existsByTaskIdAndUserId(task.getId(), currentUserId);
+        boolean isSubtaskAssignee = subtask.getAssignee() != null && subtask.getAssignee().getId().equals(currentUserId);
+
+        if (!isPM && !isTaskAssignee && !isSubtaskAssignee) {
+            throw new AppException("Bạn không có quyền cập nhật công việc con này", HttpStatus.FORBIDDEN);
+        }
+
+        if (request.getTitle() != null && !request.getTitle().trim().isEmpty()) {
+            subtask.setTitle(request.getTitle().trim());
+        }
+
+        if (request.getDeadline() != null) {
+            subtask.setDeadline(request.getDeadline());
+        }
+
+        if (request.getStatus() != null) {
+            String s = request.getStatus().trim().toUpperCase();
+            if (!"TODO".equals(s) && !"DONE".equals(s)) {
+                throw new AppException("Trạng thái công việc con chỉ có thể là TODO hoặc DONE", HttpStatus.BAD_REQUEST);
+            }
+            subtask.setStatus(s);
+        }
+
+        if (request.getAssigneeId() != null) {
+            verifyProjectMembership(project.getId(), request.getAssigneeId());
+            User user = userRepository.findById(request.getAssigneeId())
+                    .orElseThrow(() -> new AppException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
+            subtask.setAssignee(user);
+        }
+
+        Subtask saved = subtaskRepository.save(subtask);
+        return toSubtaskResponse(saved);
+    }
+
+    /**
+     * FR-SUBTASK-04: Xóa Subtask.
+     */
+    @Transactional
+    public void deleteSubtask(UUID subtaskId, UUID currentUserId) {
+        Subtask subtask = subtaskRepository.findById(subtaskId)
+                .orElseThrow(() -> new AppException("Không tìm thấy công việc con", HttpStatus.NOT_FOUND));
+
+        Task task = subtask.getTask();
+        Project project = getValidProject(task.getProjectId());
+        checkProjectActive(project);
+
+        boolean isPM = isProjectManagerOrOwner(project, currentUserId);
+        boolean isTaskAssignee = taskAssigneeRepository.existsByTaskIdAndUserId(task.getId(), currentUserId);
+
+        if (!isPM && !isTaskAssignee) {
+            throw new AppException("Bạn không có quyền xóa công việc con này", HttpStatus.FORBIDDEN);
+        }
+
+        subtaskRepository.delete(subtask);
+    }
+
+    // =========================================================================
+    // HELPER & MAPPING METHODS
+    // =========================================================================
+
+    private Task getValidTask(UUID taskId) {
+        return taskRepository.findByIdAndDeletedAtIsNull(taskId)
+                .orElseThrow(() -> new AppException("Không tìm thấy công việc yêu cầu", HttpStatus.NOT_FOUND));
+    }
+
+    private Project getValidProject(UUID projectId) {
+        return projectRepository.findByIdAndDeletedAtIsNull(projectId)
+                .orElseThrow(() -> new AppException("Không tìm thấy dự án yêu cầu", HttpStatus.NOT_FOUND));
+    }
+
+    private void checkProjectActive(Project project) {
+        if (project.getStatus() == ProjectStatus.ARCHIVED) {
+            throw new AppException("Không thể thao tác trên Dự án đã lưu trữ (Archived)", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private boolean isProjectManagerOrOwner(Project project, UUID userId) {
+        ProjectRole role = projectSecurityService.getCurrentUserRole(project, userId);
+        return role == ProjectRole.PROJECT_MANAGER;
+    }
+
+    private User resolveActiveProjectUser(Project project, UUID assigneeId) {
+        // 1. Kiểm tra trực tiếp theo userId của ProjectMember có status ACTIVE
+        if (projectMemberRepository.existsByProjectIdAndUserIdAndStatus(project.getId(), assigneeId, ProjectMemberStatus.ACTIVE)) {
+            return userRepository.findById(assigneeId)
+                    .orElseThrow(() -> new AppException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
+        }
+
+        // 2. Dự phòng: Nếu client gửi ID của bản ghi ProjectMember
+        Optional<ProjectMember> pmOpt = projectMemberRepository.findById(assigneeId);
+        if (pmOpt.isPresent() && pmOpt.get().getProject().getId().equals(project.getId())
+                && pmOpt.get().getStatus() == ProjectMemberStatus.ACTIVE) {
+            return pmOpt.get().getUser();
+        }
+
+        // 3. Kiểm tra nếu là Chủ sở hữu Workspace chứa dự án
+        if (projectSecurityService.isWorkspaceOwner(project, assigneeId)) {
+            return userRepository.findById(assigneeId)
+                    .orElseThrow(() -> new AppException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
+        }
+
+        throw new AppException("Người dùng không phải thành viên hoạt động trong dự án này", HttpStatus.BAD_REQUEST);
+    }
+
+    private void verifyProjectMembership(UUID projectId, UUID userId) {
+        Project project = getValidProject(projectId);
+        resolveActiveProjectUser(project, userId);
+    }
+
+    private String validatePriority(String priority) {
+        if (priority == null || priority.trim().isEmpty()) {
+            return "MEDIUM";
+        }
+        String p = priority.trim().toUpperCase();
+        if (!List.of("LOW", "MEDIUM", "HIGH", "URGENT").contains(p)) {
+            throw new AppException("Mức độ ưu tiên chỉ có thể là LOW, MEDIUM, HIGH hoặc URGENT", HttpStatus.BAD_REQUEST);
+        }
+        return p;
+    }
+
+    private String validateStatus(String status) {
+        if (status == null || status.trim().isEmpty()) {
+            return "TODO";
+        }
+        String s = status.trim().toUpperCase();
+        if (!List.of("TODO", "IN_PROGRESS", "REVIEW", "DONE", "BLOCKED").contains(s)) {
+            throw new AppException("Trạng thái chỉ có thể là TODO, IN_PROGRESS, REVIEW, DONE hoặc BLOCKED", HttpStatus.BAD_REQUEST);
+        }
+        return s;
+    }
+
+    private boolean isAssigneeActiveInProject(UUID projectId, UUID userId) {
+        return projectMemberRepository.existsByProjectIdAndUserIdAndStatus(projectId, userId, ProjectMemberStatus.ACTIVE);
+    }
+
+    private TaskResponse toTaskResponse(Task task) {
+        List<TaskAssigneeResponse> assignees = taskAssigneeRepository.findByTaskIdWithUser(task.getId())
+                .stream()
+                .filter(ta -> "DONE".equals(task.getStatus()) || isAssigneeActiveInProject(task.getProjectId(), ta.getUser().getId()))
+                .map(this::toAssigneeResponse)
+                .toList();
+
+        int totalSubtasks = (int) subtaskRepository.countByTaskId(task.getId());
+        int doneSubtasks = (int) subtaskRepository.countByTaskIdAndStatus(task.getId(), "DONE");
+        int dependencyCount = taskDependencyRepository.findByTaskIdWithDependsOnTask(task.getId()).size();
+
+        String sprintName = null;
+        if (task.getSprintId() != null) {
+            sprintName = sprintRepository.findById(task.getSprintId()).map(Sprint::getName).orElse(null);
+        }
+
+        boolean isOverdue = task.getDeadline() != null
+                && LocalDate.now().isAfter(task.getDeadline())
+                && !"DONE".equals(task.getStatus());
+
+        return TaskResponse.builder()
+                .id(task.getId())
+                .projectId(task.getProjectId())
+                .sprintId(task.getSprintId())
+                .sprintName(sprintName)
+                .title(task.getTitle())
+                .description(task.getDescription())
+                .priority(task.getPriority())
+                .status(task.getStatus())
+                .deadline(task.getDeadline())
+                .label(task.getLabel())
+                .needsReassignment(task.isNeedsReassignment())
+                .isOverdue(isOverdue)
+                .assignees(assignees)
+                .totalSubtasks(totalSubtasks)
+                .doneSubtasks(doneSubtasks)
+                .dependencyCount(dependencyCount)
+                .createdAt(task.getCreatedAt())
+                .updatedAt(task.getUpdatedAt())
+                .build();
+    }
+
+    private TaskDetailResponse buildTaskDetailResponse(Task task, String warningMessage) {
+        List<TaskAssigneeResponse> assignees = taskAssigneeRepository.findByTaskIdWithUser(task.getId())
+                .stream()
+                .filter(ta -> "DONE".equals(task.getStatus()) || isAssigneeActiveInProject(task.getProjectId(), ta.getUser().getId()))
+                .map(this::toAssigneeResponse)
+                .toList();
+
+        List<SubtaskResponse> subtasks = subtaskRepository.findByTaskIdWithAssignee(task.getId())
+                .stream()
+                .map(this::toSubtaskResponse)
+                .toList();
+
+        List<TaskDependencyResponse> dependencies = taskDependencyRepository.findByTaskIdWithDependsOnTask(task.getId())
+                .stream()
+                .map(td -> TaskDependencyResponse.builder()
+                        .taskId(td.getTask().getId())
+                        .dependsOnTaskId(td.getDependsOnTask().getId())
+                        .dependsOnTaskTitle(td.getDependsOnTask().getTitle())
+                        .dependsOnTaskStatus(td.getDependsOnTask().getStatus())
+                        .build())
+                .toList();
+
+        List<TaskDependencyResponse> dependents = taskDependencyRepository.findByDependsOnTaskIdWithTask(task.getId())
+                .stream()
+                .map(td -> TaskDependencyResponse.builder()
+                        .taskId(td.getTask().getId())
+                        .dependsOnTaskId(td.getDependsOnTask().getId())
+                        .dependsOnTaskTitle(td.getTask().getTitle())
+                        .dependsOnTaskStatus(td.getTask().getStatus())
+                        .build())
+                .toList();
+
+        String sprintName = null;
+        if (task.getSprintId() != null) {
+            sprintName = sprintRepository.findById(task.getSprintId()).map(Sprint::getName).orElse(null);
+        }
+
+        boolean isOverdue = task.getDeadline() != null
+                && LocalDate.now().isAfter(task.getDeadline())
+                && !"DONE".equals(task.getStatus());
+
+        return TaskDetailResponse.builder()
+                .id(task.getId())
+                .projectId(task.getProjectId())
+                .sprintId(task.getSprintId())
+                .sprintName(sprintName)
+                .title(task.getTitle())
+                .description(task.getDescription())
+                .priority(task.getPriority())
+                .status(task.getStatus())
+                .deadline(task.getDeadline())
+                .label(task.getLabel())
+                .needsReassignment(task.isNeedsReassignment())
+                .isOverdue(isOverdue)
+                .assignees(assignees)
+                .subtasks(subtasks)
+                .dependencies(dependencies)
+                .dependents(dependents)
+                .warningMessage(warningMessage)
+                .createdAt(task.getCreatedAt())
+                .updatedAt(task.getUpdatedAt())
+                .build();
+    }
+
+    private TaskAssigneeResponse toAssigneeResponse(TaskAssignee ta) {
+        return TaskAssigneeResponse.builder()
+                .userId(ta.getUser().getId())
+                .fullName(ta.getUser().getFullName())
+                .email(ta.getUser().getEmail())
+                .avatarUrl(ta.getUser().getAvatarUrl())
+                .assignedAt(ta.getAssignedAt())
+                .build();
+    }
+
+    private SubtaskResponse toSubtaskResponse(Subtask s) {
+        TaskAssigneeResponse assignee = null;
+        if (s.getAssignee() != null) {
+            boolean isValid = "DONE".equals(s.getStatus()) || isAssigneeActiveInProject(s.getTask().getProjectId(), s.getAssignee().getId());
+            if (isValid) {
+                assignee = TaskAssigneeResponse.builder()
+                        .userId(s.getAssignee().getId())
+                        .fullName(s.getAssignee().getFullName())
+                        .email(s.getAssignee().getEmail())
+                        .avatarUrl(s.getAssignee().getAvatarUrl())
+                        .build();
+            }
+        }
+
+        return SubtaskResponse.builder()
+                .id(s.getId())
+                .taskId(s.getTask().getId())
+                .title(s.getTitle())
+                .status(s.getStatus())
+                .deadline(s.getDeadline())
+                .assignee(assignee)
+                .createdAt(s.getCreatedAt())
+                .build();
+    }
+}

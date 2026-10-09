@@ -1,11 +1,18 @@
 {
+  "title": "Task Management",
+  "subtitle": "Track, assign, and manage project tasks and work progress",
   "actions": {
     "newTask": "New Task",
     "addTask": "Add Task",
     "markAsDone": "Mark as Done",
     "editTask": "Edit Task",
     "deleteTask": "Delete Task",
-    "assignMember": "Assign Member"
+    "assignMember": "Assign Member",
+    "saveAssignees": "Save Assignees",
+    "reassignNow": "Reassign now",
+    "saveChanges": "Save Changes",
+    "cancel": "Cancel",
+    "backToList": "Back to List"
   },
   "status": {
     "todo": "To Do",
@@ -25,8 +32,73 @@
     "a11y": "A11y",
     "standard": "Standard"
   },
+  "filters": {
+    "allSprints": "All Sprints",
+    "backlogOnly": "Backlog Only",
+    "allStatuses": "All Statuses",
+    "allPriorities": "All Priorities",
+    "allAssignees": "All Assignees",
+    "searchPlaceholder": "Search by title, description, label..."
+  },
+  "stats": {
+    "total": "Total",
+    "inProgress": "In Progress",
+    "done": "Done",
+    "overdue": "Overdue",
+    "needsReassignment": "Needs Reassignment"
+  },
+  "fields": {
+    "title": "Task Title",
+    "titlePlaceholder": "e.g. Design user sign-in page",
+    "description": "Description",
+    "descriptionPlaceholder": "Detailed requirements, acceptance criteria...",
+    "sprint": "Sprint",
+    "selectSprint": "Select Sprint (or keep in Backlog)",
+    "priority": "Priority",
+    "status": "Status",
+    "deadline": "Deadline",
+    "label": "Label",
+    "labelPlaceholder": "Frontend, API, Bug, Design...",
+    "assignees": "Assignees",
+    "noAssignee": "Unassigned",
+    "noDescription": "No detailed description provided for this task.",
+    "selfAssignOnly": "(Members can only assign to themselves)",
+    "noMembers": "No members in this project",
+    "you": "You",
+    "subtasks": "Subtasks",
+    "dependencies": "Task Dependencies"
+  },
+  "subtask": {
+    "title": "Subtasks",
+    "addPlaceholder": "Type subtask title and press Enter...",
+    "completedRatio": "{{done}}/{{total}} completed",
+    "completed": "completed",
+    "noSubtasks": "No subtasks yet. Break down the task for better execution.",
+    "maxLevelNote": "Hierarchy limit: 2 levels max (Task -> Subtask).",
+    "deadline": "Due date",
+    "assignee": "Assignee"
+  },
+  "dependency": {
+    "title": "Task Dependencies",
+    "dependsOn": "Must finish first",
+    "dependedBy": "Blocked by this task",
+    "addBtn": "Add Dependency",
+    "remove": "Remove dependency",
+    "selectTask": "Select prerequisite task...",
+    "noDependencies": "This task is independent with no dependencies."
+  },
+  "warnings": {
+    "needsReassignment": "Previous assignee left the project. Project Manager must reassign!",
+    "needsReassignmentBadge": "Needs Reassignment",
+    "assigneeRemoved": "Previous assignee left the project.",
+    "overdue": "This task is past its deadline!",
+    "cannotChangePriority": "Only Project Manager can change task priority.",
+    "cannotMoveSprint": "Only Project Manager can move tasks between sprints."
+  },
+  "loading": "Loading task details...",
   "modal": {
     "newTitle": "Add New Task",
+    "editTitle": "Task Details",
     "titleLabel": "Task Title",
     "titlePlaceholder": "e.g. Complete system architecture documentation",
     "priorityLabel": "Priority",
@@ -36,6 +108,8 @@
     "submit": "Create Task"
   },
   "empty": {
-    "noTasksFound": "No tasks found matching keyword."
+    "notFound": "Task not found",
+    "noTasksFound": "No tasks found matching filter criteria.",
+    "noTasksInProject": "Project has no tasks yet. Create the first task now!"
   }
 }

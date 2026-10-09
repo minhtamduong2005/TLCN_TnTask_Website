@@ -34,6 +34,13 @@ export interface SprintTask {
   deadline: string | null;
   label: string | null;
   needsReassignment: boolean;
+  assignees?: Array<{
+    userId: string;
+    fullName: string;
+    email: string;
+    avatarUrl?: string | null;
+    assignedAt?: string;
+  }>;
   createdAt: string;
 }
 
@@ -78,4 +85,5 @@ export interface QuickCreateTaskPayload {
   status?: 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE' | 'BLOCKED';
   deadline?: string;
   label?: string;
+  assigneeIds?: string[];
 }

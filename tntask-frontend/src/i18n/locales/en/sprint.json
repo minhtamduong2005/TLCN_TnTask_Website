@@ -32,6 +32,7 @@
     "active": "No active sprint at this moment",
     "activeTip": "Start a sprint from your planned list to begin this iteration.",
     "planned": "No planned sprints yet",
+    "plannedTip": "Click \"Create Sprint\" to plan a new iteration.",
     "completed": "No completed sprints yet",
     "backlog": "Backlog is currently empty. Add tasks to get started.",
     "all": "No sprints created in this project yet."
@@ -66,8 +67,15 @@
     },
     "moveToSprint": "Assign to Sprint",
     "moveToBacklog": "Move to Backlog",
-    "selectSprint": "Select target sprint"
+    "selectSprint": "Select target sprint",
+    "assigneePlaceholder": "Assign member",
+    "unassigned": "Unassigned",
+    "loading": "Loading tasks...",
+    "emptyInSprint": "No tasks in this sprint yet. Use quick add above or assign from Backlog below.",
+    "activeRunning": "Running"
   },
+  "loading": "Loading sprint plan...",
+  "startSprintWithName": "Start \"{{name}}\"",
   "completeModal": {
     "title": "Complete Sprint: {{name}}",
     "description": "Review sprint outcomes and decide how to handle incomplete tasks.",
@@ -78,6 +86,7 @@
     "moveToBacklog": "Move to Backlog (Recommended)",
     "moveToNextSprint": "Move to next planned Sprint",
     "targetSprint": "Target Sprint",
+    "allCompleted": "Awesome! All tasks in this sprint are 100% completed.",
     "confirmComplete": "Confirm & Complete Sprint"
   },
   "errors": {

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { projectApi } from '../api/projectApi';
 import { ProjectDetail, ProjectMember, ProjectRole } from '../types';
 import { AddProjectMemberModal } from './AddProjectMemberModal';
+import { SprintManagementView } from '@/features/sprint/components/SprintManagementView';
 
 interface ProjectDetailPageProps {
   projectId: string;
@@ -21,10 +22,10 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   onProjectUpdated,
   onProjectDeleted,
 }) => {
-  const { t } = useTranslation(['project', 'common']);
+  const { t } = useTranslation(['project', 'common', 'sprint']);
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'members' | 'settings'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'sprints' | 'members' | 'settings'>('overview');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -325,6 +326,19 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
         <button
           type="button"
+          onClick={() => setActiveTab('sprints')}
+          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
+            activeTab === 'sprints'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px]">flag</span>
+          <span>{t('sprint:title', 'Quản lý Sprint')}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('members')}
           className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
             activeTab === 'members'
@@ -479,7 +493,42 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
               ))}
             </div>
           </div>
+
+          {/* Sprint Management Overview Card (FR-PRJ-03, FR-SPR-02) */}
+          <div className="p-6 rounded-2xl border border-outline-variant/40 bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[28px]">flag</span>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-on-surface">
+                  {t('sprint:title', 'Kế hoạch Sprint & Chu kỳ phát triển')}
+                </h3>
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  {t('sprint:subtitle', 'Tổ chức các đợt phát triển theo Scrum, theo dõi mục tiêu và công việc dở dang')}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('sprints')}
+              className="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold transition-colors flex items-center gap-1.5 self-start sm:self-auto shrink-0 motion-press"
+            >
+              <span>{t('sprint:title', 'Quản lý Sprint')}</span>
+              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+            </button>
+          </div>
         </div>
+      )}
+
+      {/* Tab: SPRINTS (FR-SPR-01 -> FR-SPR-08) */}
+      {activeTab === 'sprints' && (
+        <SprintManagementView
+          projectId={projectId}
+          isPM={isPM}
+          isArchived={isArchived}
+        />
       )}
 
       {/* Tab 2: MEMBERS (FR-PRJ-07, FR-PRJ-08, FR-PRJ-09) */}

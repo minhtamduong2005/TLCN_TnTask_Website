@@ -115,7 +115,9 @@ export const HomePage: React.FC = () => {
       authApi.getCurrentUser()
         .then((user) => setCurrentUser(user))
         .catch(() => {
-          // Token may be expired or invalid
+          // Token is expired or invalid -> clear ghost session
+          authApi.clearAuthSession();
+          setCurrentUser(null);
         });
     }
   }, []);

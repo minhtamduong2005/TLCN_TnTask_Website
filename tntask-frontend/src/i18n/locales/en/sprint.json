@@ -1,0 +1,98 @@
+{
+  "title": "Sprint Management",
+  "subtitle": "Organize and track your project iterations following Agile/Scrum best practices.",
+  "createSprint": "Create Sprint",
+  "editSprint": "Edit Sprint",
+  "startSprint": "Start Sprint",
+  "completeSprint": "Complete Sprint",
+  "deleteSprint": "Delete Sprint",
+  "deleteSprintConfirm": "Are you sure you want to delete Sprint \"{{name}}\"? All tasks in this sprint will be safely moved to Backlog.",
+  "sprintName": "Sprint Name",
+  "sprintNamePlaceholder": "e.g. Sprint 1 - Core Features",
+  "goal": "Sprint Goal",
+  "goalPlaceholder": "Key objective to achieve in this development cycle...",
+  "startDate": "Start Date",
+  "endDate": "End Date",
+  "status": {
+    "PLANNED": "Planned",
+    "ACTIVE": "Active",
+    "COMPLETED": "Completed"
+  },
+  "sections": {
+    "active": "Active Sprint",
+    "activeDescription": "The current development cycle for the team",
+    "planned": "Planned Sprints",
+    "plannedDescription": "Upcoming iterations in preparation",
+    "completed": "Completed Sprints",
+    "completedDescription": "History of finished development cycles",
+    "backlog": "Project Backlog",
+    "backlogDescription": "Tasks not yet assigned to any sprint"
+  },
+  "empty": {
+    "active": "No active sprint at this moment",
+    "activeTip": "Start a sprint from your planned list to begin this iteration.",
+    "planned": "No planned sprints yet",
+    "completed": "No completed sprints yet",
+    "backlog": "Backlog is currently empty. Add tasks to get started.",
+    "all": "No sprints created in this project yet."
+  },
+  "progress": {
+    "title": "Sprint Progress",
+    "daysRemaining": "{{count}} days left",
+    "overdue": "Overdue by {{count}} days",
+    "completed": "Finished",
+    "completionRate": "Completion Rate",
+    "tasksCompleted": "{{done}} / {{total}} Tasks completed",
+    "timeRemaining": "Cycle Duration",
+    "totalDays": "{{count}} days"
+  },
+  "tasks": {
+    "title": "Sprint Tasks",
+    "taskCount": "{{count}} tasks",
+    "quickAdd": "Quick Add Task",
+    "quickAddPlaceholder": "Type task title and press Enter...",
+    "priority": {
+      "LOW": "Low",
+      "MEDIUM": "Medium",
+      "HIGH": "High",
+      "URGENT": "Urgent"
+    },
+    "status": {
+      "TODO": "To Do",
+      "IN_PROGRESS": "In Progress",
+      "REVIEW": "Review",
+      "DONE": "Done",
+      "BLOCKED": "Blocked"
+    },
+    "moveToSprint": "Assign to Sprint",
+    "moveToBacklog": "Move to Backlog",
+    "selectSprint": "Select target sprint"
+  },
+  "completeModal": {
+    "title": "Complete Sprint: {{name}}",
+    "description": "Review sprint outcomes and decide how to handle incomplete tasks.",
+    "summary": "Task Summary",
+    "completedTasks": "Completed Tasks",
+    "incompleteTasks": "Incomplete Tasks",
+    "incompleteHandling": "Move incomplete tasks to",
+    "moveToBacklog": "Move to Backlog (Recommended)",
+    "moveToNextSprint": "Move to next planned Sprint",
+    "targetSprint": "Target Sprint",
+    "confirmComplete": "Confirm & Complete Sprint"
+  },
+  "errors": {
+    "nameRequired": "Please enter sprint name",
+    "datesRequired": "Please select start and end dates",
+    "dateOrder": "End date must be after start date",
+    "cannotStartActiveExists": "Project already has an active sprint. Please complete it first.",
+    "archivedProject": "This project is archived. Sprints cannot be modified."
+  },
+  "success": {
+    "created": "Sprint created successfully",
+    "updated": "Sprint updated successfully",
+    "started": "Sprint started successfully",
+    "completed": "Sprint completed successfully",
+    "deleted": "Sprint deleted successfully",
+    "taskMoved": "Task moved successfully"
+  }
+}

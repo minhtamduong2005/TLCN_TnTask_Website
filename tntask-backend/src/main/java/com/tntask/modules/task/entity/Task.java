@@ -43,6 +43,12 @@ public class Task {
     @Column(nullable = false, length = 30)
     private String status;
 
+    @Column(name = "deadline")
+    private java.time.LocalDate deadline;
+
+    @Column(name = "label", length = 100)
+    private String label;
+
     @Column(name = "needs_reassignment", nullable = false)
     private boolean needsReassignment;
 

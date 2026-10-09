@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -78,8 +79,63 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
      */
     long countByProjectIdAndDeletedAtIsNull(UUID projectId);
 
-    /**
-     * Thống kê số lượng Task theo trạng thái trong Project (FR-PRJ-10).
-     */
     long countByProjectIdAndStatusAndDeletedAtIsNull(UUID projectId, String status);
+
+    /**
+     * FR-SPR-03: Lấy danh sách Task thuộc Sprint.
+     */
+    List<Task> findBySprintIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID sprintId);
+
+    /**
+     * Lấy danh sách Task trong Backlog (chưa gán vào Sprint nào).
+     */
+    List<Task> findByProjectIdAndSprintIdIsNullAndDeletedAtIsNullOrderByCreatedAtDesc(UUID projectId);
+
+    /**
+     * FR-SPR-08: Thống kê số lượng Task trong Sprint.
+     */
+    long countBySprintIdAndDeletedAtIsNull(UUID sprintId);
+
+    /**
+     * FR-SPR-08: Thống kê số lượng Task theo trạng thái trong Sprint.
+     */
+    long countBySprintIdAndStatusAndDeletedAtIsNull(UUID sprintId, String status);
+
+    /**
+     * FR-SPR-06: Chuyển các Task chưa hoàn thành sang Sprint tiếp theo.
+     */
+    @Modifying
+    @Query("UPDATE Task t SET t.sprintId = :targetSprintId, t.updatedAt = CURRENT_TIMESTAMP WHERE t.sprintId = :sourceSprintId AND t.status != 'DONE' AND t.deletedAt IS NULL")
+    int moveIncompleteTasksToSprint(
+            @Param("sourceSprintId") UUID sourceSprintId,
+            @Param("targetSprintId") UUID targetSprintId
+    );
+
+    /**
+     * FR-SPR-06: Chuyển các Task chưa hoàn thành về Backlog.
+     */
+    @Modifying
+    @Query("UPDATE Task t SET t.sprintId = NULL, t.updatedAt = CURRENT_TIMESTAMP WHERE t.sprintId = :sourceSprintId AND t.status != 'DONE' AND t.deletedAt IS NULL")
+    int moveIncompleteTasksToBacklog(@Param("sourceSprintId") UUID sourceSprintId);
+
+    /**
+     * FR-SPR-07: Chuyển tất cả Task thuộc Sprint bị xóa về Backlog.
+     */
+    @Modifying
+    @Query("UPDATE Task t SET t.sprintId = NULL, t.updatedAt = CURRENT_TIMESTAMP WHERE t.sprintId = :sprintId AND t.deletedAt IS NULL")
+    int moveAllTasksToBacklog(@Param("sprintId") UUID sprintId);
+
+    /**
+     * Gán Task vào Sprint.
+     */
+    @Modifying
+    @Query("UPDATE Task t SET t.sprintId = :sprintId, t.updatedAt = CURRENT_TIMESTAMP WHERE t.id = :taskId AND t.deletedAt IS NULL")
+    int assignTaskToSprint(@Param("taskId") UUID taskId, @Param("sprintId") UUID sprintId);
+
+    /**
+     * Đưa Task ra khỏi Sprint về Backlog.
+     */
+    @Modifying
+    @Query("UPDATE Task t SET t.sprintId = NULL, t.updatedAt = CURRENT_TIMESTAMP WHERE t.id = :taskId AND t.deletedAt IS NULL")
+    int removeTaskFromSprint(@Param("taskId") UUID taskId);
 }

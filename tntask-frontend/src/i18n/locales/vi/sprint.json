@@ -1,0 +1,98 @@
+{
+  "title": "Quản lý Sprint",
+  "subtitle": "Tổ chức và theo dõi các chu kỳ phát triển của dự án theo phương pháp Agile/Scrum.",
+  "createSprint": "Tạo Sprint mới",
+  "editSprint": "Chỉnh sửa Sprint",
+  "startSprint": "Bắt đầu Sprint",
+  "completeSprint": "Kết thúc Sprint",
+  "deleteSprint": "Xóa Sprint",
+  "deleteSprintConfirm": "Bạn có chắc chắn muốn xóa Sprint \"{{name}}\"? Tất cả các công việc trong Sprint này sẽ được đưa an toàn về Backlog.",
+  "sprintName": "Tên Sprint",
+  "sprintNamePlaceholder": "Ví dụ: Sprint 1 - Core Features",
+  "goal": "Mục tiêu Sprint (Sprint Goal)",
+  "goalPlaceholder": "Mục tiêu chính cần hoàn thành trong đợt phát triển này...",
+  "startDate": "Ngày bắt đầu",
+  "endDate": "Ngày kết thúc",
+  "status": {
+    "PLANNED": "Chưa bắt đầu",
+    "ACTIVE": "Đang diễn ra",
+    "COMPLETED": "Đã hoàn thành"
+  },
+  "sections": {
+    "active": "Sprint đang diễn ra",
+    "activeDescription": "Chu kỳ làm việc hiện tại của đội ngũ",
+    "planned": "Các Sprint theo kế hoạch",
+    "plannedDescription": "Chuẩn bị cho các chu kỳ phát triển tiếp theo",
+    "completed": "Sprint đã hoàn thành",
+    "completedDescription": "Lịch sử các đợt phát triển đã kết thúc",
+    "backlog": "Danh sách Backlog",
+    "backlogDescription": "Các công việc chưa được gán vào Sprint nào"
+  },
+  "empty": {
+    "active": "Chưa có Sprint nào đang diễn ra",
+    "activeTip": "Bắt đầu một Sprint trong danh sách kế hoạch để đưa công việc vào chu kỳ làm việc.",
+    "planned": "Chưa có Sprint nào trong kế hoạch",
+    "completed": "Chưa có Sprint nào hoàn thành",
+    "backlog": "Backlog đang trống. Hãy tạo thêm tác vụ mới.",
+    "all": "Chưa có Sprint nào được tạo trong dự án này."
+  },
+  "progress": {
+    "title": "Tiến độ Sprint",
+    "daysRemaining": "Còn {{count}} ngày",
+    "overdue": "Quá hạn {{count}} ngày",
+    "completed": "Đã kết thúc",
+    "completionRate": "Tỷ lệ hoàn thành",
+    "tasksCompleted": "{{done}} / {{total}} Task hoàn thành",
+    "timeRemaining": "Thời gian chu kỳ",
+    "totalDays": "{{count}} ngày"
+  },
+  "tasks": {
+    "title": "Công việc trong Sprint",
+    "taskCount": "{{count}} công việc",
+    "quickAdd": "Thêm nhanh Task",
+    "quickAddPlaceholder": "Nhập tên công việc mới rồi nhấn Enter...",
+    "priority": {
+      "LOW": "Thấp",
+      "MEDIUM": "Trung bình",
+      "HIGH": "Cao",
+      "URGENT": "Khẩn cấp"
+    },
+    "status": {
+      "TODO": "Cần làm",
+      "IN_PROGRESS": "Đang làm",
+      "REVIEW": "Đang duyệt",
+      "DONE": "Hoàn thành",
+      "BLOCKED": "Bị nghẽn"
+    },
+    "moveToSprint": "Gán vào Sprint",
+    "moveToBacklog": "Chuyển về Backlog",
+    "selectSprint": "Chọn Sprint đích"
+  },
+  "completeModal": {
+    "title": "Kết thúc Sprint: {{name}}",
+    "description": "Tổng kết kết quả của Sprint và xử lý các công việc chưa hoàn thành.",
+    "summary": "Tổng kết công việc",
+    "completedTasks": "Công việc đã hoàn thành",
+    "incompleteTasks": "Công việc chưa hoàn thành",
+    "incompleteHandling": "Chuyển các công việc chưa hoàn thành đến",
+    "moveToBacklog": "Đưa về Backlog (Khuyên dùng)",
+    "moveToNextSprint": "Chuyển sang Sprint kế tiếp (Planned)",
+    "targetSprint": "Chọn Sprint nhận công việc",
+    "confirmComplete": "Xác nhận kết thúc Sprint"
+  },
+  "errors": {
+    "nameRequired": "Vui lòng nhập tên Sprint",
+    "datesRequired": "Vui lòng chọn ngày bắt đầu và ngày kết thúc",
+    "dateOrder": "Ngày kết thúc phải sau ngày bắt đầu",
+    "cannotStartActiveExists": "Dự án đã có một Sprint đang diễn ra. Vui lòng hoàn thành Sprint hiện tại trước.",
+    "archivedProject": "Dự án đã được lưu trữ, không thể tạo hoặc chỉnh sửa Sprint."
+  },
+  "success": {
+    "created": "Đã tạo Sprint thành công",
+    "updated": "Đã cập nhật Sprint thành công",
+    "started": "Đã bắt đầu Sprint thành công",
+    "completed": "Đã kết thúc Sprint thành công",
+    "deleted": "Đã xóa Sprint thành công",
+    "taskMoved": "Đã chuyển công việc thành công"
+  }
+}

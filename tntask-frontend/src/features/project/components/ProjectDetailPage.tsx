@@ -217,7 +217,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   };
 
   return (
-    <div className="flex-1 w-full max-w-7xl mx-auto p-4 md:p-8 flex flex-col gap-6 animate-fade-in">
+    <div className="flex-1 w-full flex flex-col gap-5 animate-fade-in">
       {/* Top Navigation & Breadcrumbs */}
       <div className="flex items-center gap-2 text-xs text-on-surface-variant">
         <button

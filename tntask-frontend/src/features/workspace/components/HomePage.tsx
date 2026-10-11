@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { authApi } from '@/features/auth/api/authApi';
@@ -12,103 +12,24 @@ import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher';
 import { ProjectListPage } from '@/features/project/components/ProjectListPage';
 import { ProjectDetailPage } from '@/features/project/components/ProjectDetailPage';
 import { WorkspaceTaskPage } from '@/features/task/components/WorkspaceTaskPage';
-
-interface TaskItem {
-  id: string;
-  title: string;
-  tag: string;
-  tagType: 'focus' | 'research' | 'quality' | 'a11y' | 'custom';
-  time: string;
-  category: string;
-  assignedTo: string;
-  completed: boolean;
-}
-
-const initialTasks: TaskItem[] = [
-  {
-    id: 'task-1',
-    title: 'Thiết kế luồng xác thực bảo mật với JWT & HttpOnly Cookie',
-    tag: 'High Focus',
-    tagType: 'focus',
-    time: '10:00 AM',
-    category: 'Security',
-    assignedTo: 'Admin TnTask, Alex Chen',
-    completed: true,
-  },
-  {
-    id: 'task-2',
-    title: 'Đồng bộ hóa đa ngôn ngữ i18n cho toàn bộ Frontend',
-    tag: 'High Focus',
-    tagType: 'focus',
-    time: '11:30 AM',
-    category: 'Frontend',
-    assignedTo: 'Dương Minh Tâm',
-    completed: true,
-  },
-  {
-    id: 'task-3',
-    title: 'Áp dụng Motion Design Skills & Easing Curve vào Task List',
-    tag: 'High Focus',
-    tagType: 'focus',
-    time: '02:00 PM',
-    category: 'UI/UX',
-    assignedTo: 'Elena Rostova, Bạn',
-    completed: false,
-  },
-  {
-    id: 'task-4',
-    title: 'Tối ưu hóa chỉ mục PostgreSQL & Cấu hình Docker port 5433',
-    tag: 'Research',
-    tagType: 'research',
-    time: '03:15 PM',
-    category: 'Database',
-    assignedTo: 'Alex Chen',
-    completed: false,
-  },
-  {
-    id: 'task-5',
-    title: 'Kiểm thử bảo mật phân quyền Workspace Member RBAC',
-    tag: 'Quality',
-    tagType: 'quality',
-    time: '04:30 PM',
-    category: 'QA',
-    assignedTo: 'Sarah Jenkins',
-    completed: false,
-  },
-  {
-    id: 'task-6',
-    title: 'Kiểm tra tỷ lệ tương phản chuẩn A11y trên Dark Mode',
-    tag: 'A11y',
-    tagType: 'a11y',
-    time: '05:30 PM',
-    category: 'Standards',
-    assignedTo: 'Elena Rostova',
-    completed: false,
-  },
-  {
-    id: 'task-7',
-    title: 'Tích hợp Gemini 1.5 Flash trích xuất Action Items từ cuộc họp',
-    tag: 'Research',
-    tagType: 'research',
-    time: 'Tomorrow',
-    category: 'AI Labs',
-    assignedTo: 'Admin TnTask',
-    completed: false,
-  },
-];
+import { WorkspaceQuickCreateTaskModal } from '@/features/task/components/WorkspaceQuickCreateTaskModal';
 
 export const HomePage: React.FC = () => {
   const { t } = useTranslation(['workspace', 'common', 'task', 'project']);
   const navigate = useNavigate();
   const { activeWorkspace, workspaces, isLoading: isLoadingWorkspaces, isManager, isOwner } = useWorkspace();
   const [isCreateWsModalOpen, setIsCreateWsModalOpen] = useState(false);
+  const [isQuickCreateTaskOpen, setIsQuickCreateTaskOpen] = useState(false);
 
   const [activeNav, setActiveNav] = useState<'overview' | 'projects' | 'tasks' | 'board' | 'notes-and-chat' | 'meetings'>('overview');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [currentUser, setCurrentUser] = useState<UserResponse | null>(() => authApi.getStoredUser());
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
 
   // Refresh current user from backend if token exists
   useEffect(() => {
@@ -130,18 +51,7 @@ export const HomePage: React.FC = () => {
     navigate('/login');
   };
 
-  // Task states
-  const [tasks, setTasks] = useState<TaskItem[]>(initialTasks);
-  const [isNewTaskModalOpen, setIsNewTaskModalOpen] = useState(false);
-  const [newTaskTitle, setNewTaskTitle] = useState('');
-  const [newTaskTag, setNewTaskTag] = useState('High Focus');
-  const [newTaskCategory, setNewTaskCategory] = useState('Workspace');
-  const [newTaskTime, setNewTaskTime] = useState('Today');
-
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const userMenuRef = useRef<HTMLDivElement>(null);
-
-  // Close user dropdown when clicking outside
+  // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
@@ -164,71 +74,14 @@ export const HomePage: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Task toggle completion
-  const handleToggleTask = (id: string) => {
-    setTasks((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t))
-    );
-  };
-
-  // Add task handler
-  const handleAddTask = (e: React.FormEvent) => {
+  const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTaskTitle.trim()) return;
-
-    const newTask: TaskItem = {
-      id: `task-${Date.now()}`,
-      title: newTaskTitle.trim(),
-      tag: newTaskTag,
-      tagType: newTaskTag === 'High Focus' ? 'focus' : 'custom',
-      time: newTaskTime || 'Today',
-      category: newTaskCategory || 'Workspace',
-      assignedTo: 'Assigned to You',
-      completed: false,
-    };
-
-    setTasks((prev) => [newTask, ...prev]);
-    setNewTaskTitle('');
-    setIsNewTaskModalOpen(false);
+    if (!searchQuery.trim()) return;
+    // Chuyển hướng người dùng sang mục công việc để tìm kiếm
+    setActiveNav('tasks');
   };
 
-  // Filtered tasks based on search
-  const filteredTasks = useMemo(() => {
-    if (!searchQuery.trim()) return tasks;
-    const query = searchQuery.toLowerCase();
-    return tasks.filter(
-      (t) =>
-        t.title.toLowerCase().includes(query) ||
-        t.category.toLowerCase().includes(query) ||
-        t.tag.toLowerCase().includes(query) ||
-        t.assignedTo.toLowerCase().includes(query)
-    );
-  }, [tasks, searchQuery]);
 
-  const remainingCount = useMemo(() => {
-    return tasks.filter((t) => !t.completed).length;
-  }, [tasks]);
-
-  const completionPercent = useMemo(() => {
-    if (tasks.length === 0) return 0;
-    const completedCount = tasks.filter((t) => t.completed).length;
-    return Math.round((completedCount / tasks.length) * 100);
-  }, [tasks]);
-
-  const getTagBadgeStyle = (tagType: TaskItem['tagType']) => {
-    switch (tagType) {
-      case 'focus':
-        return 'bg-secondary-container/40 text-on-secondary-container';
-      case 'research':
-        return 'bg-surface-container text-on-surface-variant';
-      case 'quality':
-        return 'bg-surface-container text-on-surface-variant';
-      case 'a11y':
-        return 'bg-surface-container text-on-surface-variant';
-      default:
-        return 'bg-surface-container text-on-surface-variant';
-    }
-  };
 
   return (
     <div className="bg-background font-sans text-on-surface min-h-screen antialiased selection:bg-secondary-container selection:text-on-secondary-container">
@@ -242,20 +95,32 @@ export const HomePage: React.FC = () => {
 
       {/* Aside Sidebar */}
       <aside
-        className={`fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col justify-between p-space-md transition-transform duration-300 ease-in-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-          } border-r border-outline-variant/30`}
+        className={`fixed left-0 top-0 h-full w-64 bg-surface-container-low z-50 flex flex-col justify-between p-space-md transition-transform duration-300 ease-in-out ${
+          sidebarOpen ? 'translate-x-0 shadow-lg lg:shadow-none' : '-translate-x-full'
+        } border-r border-outline-variant/30`}
       >
         <div className="flex flex-col gap-space-lg">
-          {/* Logo & Workspace Selector */}
+          {/* Logo & Workspace Selector & Collapse Button */}
           <div className="flex flex-col gap-3 px-space-sm pt-space-xs">
-            <Link to="/" className="flex items-center gap-space-sm group">
-              <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center text-on-primary font-headline-sm text-headline-sm transition-transform group-hover:scale-105">
-                T
-              </div>
-              <span className="font-headline-sm text-headline-sm text-on-surface tracking-tight font-medium">
-                TnTask
-              </span>
-            </Link>
+            <div className="flex items-center justify-between">
+              <Link to="/" className="flex items-center gap-space-sm group">
+                <div className="w-7 h-7 rounded-lg bg-primary flex items-center justify-center text-on-primary font-headline-sm text-headline-sm transition-transform group-hover:scale-105">
+                  T
+                </div>
+                <span className="font-headline-sm text-headline-sm text-on-surface tracking-tight font-medium">
+                  TnTask
+                </span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                title="Thu gọn menu"
+                className="p-1 rounded-lg text-outline hover:text-on-surface hover:bg-surface-container transition-colors motion-press"
+              >
+                <span className="material-symbols-outlined text-[18px]">menu_open</span>
+              </button>
+            </div>
 
             <WorkspaceSwitcher className="w-full" />
           </div>
@@ -314,47 +179,47 @@ export const HomePage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  setActiveNav('board');
-                  setSidebarOpen(false);
-                }}
-                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'board'
-                    ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
-                    : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-                  }`}
+                disabled
+                title="Tính năng đang được phát triển"
+                className="w-full flex items-center justify-between px-space-sm py-2 rounded text-outline/60 cursor-not-allowed select-none opacity-60 text-left"
               >
-                <span className="material-symbols-outlined text-[18px]">view_kanban</span>
-                <span className="font-body-sm text-body-sm">{t('common:nav.kanban', 'Board')}</span>
+                <div className="flex items-center gap-space-sm">
+                  <span className="material-symbols-outlined text-[18px]">view_kanban</span>
+                  <span className="font-body-sm text-body-sm">{t('common:nav.kanban', 'Board')}</span>
+                </div>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-container text-outline font-normal">
+                  Đang phát triển
+                </span>
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  setActiveNav('notes-and-chat');
-                  setSidebarOpen(false);
-                }}
-                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'notes-and-chat'
-                    ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
-                    : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-                  }`}
+                disabled
+                title="Tính năng đang được phát triển"
+                className="w-full flex items-center justify-between px-space-sm py-2 rounded text-outline/60 cursor-not-allowed select-none opacity-60 text-left"
               >
-                <span className="material-symbols-outlined text-[18px]">chat_bubble_outline</span>
-                <span className="font-body-sm text-body-sm">{t('common:nav.notesAndChat', 'Notes & Chat')}</span>
+                <div className="flex items-center gap-space-sm">
+                  <span className="material-symbols-outlined text-[18px]">chat_bubble_outline</span>
+                  <span className="font-body-sm text-body-sm">{t('common:nav.notesAndChat', 'Notes & Chat')}</span>
+                </div>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-container text-outline font-normal">
+                  Đang phát triển
+                </span>
               </button>
 
               <button
                 type="button"
-                onClick={() => {
-                  setActiveNav('meetings');
-                  setSidebarOpen(false);
-                }}
-                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'meetings'
-                    ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
-                    : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-                  }`}
+                disabled
+                title="Tính năng đang được phát triển"
+                className="w-full flex items-center justify-between px-space-sm py-2 rounded text-outline/60 cursor-not-allowed select-none opacity-60 text-left"
               >
-                <span className="material-symbols-outlined text-[18px]">calendar_today</span>
-                <span className="font-body-sm text-body-sm">{t('common:nav.meetings', 'Meetings')}</span>
+                <div className="flex items-center gap-space-sm">
+                  <span className="material-symbols-outlined text-[18px]">calendar_today</span>
+                  <span className="font-body-sm text-body-sm">{t('common:nav.meetings', 'Meetings')}</span>
+                </div>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-container text-outline font-normal">
+                  Đang phát triển
+                </span>
               </button>
 
               {isManager && (
@@ -451,18 +316,21 @@ export const HomePage: React.FC = () => {
       </aside>
 
       {/* Main Content Area */}
-      <div className="lg:pl-64 flex flex-col min-h-screen">
+      <div className={`flex flex-col min-h-screen transition-all duration-300 ease-in-out ${sidebarOpen ? 'lg:pl-64' : 'lg:pl-0'}`}>
         {/* Top Sticky Header */}
         <header className="sticky top-0 right-0 h-16 bg-surface/85 backdrop-blur-md z-30 flex items-center justify-between px-4 sm:px-space-lg lg:px-space-xl border-b border-outline-variant/20">
           <div className="flex items-center gap-space-md">
-            {/* Mobile Hamburger Menu Toggle */}
+            {/* Toggle Sidebar Button */}
             <button
               type="button"
-              aria-label="Mở menu"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors"
+              aria-label={sidebarOpen ? "Thu gọn thanh bên" : "Mở rộng thanh bên"}
+              title={sidebarOpen ? "Thu gọn thanh bên" : "Mở rộng thanh bên"}
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              className="p-1.5 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors motion-press flex items-center justify-center"
             >
-              <span className="material-symbols-outlined text-[22px]">menu</span>
+              <span className="material-symbols-outlined text-[22px]">
+                {sidebarOpen ? 'menu_open' : 'menu'}
+              </span>
             </button>
 
             {/* Breadcrumb Path */}
@@ -486,7 +354,7 @@ export const HomePage: React.FC = () => {
             </div>
 
             {/* Search Input Bar */}
-            <div className="relative flex items-center">
+            <form onSubmit={handleSearchSubmit} className="relative flex items-center">
               <span className="material-symbols-outlined absolute left-3 text-outline text-[18px] pointer-events-none">
                 search
               </span>
@@ -495,7 +363,7 @@ export const HomePage: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('common:actions.searchPlaceholder', 'Tìm kiếm tác vụ, tài liệu (⌘K)...')}
+                placeholder={t('common:actions.searchPlaceholder', 'Tìm kiếm tác vụ, tài liệu (Enter để lọc)...')}
                 className="w-48 sm:w-72 md:w-80 h-9 pl-9 pr-3 bg-surface-container-low/70 rounded text-on-surface placeholder:text-outline font-body-sm text-body-sm focus:outline-none focus:bg-surface-container-high transition-colors border border-transparent focus:border-outline-variant/40"
               />
               {searchQuery && (
@@ -507,7 +375,7 @@ export const HomePage: React.FC = () => {
                   <span className="material-symbols-outlined text-[14px]">close</span>
                 </button>
               )}
-            </div>
+            </form>
           </div>
 
           {/* Right Header Actions & Login Navigation */}
@@ -517,7 +385,8 @@ export const HomePage: React.FC = () => {
             {/* New Task Button */}
             <button
               type="button"
-              onClick={() => setIsNewTaskModalOpen(true)}
+              onClick={() => setIsQuickCreateTaskOpen(true)}
+              title={t('task:actions.newTask', 'Tạo công việc mới')}
               className="flex items-center gap-1.5 h-8 px-3 bg-primary text-on-primary rounded font-label-md text-label-md hover:bg-primary-container transition-all motion-press shadow-2xs"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
@@ -536,15 +405,6 @@ export const HomePage: React.FC = () => {
                     <span className="material-symbols-outlined text-[20px]">settings</span>
                   </Link>
                 )}
-
-                {/* Notification Bell */}
-                <button
-                  type="button"
-                  aria-label="Notifications"
-                  className="w-8 h-8 flex items-center justify-center rounded text-outline hover:text-on-surface hover:bg-surface-container transition-colors motion-press"
-                >
-                  <span className="material-symbols-outlined text-[20px]">notifications</span>
-                </button>
 
                 {/* Profile Avatar with Dropdown */}
                 <div className="relative" ref={userMenuRef}>
@@ -686,7 +546,7 @@ export const HomePage: React.FC = () => {
 
         {/* Workspace Body */}
         <main className="relative bg-background flex-1">
-          <div className="w-full max-w-7xl mx-auto p-4 sm:p-space-lg lg:p-space-xl">
+          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4">
             <div className="flex flex-col w-full">
               {/* Guest Welcome Banner if not logged in */}
               {!currentUser && (
@@ -775,456 +635,136 @@ export const HomePage: React.FC = () => {
                 />
               ) : (
                 <>
-                  {/* Calm Header Greeting */}
-                  <section className="flex flex-col pb-space-lg lg:pb-space-xl animate-fade-in-up">
-                <div className="flex items-center gap-space-sm mb-space-xs">
-                  <span className="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse-subtle"></span>
-                  <span className="font-label-md text-label-md text-outline uppercase tracking-wider font-medium">
-                    {currentUser
-                      ? t('workspace:home.calmTagAuth', 'Quiet Architecture · Sprint 24')
-                      : t('workspace:home.calmTag', 'Không gian làm việc tĩnh lặng · TnTask Platform')}
-                  </span>
-                </div>
-                <h1 className="font-headline-xl text-headline-xl text-primary font-normal tracking-normal leading-normal">
-                  {currentUser
-                    ? t('workspace:home.greetingAuth', {
-                      name: currentUser.fullName.split(' ')[0],
-                      defaultValue: `Good morning, ${currentUser.fullName.split(' ')[0]}.`,
-                    })
-                    : t('workspace:home.greetingGuest', 'Chào mừng bạn đến với TnTask.')}
-                </h1>
-                <p className="font-body-lg text-body-lg text-on-surface-variant mt-1 font-light">
-                  {currentUser
-                    ? t(
-                      'workspace:home.subGreetingAuth',
-                      'Tuesday, November 14 · You have a clear path to wrap up the design handoff today.'
-                    )
-                    : t(
-                      'workspace:home.subGreetingGuest',
-                      'Nền tảng quản lý tác vụ tinh gọn và tĩnh lặng cho kỹ sư phần mềm. Đăng nhập để bắt đầu đồng bộ công việc của bạn.'
-                    )}
-                </p>
-              </section>
-
-              {/* Airy Unboxed Stat Row */}
-              <section className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg pb-space-xl">
-                {/* Immediate Focus */}
-                <div className="flex flex-col gap-1 p-space-lg rounded-xl bg-surface-container-lowest/60 border border-outline-variant/20 hover:border-outline-variant/40 motion-card shadow-2xs animate-fade-in-up stagger-1">
-                  <div className="font-label-sm text-label-sm text-outline uppercase tracking-widest font-semibold">
-                    {t('workspace:home.stats.immediateFocus', 'Immediate Focus')}
-                  </div>
-                  <div className="flex items-baseline gap-space-sm mt-space-xs">
-                    <span className="font-headline-xl text-headline-xl text-primary font-normal">
-                      {remainingCount < 10 ? `0${remainingCount}` : remainingCount}
-                    </span>
-                    <span className="font-body-sm text-body-sm text-secondary">
-                      {t('workspace:home.stats.tasksDueBeforeSunset', 'Tasks due before sunset')}
-                    </span>
-                  </div>
-                  <div className="w-full bg-surface-container h-1 rounded-full mt-space-md overflow-hidden">
-                    <div
-                      className="bg-primary-container h-full rounded-full transition-all duration-700 ease-signature"
-                      style={{ width: `${completionPercent}%` }}
-                    />
-                  </div>
-                </div>
-
-                {/* Active Scope */}
-                <div className="flex flex-col gap-1 p-space-lg rounded-xl bg-surface-container-lowest/60 border border-outline-variant/20 hover:border-outline-variant/40 motion-card shadow-2xs animate-fade-in-up stagger-2">
-                  <div className="font-label-sm text-label-sm text-outline uppercase tracking-widest font-semibold">
-                    {t('workspace:home.stats.activeScope', 'Active Scope')}
-                  </div>
-                  <div className="flex items-baseline gap-space-sm mt-space-xs">
-                    <span className="font-headline-xl text-headline-xl text-primary font-normal">
-                      12
-                    </span>
-                    <span className="font-body-sm text-body-sm text-on-surface-variant">
-                      {t('workspace:home.stats.allocatedInSprint', 'Allocated in sprint 24')}
-                    </span>
-                  </div>
-                  <div className="w-full bg-surface-container h-1 rounded-full mt-space-md overflow-hidden">
-                    <div
-                      className="bg-surface-tint h-full rounded-full transition-all duration-700 ease-signature"
-                      style={{ width: '58%' }}
-                    />
-                  </div>
-                </div>
-
-                {/* Team Sync */}
-                <div className="flex flex-col gap-1 p-space-lg rounded-xl bg-surface-container-lowest/60 border border-outline-variant/20 hover:border-outline-variant/40 motion-card shadow-2xs animate-fade-in-up stagger-3">
-                  <div className="font-label-sm text-label-sm text-outline uppercase tracking-widest font-semibold">
-                    {t('workspace:home.stats.teamSync', 'Team Sync')}
-                  </div>
-                  <div className="flex items-baseline gap-space-sm mt-space-xs">
-                    <span className="font-headline-xl text-headline-xl text-primary font-normal">
-                      02
-                    </span>
-                    <span className="font-body-sm text-body-sm text-secondary">
-                      {t('workspace:home.stats.collaborativeSessions', 'Collaborative sessions')}
-                    </span>
-                  </div>
-                  <div className="w-full bg-surface-container h-1 rounded-full mt-space-md overflow-hidden">
-                    <div
-                      className="bg-secondary-fixed-dim h-full rounded-full transition-all duration-700 ease-signature"
-                      style={{ width: '100%' }}
-                    />
-                  </div>
-                </div>
-              </section>
-
-              {/* Editorial Visual Ambient Slice */}
-              <section className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg pb-space-xl items-center">
-                <div className="lg:col-span-8 flex flex-col justify-center pr-space-md">
-                  <div className="inline-flex items-center gap-2 mb-space-sm">
-                    <span className="font-label-sm text-label-sm text-secondary font-medium tracking-wide uppercase">
-                      Mindful Working Session
-                    </span>
-                  </div>
-                  <p className="font-headline-md text-headline-md text-primary font-normal leading-relaxed">
-                    {t(
-                      'workspace:home.quote',
-                      '“Structure isn’t confinement; it is the space through which clear thoughts emerge effortlessly.”'
-                    )}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-space-md mt-space-md">
-                    <span className="font-body-sm text-body-sm text-outline">
-                      {t('workspace:home.sanctuaryWorkspace', 'Sanctuary Workspace — Studio 03')}
-                    </span>
-                    <span className="w-1 h-1 rounded-full bg-outline-variant"></span>
-                    <span className="font-body-sm text-body-sm text-secondary">
-                      {t('workspace:home.focusPreserved', '3h uninterrupted focus preserved')}
-                    </span>
-                  </div>
-                </div>
-                <div className="lg:col-span-4 h-44 rounded-xl overflow-hidden relative shadow-sm border border-outline-variant/30">
-                  <img
-                    className="w-full h-full object-cover grayscale contrast-[0.95] opacity-90 transition-transform duration-500 hover:scale-105"
-                    alt="Minimalist warm architectural corner with natural soft morning sunlight streaming onto textured off-white linen desk"
-                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuCxFdpIhaLre2bKeCp7mXT4fB_baeFKgHjHTKYL1FdeprXWtTLOxntAgRKp80OrfpvMlJdT9pnFdjHvLMmUen8iJu3MWQJK19dmIAfhEKy56GQ4oAhZxJqvmoRPhoLenl3D9rZKkkXzGqDHti647RBwGkOiS3nXHFNlD5wYxalQC2la6106QvPyMm2e23jpxQeM5kMnuE9t1A6udYH77zV-o9gYoncpx2EQteQED0efC_jl2TYg5po2"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-primary/30 to-transparent"></div>
-                  <div className="absolute bottom-3 left-4 text-surface font-label-sm text-label-sm tracking-wide">
-                    Morning ambient light · Tokyo 09:12
-                  </div>
-                </div>
-              </section>
-
-              {/* Main Work Surface: Split asymmetric layout */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
-                {/* Today's Essential Flow (8 Cols) */}
-                <div className="lg:col-span-8 flex flex-col">
-                  <div className="flex items-center justify-between pb-space-md">
-                    <div className="flex items-center gap-space-sm">
-                      <h2 className="font-headline-sm text-headline-sm text-primary font-medium">
-                        {t('workspace:home.focusForToday', 'Focus for Today')}
-                      </h2>
-                      <span className="font-label-sm text-label-sm px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant font-medium">
-                        {remainingCount} {t('workspace:home.remaining', 'remaining')}
-                      </span>
+                  {/* Under Construction Hero Container */}
+                  <div className="flex flex-col items-center justify-center py-12 md:py-20 px-4 text-center max-w-4xl mx-auto animate-fade-in-up">
+                    {/* Pulsing Badge */}
+                    <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-label-sm text-label-sm uppercase tracking-wider font-semibold mb-6 shadow-2xs">
+                      <span className="material-symbols-outlined text-[18px]">engineering</span>
+                      <span>HỆ THỐNG ĐANG PHÁT TRIỂN</span>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setIsNewTaskModalOpen(true)}
-                      className="flex items-center gap-1 font-label-md text-label-md text-secondary hover:text-primary transition-colors cursor-pointer motion-press"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">add</span>
-                      <span>{t('task:actions.addTask', 'Add Task')}</span>
-                    </button>
-                  </div>
+                    {/* Big Heading */}
+                    <h1 className="text-4xl sm:text-6xl font-bold tracking-tight text-primary leading-tight font-sans">
+                      ĐANG XỬ LÝ TÍNH NĂNG
+                    </h1>
 
-                  {/* Clean Airy List Rows */}
-                  <div className="flex flex-col gap-space-xs" id="task-list-container">
-                    {filteredTasks.length === 0 ? (
-                      <div className="p-space-xl text-center text-outline bg-surface-container-low/30 rounded-xl animate-fade-in-up">
-                        {t('task:empty.noTasksFound', 'Không tìm thấy tác vụ phù hợp với từ khoá.')}
-                      </div>
-                    ) : (
-                      filteredTasks.map((task, index) => (
-                        <div
-                          key={task.id}
-                          className={`group flex items-start gap-space-md p-space-md rounded-lg hover:bg-surface-container-low motion-row border border-transparent hover:border-outline-variant/20 animate-fade-in-up stagger-${(index % 4) + 1
-                            }`}
-                        >
-                          {/* Custom Wabi-sabi Checkbox */}
-                          <button
-                            type="button"
-                            aria-label={`Đánh dấu ${task.title}`}
-                            onClick={() => handleToggleTask(task.id)}
-                            className={`mt-1 w-5 h-5 rounded flex items-center justify-center motion-checkbox cursor-pointer ${task.completed
-                                ? 'bg-primary text-on-primary shadow-2xs'
-                                : 'bg-surface-container-high/60 text-transparent hover:border hover:border-outline'
-                              }`}
-                          >
-                            <span
-                              className={`material-symbols-outlined text-[14px] transition-all duration-200 ease-out-back ${task.completed ? 'scale-100 opacity-100' : 'scale-50 opacity-0'
-                                }`}
-                            >
-                              check
-                            </span>
-                          </button>
+                    <h2 className="text-xl sm:text-2xl text-on-surface-variant font-medium mt-3">
+                      {activeNav === 'board'
+                        ? 'Bảng Kanban Board Thời Gian Thực'
+                        : activeNav === 'notes-and-chat'
+                        ? 'Ghi Chú & Kênh Trò Chuyện Nhóm'
+                        : activeNav === 'meetings'
+                        ? 'Quản Lý Cuộc Họp & Biên Bản AI'
+                        : 'Dashboard Thống Kê & Tổng Quan Tiến Độ'}
+                    </h2>
 
-                          {/* Task Content */}
-                          <div className="flex flex-col flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-space-sm">
-                              <span
-                                className={`font-body-lg text-body-lg transition-all duration-250 ease-signature truncate cursor-pointer ${task.completed
-                                    ? 'line-through text-outline'
-                                    : 'text-on-surface font-normal'
-                                  }`}
-                                onClick={() => handleToggleTask(task.id)}
-                              >
-                                {task.title}
-                              </span>
-                              <span
-                                className={`font-label-sm text-label-sm px-2 py-0.5 rounded shrink-0 font-medium transition-colors duration-200 ${getTagBadgeStyle(
-                                  task.tagType
-                                )}`}
-                              >
-                                {task.tag}
-                              </span>
-                            </div>
+                    <p className="font-body-lg text-body-lg text-outline max-w-2xl mt-4 leading-relaxed font-light">
+                      Phân hệ tổng quan dữ liệu KPI và biểu đồ báo cáo thời gian thực đang được xây dựng hoàn thiện. 
+                      Hiện tại, các phân hệ quản lý cốt lõi đã sẵn sàng 100% để bạn làm việc:
+                    </p>
 
-                            <div className="flex flex-wrap items-center gap-space-md mt-1">
-                              <span className="font-body-sm text-body-sm text-outline flex items-center gap-1">
-                                <span className="material-symbols-outlined text-[14px]">
-                                  schedule
-                                </span>
-                                {task.time}
-                              </span>
-                              <span className="w-1 h-1 rounded-full bg-outline-variant"></span>
-                              <span className="font-body-sm text-body-sm text-on-surface-variant flex items-center gap-1">
-                                <span className="material-symbols-outlined text-[14px]">
-                                  folder_open
-                                </span>
-                                {task.category}
-                              </span>
-                              <span className="w-1 h-1 rounded-full bg-outline-variant"></span>
-                              <span className="font-body-sm text-body-sm text-outline">
-                                {task.assignedTo}
-                              </span>
-                            </div>
+                    {/* Quick Access Action Cards */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 w-full mt-10 text-left">
+                      {/* Project Card */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveNav('projects');
+                          setSelectedProjectId(null);
+                        }}
+                        className="p-6 rounded-2xl bg-surface-container-low/70 hover:bg-surface-container border border-outline-variant/30 hover:border-primary/40 transition-all motion-card group flex flex-col justify-between shadow-2xs"
+                      >
+                        <div>
+                          <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
+                            <span className="material-symbols-outlined text-[28px]">folder_copy</span>
                           </div>
+                          <h3 className="text-lg font-bold text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
+                            Quản lý Dự án
+                            <span className="material-symbols-outlined text-[18px] opacity-0 group-hover:opacity-100 transition-opacity">arrow_forward</span>
+                          </h3>
+                          <p className="text-xs text-on-surface-variant mt-1.5 leading-relaxed">
+                            Xem danh sách dự án, cấu hình Sprint, theo dõi tiến độ hoàn thành và phân quyền thành viên dự án.
+                          </p>
                         </div>
-                      ))
-                    )}
-                  </div>
+                        <div className="mt-4 pt-3 border-t border-outline-variant/20 flex items-center gap-2 text-xs text-primary font-medium">
+                          <span>Mở danh sách Dự án</span>
+                          <span className="material-symbols-outlined text-[14px]">east</span>
+                        </div>
+                      </button>
 
-                  {/* Quiet Completion Summary Bar */}
-                  <div className="mt-space-lg p-space-md rounded-lg bg-surface-container-low/50 flex items-center justify-between border border-outline-variant/20">
-                    <div className="flex items-center gap-space-md">
-                      <span className="material-symbols-outlined text-secondary text-[20px]">
-                        spa
-                      </span>
-                      <span className="font-body-sm text-body-sm text-on-surface-variant">
-                        {t('workspace:home.pacingOnTrack', 'Pacing on track. No pending blockers flagged in standup.')}
-                      </span>
+                      {/* Task Card */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveNav('tasks');
+                        }}
+                        className="p-6 rounded-2xl bg-surface-container-low/70 hover:bg-surface-container border border-outline-variant/30 hover:border-primary/40 transition-all motion-card group flex flex-col justify-between shadow-2xs"
+                      >
+                        <div>
+                          <div className="w-12 h-12 rounded-xl bg-secondary-container/40 text-on-secondary-container flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
+                            <span className="material-symbols-outlined text-[28px]">check_circle</span>
+                          </div>
+                          <h3 className="text-lg font-bold text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
+                            Quản lý Công việc
+                            <span className="material-symbols-outlined text-[18px] opacity-0 group-hover:opacity-100 transition-opacity">arrow_forward</span>
+                          </h3>
+                          <p className="text-xs text-on-surface-variant mt-1.5 leading-relaxed">
+                            Xem toàn bộ Task theo từng dự án, lọc trạng thái, tạo mới công việc và cập nhật tiến độ công việc thật.
+                          </p>
+                        </div>
+                        <div className="mt-4 pt-3 border-t border-outline-variant/20 flex items-center gap-2 text-primary font-medium text-xs">
+                          <span>Mở danh sách Công việc</span>
+                          <span className="material-symbols-outlined text-[14px]">east</span>
+                        </div>
+                      </button>
                     </div>
-                    <span className="font-label-sm text-label-sm text-outline">Week 46</span>
-                  </div>
-                </div>
 
-                {/* Upcoming Moments & Mindful Cadence (4 Cols) */}
-                <div className="lg:col-span-4 flex flex-col gap-space-lg">
-                  {/* Moments Section */}
-                  <div className="flex flex-col p-space-lg rounded-xl bg-surface-container-lowest/70 border border-outline-variant/30 motion-card shadow-2xs animate-fade-in-up stagger-3">
-                    <div className="flex items-center justify-between pb-space-md">
-                      <div className="flex items-center gap-space-xs">
-                        <h2 className="font-headline-sm text-headline-sm text-primary font-medium">
-                          {t('workspace:home.moments', 'Moments')}
-                        </h2>
-                        <span className="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+                    {/* Upcoming Features Preview Box */}
+                    <div className="w-full mt-10 p-6 rounded-2xl bg-surface-container-lowest/70 border border-outline-variant/30 text-left">
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="material-symbols-outlined text-secondary text-[20px]">auto_awesome</span>
+                        <h4 className="text-sm font-semibold text-on-surface">
+                          Kế hoạch cập nhật tính năng Dashboard sắp tới:
+                        </h4>
                       </div>
-                      <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider font-semibold">
-                        {t('workspace:home.today', 'Today')}
-                      </span>
-                    </div>
-
-                    <div className="flex flex-col gap-space-md">
-                      {/* Moment 1 */}
-                      <div className="flex flex-col gap-1.5 p-space-sm rounded-lg bg-surface-container-low/40 border border-outline-variant/20 hover:bg-surface-container-low transition-colors duration-200">
-                        <div className="flex items-center justify-between">
-                          <span className="font-label-md text-label-md text-secondary font-medium tracking-wide">
-                            10:30 AM — 10:50 AM
-                          </span>
-                          <button
-                            type="button"
-                            className="font-label-sm text-label-sm font-medium text-primary hover:text-primary-container inline-flex items-center gap-1 transition-colors motion-press"
-                          >
-                            <span>{t('workspace:home.join', 'Join')}</span>
-                            <span className="material-symbols-outlined text-[14px]">
-                              arrow_outward
-                            </span>
-                          </button>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-outline">
+                        <div className="p-3 rounded-xl bg-surface-container-low/40 border border-outline-variant/20">
+                          <span className="font-semibold text-on-surface block mb-1">📊 Thống kê KPI tự động</span>
+                          Tổng hợp số lượng Task Todo, In Progress, Done theo thời gian thực từ dữ liệu cơ sở dữ liệu.
                         </div>
-                        <div className="font-body-md text-body-md text-primary font-medium">
-                          Morning Standup & Cadence
+                        <div className="p-3 rounded-xl bg-surface-container-low/40 border border-outline-variant/20">
+                          <span className="font-semibold text-on-surface block mb-1">📈 Biểu đồ Sprint Burndown</span>
+                          Trực quan hóa khối lượng công việc hoàn thành và dự báo thời gian về đích của Sprint.
                         </div>
-                        <div className="font-body-sm text-body-sm text-outline flex items-center gap-1.5">
-                          <span className="material-symbols-outlined text-[14px]">videocam</span>
-                          Google Meet · 6 team members
-                        </div>
-                      </div>
-
-                      {/* Moment 2 */}
-                      <div className="flex flex-col gap-1.5 p-space-sm rounded-lg bg-surface-container-low/40 border border-outline-variant/20 hover:bg-surface-container-low transition-colors duration-200">
-                        <div className="flex items-center justify-between">
-                          <span className="font-label-md text-label-md text-secondary font-medium tracking-wide">
-                            02:00 PM — 02:45 PM
-                          </span>
-                          <button
-                            type="button"
-                            className="font-label-sm text-label-sm font-medium text-primary hover:text-primary-container inline-flex items-center gap-1 transition-colors motion-press"
-                          >
-                            <span>{t('workspace:home.notes', 'Notes')}</span>
-                            <span className="material-symbols-outlined text-[14px]">
-                              article
-                            </span>
-                          </button>
-                        </div>
-                        <div className="font-body-md text-body-md text-primary font-medium">
-                          Architecture Sync: Design Tokens
-                        </div>
-                        <div className="font-body-sm text-body-sm text-outline flex items-center gap-1.5">
-                          <span className="material-symbols-outlined text-[14px]">group</span>
-                          Conference Room 2A & Virtual
+                        <div className="p-3 rounded-xl bg-surface-container-low/40 border border-outline-variant/20">
+                          <span className="font-semibold text-on-surface block mb-1">🤖 AI Insights & Tóm tắt</span>
+                          Trích xuất điểm nghẽn, cảnh báo rủi ro tiến độ và gợi ý hành động quan trọng trong ngày.
                         </div>
                       </div>
                     </div>
-
-                    <div className="mt-space-md pt-space-sm flex items-center justify-between border-t border-outline-variant/20">
-                      <span className="font-body-sm text-body-sm text-outline">
-                        {t('workspace:home.tomorrowGlance', 'Tomorrow at a glance')}
-                      </span>
-                      <span className="font-label-sm text-label-sm text-secondary font-medium">
-                        {t('workspace:home.eventsCount', { count: 3, defaultValue: '3 events' })}
-                      </span>
-                    </div>
                   </div>
-
-                  {/* Mindful Note / Reflection Card */}
-                  <div className="p-space-lg rounded-xl bg-surface-container-low flex flex-col justify-between relative overflow-hidden border border-outline-variant/20 motion-card animate-fade-in-up stagger-4">
-                    <div className="flex flex-col gap-1">
-                      <span className="font-label-sm text-label-sm text-outline uppercase tracking-wider font-semibold">
-                        {t('workspace:home.weeklyTheme', 'Weekly Theme')}
-                      </span>
-                      <h3 className="font-headline-sm text-headline-sm text-primary font-normal">
-                        {t('workspace:home.clarityOverVelocity', 'Clarity over Velocity')}
-                      </h3>
-                      <p className="font-body-sm text-body-sm text-on-surface-variant mt-1 leading-relaxed">
-                        {t('workspace:home.clarityDesc', 'Protect deep execution windows. Batch conversations after midday to keep early hours unburdened.')}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-space-sm mt-space-md pt-space-sm border-t border-outline-variant/20">
-                      <div className="w-6 h-6 rounded-full bg-surface-variant flex items-center justify-center text-primary font-label-sm text-label-sm font-medium">
-                        T
-                      </div>
-                      <span className="font-label-sm text-label-sm text-outline">
-                        {t('workspace:home.curatedBy', 'Curated by Engineering Lead')}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
+                </>
+              )}
             </div>
           </div>
         </main>
       </div>
 
-      {/* New Task Modal */}
-      {isNewTaskModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/40 backdrop-blur-xs transition-opacity duration-300">
-          <div className="w-full max-w-md bg-surface-container-lowest rounded-xl p-space-lg shadow-xl border border-outline-variant/40 animate-scale-in">
-            <div className="flex items-center justify-between pb-space-sm border-b border-outline-variant/20">
-              <h3 className="text-headline-sm text-primary font-medium">{t('task:modal.newTitle', 'Thêm tác vụ mới')}</h3>
-              <button
-                type="button"
-                onClick={() => setIsNewTaskModalOpen(false)}
-                className="text-outline hover:text-on-surface p-1 rounded motion-press"
-              >
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
-            </div>
-
-            <form onSubmit={handleAddTask} className="flex flex-col gap-space-md mt-space-md">
-              <div>
-                <label className="block text-label-md text-on-surface mb-1">{t('task:modal.titleLabel', 'Tên tác vụ')}</label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={newTaskTitle}
-                  onChange={(e) => setNewTaskTitle(e.target.value)}
-                  placeholder={t('task:modal.titlePlaceholder', 'Ví dụ: Hoàn thiện tài liệu kiến trúc hệ thống')}
-                  className="w-full h-10 px-3 bg-surface text-on-surface text-body-md rounded border border-outline-variant/60 focus:outline-none focus:border-primary-container transition-colors duration-150"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-space-sm">
-                <div>
-                  <label className="block text-label-md text-on-surface mb-1">{t('task:modal.priorityLabel', 'Mức độ ưu tiên')}</label>
-                  <select
-                    value={newTaskTag}
-                    onChange={(e) => setNewTaskTag(e.target.value)}
-                    className="w-full h-10 px-2 bg-surface text-on-surface text-body-sm rounded border border-outline-variant/60 focus:outline-none focus:border-primary-container transition-colors duration-150"
-                  >
-                    <option value="High Focus">{t('task:priority.high_focus', 'High Focus')}</option>
-                    <option value="Research">{t('task:priority.research', 'Research')}</option>
-                    <option value="Quality">{t('task:priority.quality', 'Quality')}</option>
-                    <option value="A11y">{t('task:priority.a11y', 'A11y')}</option>
-                    <option value="Standard">{t('task:priority.standard', 'Standard')}</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-label-md text-on-surface mb-1">{t('task:modal.categoryLabel', 'Dự án / Phân mục')}</label>
-                  <input
-                    type="text"
-                    value={newTaskCategory}
-                    onChange={(e) => setNewTaskCategory(e.target.value)}
-                    placeholder="System Core"
-                    className="w-full h-10 px-3 bg-surface text-on-surface text-body-sm rounded border border-outline-variant/60 focus:outline-none focus:border-primary-container transition-colors duration-150"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-label-md text-on-surface mb-1">{t('task:modal.timeLabel', 'Thời gian dự kiến')}</label>
-                <input
-                  type="text"
-                  value={newTaskTime}
-                  onChange={(e) => setNewTaskTime(e.target.value)}
-                  placeholder={t('task:modal.timePlaceholder', 'Ví dụ: 3:00 PM hoặc Hôm nay')}
-                  className="w-full h-10 px-3 bg-surface text-on-surface text-body-sm rounded border border-outline-variant/60 focus:outline-none focus:border-primary-container transition-colors duration-150"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-space-sm pt-space-xs">
-                <button
-                  type="button"
-                  onClick={() => setIsNewTaskModalOpen(false)}
-                  className="px-4 py-2 text-label-md text-outline hover:text-on-surface transition-colors motion-press"
-                >
-                  {t('common:actions.cancel', 'Huỷ')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-primary text-on-primary text-label-md rounded hover:bg-primary-container transition-all motion-press shadow-2xs"
-                >
-                  {t('task:modal.submit', 'Tạo tác vụ')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
       {/* Create Workspace Modal */}
       <CreateWorkspaceModal
         isOpen={isCreateWsModalOpen}
         onClose={() => setIsCreateWsModalOpen(false)}
+      />
+
+      {/* Quick Create Task Modal */}
+      <WorkspaceQuickCreateTaskModal
+        isOpen={isQuickCreateTaskOpen}
+        onClose={() => setIsQuickCreateTaskOpen(false)}
+        workspaceId={activeWorkspace?.id || ''}
+        currentUserId={currentUser?.id}
+        onTaskCreated={() => {
+          setActiveNav('tasks');
+        }}
       />
     </div>
   );

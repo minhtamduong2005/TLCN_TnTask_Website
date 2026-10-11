@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { Header } from '@/shared/components/Header';
 import { Footer } from '@/shared/components/Footer';
-import { AutumnLeafLogo } from '@/shared/components/AutumnLeafLogo';
 import { authApi } from '../api/authApi';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -73,7 +71,6 @@ const StandalonePasswordInput: React.FC<StandalonePasswordInputProps> = ({
 // ─── Reset Password Page ─────────────────────────────────────────────────────
 
 export const ResetPasswordPage: React.FC = () => {
-  const { t } = useTranslation(['auth', 'common']);
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
 

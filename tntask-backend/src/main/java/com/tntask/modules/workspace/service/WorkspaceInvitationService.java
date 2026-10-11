@@ -4,6 +4,7 @@ import com.tntask.common.exception.AppException;
 import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
+import com.tntask.modules.auth.service.EmailService;
 import com.tntask.modules.workspace.dto.InviteMemberRequest;
 import com.tntask.modules.workspace.dto.WorkspaceDetailResponse;
 import com.tntask.modules.workspace.dto.WorkspaceInvitationResponse;
@@ -17,6 +18,7 @@ import com.tntask.modules.workspace.repository.WorkspaceInvitationRepository;
 import com.tntask.modules.workspace.repository.WorkspaceMemberRepository;
 import com.tntask.modules.workspace.repository.WorkspaceRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WorkspaceInvitationService {
@@ -35,6 +38,7 @@ public class WorkspaceInvitationService {
     private final WorkspaceMemberRepository workspaceMemberRepository;
     private final UserRepository userRepository;
     private final WorkspaceSecurityService workspaceSecurityService;
+    private final EmailService emailService;
 
     /**
      * FR-WS-06: Mời thành viên vào Workspace qua email (Trạng thái PENDING).
@@ -83,6 +87,22 @@ public class WorkspaceInvitationService {
         }
 
         invitation = workspaceInvitationRepository.save(invitation);
+
+        // Gửi email lời mời tham gia Workspace
+        try {
+            String inviterName = (inviterMember.getUser() != null && inviterMember.getUser().getFullName() != null)
+                    ? inviterMember.getUser().getFullName()
+                    : "Một thành viên";
+            emailService.sendWorkspaceInvitationEmail(
+                    targetEmail,
+                    inviterName,
+                    workspace.getName(),
+                    invitation.getRole(),
+                    invitation.getToken()
+            );
+        } catch (Exception e) {
+            log.error("[WorkspaceInvitation] Không thể gửi email lời mời đến {}: {}", targetEmail, e.getMessage());
+        }
 
         return toInvitationResponse(invitation);
     }

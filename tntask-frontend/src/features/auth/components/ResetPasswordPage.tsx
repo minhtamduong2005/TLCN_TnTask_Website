@@ -1,9 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { useTranslation } from 'react-i18next';
 import { Header } from '@/shared/components/Header';
 import { Footer } from '@/shared/components/Footer';
-import { AutumnLeafLogo } from '@/shared/components/AutumnLeafLogo';
 import { authApi } from '../api/authApi';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -73,7 +71,6 @@ const StandalonePasswordInput: React.FC<StandalonePasswordInputProps> = ({
 // ─── Reset Password Page ─────────────────────────────────────────────────────
 
 export const ResetPasswordPage: React.FC = () => {
-  const { t } = useTranslation(['auth', 'common']);
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
 
@@ -232,11 +229,10 @@ export const ResetPasswordPage: React.FC = () => {
                     <div className="flex flex-col gap-space-xs -mt-space-xs">
                       <div className="flex items-center justify-between text-label-sm">
                         <span className="text-on-surface-variant">Độ bảo mật:</span>
-                        <span className={`font-medium ${
-                          strength <= 1 ? 'text-error' :
-                          strength === 2 ? 'text-amber-500' :
-                          strength === 3 ? 'text-yellow-600' : 'text-green-600'
-                        }`}>
+                        <span className={`font-medium ${strength <= 1 ? 'text-error' :
+                            strength === 2 ? 'text-amber-500' :
+                              strength === 3 ? 'text-yellow-600' : 'text-green-600'
+                          }`}>
                           {STRENGTH_LABELS[strength]}
                         </span>
                       </div>
@@ -244,9 +240,8 @@ export const ResetPasswordPage: React.FC = () => {
                         {[1, 2, 3, 4].map((lvl) => (
                           <div
                             key={lvl}
-                            className={`h-1 flex-1 rounded-full transition-all duration-200 ${
-                              strength >= lvl ? STRENGTH_COLORS[strength] : 'bg-outline-variant/30'
-                            }`}
+                            className={`h-1 flex-1 rounded-full transition-all duration-200 ${strength >= lvl ? STRENGTH_COLORS[strength] : 'bg-outline-variant/30'
+                              }`}
                           />
                         ))}
                       </div>
@@ -300,9 +295,8 @@ export const ResetPasswordPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={isLoading || strength < 4 || passwordsMismatch}
-                    className={`w-full h-11 mt-space-xs bg-primary hover:bg-primary-container text-on-primary text-label-md tracking-wider rounded transition-all flex items-center justify-center gap-space-xs shadow-2xs motion-press ${
-                      isLoading || strength < 4 || passwordsMismatch ? 'opacity-60 cursor-not-allowed' : ''
-                    }`}
+                    className={`w-full h-11 mt-space-xs bg-primary hover:bg-primary-container text-on-primary text-label-md tracking-wider rounded transition-all flex items-center justify-center gap-space-xs shadow-2xs motion-press ${isLoading || strength < 4 || passwordsMismatch ? 'opacity-60 cursor-not-allowed' : ''
+                      }`}
                   >
                     <span>{isLoading ? 'Đang cập nhật...' : 'Cập nhật mật khẩu'}</span>
                     <span className={`material-symbols-outlined text-[16px] ${isLoading ? 'animate-spin' : ''}`}>

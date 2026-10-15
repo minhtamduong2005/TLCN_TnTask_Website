@@ -1,0 +1,367 @@
+package com.tntask.modules.chat.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.repository.UserRepository;
+import com.tntask.modules.auth.service.CloudinaryService;
+import com.tntask.modules.chat.dto.ChatHistoryResponse;
+import com.tntask.modules.chat.dto.ChatMentionResponse;
+import com.tntask.modules.chat.dto.ChatMessageResponse;
+import com.tntask.modules.chat.dto.ChatSenderResponse;
+import com.tntask.modules.chat.dto.FileAttachmentRequest;
+import com.tntask.modules.chat.dto.FileAttachmentResponse;
+import com.tntask.modules.chat.dto.SendMessageRequest;
+import com.tntask.modules.chat.entity.ChatMention;
+import com.tntask.modules.chat.entity.ChatMentionId;
+import com.tntask.modules.chat.entity.ChatMessage;
+import com.tntask.modules.chat.entity.FileAttachment;
+import com.tntask.modules.chat.repository.ChatMentionRepository;
+import com.tntask.modules.chat.repository.ChatMessageRepository;
+import com.tntask.modules.chat.repository.FileAttachmentRepository;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.task.entity.Task;
+import com.tntask.modules.task.repository.TaskRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
+import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ChatServiceImpl implements ChatService {
+
+    private final ChatMessageRepository chatMessageRepository;
+    private final ChatMentionRepository chatMentionRepository;
+    private final FileAttachmentRepository fileAttachmentRepository;
+    private final ProjectRepository projectRepository;
+    private final ProjectSecurityService projectSecurityService;
+    private final TaskRepository taskRepository;
+    private final UserRepository userRepository;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final CloudinaryService cloudinaryService;
+    private final NotificationService notificationService;
+
+    @Override
+    @Transactional
+    public ChatMessageResponse sendMessage(UUID senderId, SendMessageRequest request) {
+        if (request.getProjectId() == null) {
+            throw new AppException("ID Dự án là bắt buộc khi gửi tin nhắn", HttpStatus.BAD_REQUEST);
+        }
+
+        Project project = projectRepository.findByIdAndDeletedAtIsNull(request.getProjectId())
+                .orElseThrow(() -> new AppException("Không tìm thấy Dự án", HttpStatus.NOT_FOUND));
+
+        projectSecurityService.requireProjectMember(project, senderId);
+
+        User sender = userRepository.findById(senderId)
+                .orElseThrow(() -> new AppException("Không tìm thấy người gửi", HttpStatus.NOT_FOUND));
+
+        Task task = null;
+        if (request.getTaskId() != null) {
+            task = taskRepository.findById(request.getTaskId())
+                    .orElseThrow(() -> new AppException("Không tìm thấy Task", HttpStatus.NOT_FOUND));
+            if (!task.getProjectId().equals(project.getId())) {
+                throw new AppException("Task không thuộc Dự án này", HttpStatus.BAD_REQUEST);
+            }
+        }
+
+        ChatMessage parentMessage = null;
+        if (request.getParentMessageId() != null) {
+            parentMessage = chatMessageRepository.findById(request.getParentMessageId())
+                    .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn gốc để trả lời", HttpStatus.NOT_FOUND));
+            if (!parentMessage.getProject().getId().equals(project.getId())) {
+                throw new AppException("Tin nhắn gốc không thuộc Dự án này", HttpStatus.BAD_REQUEST);
+            }
+        }
+
+        ChatMessage message = ChatMessage.builder()
+                .project(project)
+                .task(task)
+                .sender(sender)
+                .parentMessage(parentMessage)
+                .content(request.getContent().trim())
+                .sentAt(Instant.now())
+                .build();
+
+        final ChatMessage savedMessage = chatMessageRepository.save(message);
+
+        // Lưu @mentions nếu có
+        List<ChatMentionResponse> mentionResponses = new ArrayList<>();
+        if (request.getMentionedUserIds() != null && !request.getMentionedUserIds().isEmpty()) {
+            for (UUID mentionedUserId : request.getMentionedUserIds()) {
+                userRepository.findById(mentionedUserId).ifPresent(mentionedUser -> {
+                    ChatMention mention = ChatMention.builder()
+                            .id(new ChatMentionId(savedMessage.getId(), mentionedUserId))
+                            .chatMessage(savedMessage)
+                            .user(mentionedUser)
+                            .build();
+                    chatMentionRepository.save(mention);
+
+                    mentionResponses.add(ChatMentionResponse.builder()
+                            .userId(mentionedUser.getId())
+                            .fullName(mentionedUser.getFullName())
+                            .email(mentionedUser.getEmail())
+                            .build());
+
+                    if (!mentionedUserId.equals(senderId)) {
+                        notificationService.createNotification(
+                                mentionedUserId,
+                                "CHAT_MENTION",
+                                sender.getFullName() + " đã nhắc đến bạn trong dự án " + project.getName(),
+                                savedMessage.getContent(),
+                                "CHAT_MESSAGE",
+                                savedMessage.getId()
+                        );
+                    }
+                });
+            }
+        }
+
+        // Lưu FileAttachments nếu có
+        List<FileAttachmentResponse> attachmentResponses = new ArrayList<>();
+        if (request.getAttachments() != null && !request.getAttachments().isEmpty()) {
+            for (FileAttachmentRequest attReq : request.getAttachments()) {
+                FileAttachment attachment = FileAttachment.builder()
+                        .chatMessage(savedMessage)
+                        .fileName(attReq.getFileName())
+                        .fileUrl(attReq.getFileUrl())
+                        .fileType(attReq.getFileType())
+                        .fileSize(attReq.getFileSize())
+                        .build();
+                attachment = fileAttachmentRepository.save(attachment);
+
+                attachmentResponses.add(mapToFileAttachmentResponse(attachment));
+            }
+        }
+
+        ChatMessageResponse response = mapToChatMessageResponse(savedMessage, mentionResponses, attachmentResponses, 0);
+
+        // Broadcast realtime qua WebSocket
+        broadcastMessage(response);
+
+        return response;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ChatHistoryResponse getProjectMessages(UUID projectId, UUID currentUserId, Instant before, int size) {
+        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
+                .orElseThrow(() -> new AppException("Không tìm thấy Dự án", HttpStatus.NOT_FOUND));
+
+        projectSecurityService.requireProjectMember(project, currentUserId);
+
+        int pageSize = Math.max(1, Math.min(size, 100));
+        Pageable pageable = PageRequest.of(0, pageSize);
+
+        Slice<ChatMessage> slice = before == null
+                ? chatMessageRepository.findByProjectIdAndTaskIdIsNullAndParentMessageIsNullOrderBySentAtDesc(projectId, pageable)
+                : chatMessageRepository.findByProjectIdAndTaskIdIsNullAndParentMessageIsNullAndSentAtBeforeOrderBySentAtDesc(projectId, before, pageable);
+
+        List<ChatMessageResponse> responses = slice.getContent().stream()
+                .map(this::mapToChatMessageResponse)
+                .toList();
+
+        Instant nextCursor = null;
+        if (!responses.isEmpty() && slice.hasNext()) {
+            nextCursor = responses.get(responses.size() - 1).getSentAt();
+        }
+
+        return ChatHistoryResponse.builder()
+                .messages(responses)
+                .hasMore(slice.hasNext())
+                .nextCursor(nextCursor)
+                .totalReturned(responses.size())
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ChatHistoryResponse getTaskMessages(UUID taskId, UUID currentUserId, Instant before, int size) {
+        Task task = taskRepository.findById(taskId)
+                .orElseThrow(() -> new AppException("Không tìm thấy Task", HttpStatus.NOT_FOUND));
+
+        Project project = projectRepository.findByIdAndDeletedAtIsNull(task.getProjectId())
+                .orElseThrow(() -> new AppException("Không tìm thấy Dự án của Task", HttpStatus.NOT_FOUND));
+
+        projectSecurityService.requireProjectMember(project, currentUserId);
+
+        int pageSize = Math.max(1, Math.min(size, 100));
+        Pageable pageable = PageRequest.of(0, pageSize);
+
+        Slice<ChatMessage> slice = before == null
+                ? chatMessageRepository.findByTaskIdAndParentMessageIsNullOrderBySentAtDesc(taskId, pageable)
+                : chatMessageRepository.findByTaskIdAndParentMessageIsNullAndSentAtBeforeOrderBySentAtDesc(taskId, before, pageable);
+
+        List<ChatMessageResponse> responses = slice.getContent().stream()
+                .map(this::mapToChatMessageResponse)
+                .toList();
+
+        Instant nextCursor = null;
+        if (!responses.isEmpty() && slice.hasNext()) {
+            nextCursor = responses.get(responses.size() - 1).getSentAt();
+        }
+
+        return ChatHistoryResponse.builder()
+                .messages(responses)
+                .hasMore(slice.hasNext())
+                .nextCursor(nextCursor)
+                .totalReturned(responses.size())
+                .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ChatMessageResponse> getThreadReplies(UUID parentMessageId, UUID currentUserId) {
+        ChatMessage parentMessage = chatMessageRepository.findById(parentMessageId)
+                .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn gốc", HttpStatus.NOT_FOUND));
+
+        projectSecurityService.requireProjectMember(parentMessage.getProject(), currentUserId);
+
+        List<ChatMessage> replies = chatMessageRepository.findByParentMessageIdOrderBySentAtAsc(parentMessageId);
+        return replies.stream().map(this::mapToChatMessageResponse).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ChatMessageResponse> searchMessages(UUID projectId, UUID currentUserId, String keyword, int limit) {
+        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
+                .orElseThrow(() -> new AppException("Không tìm thấy Dự án", HttpStatus.NOT_FOUND));
+
+        projectSecurityService.requireProjectMember(project, currentUserId);
+
+        int maxLimit = Math.max(1, Math.min(limit, 50));
+        Slice<ChatMessage> slice = chatMessageRepository.searchMessagesInProject(
+                projectId, keyword.trim(), PageRequest.of(0, maxLimit)
+        );
+
+        return slice.getContent().stream().map(this::mapToChatMessageResponse).toList();
+    }
+
+    @Override
+    @Transactional
+    public FileAttachmentResponse uploadChatAttachment(UUID projectId, UUID userId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new AppException("Vui lòng chọn tệp để tải lên", HttpStatus.BAD_REQUEST);
+        }
+
+        // Giới hạn 25MB cho tệp đính kèm
+        if (file.getSize() > 25 * 1024 * 1024) {
+            throw new AppException("Kích thước tệp không được vượt quá 25MB", HttpStatus.BAD_REQUEST);
+        }
+
+        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
+                .orElseThrow(() -> new AppException("Không tìm thấy Dự án", HttpStatus.NOT_FOUND));
+
+        projectSecurityService.requireProjectMember(project, userId);
+
+        String originalFilename = StringUtils.cleanPath(
+                file.getOriginalFilename() != null ? file.getOriginalFilename() : "attachment"
+        );
+        String fileUrl = cloudinaryService.uploadFile(file, "tntask/chat/" + projectId);
+
+        // Lưu FileAttachment vào DB để có ID thật (tránh trả về ID ảo)
+        FileAttachment attachment = FileAttachment.builder()
+                .fileName(originalFilename)
+                .fileUrl(fileUrl)
+                .fileType(file.getContentType())
+                .fileSize(file.getSize())
+                .build();
+        attachment = fileAttachmentRepository.save(attachment);
+
+        return mapToFileAttachmentResponse(attachment);
+    }
+
+    private void broadcastMessage(ChatMessageResponse response) {
+        try {
+            // Kênh Project
+            messagingTemplate.convertAndSend("/topic/project/" + response.getProjectId(), response);
+
+            // Kênh Task (nếu có)
+            if (response.getTaskId() != null) {
+                messagingTemplate.convertAndSend("/topic/task/" + response.getTaskId(), response);
+            }
+
+            // Kênh Thread Reply (nếu có)
+            if (response.getParentMessageId() != null) {
+                messagingTemplate.convertAndSend(
+                        "/topic/message/" + response.getParentMessageId() + "/replies", response
+                );
+            }
+        } catch (Exception e) {
+            log.error("Lỗi khi phát sự kiện WebSocket chat: {}", e.getMessage(), e);
+        }
+    }
+
+    private ChatMessageResponse mapToChatMessageResponse(ChatMessage message) {
+        long replyCount = chatMessageRepository.countByParentMessageId(message.getId());
+
+        List<ChatMentionResponse> mentions = chatMentionRepository.findByChatMessageId(message.getId()).stream()
+                .map(m -> ChatMentionResponse.builder()
+                        .userId(m.getUser().getId())
+                        .fullName(m.getUser().getFullName())
+                        .email(m.getUser().getEmail())
+                        .build())
+                .toList();
+
+        List<FileAttachmentResponse> attachments = fileAttachmentRepository.findByChatMessageId(message.getId()).stream()
+                .map(this::mapToFileAttachmentResponse)
+                .toList();
+
+        return mapToChatMessageResponse(message, mentions, attachments, replyCount);
+    }
+
+    private ChatMessageResponse mapToChatMessageResponse(
+            ChatMessage message,
+            List<ChatMentionResponse> mentions,
+            List<FileAttachmentResponse> attachments,
+            long replyCount
+    ) {
+        User sender = message.getSender();
+        ChatSenderResponse senderResponse = ChatSenderResponse.builder()
+                .id(sender.getId())
+                .fullName(sender.getFullName())
+                .email(sender.getEmail())
+                .avatarUrl(sender.getAvatarUrl())
+                .build();
+
+        return ChatMessageResponse.builder()
+                .id(message.getId())
+                .projectId(message.getProject().getId())
+                .taskId(message.getTask() != null ? message.getTask().getId() : null)
+                .sender(senderResponse)
+                .parentMessageId(message.getParentMessage() != null ? message.getParentMessage().getId() : null)
+                .content(message.getContent())
+                .sentAt(message.getSentAt() != null ? message.getSentAt() : Instant.now())
+                .mentions(mentions)
+                .attachments(attachments)
+                .replyCount(replyCount)
+                .build();
+    }
+
+    private FileAttachmentResponse mapToFileAttachmentResponse(FileAttachment att) {
+        return FileAttachmentResponse.builder()
+                .id(att.getId())
+                .fileName(att.getFileName())
+                .fileUrl(att.getFileUrl())
+                .fileType(att.getFileType())
+                .fileSize(att.getFileSize())
+                .uploadedAt(att.getUploadedAt())
+                .build();
+    }
+}

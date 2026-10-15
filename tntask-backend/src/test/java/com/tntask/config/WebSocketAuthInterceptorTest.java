@@ -1,0 +1,187 @@
+package com.tntask.config;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.common.security.CustomUserDetailsService;
+import com.tntask.common.security.JwtTokenProvider;
+import com.tntask.common.security.UserPrincipal;
+import com.tntask.modules.auth.entity.SystemRole;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.entity.UserStatus;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.task.entity.Task;
+import com.tntask.modules.task.repository.TaskRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class WebSocketAuthInterceptorTest {
+
+    @Mock
+    private JwtTokenProvider jwtTokenProvider;
+
+    @Mock
+    private CustomUserDetailsService customUserDetailsService;
+
+    @Mock
+    private ProjectRepository projectRepository;
+
+    @Mock
+    private ProjectSecurityService projectSecurityService;
+
+    @Mock
+    private TaskRepository taskRepository;
+
+    @Mock
+    private MessageChannel messageChannel;
+
+    @InjectMocks
+    private WebSocketAuthInterceptor interceptor;
+
+    private UUID userId;
+    private User testUser;
+    private UserPrincipal userPrincipal;
+    private Authentication authentication;
+
+    @BeforeEach
+    void setUp() {
+        userId = UUID.randomUUID();
+        testUser = User.builder()
+                .email("test@tntask.com")
+                .fullName("Test User")
+                .status(UserStatus.ACTIVE)
+                .systemRole(SystemRole.USER)
+                .build();
+        testUser.setId(userId);
+
+        userPrincipal = UserPrincipal.create(testUser);
+        authentication = new UsernamePasswordAuthenticationToken(userPrincipal, null, userPrincipal.getAuthorities());
+    }
+
+    @Test
+    @DisplayName("CONNECT: Hợp lệ với Bearer token -> Gán Authentication vào accessor thành công")
+    void testConnect_ValidToken_Success() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.setLeaveMutable(true);
+        accessor.addNativeHeader("Authorization", "Bearer valid-token");
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        when(jwtTokenProvider.validateToken("valid-token")).thenReturn(true);
+        when(jwtTokenProvider.extractUserId("valid-token")).thenReturn(userId);
+        when(customUserDetailsService.loadUserById(userId)).thenReturn(userPrincipal);
+
+        Message<?> result = interceptor.preSend(message, messageChannel);
+
+        assertNotNull(result);
+        StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(result);
+        assertNotNull(resultAccessor.getUser());
+        assertEquals(userPrincipal.getUsername(), resultAccessor.getUser().getName());
+    }
+
+    @Test
+    @DisplayName("CONNECT: Thiếu header Authorization -> Báo lỗi UNAUTHORIZED")
+    void testConnect_MissingAuthHeader_ThrowsException() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        AppException ex = assertThrows(AppException.class, () -> interceptor.preSend(message, messageChannel));
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("CONNECT: Token không hợp lệ hoặc hết hạn -> Báo lỗi UNAUTHORIZED")
+    void testConnect_InvalidToken_ThrowsException() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.addNativeHeader("Authorization", "Bearer expired-token");
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        when(jwtTokenProvider.validateToken("expired-token")).thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class, () -> interceptor.preSend(message, messageChannel));
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("SUBSCRIBE: Đăng ký nhận tin Dự án hợp lệ -> Cho phép thành công")
+    void testSubscribe_ProjectTopic_MemberAllowed() {
+        UUID projectId = UUID.randomUUID();
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination("/topic/project/" + projectId);
+        accessor.setUser(authentication);
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        Project project = Project.builder().name("Test Project").build();
+        project.setId(projectId);
+
+        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        doNothing().when(projectSecurityService).requireProjectMember(project, userId);
+
+        Message<?> result = interceptor.preSend(message, messageChannel);
+        assertNotNull(result);
+        verify(projectSecurityService).requireProjectMember(project, userId);
+    }
+
+    @Test
+    @DisplayName("SUBSCRIBE: Đăng ký nhận tin Dự án nhưng không phải thành viên -> Bị từ chối")
+    void testSubscribe_ProjectTopic_NonMemberForbidden() {
+        UUID projectId = UUID.randomUUID();
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination("/topic/project/" + projectId);
+        accessor.setUser(authentication);
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        Project project = Project.builder().name("Test Project").build();
+        project.setId(projectId);
+
+        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        doThrow(new AppException("Bạn không có quyền truy cập vào Dự án này", HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireProjectMember(project, userId);
+
+        assertThrows(AppException.class, () -> interceptor.preSend(message, messageChannel));
+    }
+
+    @Test
+    @DisplayName("SUBSCRIBE: Đăng ký nhận tin Task hợp lệ -> Cho phép thành công")
+    void testSubscribe_TaskTopic_MemberAllowed() {
+        UUID projectId = UUID.randomUUID();
+        UUID taskId = UUID.randomUUID();
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination("/topic/task/" + taskId);
+        accessor.setUser(authentication);
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        Task task = Task.builder().title("Test Task").projectId(projectId).build();
+        task.setId(taskId);
+
+        Project project = Project.builder().name("Test Project").build();
+        project.setId(projectId);
+
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(task));
+        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        doNothing().when(projectSecurityService).requireProjectMember(project, userId);
+
+        Message<?> result = interceptor.preSend(message, messageChannel);
+        assertNotNull(result);
+        verify(projectSecurityService).requireProjectMember(project, userId);
+    }
+}

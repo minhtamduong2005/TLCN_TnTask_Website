@@ -37,6 +37,12 @@ class WorkspaceMemberServiceTest {
     @Mock
     private TaskRepository taskRepository;
 
+    @Mock
+    private com.tntask.modules.task.repository.TaskAssigneeRepository taskAssigneeRepository;
+
+    @Mock
+    private com.tntask.modules.task.repository.SubtaskRepository subtaskRepository;
+
     @InjectMocks
     private WorkspaceMemberService workspaceMemberService;
 

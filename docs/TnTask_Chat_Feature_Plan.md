@@ -156,13 +156,14 @@ Tính năng Chatting (TnTask)
 ### Giai đoạn 5: Tích hợp Hệ thống (AI, Notification, Upload) (Tuần 4)
 *Mục tiêu: Kết nối phân hệ Chat với các mảnh ghép còn lại của TnTask.*
 
-* [ ] **5.1. Tích hợp Đính kèm Tệp (File Upload)**:
-  * Endpoint upload file (local storage hoặc cloud storage S3/Cloudinary/MinIO) trước khi gửi tin nhắn hoặc gắn URL vào message.
-* [ ] **5.2. Tích hợp Phân hệ Notification**:
-  * Khi có `@mention` trong tin nhắn: Tạo bản ghi vào bảng `notification` và bắn socket tới kênh riêng `/queue/notifications` của user được tag.
-* [ ] **5.3. Tích hợp AI Extraction (Đặc trưng cốt lõi của đề tài)**:
-  * Nút **"Trích xuất AI" (Extract to Task)** trên menu ngữ cảnh của tin nhắn hoặc của cả đoạn chat.
-  * Gọi `ChatExtractionService` (Mục 3.9.2) sử dụng Gemini/OpenAI để phát hiện Action Items và chuyển thành `ai_suggestion`.
+* [x] **5.1. Tích hợp Đính kèm Tệp (Cloudinary Storage)**:
+  * Tích hợp Cloudinary Cloud Storage (`resource_type: "auto"`) cho ảnh, PDF, tài liệu và media với dự phòng fallback local storage.
+* [x] **5.2. Tích hợp Phân hệ Notification**:
+  * Khi có `@mention` trong tin nhắn: Tự động tạo bản ghi vào bảng `notification` và phát socket real-time tới kênh `/topic/user/{userId}/notifications`.
+* [x] **5.3. Tích hợp AI Extraction (Đặc trưng cốt lõi của đề tài)**:
+  * Nút **"Trích xuất AI" (Extract to Task)** trên từng tin nhắn trao đổi.
+  * `AiExtractionService` tự động phát hiện Action Items, phân tích mức độ ưu tiên/hạn chót và lưu vào `ai_suggestion`.
+  * Hỗ trợ 1-click phê duyệt chuyển đổi thành Task chính thức và ghi vết `ai_trace_link` (BR-AI-06).
 
 ---
 

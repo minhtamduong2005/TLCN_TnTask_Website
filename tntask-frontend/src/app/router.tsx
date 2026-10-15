@@ -6,6 +6,7 @@ import { ResetPasswordPage } from '@/features/auth/components/ResetPasswordPage'
 import { ProfilePage } from '@/features/auth/components/ProfilePage';
 import { HomePage } from '@/features/workspace/components/HomePage';
 import { WorkspaceSettingsPage } from '@/features/workspace/components/WorkspaceSettingsPage';
+import { AcceptInvitationPage } from '@/features/workspace/components/AcceptInvitationPage';
 import { LandingPage } from '@/features/landing/components/LandingPage';
 
 export const router = createBrowserRouter([
@@ -20,6 +21,10 @@ export const router = createBrowserRouter([
   {
     path: '/workspace/settings',
     element: <WorkspaceSettingsPage />,
+  },
+  {
+    path: '/workspace/invitations/:token/accept',
+    element: <AcceptInvitationPage />,
   },
   {
     path: '/profile',

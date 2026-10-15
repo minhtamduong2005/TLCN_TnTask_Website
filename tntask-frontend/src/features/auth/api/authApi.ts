@@ -3,7 +3,6 @@ import {
   AuthResponse,
   BaseResponse,
   ChangePasswordRequest,
-  ForgotPasswordRequest,
   LoginRequest,
   RegisterRequest,
   ResetPasswordRequest,

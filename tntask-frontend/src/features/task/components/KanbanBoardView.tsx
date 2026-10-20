@@ -1,0 +1,830 @@
+import React, { useEffect, useState, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { taskApi } from '../api/taskApi';
+import { sprintApi } from '@/features/sprint/api/sprintApi';
+import { SprintSummary } from '@/features/sprint/types';
+import {
+  TaskItem,
+  TaskPriority,
+  TaskStatus,
+} from '../types';
+import { useTaskWebSocket } from '../hooks/useTaskWebSocket';
+import { CreateTaskModal } from './CreateTaskModal';
+import { TaskDetailModal } from './TaskDetailModal';
+import { AssigneeFilterDropdown } from './AssigneeFilterDropdown';
+
+export interface ProjectMember {
+  id: string;
+  userId?: string;
+  fullName: string;
+  email: string;
+  avatarUrl?: string | null;
+  role: string;
+}
+
+interface KanbanBoardViewProps {
+  projectId: string;
+  isPM: boolean;
+  isArchived: boolean;
+  members: ProjectMember[];
+  currentUserId?: string;
+}
+
+interface ColumnConfig {
+  status: TaskStatus;
+  icon: string;
+  borderAccent: string;
+  bgAccent: string;
+  badgeColor: string;
+  headerColor: string;
+}
+
+const KANBAN_COLUMNS: ColumnConfig[] = [
+  {
+    status: 'TODO',
+    icon: 'radio_button_unchecked',
+    borderAccent: 'border-outline-variant/60',
+    bgAccent: 'bg-surface-container-low/40',
+    badgeColor: 'bg-surface-container-high text-on-surface-variant',
+    headerColor: 'text-on-surface',
+  },
+  {
+    status: 'IN_PROGRESS',
+    icon: 'timelapse',
+    borderAccent: 'border-blue-500/40',
+    bgAccent: 'bg-blue-500/5',
+    badgeColor: 'bg-blue-500/10 text-blue-700 dark:text-blue-300',
+    headerColor: 'text-blue-600 dark:text-blue-400',
+  },
+  {
+    status: 'REVIEW',
+    icon: 'rate_review',
+    borderAccent: 'border-amber-500/40',
+    bgAccent: 'bg-amber-500/5',
+    badgeColor: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
+    headerColor: 'text-amber-600 dark:text-amber-400',
+  },
+  {
+    status: 'DONE',
+    icon: 'check_circle',
+    borderAccent: 'border-emerald-500/40',
+    bgAccent: 'bg-emerald-500/5',
+    badgeColor: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+    headerColor: 'text-emerald-600 dark:text-emerald-400',
+  },
+  {
+    status: 'BLOCKED',
+    icon: 'block',
+    borderAccent: 'border-rose-500/40',
+    bgAccent: 'bg-rose-500/5',
+    badgeColor: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
+    headerColor: 'text-rose-600 dark:text-rose-400',
+  },
+];
+
+export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
+  projectId,
+  isPM,
+  isArchived,
+  members,
+  currentUserId,
+}) => {
+  const { t, i18n } = useTranslation(['task', 'common', 'sprint', 'project']);
+
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [sprints, setSprints] = useState<SprintSummary[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Filters & Sorting (FR-KANBAN-04)
+  const [selectedSprintFilter, setSelectedSprintFilter] = useState<string>('ALL'); // 'ALL' | 'BACKLOG' | sprintId
+  const [selectedPriority, setSelectedPriority] = useState<TaskPriority | ''>('');
+  const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState<'deadline' | 'priority' | 'default'>('default');
+
+  // Drag & Drop state (FR-KANBAN-02)
+  const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+  const [dragOverColumn, setDragOverColumn] = useState<TaskStatus | null>(null);
+
+  // Notifications / Feedback toasts
+  const [alertNotification, setAlertNotification] = useState<{
+    type: 'success' | 'warning' | 'error';
+    message: string;
+  } | null>(null);
+
+  // Modals (FR-KANBAN-06)
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+
+  // Auto dismiss alert after 6 seconds
+  useEffect(() => {
+    if (alertNotification) {
+      const timer = setTimeout(() => setAlertNotification(null), 6000);
+      return () => clearTimeout(timer);
+    }
+  }, [alertNotification]);
+
+  const fetchTasksAndSprints = async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const [sprintList, taskList] = await Promise.all([
+        sprintApi.getProjectSprints(projectId),
+        taskApi.getProjectTasks(projectId, {
+          sprintId:
+            selectedSprintFilter !== 'ALL' && selectedSprintFilter !== 'BACKLOG'
+              ? selectedSprintFilter
+              : undefined,
+          isBacklog: selectedSprintFilter === 'BACKLOG' ? true : undefined,
+          priority: selectedPriority || undefined,
+          assigneeId: selectedAssigneeId || undefined,
+          search: searchQuery.trim() || undefined,
+        }),
+      ]);
+      setSprints(sprintList);
+      setTasks(taskList);
+    } catch (err: any) {
+      setError(
+        err?.response?.data?.message || err?.message || t('common:errorOccurred', 'Không thể tải dữ liệu bảng Kanban')
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (projectId) {
+      fetchTasksAndSprints();
+    }
+  }, [projectId, selectedSprintFilter, selectedPriority, selectedAssigneeId, searchQuery]);
+
+  // FR-KANBAN-03: Đồng bộ thời gian thực qua WebSocket
+  useTaskWebSocket(projectId, (event) => {
+    if (!event || event.projectId !== projectId) return;
+
+    if (event.eventType === 'STATUS_UPDATED') {
+      setTasks((prev) => {
+        const index = prev.findIndex((t) => t.id === event.taskId);
+        if (index === -1) {
+          if (event.task) return [event.task, ...prev];
+          return prev;
+        }
+        return prev.map((t) =>
+          t.id === event.taskId
+            ? { ...t, status: event.status as TaskStatus, ...(event.task || {}) }
+            : t
+        );
+      });
+
+      // Nếu người khác di chuyển thẻ, hiển thị thông báo đồng bộ nhẹ nhàng
+      if (event.updatedByUserId && event.updatedByUserId !== currentUserId) {
+        const localizedStatus = t(`task:status.${(event.status || '').toLowerCase()}`, event.status || '');
+        setAlertNotification({
+          type: 'success',
+          message: t('task:kanban.syncAlert', {
+            title: event.task?.title || '',
+            status: localizedStatus,
+          }),
+        });
+      }
+    } else if (event.eventType === 'TASK_CREATED') {
+      if (event.task) {
+        setTasks((prev) => {
+          if (prev.some((t) => t.id === event.task.id)) return prev;
+          return [event.task, ...prev];
+        });
+      } else {
+        fetchTasksAndSprints();
+      }
+    } else if (
+      event.eventType === 'TASK_UPDATED' ||
+      event.eventType === 'ASSIGNEES_UPDATED'
+    ) {
+      if (event.task) {
+        setTasks((prev) =>
+          prev.map((t) => (t.id === event.task.id ? event.task : t))
+        );
+      } else {
+        fetchTasksAndSprints();
+      }
+    } else if (event.eventType === 'TASK_DELETED') {
+      setTasks((prev) => prev.filter((t) => t.id !== event.taskId));
+    }
+  });
+
+  // Check if current user can drag this specific task (FR-KANBAN-02 & Section 3.6.3 Permissions)
+  const canDrag = (task: TaskItem): boolean => {
+    if (isArchived) return false;
+    // PM can drag anything
+    if (isPM) return true;
+    // Project Member can only drag tasks where they are assigned
+    if (!currentUserId) return false;
+    return task.assignees && task.assignees.some((a) => a.userId === currentUserId);
+  };
+
+  const handleDragStart = (e: React.DragEvent, task: TaskItem) => {
+    if (!canDrag(task)) {
+      e.preventDefault();
+      return;
+    }
+    setDraggingTaskId(task.id);
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', task.id);
+  };
+
+  const handleDragEnd = () => {
+    setDraggingTaskId(null);
+    setDragOverColumn(null);
+  };
+
+  const handleDragOver = (e: React.DragEvent, columnStatus: TaskStatus) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    if (dragOverColumn !== columnStatus) {
+      setDragOverColumn(columnStatus);
+    }
+  };
+
+  const handleDropOnColumn = async (targetStatus: TaskStatus) => {
+    if (!draggingTaskId) return;
+    const taskId = draggingTaskId;
+    setDraggingTaskId(null);
+    setDragOverColumn(null);
+
+    const task = tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    if (task.status === targetStatus) return;
+
+    if (!canDrag(task)) {
+      setAlertNotification({
+        type: 'error',
+        message: t(
+          'task:kanban.dragDisabledError',
+          'Bạn không có quyền chuyển trạng thái công việc này (chỉ Trưởng dự án hoặc người được phân công)'
+        ),
+      });
+      return;
+    }
+
+    const previousStatus = task.status;
+
+    // Cập nhật giao diện tức thì (Optimistic UI Update)
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, status: targetStatus } : t))
+    );
+
+    try {
+      const updated = await taskApi.updateTaskStatus(taskId, { status: targetStatus });
+      // Cảnh báo mềm (BR-TASK-04 hoặc BR-TASK-03) nếu có
+      if (updated.warningMessage) {
+        setAlertNotification({
+          type: 'warning',
+          message: updated.warningMessage,
+        });
+      }
+    } catch (err: any) {
+      // Rollback nếu thất bại
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, status: previousStatus } : t))
+      );
+      setAlertNotification({
+        type: 'error',
+        message:
+          err?.response?.data?.message ||
+          err?.message ||
+          t('common:errorOccurred', 'Không thể chuyển trạng thái công việc'),
+      });
+    }
+  };
+
+  // Group tasks by column & sort within each column (FR-KANBAN-01, FR-KANBAN-04)
+  const columnsData = useMemo(() => {
+    const priorityWeight: Record<TaskPriority, number> = {
+      URGENT: 4,
+      HIGH: 3,
+      MEDIUM: 2,
+      LOW: 1,
+    };
+
+    const grouped: Record<TaskStatus, TaskItem[]> = {
+      TODO: [],
+      IN_PROGRESS: [],
+      REVIEW: [],
+      DONE: [],
+      BLOCKED: [],
+    };
+
+    tasks.forEach((task) => {
+      const s = (task.status || 'TODO') as TaskStatus;
+      if (grouped[s]) {
+        grouped[s].push(task);
+      } else {
+        grouped.TODO.push(task);
+      }
+    });
+
+    // Apply sorting
+    if (sortBy === 'deadline') {
+      Object.keys(grouped).forEach((statusKey) => {
+        grouped[statusKey as TaskStatus].sort((a, b) => {
+          if (!a.deadline) return 1;
+          if (!b.deadline) return -1;
+          return new Date(a.deadline).getTime() - new Date(b.deadline).getTime();
+        });
+      });
+    } else if (sortBy === 'priority') {
+      Object.keys(grouped).forEach((statusKey) => {
+        grouped[statusKey as TaskStatus].sort((a, b) => {
+          return (priorityWeight[b.priority] || 0) - (priorityWeight[a.priority] || 0);
+        });
+      });
+    }
+
+    return grouped;
+  }, [tasks, sortBy]);
+
+  const priorityBadges: Record<
+    TaskPriority,
+    { labelKey: string; fallback: string; color: string; icon: string }
+  > = {
+    LOW: {
+      labelKey: 'task:priority.low',
+      fallback: 'Thấp',
+      color: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20',
+      icon: 'stat_minus_1',
+    },
+    MEDIUM: {
+      labelKey: 'task:priority.medium',
+      fallback: 'Trung bình',
+      color: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20',
+      icon: 'stat_0',
+    },
+    HIGH: {
+      labelKey: 'task:priority.high',
+      fallback: 'Cao',
+      color: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20',
+      icon: 'stat_1',
+    },
+    URGENT: {
+      labelKey: 'task:priority.urgent',
+      fallback: 'Khẩn cấp',
+      color: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20',
+      icon: 'priority_high',
+    },
+  };
+
+  const memberOptions = members.map((m) => ({
+    id: m.userId || m.id,
+    fullName: m.fullName,
+    email: m.email,
+    avatarUrl: m.avatarUrl,
+  }));
+
+  const sprintOptions = sprints.map((s) => ({
+    id: s.id,
+    name: s.name,
+    status: s.status,
+  }));
+
+  const isVi = i18n.language?.startsWith('vi');
+
+  return (
+    <div className="flex flex-col gap-5 animate-fade-in w-full pb-8">
+      {/* Toast Notification Banner */}
+      {alertNotification && (
+        <div
+          className={`flex items-center justify-between p-3.5 rounded-xl border text-xs font-medium animate-fade-in transition-all shadow-sm ${
+            alertNotification.type === 'error'
+              ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+              : alertNotification.type === 'warning'
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px]">
+              {alertNotification.type === 'error'
+                ? 'error'
+                : alertNotification.type === 'warning'
+                ? 'warning'
+                : 'check_circle'}
+            </span>
+            <span>{alertNotification.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAlertNotification(null)}
+            className="hover:opacity-75 transition-opacity"
+          >
+            <span className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      )}
+
+      {/* Action bar: Live Indicator & Project Actions */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          {/* Live Indicator (FR-KANBAN-03) */}
+          <div
+            title={t('task:kanban.realtimeTooltip', 'Đồng bộ thời gian thực qua WebSocket đang hoạt động')}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>{t('task:kanban.realtimeBadge', 'Real-time')}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={fetchTasksAndSprints}
+            title={t('task:kanban.refreshTooltip', 'Làm mới dữ liệu')}
+            className="p-2 rounded-xl border border-outline-variant hover:bg-surface-container text-on-surface transition-colors motion-press"
+          >
+            <span className="material-symbols-outlined text-[18px]">refresh</span>
+          </button>
+
+          {!isArchived && (
+            <button
+              type="button"
+              onClick={() => setIsCreateModalOpen(true)}
+              className="px-4 py-2 rounded-xl bg-primary text-on-primary font-medium text-xs hover:bg-primary/90 transition-colors flex items-center gap-1.5 shadow-sm motion-press"
+            >
+              <span className="material-symbols-outlined text-[16px]">add</span>
+              <span>{t('task:actions.newTask', 'Tạo công việc')}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Toolbar Filter & Sort (FR-KANBAN-04) */}
+      <div className="p-3.5 rounded-2xl border border-outline-variant/40 bg-surface-container-low/40 flex flex-wrap items-center gap-3">
+        {/* Search */}
+        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+          <span className="material-symbols-outlined text-[16px] text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+            search
+          </span>
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('task:filters.searchPlaceholder', 'Tìm kiếm...')}
+            className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs focus:ring-2 focus:ring-primary/40 h-[34px]"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface p-0.5 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[14px]">close</span>
+            </button>
+          )}
+        </div>
+
+        {/* Sprint filter */}
+        <div className="min-w-[150px]">
+          <select
+            value={selectedSprintFilter}
+            onChange={(e) => setSelectedSprintFilter(e.target.value)}
+            className="w-full px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium h-[34px] cursor-pointer"
+          >
+            <option value="ALL">{t('task:filters.allSprints', 'Tất cả Sprint')}</option>
+            <option value="BACKLOG">{t('task:filters.backlogOnly', 'Backlog (Chưa vào Sprint)')}</option>
+            {sprints.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.status})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Assignee filter (Dropdown with Avatar!) */}
+        <div className="min-w-[180px]">
+          <AssigneeFilterDropdown
+            members={members}
+            selectedAssigneeId={selectedAssigneeId}
+            onChange={setSelectedAssigneeId}
+          />
+        </div>
+
+        {/* Priority filter */}
+        <div className="min-w-[130px]">
+          <select
+            value={selectedPriority}
+            onChange={(e) => setSelectedPriority(e.target.value as TaskPriority | '')}
+            className="w-full px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium"
+          >
+            <option value="">{t('task:filters.allPriorities', 'Tất cả mức độ')}</option>
+            <option value="LOW">{t('task:priority.low', 'Thấp')}</option>
+            <option value="MEDIUM">{t('task:priority.medium', 'Trung bình')}</option>
+            <option value="HIGH">{t('task:priority.high', 'Cao')}</option>
+            <option value="URGENT">{t('task:priority.urgent', 'Khẩn cấp')}</option>
+          </select>
+        </div>
+
+        {/* Sort by within column */}
+        <div className="flex items-center gap-1.5 ml-auto">
+          <span className="text-xs text-outline font-medium hidden sm:inline">
+            {t('task:kanban.sortBy', 'Sắp xếp:')}
+          </span>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as any)}
+            className="px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium"
+          >
+            <option value="default">{t('task:kanban.sortDefault', 'Mặc định (mới nhất)')}</option>
+            <option value="deadline">{t('task:kanban.sortDeadline', 'Hạn chót gần nhất')}</option>
+            <option value="priority">{t('task:kanban.sortPriority', 'Mức ưu tiên cao nhất')}</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Kanban Board Container (5 Columns) */}
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-start overflow-x-auto pb-4">
+        {KANBAN_COLUMNS.map((column) => {
+          const columnTasks = columnsData[column.status] || [];
+          const isOver = dragOverColumn === column.status;
+          const statusKey = column.status.toLowerCase();
+          const localizedColumnTitle = t(`task:status.${statusKey}`, column.status);
+
+          return (
+            <div
+              key={column.status}
+              onDragOver={(e) => handleDragOver(e, column.status)}
+              onDrop={() => handleDropOnColumn(column.status)}
+              className={`flex flex-col rounded-2xl border transition-all duration-200 min-h-[520px] max-h-[750px] bg-surface-container-lowest/50 ${
+                isOver
+                  ? 'border-primary ring-2 ring-primary/30 bg-primary/5 scale-[1.01]'
+                  : `${column.borderAccent} hover:border-outline-variant`
+              }`}
+            >
+              {/* Column Header (FR-KANBAN-01) */}
+              <div className="p-3.5 border-b border-outline-variant/30 flex items-center justify-between shrink-0 bg-surface/40 backdrop-blur-xs rounded-t-2xl">
+                <div className="flex items-center gap-2">
+                  <span className={`material-symbols-outlined text-[18px] ${column.headerColor}`}>
+                    {column.icon}
+                  </span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-on-surface">
+                    {localizedColumnTitle}
+                  </span>
+                </div>
+                <span
+                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${column.badgeColor}`}
+                >
+                  {columnTasks.length}
+                </span>
+              </div>
+
+              {/* Tasks Cards List */}
+              <div className="p-2.5 flex-1 overflow-y-auto space-y-2.5 min-h-[100px]">
+                {columnTasks.length === 0 ? (
+                  <div className="h-32 flex flex-col items-center justify-center border-2 border-dashed border-outline-variant/30 rounded-xl text-outline/60 text-xs">
+                    <span className="material-symbols-outlined text-[24px] mb-1 opacity-40">
+                      drag_indicator
+                    </span>
+                    <span>{t('task:kanban.dropHere', 'Thả công việc vào đây')}</span>
+                  </div>
+                ) : (
+                  columnTasks.map((task) => {
+                    const draggable = canDrag(task);
+                    const isDragging = draggingTaskId === task.id;
+
+                    const priorityConfig = priorityBadges[task.priority];
+                    const localizedPriority = t(
+                      priorityConfig?.labelKey || 'task:priority.medium',
+                      priorityConfig?.fallback || task.priority
+                    );
+
+                    return (
+                      <div
+                        key={task.id}
+                        draggable={draggable}
+                        onDragStart={(e) => handleDragStart(e, task)}
+                        onDragEnd={handleDragEnd}
+                        onClick={() => setSelectedTaskId(task.id)}
+                        className={`group p-3.5 rounded-xl border bg-surface text-on-surface shadow-2xs hover:shadow-md transition-all duration-150 cursor-pointer relative select-none ${
+                          isDragging
+                            ? 'opacity-40 scale-95 border-dashed border-primary ring-2 ring-primary/20'
+                            : 'border-outline-variant/50 hover:border-primary/50'
+                        } ${!draggable ? 'cursor-default' : ''}`}
+                      >
+                        {/* Top card bar: Badges (Priority, Reassign, Overdue) */}
+                        <div className="flex items-center justify-between gap-1.5 mb-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {/* Priority Badge */}
+                            <span
+                              className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                                priorityConfig?.color || 'bg-surface-container'
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-[13px]">
+                                {priorityConfig?.icon}
+                              </span>
+                              <span>{localizedPriority}</span>
+                            </span>
+
+                            {/* Overdue Badge */}
+                            {task.isOverdue && task.status !== 'DONE' && (
+                              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                                <span className="material-symbols-outlined text-[12px]">schedule</span>
+                                <span>{t('task:stats.overdue', 'Quá hạn')}</span>
+                              </span>
+                            )}
+
+                            {/* Needs Reassignment Warning Badge */}
+                            {task.needsReassignment && (
+                              <span
+                                title={t(
+                                  'task:warnings.needsReassignment',
+                                  'Người thực hiện cũ đã rời dự án — cần phân công lại'
+                                )}
+                                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 animate-pulse"
+                              >
+                                <span className="material-symbols-outlined text-[12px]">person_off</span>
+                                <span>{t('task:warnings.needsReassignmentBadge', 'Cần gán lại')}</span>
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Drag handle icon */}
+                          {draggable && (
+                            <span
+                              title={t('task:kanban.dragIndicatorTooltip', 'Kéo-thả để chuyển cột')}
+                              className="material-symbols-outlined text-[16px] text-outline/40 group-hover:text-outline cursor-grab active:cursor-grabbing transition-colors"
+                            >
+                              drag_indicator
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Title */}
+                        <h4 className="text-xs font-semibold text-on-surface line-clamp-2 leading-relaxed mb-2 group-hover:text-primary transition-colors">
+                          {task.title}
+                        </h4>
+
+                        {/* Labels / Sprint Info */}
+                        <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
+                          {task.label && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-medium">
+                              #{task.label}
+                            </span>
+                          )}
+                          {task.sprintName && (
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-secondary-container/30 text-secondary font-medium">
+                              {task.sprintName}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Card Footer: Assignees, Subtasks progress, Dependency count */}
+                        <div className="flex items-center justify-between pt-2 border-t border-outline-variant/30 text-[11px] text-outline">
+                          {/* Assignees avatars */}
+                          <div className="flex items-center -space-x-1.5 overflow-hidden max-w-[120px]">
+                            {task.assignees && task.assignees.length > 0 ? (
+                              task.assignees.slice(0, 3).map((a, i) => (
+                                <div
+                                  key={a.userId || i}
+                                  title={a.fullName}
+                                  className="w-5 h-5 rounded-full bg-primary/20 text-primary border border-surface flex items-center justify-center text-[9px] font-bold shrink-0"
+                                >
+                                  {a.avatarUrl ? (
+                                    <img
+                                      src={a.avatarUrl}
+                                      alt={a.fullName}
+                                      className="w-full h-full rounded-full object-cover"
+                                    />
+                                  ) : (
+                                    a.fullName.charAt(0).toUpperCase()
+                                  )}
+                                </div>
+                              ))
+                            ) : (
+                              <span className="text-[10px] text-outline/60 italic flex items-center gap-1">
+                                <span className="material-symbols-outlined text-[13px]">person_outline</span>
+                                {t('task:fields.noAssignee', 'Chưa có người nhận việc')}
+                              </span>
+                            )}
+                            {task.assignees && task.assignees.length > 3 && (
+                              <span className="w-5 h-5 rounded-full bg-surface-container-high text-on-surface-variant border border-surface flex items-center justify-center text-[9px] font-medium shrink-0">
+                                +{task.assignees.length - 3}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Metrics: Subtasks, Dependencies, Deadline */}
+                          <div className="flex items-center gap-2">
+                            {task.totalSubtasks > 0 && (
+                              <span
+                                title={t('task:subtask.completedRatio', {
+                                  done: task.doneSubtasks,
+                                  total: task.totalSubtasks,
+                                })}
+                                className="flex items-center gap-0.5 text-[10px]"
+                              >
+                                <span className="material-symbols-outlined text-[13px]">
+                                  check_box
+                                </span>
+                                <span>
+                                  {task.doneSubtasks}/{task.totalSubtasks}
+                                </span>
+                              </span>
+                            )}
+
+                            {task.dependencyCount > 0 && (
+                              <span
+                                title={t('task:dependency.title', 'Ràng buộc phụ thuộc')}
+                                className="flex items-center gap-0.5 text-[10px]"
+                              >
+                                <span className="material-symbols-outlined text-[13px]">
+                                  link
+                                </span>
+                                <span>{task.dependencyCount}</span>
+                              </span>
+                            )}
+
+                            {task.deadline && (
+                              <span
+                                title={`${t('task:fields.deadline', 'Hạn chót')}: ${task.deadline}`}
+                                className={`flex items-center gap-0.5 text-[10px] ${
+                                  task.isOverdue && task.status !== 'DONE'
+                                    ? 'text-rose-600 dark:text-rose-400 font-bold'
+                                    : ''
+                                }`}
+                              >
+                                <span className="material-symbols-outlined text-[13px]">
+                                  calendar_today
+                                </span>
+                                <span>
+                                  {new Date(task.deadline).toLocaleDateString(
+                                    isVi ? 'vi-VN' : 'en-US',
+                                    {
+                                      day: '2-digit',
+                                      month: '2-digit',
+                                    }
+                                  )}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Modals */}
+      {isCreateModalOpen && (
+        <CreateTaskModal
+          isOpen={isCreateModalOpen}
+          onClose={() => setIsCreateModalOpen(false)}
+          projectId={projectId}
+          sprints={sprintOptions}
+          members={memberOptions}
+          isPM={isPM}
+          currentUserId={currentUserId || ''}
+          defaultSprintId={
+            selectedSprintFilter !== 'ALL' && selectedSprintFilter !== 'BACKLOG'
+              ? selectedSprintFilter
+              : null
+          }
+          onTaskCreated={(created) => {
+            setIsCreateModalOpen(false);
+            setTasks((prev) => [created, ...prev]);
+            setAlertNotification({
+              type: 'success',
+              message: t('task:kanban.taskMovedSuccess', 'Tạo công việc mới thành công'),
+            });
+          }}
+        />
+      )}
+
+      {selectedTaskId && (
+        <TaskDetailModal
+          taskId={selectedTaskId}
+          isOpen={!!selectedTaskId}
+          onClose={() => setSelectedTaskId(null)}
+          isPM={isPM}
+          currentUserId={currentUserId || ''}
+          isArchived={isArchived}
+          sprints={sprintOptions}
+          members={memberOptions}
+          allProjectTasks={tasks}
+          onTaskUpdated={() => {
+            fetchTasksAndSprints();
+          }}
+          onTaskDeleted={() => {
+            setSelectedTaskId(null);
+            fetchTasksAndSprints();
+          }}
+        />
+      )}
+    </div>
+  );
+};

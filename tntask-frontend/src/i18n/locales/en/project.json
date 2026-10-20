@@ -1,4 +1,7 @@
 {
+  "single": "Project",
+  "goToProjects": "Create or view Project Management",
+  "emptyInWorkspace": "No projects found in this Workspace",
   "title": "Project Management",
   "subtitle": "Organize work into separate projects within your Workspace",
   "createProject": "Create New Project",

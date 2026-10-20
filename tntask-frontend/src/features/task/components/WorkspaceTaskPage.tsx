@@ -8,6 +8,7 @@ interface WorkspaceTaskPageProps {
   workspaceId: string;
   isWorkspaceOwner: boolean;
   currentUserId?: string;
+  initialProjectId?: string;
   onGoToProjects?: () => void;
 }
 
@@ -15,6 +16,7 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
   workspaceId,
   isWorkspaceOwner,
   currentUserId,
+  initialProjectId,
   onGoToProjects,
 }) => {
   const { t } = useTranslation(['task', 'project', 'common']);
@@ -44,8 +46,16 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
         if (!isMounted) return;
         setProjects(data);
 
-        // Auto-select first project if available
-        if (data.length > 0) {
+        // Auto-select: ưu tiên dự án được chọn lần cuối cùng ở trang Project Management
+        const lastSelected =
+          initialProjectId ||
+          (workspaceId ? localStorage.getItem(`tntask_last_project_${workspaceId}`) : null) ||
+          localStorage.getItem('tntask_last_selected_project');
+
+        const matched = data.find((p) => p.id === lastSelected);
+        if (matched) {
+          setSelectedProjectId(matched.id);
+        } else if (data.length > 0) {
           setSelectedProjectId(data[0].id);
         } else {
           setSelectedProjectId(null);
@@ -53,7 +63,7 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
         }
       } catch (err: any) {
         if (!isMounted) return;
-        setError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách dự án');
+        setError(err?.response?.data?.message || err?.message || t('common:errorOccurred', 'Không thể tải danh sách dự án'));
       } finally {
         if (isMounted) setIsLoadingProjects(false);
       }
@@ -63,7 +73,7 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, initialProjectId]);
 
   // 2. Fetch project detail whenever selectedProjectId changes
   useEffect(() => {
@@ -92,13 +102,21 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
     };
   }, [selectedProjectId]);
 
+  const handleSelectProject = (newProjectId: string) => {
+    setSelectedProjectId(newProjectId);
+    if (workspaceId) {
+      localStorage.setItem(`tntask_last_project_${workspaceId}`, newProjectId);
+    }
+    localStorage.setItem('tntask_last_selected_project', newProjectId);
+  };
+
   if (isLoadingProjects) {
     return (
       <div className="py-20 flex flex-col items-center justify-center gap-3 text-on-surface-variant">
         <span className="material-symbols-outlined text-[36px] animate-spin text-primary">
           progress_activity
         </span>
-        <span className="text-xs font-medium">Đang tải không gian làm việc...</span>
+        <span className="text-xs font-medium">{t('common:loading', 'Đang tải...')}</span>
       </div>
     );
   }
@@ -133,7 +151,7 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
           </div>
           <div>
             <h3 className="text-sm font-semibold text-on-surface">
-              Chưa có Dự án nào trong Không gian làm việc
+              {t('project:emptyInWorkspace', 'Chưa có Dự án nào trong Không gian làm việc')}
             </h3>
             <p className="text-xs text-on-surface-variant mt-1 leading-relaxed">
               Mỗi công việc (Task) trong TnTask cần được gắn với một Dự án cụ thể. Hãy tạo dự án trước để bắt đầu quản lý công việc và phân công nhiệm vụ.
@@ -146,7 +164,7 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
               className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-semibold hover:bg-primary/90 transition-colors inline-flex items-center gap-1.5 shadow-sm motion-press"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
-              <span>Tạo hoặc xem Quản lý Dự án</span>
+              <span>{t('project:goToProjects', 'Tạo hoặc xem Quản lý Dự án')}</span>
             </button>
           )}
         </div>
@@ -171,32 +189,32 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
           </p>
         </div>
 
-        {/* Project Switcher Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto p-1 rounded-xl bg-surface-container-low border border-outline-variant/40 shrink-0">
-          <span className="text-[11px] font-semibold text-outline px-2 uppercase tracking-wider shrink-0 flex items-center gap-1">
-            <span className="material-symbols-outlined text-[14px]">folder</span>
-            <span>Dự án:</span>
-          </span>
-          {projects.map((p) => {
-            const isSelected = p.id === selectedProjectId;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => setSelectedProjectId(p.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all shrink-0 flex items-center gap-1.5 motion-press ${
-                  isSelected
-                    ? 'bg-surface text-primary font-semibold shadow-xs border border-outline-variant/30'
-                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
-                }`}
-              >
-                <span className="truncate max-w-[140px]">{p.name}</span>
-                {isSelected && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
-                )}
-              </button>
-            );
-          })}
+        {/* Project Selector Dropdown (FR-PRJ-02, i18n & prioritized last selected) */}
+        <div className="flex items-center gap-2 shrink-0">
+          <label
+            htmlFor="workspace-task-project-select"
+            className="text-[11px] font-bold text-outline uppercase tracking-wider shrink-0 flex items-center gap-1.5"
+          >
+            <span className="material-symbols-outlined text-[16px] text-primary">folder_open</span>
+            <span>{t('project:single', 'Dự án')}:</span>
+          </label>
+          <div className="relative min-w-[200px] sm:min-w-[260px]">
+            <select
+              id="workspace-task-project-select"
+              value={selectedProjectId || ''}
+              onChange={(e) => handleSelectProject(e.target.value)}
+              className="w-full appearance-none pl-3.5 pr-9 py-2 rounded-xl bg-surface border border-outline-variant/60 hover:border-primary/60 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 text-xs font-semibold text-on-surface transition-all cursor-pointer shadow-2xs"
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id} className="text-xs py-1.5 bg-surface text-on-surface">
+                  {p.name} {p.taskStats ? `(${p.taskStats.total} ${t('project:tasks', 'Task')})` : ''}
+                </option>
+              ))}
+            </select>
+            <span className="material-symbols-outlined absolute right-2.5 top-1/2 -translate-y-1/2 text-[18px] text-outline pointer-events-none">
+              unfold_more
+            </span>
+          </div>
         </div>
       </div>
 
@@ -207,7 +225,7 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
             <span className="material-symbols-outlined text-[28px] animate-spin text-primary">
               progress_activity
             </span>
-            <span className="text-xs">Đang tải dữ liệu công việc dự án...</span>
+            <span className="text-xs">{t('task:loading', 'Đang tải chi tiết công việc...')}</span>
           </div>
         ) : (
           <TaskManagementView

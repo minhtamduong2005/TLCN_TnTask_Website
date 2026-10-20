@@ -1,4 +1,3 @@
-
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -12,6 +11,7 @@ import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher';
 import { ProjectListPage } from '@/features/project/components/ProjectListPage';
 import { ProjectDetailPage } from '@/features/project/components/ProjectDetailPage';
 import { WorkspaceTaskPage } from '@/features/task/components/WorkspaceTaskPage';
+import { WorkspaceKanbanPage } from '@/features/task/components/WorkspaceKanbanPage';
 import { WorkspaceQuickCreateTaskModal } from '@/features/task/components/WorkspaceQuickCreateTaskModal';
 
 export const HomePage: React.FC = () => {
@@ -78,10 +78,19 @@ export const HomePage: React.FC = () => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
     // Chuyển hướng người dùng sang mục công việc để tìm kiếm
-    setActiveNav('tasks');
+    handleNavSelect('tasks');
   };
 
-
+  // UX Fix: Keep sidebar open on desktop; only auto-close when on mobile screens (< 1024px)
+  const handleNavSelect = (nav: 'overview' | 'projects' | 'tasks' | 'board' | 'notes-and-chat' | 'meetings') => {
+    setActiveNav(nav);
+    if (nav === 'projects') {
+      setSelectedProjectId(null);
+    }
+    if (window.innerWidth < 1024) {
+      setSidebarOpen(false);
+    }
+  };
 
   return (
     <div className="bg-background font-sans text-on-surface min-h-screen antialiased selection:bg-secondary-container selection:text-on-secondary-container">
@@ -133,10 +142,7 @@ export const HomePage: React.FC = () => {
             <nav className="flex flex-col gap-1">
               <button
                 type="button"
-                onClick={() => {
-                  setActiveNav('overview');
-                  setSidebarOpen(false);
-                }}
+                onClick={() => handleNavSelect('overview')}
                 className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'overview'
                     ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
                     : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
@@ -148,11 +154,7 @@ export const HomePage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  setActiveNav('projects');
-                  setSelectedProjectId(null);
-                  setSidebarOpen(false);
-                }}
+                onClick={() => handleNavSelect('projects')}
                 className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'projects'
                     ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
                     : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
@@ -164,10 +166,7 @@ export const HomePage: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => {
-                  setActiveNav('tasks');
-                  setSidebarOpen(false);
-                }}
+                onClick={() => handleNavSelect('tasks')}
                 className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'tasks'
                     ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
                     : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
@@ -179,17 +178,14 @@ export const HomePage: React.FC = () => {
 
               <button
                 type="button"
-                disabled
-                title="Tính năng đang được phát triển"
-                className="w-full flex items-center justify-between px-space-sm py-2 rounded text-outline/60 cursor-not-allowed select-none opacity-60 text-left"
+                onClick={() => handleNavSelect('board')}
+                className={`w-full flex items-center gap-space-sm px-space-sm py-2 rounded transition-colors text-left ${activeNav === 'board'
+                    ? 'bg-surface-container-high text-on-surface font-medium shadow-2xs'
+                    : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                  }`}
               >
-                <div className="flex items-center gap-space-sm">
-                  <span className="material-symbols-outlined text-[18px]">view_kanban</span>
-                  <span className="font-body-sm text-body-sm">{t('common:nav.kanban', 'Board')}</span>
-                </div>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-container text-outline font-normal">
-                  Đang phát triển
-                </span>
+                <span className="material-symbols-outlined text-[18px]">view_kanban</span>
+                <span className="font-body-sm text-body-sm">{t('common:nav.kanban', 'Board')}</span>
               </button>
 
               <button
@@ -227,7 +223,9 @@ export const HomePage: React.FC = () => {
                   <div className="my-2 border-t border-outline-variant/20" />
                   <Link
                     to="/workspace/settings"
-                    onClick={() => setSidebarOpen(false)}
+                    onClick={() => {
+                      if (window.innerWidth < 1024) setSidebarOpen(false);
+                    }}
                     className="w-full flex items-center gap-space-sm px-space-sm py-2 rounded text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors text-left motion-press"
                   >
                     <span className="material-symbols-outlined text-[18px]">settings</span>
@@ -245,6 +243,9 @@ export const HomePage: React.FC = () => {
           <div className="flex items-center justify-between p-2 rounded-xl bg-surface-container/60 border border-outline-variant/20 gap-2 overflow-hidden">
             <Link
               to="/profile"
+              onClick={() => {
+                if (window.innerWidth < 1024) setSidebarOpen(false);
+              }}
               className="flex items-center gap-2 cursor-pointer hover:opacity-90 transition-opacity min-w-0 flex-1"
               title={t('auth:profile.title', 'Hồ sơ cá nhân')}
             >
@@ -350,7 +351,17 @@ export const HomePage: React.FC = () => {
                 </span>
               )}
               <span>/</span>
-              <span className="text-on-surface font-medium capitalize">{activeNav}</span>
+              <span className="text-on-surface font-medium capitalize">
+                {activeNav === 'board'
+                  ? t('common:nav.kanban', 'Bảng Kanban')
+                  : activeNav === 'projects'
+                  ? t('common:nav.projects', 'Dự án')
+                  : activeNav === 'tasks'
+                  ? t('common:nav.tasks', 'Nhiệm vụ')
+                  : activeNav === 'overview'
+                  ? t('common:nav.overview', 'Tổng quan')
+                  : activeNav}
+              </span>
             </div>
 
             {/* Search Input Bar */}
@@ -508,7 +519,6 @@ export const HomePage: React.FC = () => {
                         </Link>
                       </div>
 
-
                       <div className="border-t border-outline-variant/30 pt-1">
                         <button
                           type="button"
@@ -620,7 +630,13 @@ export const HomePage: React.FC = () => {
                     workspaceId={activeWorkspace?.id || ''}
                     isManager={isManager}
                     onCreateWorkspace={() => setIsCreateWsModalOpen(true)}
-                    onSelectProject={(id) => setSelectedProjectId(id)}
+                    onSelectProject={(id) => {
+                      setSelectedProjectId(id);
+                      localStorage.setItem('tntask_last_selected_project', id);
+                      if (activeWorkspace?.id) {
+                        localStorage.setItem(`tntask_last_project_${activeWorkspace.id}`, id);
+                      }
+                    }}
                   />
                 )
               ) : activeNav === 'tasks' ? (
@@ -628,9 +644,19 @@ export const HomePage: React.FC = () => {
                   workspaceId={activeWorkspace?.id || ''}
                   isWorkspaceOwner={isOwner}
                   currentUserId={currentUser?.id}
+                  initialProjectId={selectedProjectId || undefined}
                   onGoToProjects={() => {
-                    setActiveNav('projects');
-                    setSelectedProjectId(null);
+                    handleNavSelect('projects');
+                  }}
+                />
+              ) : activeNav === 'board' ? (
+                <WorkspaceKanbanPage
+                  workspaceId={activeWorkspace?.id || ''}
+                  isWorkspaceOwner={isOwner}
+                  currentUserId={currentUser?.id}
+                  initialProjectId={selectedProjectId || undefined}
+                  onGoToProjects={() => {
+                    handleNavSelect('projects');
                   }}
                 />
               ) : (
@@ -649,9 +675,7 @@ export const HomePage: React.FC = () => {
                     </h1>
 
                     <h2 className="text-xl sm:text-2xl text-on-surface-variant font-medium mt-3">
-                      {activeNav === 'board'
-                        ? 'Bảng Kanban Board Thời Gian Thực'
-                        : activeNav === 'notes-and-chat'
+                      {activeNav === 'notes-and-chat'
                         ? 'Ghi Chú & Kênh Trò Chuyện Nhóm'
                         : activeNav === 'meetings'
                         ? 'Quản Lý Cuộc Họp & Biên Bản AI'
@@ -669,8 +693,7 @@ export const HomePage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          setActiveNav('projects');
-                          setSelectedProjectId(null);
+                          handleNavSelect('projects');
                         }}
                         className="p-6 rounded-2xl bg-surface-container-low/70 hover:bg-surface-container border border-outline-variant/30 hover:border-primary/40 transition-all motion-card group flex flex-col justify-between shadow-2xs"
                       >
@@ -696,7 +719,7 @@ export const HomePage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => {
-                          setActiveNav('tasks');
+                          handleNavSelect('tasks');
                         }}
                         className="p-6 rounded-2xl bg-surface-container-low/70 hover:bg-surface-container border border-outline-variant/30 hover:border-primary/40 transition-all motion-card group flex flex-col justify-between shadow-2xs"
                       >
@@ -763,7 +786,7 @@ export const HomePage: React.FC = () => {
         workspaceId={activeWorkspace?.id || ''}
         currentUserId={currentUser?.id}
         onTaskCreated={() => {
-          setActiveNav('tasks');
+          handleNavSelect('tasks');
         }}
       />
     </div>

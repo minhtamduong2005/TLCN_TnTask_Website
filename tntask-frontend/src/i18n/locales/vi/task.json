@@ -38,6 +38,9 @@
     "allStatuses": "Tất cả trạng thái",
     "allPriorities": "Tất cả mức độ",
     "allAssignees": "Tất cả người thực hiện",
+    "searchMembers": "Tìm thành viên...",
+    "resetFilters": "Xóa bộ lọc",
+    "activeFilters": "Bộ lọc đang áp dụng",
     "searchPlaceholder": "Tìm kiếm theo tiêu đề, mô tả, nhãn..."
   },
   "stats": {
@@ -111,5 +114,27 @@
     "notFound": "Không tìm thấy công việc",
     "noTasksFound": "Không tìm thấy công việc nào phù hợp với bộ lọc.",
     "noTasksInProject": "Dự án chưa có công việc nào. Hãy tạo công việc đầu tiên ngay bây giờ!"
+  },
+  "kanban": {
+    "title": "Bảng Kanban Thời Gian Thực",
+    "subtitle": "Kéo-thả thẻ công việc giữa các cột để cập nhật trạng thái ngay lập tức trên màn hình của mọi thành viên.",
+    "realtimeBadge": "Real-time",
+    "realtimeTooltip": "Đồng bộ thời gian thực qua WebSocket đang hoạt động",
+    "refreshTooltip": "Làm mới dữ liệu",
+    "dragIndicatorTooltip": "Kéo-thả để chuyển cột",
+    "sortBy": "Sắp xếp:",
+    "sortDefault": "Mặc định (mới nhất)",
+    "sortDeadline": "Hạn chót gần nhất",
+    "sortPriority": "Mức ưu tiên cao nhất",
+    "dropHere": "Thả công việc vào đây",
+    "emptyColumn": "Chưa có công việc nào",
+    "dragDisabledError": "Bạn không có quyền chuyển trạng thái công việc này (chỉ Trưởng dự án hoặc người được phân công)",
+    "cardTitle": "Bảng Kanban tương tác thời gian thực",
+    "cardSubtitle": "Kéo thả chuyển trạng thái công việc và tự động đồng bộ tức thì qua WebSocket",
+    "openBoard": "Mở Bảng Kanban",
+    "emptyProjectDesc": "Bảng Kanban quản lý công việc theo từng Dự án cụ thể. Hãy tạo một dự án trước để bắt đầu sử dụng bảng tương tác thời gian thực.",
+    "loadingBoard": "Đang tải bảng Kanban của dự án...",
+    "syncAlert": "Công việc \"{{title}}\" vừa được đồng bộ sang \"{{status}}\"",
+    "taskMovedSuccess": "Cập nhật trạng thái thành công"
   }
 }

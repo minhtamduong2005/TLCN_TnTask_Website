@@ -5,13 +5,14 @@ import { ProjectDetail, ProjectMember, ProjectRole } from '../types';
 import { AddProjectMemberModal } from './AddProjectMemberModal';
 import { SprintManagementView } from '@/features/sprint/components/SprintManagementView';
 import { TaskManagementView } from '@/features/task/components/TaskManagementView';
+import { KanbanBoardView } from '@/features/task/components/KanbanBoardView';
 import { authApi } from '@/features/auth/api/authApi';
 
 interface ProjectDetailPageProps {
   projectId: string;
   workspaceId: string;
   isWorkspaceOwner: boolean;
-  initialTab?: 'overview' | 'tasks' | 'sprints' | 'members' | 'settings';
+  initialTab?: 'overview' | 'kanban' | 'tasks' | 'sprints' | 'members' | 'settings';
   onBack: () => void;
   onProjectUpdated?: () => void;
   onProjectDeleted?: () => void;
@@ -29,7 +30,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const { t } = useTranslation(['project', 'common', 'sprint', 'task']);
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'tasks' | 'sprints' | 'members' | 'settings'>(initialTab || 'overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'kanban' | 'tasks' | 'sprints' | 'members' | 'settings'>(initialTab || 'overview');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const currentUser = authApi.getStoredUser();
@@ -64,9 +65,13 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
   useEffect(() => {
     if (projectId) {
+      localStorage.setItem('tntask_last_selected_project', projectId);
+      if (workspaceId) {
+        localStorage.setItem(`tntask_last_project_${workspaceId}`, projectId);
+      }
       fetchProjectDetail();
     }
-  }, [projectId]);
+  }, [projectId, workspaceId]);
 
   if (isLoading) {
     return (
@@ -331,6 +336,19 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
         <button
           type="button"
+          onClick={() => setActiveTab('kanban')}
+          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
+            activeTab === 'kanban'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px]">view_kanban</span>
+          <span>{t('common:nav.kanban', 'Bảng Kanban')}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('tasks')}
           className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
             activeTab === 'tasks'
@@ -517,6 +535,32 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             </div>
           </div>
 
+          {/* Kanban Board Overview Card (FR-KANBAN-01 -> FR-KANBAN-06) */}
+          <div className="p-6 rounded-2xl border border-outline-variant/40 bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[28px]">view_kanban</span>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-on-surface">
+                  {t('task:kanban.cardTitle', 'Bảng Kanban tương tác thời gian thực')}
+                </h3>
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  {t('task:kanban.cardSubtitle', 'Kéo thả chuyển trạng thái công việc và tự động đồng bộ tức thì qua WebSocket')}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('kanban')}
+              className="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold transition-colors flex items-center gap-1.5 self-start sm:self-auto shrink-0 motion-press"
+            >
+              <span>{t('task:kanban.openBoard', 'Mở Bảng Kanban')}</span>
+              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+            </button>
+          </div>
+
           {/* Task Management Overview Card (FR-PRJ-02, FR-TASK-02) */}
           <div className="p-6 rounded-2xl border border-outline-variant/40 bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-4">
@@ -569,6 +613,17 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             </button>
           </div>
         </div>
+      )}
+
+      {/* Tab: KANBAN BOARD (FR-KANBAN-01 -> FR-KANBAN-06) */}
+      {activeTab === 'kanban' && (
+        <KanbanBoardView
+          projectId={projectId}
+          isPM={isPM}
+          isArchived={isArchived}
+          members={project.members}
+          currentUserId={currentUser?.id}
+        />
       )}
 
       {/* Tab: TASKS (FR-TASK-01 -> FR-TASK-11, FR-SUBTASK-01 -> FR-SUBTASK-05) */}

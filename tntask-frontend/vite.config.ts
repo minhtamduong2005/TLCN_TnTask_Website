@@ -5,6 +5,9 @@ import path from 'path';
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
+  define: {
+    global: 'window',
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -16,9 +19,11 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,
+        ws: true,
       },
       '/ws': {
-        target: 'http://localhost:8080',
+        target: 'http://localhost:8080/api/v1',
+        changeOrigin: true,
         ws: true,
       },
     },

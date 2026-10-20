@@ -1,4 +1,7 @@
 {
+  "single": "Dự án",
+  "goToProjects": "Tạo hoặc xem Quản lý Dự án",
+  "emptyInWorkspace": "Chưa có Dự án nào trong Không gian làm việc",
   "title": "Quản lý Dự án",
   "subtitle": "Tổ chức công việc theo từng dự án độc lập trong Không gian làm việc",
   "createProject": "Tạo dự án mới",

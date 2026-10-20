@@ -22,6 +22,7 @@ import com.tntask.modules.task.dto.TaskAssigneeResponse;
 import com.tntask.modules.task.dto.TaskDependencyResponse;
 import com.tntask.modules.task.dto.TaskDetailResponse;
 import com.tntask.modules.task.dto.TaskResponse;
+import com.tntask.modules.task.dto.TaskWebSocketEvent;
 import com.tntask.modules.task.dto.UpdateSubtaskRequest;
 import com.tntask.modules.task.dto.UpdateTaskRequest;
 import com.tntask.modules.task.dto.UpdateTaskStatusRequest;
@@ -38,7 +39,9 @@ import com.tntask.modules.task.repository.TaskRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,7 +56,9 @@ import java.util.UUID;
 
 /**
  * TaskService — hiện thực nghiệp vụ quản lý Task và Subtask (SRS Mục 3.5, FR-TASK-01 -> FR-TASK-11, FR-SUBTASK-01 -> FR-SUBTASK-05).
+ * Đồng bộ thời gian thực qua WebSocket (SRS Mục 3.6, FR-KANBAN-03).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TaskService {
@@ -68,6 +73,7 @@ public class TaskService {
     private final UserRepository userRepository;
     private final ProjectSecurityService projectSecurityService;
     private final EntityManager entityManager;
+    private final SimpMessagingTemplate messagingTemplate;
 
     // =========================================================================
     // TASK CRUD & LIFECYCLE
@@ -131,7 +137,21 @@ public class TaskService {
             }
         }
 
-        return getTaskDetail(savedTask.getId(), currentUserId);
+        TaskDetailResponse detail = getTaskDetail(savedTask.getId(), currentUserId);
+
+        // FR-KANBAN-03: Phát sự kiện thời gian thực khi tạo Task mới
+        broadcastTaskEvent(TaskWebSocketEvent.builder()
+                .eventType(TaskWebSocketEvent.EventType.TASK_CREATED)
+                .projectId(projectId)
+                .taskId(savedTask.getId())
+                .sprintId(savedTask.getSprintId())
+                .status(savedTask.getStatus())
+                .task(toTaskResponse(savedTask))
+                .updatedByUserId(currentUserId)
+                .timestamp(Instant.now())
+                .build());
+
+        return detail;
     }
 
     /**
@@ -270,6 +290,19 @@ public class TaskService {
         }
 
         Task saved = taskRepository.save(task);
+
+        // FR-KANBAN-03: Phát sự kiện thời gian thực khi cập nhật Task
+        broadcastTaskEvent(TaskWebSocketEvent.builder()
+                .eventType(TaskWebSocketEvent.EventType.TASK_UPDATED)
+                .projectId(saved.getProjectId())
+                .taskId(saved.getId())
+                .sprintId(saved.getSprintId())
+                .status(saved.getStatus())
+                .task(toTaskResponse(saved))
+                .updatedByUserId(currentUserId)
+                .timestamp(Instant.now())
+                .build());
+
         return buildTaskDetailResponse(saved, null);
     }
 
@@ -317,6 +350,19 @@ public class TaskService {
         task.setStatus(targetStatus);
         Task saved = taskRepository.save(task);
 
+        // FR-KANBAN-03: Phát sự kiện thời gian thực khi chuyển trạng thái Task trên Kanban
+        broadcastTaskEvent(TaskWebSocketEvent.builder()
+                .eventType(TaskWebSocketEvent.EventType.STATUS_UPDATED)
+                .projectId(saved.getProjectId())
+                .taskId(saved.getId())
+                .sprintId(saved.getSprintId())
+                .status(targetStatus)
+                .task(toTaskResponse(saved))
+                .updatedByUserId(currentUserId)
+                .warningMessage(warningMsg)
+                .timestamp(Instant.now())
+                .build());
+
         return buildTaskDetailResponse(saved, warningMsg);
     }
 
@@ -359,9 +405,21 @@ public class TaskService {
         }
 
         task.setNeedsReassignment(false);
-        taskRepository.save(task);
+        Task saved = taskRepository.save(task);
 
-        return buildTaskDetailResponse(task, null);
+        // FR-KANBAN-03: Phát sự kiện thời gian thực khi cập nhật Assignee
+        broadcastTaskEvent(TaskWebSocketEvent.builder()
+                .eventType(TaskWebSocketEvent.EventType.ASSIGNEES_UPDATED)
+                .projectId(saved.getProjectId())
+                .taskId(saved.getId())
+                .sprintId(saved.getSprintId())
+                .status(saved.getStatus())
+                .task(toTaskResponse(saved))
+                .updatedByUserId(currentUserId)
+                .timestamp(Instant.now())
+                .build());
+
+        return buildTaskDetailResponse(saved, null);
     }
 
     /**
@@ -381,6 +439,16 @@ public class TaskService {
 
         // Xóa liên kết dependency liên quan để không cản trở các task khác
         taskDependencyRepository.deleteAllByTaskId(taskId);
+
+        // FR-KANBAN-03: Phát sự kiện thời gian thực khi xóa Task
+        broadcastTaskEvent(TaskWebSocketEvent.builder()
+                .eventType(TaskWebSocketEvent.EventType.TASK_DELETED)
+                .projectId(task.getProjectId())
+                .taskId(task.getId())
+                .sprintId(task.getSprintId())
+                .updatedByUserId(currentUserId)
+                .timestamp(Instant.now())
+                .build());
     }
 
     // =========================================================================
@@ -556,6 +624,22 @@ public class TaskService {
         }
 
         subtaskRepository.delete(subtask);
+    }
+
+    // =========================================================================
+    // WEBSOCKET BROADCAST HELPER (FR-KANBAN-03)
+    // =========================================================================
+
+    public void broadcastTaskEvent(TaskWebSocketEvent event) {
+        if (messagingTemplate != null && event != null && event.getProjectId() != null) {
+            try {
+                messagingTemplate.convertAndSend("/topic/projects/" + event.getProjectId() + "/tasks", event);
+                log.info("Broadcasted WebSocket event {} for task {} in project {}",
+                        event.getEventType(), event.getTaskId(), event.getProjectId());
+            } catch (Exception e) {
+                log.error("Failed to broadcast task event via WebSocket: {}", e.getMessage());
+            }
+        }
     }
 
     // =========================================================================

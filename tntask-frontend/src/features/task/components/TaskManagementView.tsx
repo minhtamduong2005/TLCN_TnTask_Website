@@ -8,8 +8,10 @@ import {
   TaskPriority,
   TaskStatus,
 } from '../types';
+import { useTaskWebSocket } from '../hooks/useTaskWebSocket';
 import { CreateTaskModal } from './CreateTaskModal';
 import { TaskDetailModal } from './TaskDetailModal';
+import { AssigneeFilterDropdown } from './AssigneeFilterDropdown';
 
 interface ProjectMember {
   id: string;
@@ -49,9 +51,23 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState('');
 
+  // Toast notifications for real-time feedback
+  const [alertNotification, setAlertNotification] = useState<{
+    type: 'success' | 'warning' | 'error';
+    message: string;
+  } | null>(null);
+
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+
+  // Auto dismiss alert after 6 seconds
+  useEffect(() => {
+    if (alertNotification) {
+      const timer = setTimeout(() => setAlertNotification(null), 6000);
+      return () => clearTimeout(timer);
+    }
+  }, [alertNotification]);
 
   const fetchTasksAndSprints = async () => {
     setIsLoading(true);
@@ -71,7 +87,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
       setSprints(sprintList);
       setTasks(taskList);
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách công việc');
+      setError(err?.response?.data?.message || err?.message || t('common:errorOccurred', 'Không thể tải danh sách công việc'));
     } finally {
       setIsLoading(false);
     }
@@ -82,6 +98,60 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
       fetchTasksAndSprints();
     }
   }, [projectId, selectedSprintFilter, selectedStatus, selectedPriority, selectedAssigneeId, searchQuery]);
+
+  // Real-time synchronization via WebSocket
+  useTaskWebSocket(projectId, (event) => {
+    if (!event || event.projectId !== projectId) return;
+
+    if (event.eventType === 'STATUS_UPDATED') {
+      setTasks((prev) => {
+        const index = prev.findIndex((t) => t.id === event.taskId);
+        if (index === -1) {
+          if (event.task) return [event.task, ...prev];
+          return prev;
+        }
+        return prev.map((t) =>
+          t.id === event.taskId
+            ? { ...t, status: event.status as TaskStatus, ...(event.task || {}) }
+            : t
+        );
+      });
+
+      // Show real-time sync notification if updated by someone else
+      if (event.updatedByUserId && event.updatedByUserId !== currentUserId) {
+        const localizedStatus = t(`task:status.${(event.status || '').toLowerCase()}`, event.status || '');
+        setAlertNotification({
+          type: 'success',
+          message: t('task:kanban.syncAlert', {
+            title: event.task?.title || '',
+            status: localizedStatus,
+          }),
+        });
+      }
+    } else if (event.eventType === 'TASK_CREATED') {
+      if (event.task) {
+        setTasks((prev) => {
+          if (prev.some((t) => t.id === event.task.id)) return prev;
+          return [event.task, ...prev];
+        });
+      } else {
+        fetchTasksAndSprints();
+      }
+    } else if (
+      event.eventType === 'TASK_UPDATED' ||
+      event.eventType === 'ASSIGNEES_UPDATED'
+    ) {
+      if (event.task) {
+        setTasks((prev) =>
+          prev.map((t) => (t.id === event.task.id ? event.task : t))
+        );
+      } else {
+        fetchTasksAndSprints();
+      }
+    } else if (event.eventType === 'TASK_DELETED') {
+      setTasks((prev) => prev.filter((t) => t.id !== event.taskId));
+    }
+  });
 
   // Quick stats
   const stats = useMemo(() => {
@@ -123,28 +193,72 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
   }));
 
   return (
-    <div className="flex flex-col gap-6 animate-fade-in">
-      {/* Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold text-on-surface">
-            {t('task:title', 'Quản lý công việc')}
-          </h2>
-          <p className="text-xs text-on-surface-variant mt-0.5">
-            {t('task:subtitle', 'Theo dõi, phân công và kiểm soát tiến độ các công việc trong dự án')}
-          </p>
-        </div>
-
-        {!isArchived && (
+    <div className="flex flex-col gap-6 animate-fade-in w-full pb-8">
+      {/* Toast Notification Banner */}
+      {alertNotification && (
+        <div
+          className={`flex items-center justify-between p-3.5 rounded-xl border text-xs font-medium animate-fade-in transition-all shadow-sm ${
+            alertNotification.type === 'error'
+              ? 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+              : alertNotification.type === 'warning'
+              ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px]">
+              {alertNotification.type === 'error'
+                ? 'error'
+                : alertNotification.type === 'warning'
+                ? 'warning'
+                : 'check_circle'}
+            </span>
+            <span>{alertNotification.message}</span>
+          </div>
           <button
             type="button"
-            onClick={() => setIsCreateModalOpen(true)}
-            className="px-4 py-2 rounded-xl bg-primary text-on-primary font-medium text-xs hover:bg-primary/90 transition-colors flex items-center gap-1.5 self-start sm:self-auto shadow-sm motion-press"
+            onClick={() => setAlertNotification(null)}
+            className="hover:opacity-75 transition-opacity"
           >
-            <span className="material-symbols-outlined text-[16px]">add</span>
-            <span>{t('task:actions.newTask', 'Tạo công việc')}</span>
+            <span className="material-symbols-outlined text-[16px]">close</span>
           </button>
-        )}
+        </div>
+      )}
+
+      {/* Action bar: Live Indicator & Project Actions */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          {/* Live Indicator */}
+          <div
+            title={t('task:kanban.realtimeTooltip', 'Đồng bộ thời gian thực qua WebSocket đang hoạt động')}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>{t('task:kanban.realtimeBadge', 'Real-time')}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={fetchTasksAndSprints}
+            title={t('task:kanban.refreshTooltip', 'Làm mới dữ liệu')}
+            className="p-2 rounded-xl border border-outline-variant hover:bg-surface-container text-on-surface transition-colors motion-press"
+          >
+            <span className="material-symbols-outlined text-[18px]">refresh</span>
+          </button>
+
+          {!isArchived && (
+            <button
+              type="button"
+              onClick={() => setIsCreateModalOpen(true)}
+              className="px-4 py-2 rounded-xl bg-primary text-on-primary font-medium text-xs hover:bg-primary/90 transition-colors flex items-center gap-1.5 shadow-sm motion-press"
+            >
+              <span className="material-symbols-outlined text-[16px]">add</span>
+              <span>{t('task:actions.newTask', 'Tạo công việc')}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Stats row */}
@@ -202,28 +316,37 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
       </div>
 
       {/* Filter Toolbar */}
-      <div className="p-3.5 rounded-2xl border border-outline-variant/40 bg-surface-container-low/30 space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5">
-          {/* Search */}
-          <div className="relative md:col-span-2">
-            <span className="material-symbols-outlined text-[16px] text-outline absolute left-3 top-1/2 -translate-y-1/2">
+      <div className="p-3.5 rounded-2xl border border-outline-variant/40 bg-surface-container-low/30 space-y-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
+          {/* 1. Search */}
+          <div className="relative">
+            <span className="material-symbols-outlined text-[16px] text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
               search
             </span>
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t('task:filters.searchPlaceholder', 'Tìm kiếm theo tiêu đề, mô tả, nhãn...')}
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs focus:ring-2 focus:ring-primary/40"
+              placeholder={t('task:filters.searchPlaceholder', 'Tìm kiếm...')}
+              className="w-full pl-8 pr-7 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs focus:ring-2 focus:ring-primary/40 h-[34px]"
             />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface p-0.5 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-[14px]">close</span>
+              </button>
+            )}
           </div>
 
-          {/* Sprint Filter */}
+          {/* 2. Sprint Filter */}
           <div>
             <select
               value={selectedSprintFilter}
               onChange={(e) => setSelectedSprintFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium"
+              className="w-full px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium h-[34px] cursor-pointer"
             >
               <option value="ALL">{t('task:filters.allSprints', 'Tất cả Sprint')}</option>
               <option value="BACKLOG">{t('task:filters.backlogOnly', 'Backlog (Chưa vào Sprint)')}</option>
@@ -235,12 +358,12 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
             </select>
           </div>
 
-          {/* Status Filter */}
+          {/* 3. Status Filter */}
           <div>
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value as TaskStatus | '')}
-              className="w-full px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium"
+              className="w-full px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium h-[34px] cursor-pointer"
             >
               <option value="">{t('task:filters.allStatuses', 'Tất cả trạng thái')}</option>
               <option value="TODO">{t('task:status.todo', 'Cần làm')}</option>
@@ -251,12 +374,12 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
             </select>
           </div>
 
-          {/* Priority Filter */}
+          {/* 4. Priority Filter */}
           <div>
             <select
               value={selectedPriority}
               onChange={(e) => setSelectedPriority(e.target.value as TaskPriority | '')}
-              className="w-full px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium"
+              className="w-full px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium h-[34px] cursor-pointer"
             >
               <option value="">{t('task:filters.allPriorities', 'Tất cả mức độ')}</option>
               <option value="LOW">{t('task:priority.low', 'Thấp')}</option>
@@ -265,50 +388,44 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
               <option value="URGENT">{t('task:priority.urgent', 'Khẩn cấp')}</option>
             </select>
           </div>
+
+          {/* 5. Assignee Dropdown (with Avatar!) */}
+          <div>
+            <AssigneeFilterDropdown
+              members={members}
+              selectedAssigneeId={selectedAssigneeId}
+              onChange={setSelectedAssigneeId}
+            />
+          </div>
         </div>
 
-        {/* Assignee Filter row */}
-        <div className="flex items-center gap-2 overflow-x-auto pt-1 text-xs">
-          <span className="text-[11px] font-semibold text-outline uppercase tracking-wider shrink-0">
-            {t('task:fields.assignees')}:
-          </span>
-          <button
-            type="button"
-            onClick={() => setSelectedAssigneeId('')}
-            className={`px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${
-              selectedAssigneeId === ''
-                ? 'bg-primary text-on-primary font-semibold shadow-2xs'
-                : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
-            }`}
-          >
-            {t('task:filters.allAssignees', 'Tất cả')}
-          </button>
-          {members.map((m) => {
-            const memberUserId = m.userId || m.id;
-            const isSelected = selectedAssigneeId === memberUserId;
-            return (
-              <button
-                key={memberUserId}
-                type="button"
-                onClick={() => setSelectedAssigneeId(isSelected ? '' : memberUserId)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium transition-colors shrink-0 ${
-                  isSelected
-                    ? 'bg-primary text-on-primary font-semibold shadow-2xs'
-                    : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
-                }`}
-              >
-                <div className="w-4 h-4 rounded-full bg-primary/20 text-[9px] font-bold flex items-center justify-center overflow-hidden">
-                  {m.avatarUrl ? (
-                    <img src={m.avatarUrl} alt={m.fullName} className="w-full h-full object-cover" />
-                  ) : (
-                    m.fullName.charAt(0).toUpperCase()
-                  )}
-                </div>
-                <span>{m.fullName}</span>
-              </button>
-            );
-          })}
-        </div>
+        {/* Active Filters Summary & Reset */}
+        {(Boolean(searchQuery) ||
+          selectedSprintFilter !== 'ALL' ||
+          Boolean(selectedStatus) ||
+          Boolean(selectedPriority) ||
+          Boolean(selectedAssigneeId)) && (
+          <div className="flex items-center justify-between pt-1 border-t border-outline-variant/20 text-[11px] text-outline">
+            <span className="flex items-center gap-1.5 font-medium">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+              <span>{t('task:filters.activeFilters', 'Bộ lọc đang áp dụng')}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setSelectedSprintFilter('ALL');
+                setSelectedStatus('');
+                setSelectedPriority('');
+                setSelectedAssigneeId('');
+              }}
+              className="inline-flex items-center gap-1 text-primary hover:underline font-semibold cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[14px]">filter_alt_off</span>
+              <span>{t('task:filters.resetFilters', 'Xóa bộ lọc')}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Task List / Cards */}
@@ -317,7 +434,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
           <span className="material-symbols-outlined text-[32px] animate-spin text-primary">
             progress_activity
           </span>
-          <span className="text-xs font-medium">Đang tải danh sách công việc...</span>
+          <span className="text-xs font-medium">{t('common:loading', 'Đang tải danh sách công việc...')}</span>
         </div>
       ) : error ? (
         <div className="py-12 text-center text-error space-y-2">
@@ -410,7 +527,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                     {task.totalSubtasks > 0 && (
                       <div
                         className="flex items-center gap-1 text-[11px] font-medium text-on-surface-variant px-2 py-1 rounded-lg bg-surface-container-low"
-                        title="Tiến độ công việc con"
+                        title={t('task:subtask.title', 'Tiến độ công việc con')}
                       >
                         <span className="material-symbols-outlined text-[15px]">checklist</span>
                         <span>
@@ -423,7 +540,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                     {task.dependencyCount > 0 && (
                       <div
                         className="flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300 px-2 py-1 rounded-lg bg-amber-500/10"
-                        title="Số công việc phụ thuộc"
+                        title={t('task:dependency.title', 'Số công việc phụ thuộc')}
                       >
                         <span className="material-symbols-outlined text-[15px]">link</span>
                         <span>{task.dependencyCount}</span>

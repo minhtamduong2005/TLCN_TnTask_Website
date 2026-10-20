@@ -38,6 +38,9 @@
     "allStatuses": "All Statuses",
     "allPriorities": "All Priorities",
     "allAssignees": "All Assignees",
+    "searchMembers": "Search members...",
+    "resetFilters": "Reset filters",
+    "activeFilters": "Active filters applied",
     "searchPlaceholder": "Search by title, description, label..."
   },
   "stats": {
@@ -111,5 +114,27 @@
     "notFound": "Task not found",
     "noTasksFound": "No tasks found matching filter criteria.",
     "noTasksInProject": "Project has no tasks yet. Create the first task now!"
+  },
+  "kanban": {
+    "title": "Real-Time Kanban Board",
+    "subtitle": "Drag and drop task cards across columns to update status instantly for all team members.",
+    "realtimeBadge": "Real-time",
+    "realtimeTooltip": "Real-time synchronization via WebSocket is active",
+    "refreshTooltip": "Refresh data",
+    "dragIndicatorTooltip": "Drag and drop to move column",
+    "sortBy": "Sort by:",
+    "sortDefault": "Default (Newest)",
+    "sortDeadline": "Nearest Deadline",
+    "sortPriority": "Highest Priority",
+    "dropHere": "Drop task here",
+    "emptyColumn": "No tasks in this column",
+    "dragDisabledError": "You do not have permission to move this task (Project Managers or assigned members only)",
+    "cardTitle": "Real-time Interactive Kanban Board",
+    "cardSubtitle": "Drag and drop task cards with instant WebSocket live sync",
+    "openBoard": "Open Kanban Board",
+    "emptyProjectDesc": "The Kanban Board organizes tasks for a specific Project. Create a project first to start using the real-time board.",
+    "loadingBoard": "Loading project Kanban board...",
+    "syncAlert": "Task \"{{title}}\" was synced to \"{{status}}\"",
+    "taskMovedSuccess": "Task status updated successfully"
   }
 }

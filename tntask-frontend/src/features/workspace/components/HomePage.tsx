@@ -14,6 +14,7 @@ import { WorkspaceTaskPage } from '@/features/task/components/WorkspaceTaskPage'
 import { WorkspaceKanbanPage } from '@/features/task/components/WorkspaceKanbanPage';
 import { WorkspaceQuickCreateTaskModal } from '@/features/task/components/WorkspaceQuickCreateTaskModal';
 import { WorkspaceChatHub } from '@/features/chat/components/WorkspaceChatHub';
+import { WorkspaceMeetingHub } from '@/features/meeting/components/WorkspaceMeetingHub';
 
 export const HomePage: React.FC = () => {
   const { t } = useTranslation(['workspace', 'common', 'task', 'project']);
@@ -669,6 +670,12 @@ export const HomePage: React.FC = () => {
                   selectedProjectId={selectedProjectId}
                   onSelectProject={(id) => setSelectedProjectId(id)}
                 />
+              ) : activeNav === 'meetings' ? (
+                <WorkspaceMeetingHub
+                  workspaceId={activeWorkspace?.id || ''}
+                  currentUserId={currentUser?.id}
+                  onSelectProject={(id) => setSelectedProjectId(id)}
+                />
               ) : (
                 <>
                   {/* Under Construction Hero Container */}
@@ -685,9 +692,7 @@ export const HomePage: React.FC = () => {
                     </h1>
 
                     <h2 className="text-xl sm:text-2xl text-on-surface-variant font-medium mt-3">
-                      {activeNav === 'meetings'
-                        ? 'Quản Lý Cuộc Họp & Biên Bản AI'
-                        : 'Dashboard Thống Kê & Tổng Quan Tiến Độ'}
+                      Dashboard Thống Kê & Tổng Quan Tiến Độ
                     </h2>
 
                     <p className="font-body-lg text-body-lg text-outline max-w-2xl mt-4 leading-relaxed font-light">

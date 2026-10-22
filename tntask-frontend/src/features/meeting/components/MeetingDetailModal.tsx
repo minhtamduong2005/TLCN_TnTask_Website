@@ -21,6 +21,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   const [detail, setDetail] = useState<MeetingDetail | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'transcript' | 'ai'>('overview');
   const [suggestions, setSuggestions] = useState<AiMeetingSuggestion[]>([]);
+  const [signalFilter, setSignalFilter] = useState<'ALL' | 'ACTION_ITEM' | 'DECISION' | 'RISK_BLOCKER' | 'REQUIREMENT'>('ALL');
 
   const [isLoading, setIsLoading] = useState(true);
   const [isExtractingAi, setIsExtractingAi] = useState(false);
@@ -30,6 +31,17 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   const [transcriptContent, setTranscriptContent] = useState('');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleInsertSampleTranscript = () => {
+    const sample = `[00:05] PM: Bắt đầu cuộc họp sprint planning cho phân hệ Quản lý Cuộc họp và Meeting Intelligence.
+[02:15] Nam: Chúng ta thống nhất dùng mô hình Modular Monolith và Spring Boot 3.3.4 (DECISION)
+[05:40] Minh: Tôi sẽ hoàn thiện API tạo phòng họp và tích hợp Jitsi Meet trước thứ Sáu (ACTION_ITEM)
+[08:20] Lan: Cần bổ sung thêm bộ lọc theo 4 trạng thái cuộc họp trên giao diện Hub (REQUIREMENT)
+[10:30] Tuấn: WebSocket đang bị timeout nếu người dùng để tab chạy ngầm quá 15 phút (BLOCKER)
+[14:10] PM: Nếu tài khoản Cloudinary hết hạn mức thì tính năng upload avatar có thể bị gián đoạn (RISK)
+[18:00] Nam: Tôi sẽ phối hợp cùng Minh viết Unit Test cho MeetingService và MeetingController (ACTION_ITEM)`;
+    setTranscriptContent(sample);
+  };
 
   const fetchMeetingData = async () => {
     if (!meetingId) return;
@@ -390,15 +402,26 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleSaveTranscript}
-                      disabled={isSavingTranscript}
-                      className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
-                    >
-                      <span className="material-symbols-outlined text-[16px]">save</span>
-                      <span>{isSavingTranscript ? 'Đang lưu...' : 'Lưu biên bản'}</span>
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleInsertSampleTranscript}
+                        className="px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-medium flex items-center gap-1.5 transition-colors motion-press border border-outline-variant/30"
+                      >
+                        <span className="material-symbols-outlined text-[16px] text-primary">auto_fix_high</span>
+                        <span>Mẫu thoại demo</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleSaveTranscript}
+                        disabled={isSavingTranscript}
+                        className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">save</span>
+                        <span>{isSavingTranscript ? 'Đang lưu...' : 'Lưu biên bản'}</span>
+                      </button>
+                    </div>
                   </div>
 
                   <textarea
@@ -461,7 +484,43 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                     </div>
                   ) : (
                     <div className="flex flex-col gap-3">
-                      {suggestions.map((item) => {
+                      {/* Signal Filter Chips */}
+                      <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-surface-container border border-outline-variant/20 overflow-x-auto">
+                        {[
+                          { id: 'ALL', label: 'Tất cả', count: suggestions.length },
+                          { id: 'ACTION_ITEM', label: 'Việc cần làm', count: suggestions.filter((s) => s.type === 'ACTION_ITEM').length },
+                          { id: 'DECISION', label: 'Quyết định', count: suggestions.filter((s) => s.type === 'DECISION').length },
+                          { id: 'RISK_BLOCKER', label: 'Rủi ro & Điểm nghẽn', count: suggestions.filter((s) => s.type === 'BLOCKER' || s.type === 'RISK' || s.type === 'DEPENDENCY').length },
+                          { id: 'REQUIREMENT', label: 'Yêu cầu mới', count: suggestions.filter((s) => s.type === 'REQUIREMENT').length },
+                        ].map((chip) => (
+                          <button
+                            key={chip.id}
+                            type="button"
+                            onClick={() => setSignalFilter(chip.id as any)}
+                            className={`px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                              signalFilter === chip.id
+                                ? 'bg-surface text-primary shadow-xs font-bold'
+                                : 'text-on-surface-variant hover:text-on-surface'
+                            }`}
+                          >
+                            <span>{chip.label}</span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-surface-container-high">
+                              {chip.count}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+
+                      {suggestions
+                        .filter((s) => {
+                          if (signalFilter === 'ALL') return true;
+                          if (signalFilter === 'ACTION_ITEM') return s.type === 'ACTION_ITEM';
+                          if (signalFilter === 'DECISION') return s.type === 'DECISION';
+                          if (signalFilter === 'RISK_BLOCKER') return s.type === 'BLOCKER' || s.type === 'RISK' || s.type === 'DEPENDENCY';
+                          if (signalFilter === 'REQUIREMENT') return s.type === 'REQUIREMENT';
+                          return true;
+                        })
+                        .map((item) => {
                         const badge = getSignalBadge(item.type);
                         const isAccepted = item.status === 'ACCEPTED';
                         const isRejected = item.status === 'REJECTED';
@@ -518,7 +577,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                                   Bỏ qua
                                 </button>
 
-                                {item.type === 'ACTION_ITEM' && (
+                                {(item.type === 'ACTION_ITEM' || item.type === 'REQUIREMENT' || item.type === 'BLOCKER' || item.type === 'RISK') && (
                                   <button
                                     type="button"
                                     onClick={() => handleConvertToTask(item)}

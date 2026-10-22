@@ -54,6 +54,10 @@ export const authApi = {
     otherStorage.removeItem(TOKEN_KEY);
     otherStorage.removeItem(REFRESH_TOKEN_KEY);
     otherStorage.removeItem(USER_KEY);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('tntask_auth_changed'));
+    }
   },
 
   getStoredUser(): UserResponse | null {
@@ -80,6 +84,10 @@ export const authApi = {
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(REFRESH_TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('tntask_auth_changed'));
+    }
   },
 
   isAuthenticated(): boolean {

@@ -65,6 +65,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   useEffect(() => {
     refreshWorkspaces();
+
+    const handleAuthChange = () => {
+      refreshWorkspaces();
+    };
+    window.addEventListener('tntask_auth_changed', handleAuthChange);
+    return () => window.removeEventListener('tntask_auth_changed', handleAuthChange);
   }, [refreshWorkspaces]);
 
   const setActiveWorkspaceId = useCallback((id: string) => {

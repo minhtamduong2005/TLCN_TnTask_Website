@@ -422,6 +422,23 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
         </div>
       )}
 
+      {/* Error Banner */}
+      {error && (
+        <div className="flex items-center justify-between p-3.5 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-medium animate-fade-in shadow-sm">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px]">error</span>
+            <span>{error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="hover:opacity-75 transition-opacity"
+          >
+            <span className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      )}
+
       {/* Action bar: Live Indicator & Project Actions */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-2">
@@ -439,10 +456,13 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
           <button
             type="button"
             onClick={fetchTasksAndSprints}
+            disabled={isLoading}
             title={t('task:kanban.refreshTooltip', 'Làm mới dữ liệu')}
-            className="p-2 rounded-xl border border-outline-variant hover:bg-surface-container text-on-surface transition-colors motion-press"
+            className="p-2 rounded-xl border border-outline-variant hover:bg-surface-container text-on-surface transition-colors motion-press disabled:opacity-50"
           >
-            <span className="material-symbols-outlined text-[18px]">refresh</span>
+            <span className={`material-symbols-outlined text-[18px] ${isLoading ? 'animate-spin' : ''}`}>
+              refresh
+            </span>
           </button>
 
           {!isArchived && (

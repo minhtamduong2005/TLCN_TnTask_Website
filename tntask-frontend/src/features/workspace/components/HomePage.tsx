@@ -17,7 +17,7 @@ import { WorkspaceQuickCreateTaskModal } from '@/features/task/components/Worksp
 export const HomePage: React.FC = () => {
   const { t } = useTranslation(['workspace', 'common', 'task', 'project']);
   const navigate = useNavigate();
-  const { activeWorkspace, workspaces, isLoading: isLoadingWorkspaces, isManager, isOwner } = useWorkspace();
+  const { activeWorkspace, workspaces, isLoading: isLoadingWorkspaces, isManager, isOwner, refreshWorkspaces } = useWorkspace();
   const [isCreateWsModalOpen, setIsCreateWsModalOpen] = useState(false);
   const [isQuickCreateTaskOpen, setIsQuickCreateTaskOpen] = useState(false);
 
@@ -31,9 +31,10 @@ export const HomePage: React.FC = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
-  // Refresh current user from backend if token exists
+  // Refresh current user & workspaces from backend if token exists
   useEffect(() => {
     if (authApi.isAuthenticated()) {
+      refreshWorkspaces();
       authApi.getCurrentUser()
         .then((user) => setCurrentUser(user))
         .catch(() => {
@@ -42,7 +43,7 @@ export const HomePage: React.FC = () => {
           setCurrentUser(null);
         });
     }
-  }, []);
+  }, [refreshWorkspaces]);
 
   const handleLogout = () => {
     authApi.clearAuthSession();

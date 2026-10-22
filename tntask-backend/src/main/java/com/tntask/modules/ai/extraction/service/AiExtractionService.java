@@ -1,0 +1,18 @@
+package com.tntask.modules.ai.extraction.service;
+
+import com.tntask.modules.ai.suggestion.dto.AiSuggestionResponse;
+import com.tntask.modules.task.dto.TaskDetailResponse;
+
+import java.util.List;
+import java.util.UUID;
+
+public interface AiExtractionService {
+
+    List<AiSuggestionResponse> extractActionItemsFromMessage(UUID messageId, UUID currentUserId);
+
+    List<AiSuggestionResponse> getSuggestionsForMessage(UUID messageId, UUID currentUserId);
+
+    TaskDetailResponse convertSuggestionToTask(UUID suggestionId, UUID currentUserId);
+
+    AiSuggestionResponse rejectSuggestion(UUID suggestionId, UUID currentUserId);
+}

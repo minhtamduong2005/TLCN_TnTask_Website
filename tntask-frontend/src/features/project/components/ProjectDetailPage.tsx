@@ -6,13 +6,14 @@ import { AddProjectMemberModal } from './AddProjectMemberModal';
 import { SprintManagementView } from '@/features/sprint/components/SprintManagementView';
 import { TaskManagementView } from '@/features/task/components/TaskManagementView';
 import { KanbanBoardView } from '@/features/task/components/KanbanBoardView';
+import { ProjectChatView } from '@/features/chat/components/ProjectChatView';
 import { authApi } from '@/features/auth/api/authApi';
 
 interface ProjectDetailPageProps {
   projectId: string;
   workspaceId: string;
   isWorkspaceOwner: boolean;
-  initialTab?: 'overview' | 'kanban' | 'tasks' | 'sprints' | 'members' | 'settings';
+  initialTab?: 'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'members' | 'settings';
   onBack: () => void;
   onProjectUpdated?: () => void;
   onProjectDeleted?: () => void;
@@ -30,7 +31,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const { t } = useTranslation(['project', 'common', 'sprint', 'task']);
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'kanban' | 'tasks' | 'sprints' | 'members' | 'settings'>(initialTab || 'overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'members' | 'settings'>(initialTab || 'overview');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const currentUser = authApi.getStoredUser();
@@ -380,6 +381,19 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
         <button
           type="button"
+          onClick={() => setActiveTab('chat')}
+          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
+            activeTab === 'chat'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px]">chat_bubble</span>
+          <span>{t('common:nav.notesAndChat', 'Trò chuyện')}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('members')}
           className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
             activeTab === 'members'
@@ -645,6 +659,20 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           isArchived={isArchived}
           members={project.members}
           currentUserId={currentUser?.id}
+        />
+      )}
+
+      {/* Tab: CHAT & COLLABORATION (FR-CHAT-01 -> FR-CHAT-06) */}
+      {activeTab === 'chat' && (
+        <ProjectChatView
+          projectId={projectId}
+          projectName={project.name}
+          members={project.members.map((m) => ({
+            id: m.userId,
+            fullName: m.fullName,
+            email: m.email,
+            avatarUrl: m.avatarUrl,
+          }))}
         />
       )}
 

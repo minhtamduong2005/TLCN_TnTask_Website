@@ -18,6 +18,16 @@ public interface CloudinaryService {
     String uploadAvatar(MultipartFile file, UUID userId);
 
     /**
+     * Tải tệp lên Cloudinary vào thư mục chỉ định.
+     * Hỗ trợ đa dạng loại tệp (ảnh, tài liệu PDF, DOC, ZIP...).
+     *
+     * @param file   tệp cần tải lên
+     * @param folder thư mục lưu trữ trên Cloudinary (vd: tntask/chat/{projectId})
+     * @return URL HTTPS an toàn của tệp trên Cloudinary (hoặc URL local nếu chưa cấu hình Cloudinary)
+     */
+    String uploadFile(MultipartFile file, String folder);
+
+    /**
      * Xóa ảnh khỏi Cloudinary (hoặc ổ đĩa cục bộ nếu là file local).
      *
      * @param imageUrl đường dẫn ảnh cần xóa

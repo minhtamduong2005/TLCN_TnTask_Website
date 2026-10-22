@@ -1,0 +1,37 @@
+{
+  "title": "Chat & Collaboration",
+  "projectChat": "Project Chat Room",
+  "taskDiscussion": "Task Discussion",
+  "realtime": "Realtime",
+  "connecting": "Connecting...",
+  "empty": {
+    "title": "No messages yet",
+    "description": "Start the first discussion with your team to coordinate and track progress!"
+  },
+  "input": {
+    "placeholder": "Type a message... (Type @ to mention teammates)",
+    "send": "Send",
+    "uploading": "Uploading file..."
+  },
+  "thread": {
+    "title": "Thread Replies",
+    "replyCount": "{{count}} replies",
+    "replyBtn": "Reply",
+    "replyPlaceholder": "Reply to this message..."
+  },
+  "ai": {
+    "extractBtn": "AI Extract",
+    "extracting": "Analyzing...",
+    "detectedCount": "AI detected action items ({{count}})",
+    "createTask": "Create Task",
+    "created": "Task Created",
+    "dismiss": "Dismiss",
+    "dismissed": "Dismissed",
+    "suggestedDeadline": "Suggested deadline: {{deadline}}"
+  },
+  "attachment": {
+    "download": "Download",
+    "preview": "Preview",
+    "fileSize": "{{size}} MB"
+  }
+}

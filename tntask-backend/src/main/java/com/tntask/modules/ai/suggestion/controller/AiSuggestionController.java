@@ -1,0 +1,72 @@
+package com.tntask.modules.ai.suggestion.controller;
+
+import com.tntask.common.base.BaseResponse;
+import com.tntask.common.security.UserPrincipal;
+import com.tntask.modules.ai.extraction.service.AiExtractionService;
+import com.tntask.modules.ai.suggestion.dto.AiSuggestionResponse;
+import com.tntask.modules.task.dto.TaskDetailResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequiredArgsConstructor
+@Tag(name = "AI Copilot & Extraction", description = "Các API trích xuất công việc tự động từ Chat / Họp và chuyển đổi thành Task (SRS Mục 3.9, FR-CHAT-06)")
+public class AiSuggestionController {
+
+    private final AiExtractionService aiExtractionService;
+
+    @PostMapping("/chat/messages/{messageId}/extract-tasks")
+    @Operation(summary = "Trích xuất công việc từ tin nhắn Chat bằng AI", description = "Phân tích ngữ cảnh tin nhắn và tạo các bản ghi AiSuggestion loại ACTION_ITEM")
+    public ResponseEntity<BaseResponse<List<AiSuggestionResponse>>> extractTasksFromMessage(
+            @PathVariable UUID messageId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        List<AiSuggestionResponse> responses = aiExtractionService.extractActionItemsFromMessage(
+                messageId, currentUser.getId()
+        );
+        return ResponseEntity.ok(BaseResponse.ok(responses));
+    }
+
+    @GetMapping("/chat/messages/{messageId}/suggestions")
+    @Operation(summary = "Lấy danh sách các gợi ý AI đã trích xuất từ tin nhắn")
+    public ResponseEntity<BaseResponse<List<AiSuggestionResponse>>> getSuggestionsForMessage(
+            @PathVariable UUID messageId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        List<AiSuggestionResponse> responses = aiExtractionService.getSuggestionsForMessage(
+                messageId, currentUser.getId()
+        );
+        return ResponseEntity.ok(BaseResponse.ok(responses));
+    }
+
+    @PostMapping("/ai-suggestions/{id}/convert-to-task")
+    @Operation(summary = "Phê duyệt gợi ý AI và tạo Task mới trong Dự án", description = "Chuyển trạng thái sang ACCEPTED và ghi nhận liên kết truy vết ai_trace_link")
+    public ResponseEntity<BaseResponse<TaskDetailResponse>> convertToTask(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        TaskDetailResponse taskDetail = aiExtractionService.convertSuggestionToTask(
+                id, currentUser.getId()
+        );
+        return ResponseEntity.ok(BaseResponse.ok(taskDetail));
+    }
+
+    @PatchMapping("/ai-suggestions/{id}/reject")
+    @Operation(summary = "Từ chối gợi ý AI")
+    public ResponseEntity<BaseResponse<AiSuggestionResponse>> rejectSuggestion(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        AiSuggestionResponse response = aiExtractionService.rejectSuggestion(
+                id, currentUser.getId()
+        );
+        return ResponseEntity.ok(BaseResponse.ok(response));
+    }
+}

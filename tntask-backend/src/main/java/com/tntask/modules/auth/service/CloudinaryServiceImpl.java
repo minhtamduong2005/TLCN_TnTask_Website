@@ -85,6 +85,68 @@ public class CloudinaryServiceImpl implements CloudinaryService {
     }
 
     @Override
+    public String uploadFile(MultipartFile file, String folder) {
+        if (file == null || file.isEmpty()) {
+            throw new AppException("Vui lòng chọn tệp để tải lên");
+        }
+
+        if (file.getSize() > 25 * 1024 * 1024) {
+            throw new AppException("Kích thước tệp không được vượt quá 25MB");
+        }
+
+        if (isConfigured()) {
+            try {
+                String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file";
+                String baseName = originalFilename.contains(".")
+                        ? originalFilename.substring(0, originalFilename.lastIndexOf('.'))
+                        : originalFilename;
+                baseName = baseName.replaceAll("[^a-zA-Z0-9_-]", "_");
+                String publicId = baseName + "_" + System.currentTimeMillis();
+
+                Map<?, ?> uploadResult = cloudinary.uploader().upload(file.getBytes(), ObjectUtils.asMap(
+                        "folder", folder,
+                        "public_id", publicId,
+                        "resource_type", "auto",
+                        "overwrite", true
+                ));
+
+                String secureUrl = (String) uploadResult.get("secure_url");
+                log.info("[Cloudinary] Tải tệp thành công lên Cloudinary: folder={}, URL={}", folder, secureUrl);
+                return secureUrl;
+            } catch (IOException e) {
+                log.error("[Cloudinary] Lỗi khi upload tệp lên Cloudinary: {}", e.getMessage());
+                return uploadLocallyToFolder(file, folder);
+            }
+        }
+
+        log.warn("[Cloudinary] Chưa cấu hình Cloudinary. Lưu tệp cục bộ vào: {}", folder);
+        return uploadLocallyToFolder(file, folder);
+    }
+
+    private String uploadLocallyToFolder(MultipartFile file, String folder) {
+        String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "attachment";
+        String extension = "";
+        int extIndex = originalFilename.lastIndexOf('.');
+        if (extIndex > 0) {
+            extension = originalFilename.substring(extIndex);
+        }
+
+        String storedFilename = UUID.randomUUID() + extension;
+        Path targetDir = Paths.get(uploadDir, folder).toAbsolutePath().normalize();
+
+        try {
+            Files.createDirectories(targetDir);
+            Path targetPath = targetDir.resolve(storedFilename);
+            Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
+
+            return "/" + uploadDir + "/" + folder + "/" + storedFilename;
+        } catch (IOException e) {
+            log.error("Lỗi khi lưu tệp vào local storage: {}", e.getMessage(), e);
+            throw new AppException("Lỗi khi lưu trữ tệp tin trên máy chủ");
+        }
+    }
+
+    @Override
     public void deleteImage(String imageUrl) {
         if (imageUrl == null || imageUrl.isBlank()) return;
 
@@ -146,11 +208,15 @@ public class CloudinaryServiceImpl implements CloudinaryService {
     }
 
     private String extractPublicId(String imageUrl) {
-        // Ví dụ: https://res.cloudinary.com/demo/image/upload/v12345/tntask/avatars/avatar_xyz.jpg
-        int folderIndex = imageUrl.indexOf("tntask/avatars/");
+        // Match bất kỳ folder nào bắt đầu bằng "tntask/"
+        // Ví dụ:
+        //   https://res.cloudinary.com/demo/image/upload/v123/tntask/avatars/avatar_xyz.jpg
+        //   https://res.cloudinary.com/demo/raw/upload/v123/tntask/chat/projectId/file_123.pdf
+        int folderIndex = imageUrl.indexOf("tntask/");
         if (folderIndex == -1) return null;
 
         String sub = imageUrl.substring(folderIndex);
+        // Xóa bỏ phần extension (ánh xạ đến public_id không chứa extension)
         int dotIndex = sub.lastIndexOf('.');
         if (dotIndex != -1) {
             return sub.substring(0, dotIndex);

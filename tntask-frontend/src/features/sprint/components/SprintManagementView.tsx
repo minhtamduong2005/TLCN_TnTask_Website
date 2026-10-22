@@ -564,7 +564,7 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
           isOpen={!!selectedTaskId}
           onClose={() => setSelectedTaskId(null)}
           isPM={isPM}
-          currentUserId={currentUserId || authApi.getCurrentUser()?.id || ''}
+          currentUserId={currentUserId || authApi.getStoredUser()?.id || ''}
           isArchived={isArchived}
           sprints={sprints.map((s) => ({ id: s.id, name: s.name, status: s.status }))}
           members={members.map((m) => ({

@@ -4,10 +4,10 @@ import path from 'path';
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
   define: {
     global: 'window',
   },
+  plugins: [react()],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
@@ -25,6 +25,11 @@ export default defineConfig({
         target: 'http://localhost:8080/api/v1',
         changeOrigin: true,
         ws: true,
+        rewrite: (path) => '/api/v1' + path,
+      },
+      '/uploads': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
       },
     },
   },

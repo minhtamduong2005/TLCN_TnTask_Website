@@ -69,4 +69,28 @@ public class AiSuggestionController {
         );
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
+
+    @PostMapping("/meetings/{meetingId}/extract-signals")
+    @Operation(summary = "Kích hoạt Meeting Intelligence trích xuất 6 nhóm tín hiệu từ Transcript (SRS Mục 3.9.3, FR-AI-06 -> FR-AI-09)", description = "Phân tích biên bản cuộc họp và trích xuất Action Item, Decision, Requirement, Blocker, Dependency, Risk kèm mốc thời gian")
+    public ResponseEntity<BaseResponse<List<AiSuggestionResponse>>> extractSignalsFromMeeting(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        List<AiSuggestionResponse> responses = aiExtractionService.extractSignalsFromMeeting(
+                meetingId, currentUser.getId()
+        );
+        return ResponseEntity.ok(BaseResponse.ok("Trích xuất tín hiệu cuộc họp thành công", responses));
+    }
+
+    @GetMapping("/meetings/{meetingId}/suggestions")
+    @Operation(summary = "Lấy danh sách các đề xuất AI đã trích xuất từ cuộc họp (FR-AI-10)")
+    public ResponseEntity<BaseResponse<List<AiSuggestionResponse>>> getSuggestionsForMeeting(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        List<AiSuggestionResponse> responses = aiExtractionService.getSuggestionsForMeeting(
+                meetingId, currentUser.getId()
+        );
+        return ResponseEntity.ok(BaseResponse.ok(responses));
+    }
 }

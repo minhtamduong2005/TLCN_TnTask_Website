@@ -13,6 +13,11 @@ import com.tntask.modules.chat.repository.ChatMessageRepository;
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectStatus;
 import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.meeting.entity.Meeting;
+import com.tntask.modules.meeting.entity.MeetingTranscript;
+import com.tntask.modules.meeting.entity.TranscriptStatus;
+import com.tntask.modules.meeting.repository.MeetingRepository;
+import com.tntask.modules.meeting.repository.MeetingTranscriptRepository;
 import com.tntask.modules.task.dto.TaskDetailResponse;
 import com.tntask.modules.task.entity.TaskPriority;
 import com.tntask.modules.task.entity.TaskStatus;
@@ -42,6 +47,12 @@ class AiExtractionServiceTest {
 
     @Mock
     private ChatMessageRepository chatMessageRepository;
+
+    @Mock
+    private MeetingRepository meetingRepository;
+
+    @Mock
+    private MeetingTranscriptRepository meetingTranscriptRepository;
 
     @Mock
     private AiSuggestionRepository aiSuggestionRepository;
@@ -173,5 +184,115 @@ class AiExtractionServiceTest {
 
         assertNotNull(response);
         assertEquals("REJECTED", response.getStatus());
+    }
+
+    @Test
+    @DisplayName("Trích xuất 6 nhóm tín hiệu từ Meeting Transcript thành công (FR-AI-06 -> FR-AI-09)")
+    void testExtractSignalsFromMeeting_Success() {
+        UUID meetingId = UUID.randomUUID();
+        Meeting meeting = Meeting.builder()
+                .project(testProject)
+                .organizer(testUser)
+                .title("Họp Kiến trúc Hệ thống")
+                .build();
+        meeting.setId(meetingId);
+
+        MeetingTranscript transcript = MeetingTranscript.builder()
+                .meeting(meeting)
+                .content("""
+                        [00:10] PM: Bắt đầu cuộc họp kiến trúc sprint 3
+                        [02:30] Nam: Chúng ta thống nhất chọn mô hình Monolith Modular (DECISION)
+                        [05:45] Minh: Cần hoàn thành API Meeting trước thứ Sáu (ACTION_ITEM)
+                        [10:15] Lan: Thư viện WebSocket đang bị lỗi handshake kết nối (BLOCKER)
+                        [14:00] PM: Cảnh báo rủi ro quota của dịch vụ bên ngoài (RISK)
+                        [18:20] Hoà: Phụ thuộc vào phân hệ Auth cần xong trước (DEPENDENCY)
+                        [22:00] Khách: Yêu cầu bổ sung xuất file Excel (REQUIREMENT)
+                        """)
+                .processingStatus(TranscriptStatus.PROCESSING)
+                .build();
+        transcript.setId(UUID.randomUUID());
+
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        when(meetingTranscriptRepository.findByMeetingId(meetingId)).thenReturn(Optional.of(transcript));
+        when(aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(transcript.getId()))
+                .thenReturn(Collections.emptyList());
+        when(aiSuggestionRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<AiSuggestionResponse> responses = aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
+
+        assertNotNull(responses);
+        assertFalse(responses.isEmpty());
+        assertTrue(responses.size() >= 6);
+
+        // Kiểm tra nhận diện đúng các loại tín hiệu nghiệp vụ
+        assertTrue(responses.stream().anyMatch(r -> "DECISION".equals(r.getType())));
+        assertTrue(responses.stream().anyMatch(r -> "ACTION_ITEM".equals(r.getType())));
+        assertTrue(responses.stream().anyMatch(r -> "BLOCKER".equals(r.getType())));
+        assertTrue(responses.stream().anyMatch(r -> "RISK".equals(r.getType())));
+        assertTrue(responses.stream().anyMatch(r -> "DEPENDENCY".equals(r.getType())));
+        assertTrue(responses.stream().anyMatch(r -> "REQUIREMENT".equals(r.getType())));
+
+        // Kiểm tra mốc thời gian timestamp
+        assertTrue(responses.stream().allMatch(r -> r.getSourceReference() != null && r.getSourceReference().startsWith("[")));
+        assertEquals("MEETING", responses.get(0).getSource());
+    }
+
+    @Test
+    @DisplayName("Chuyển đổi gợi ý AI từ Meeting thành Task chính thức kèm liên kết Traceability (Human-in-the-loop, BR-AI-01, BR-AI-06)")
+    void testConvertSuggestionToTask_FromMeeting_Success() {
+        UUID suggestionId = UUID.randomUUID();
+        UUID transcriptId = UUID.randomUUID();
+        UUID createdTaskId = UUID.randomUUID();
+
+        Meeting meeting = Meeting.builder()
+                .project(testProject)
+                .organizer(testUser)
+                .title("Sprint Planning")
+                .build();
+        meeting.setId(UUID.randomUUID());
+
+        MeetingTranscript transcript = MeetingTranscript.builder()
+                .meeting(meeting)
+                .content("Transcript content")
+                .build();
+        transcript.setId(transcriptId);
+
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId)
+                .meetingTranscriptId(transcriptId)
+                .type("ACTION_ITEM")
+                .title("Hoàn thiện API Meeting")
+                .description("Minh làm xong API trong hôm nay")
+                .source("MEETING")
+                .sourceReference("[05:45] Minh: Cần hoàn thành API")
+                .status("PENDING")
+                .build();
+
+        TaskDetailResponse taskResponse = TaskDetailResponse.builder()
+                .id(createdTaskId)
+                .projectId(projectId)
+                .title("Hoàn thiện API Meeting")
+                .status("TODO")
+                .priority("MEDIUM")
+                .build();
+
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(meetingTranscriptRepository.findById(transcriptId)).thenReturn(Optional.of(transcript));
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        when(taskService.createTask(eq(projectId), eq(userId), any())).thenReturn(taskResponse);
+        when(aiSuggestionRepository.save(any())).thenReturn(suggestion);
+        when(aiTraceLinkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        TaskDetailResponse result = aiExtractionService.convertSuggestionToTask(suggestionId, userId);
+
+        assertNotNull(result);
+        assertEquals(createdTaskId, result.getId());
+        assertEquals("ACCEPTED", suggestion.getStatus());
+        assertEquals(createdTaskId, suggestion.getRelatedTaskId());
+
+        verify(aiTraceLinkRepository).save(argThat(link ->
+                "MEETING".equals(link.getSourceType()) &&
+                link.getSourceReference().contains("[05:45]")
+        ));
     }
 }

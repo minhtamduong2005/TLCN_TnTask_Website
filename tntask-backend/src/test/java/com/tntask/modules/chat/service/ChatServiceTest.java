@@ -243,6 +243,11 @@ class ChatServiceTest {
         doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
         when(cloudinaryService.uploadFile(any(), eq("tntask/chat/" + projectId)))
                 .thenReturn("https://res.cloudinary.com/tntask/image/upload/v123/report.pdf");
+        when(fileAttachmentRepository.save(any())).thenAnswer(inv -> {
+            com.tntask.modules.chat.entity.FileAttachment att = inv.getArgument(0);
+            att.setId(UUID.randomUUID());
+            return att;
+        });
 
         com.tntask.modules.chat.dto.FileAttachmentResponse response = chatService.uploadChatAttachment(projectId, userId, mockFile);
 

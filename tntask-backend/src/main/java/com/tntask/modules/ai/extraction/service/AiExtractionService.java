@@ -15,4 +15,8 @@ public interface AiExtractionService {
     TaskDetailResponse convertSuggestionToTask(UUID suggestionId, UUID currentUserId);
 
     AiSuggestionResponse rejectSuggestion(UUID suggestionId, UUID currentUserId);
+
+    List<AiSuggestionResponse> extractSignalsFromMeeting(UUID meetingId, UUID currentUserId);
+
+    List<AiSuggestionResponse> getSuggestionsForMeeting(UUID meetingId, UUID currentUserId);
 }

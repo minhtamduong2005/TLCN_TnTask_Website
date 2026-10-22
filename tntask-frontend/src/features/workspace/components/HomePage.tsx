@@ -210,16 +210,19 @@ export const HomePage: React.FC = () => {
 
               <button
                 type="button"
-                disabled
-                title="Tính năng đang được phát triển"
-                className="w-full flex items-center justify-between px-space-sm py-2 rounded text-outline/60 cursor-not-allowed select-none opacity-60 text-left"
+                onClick={() => handleNavSelect('meetings')}
+                className={`w-full flex items-center justify-between px-space-sm py-2 rounded text-left transition-colors motion-press ${
+                  activeNav === 'meetings'
+                    ? 'bg-primary/10 text-primary font-medium shadow-2xs'
+                    : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
               >
                 <div className="flex items-center gap-space-sm">
-                  <span className="material-symbols-outlined text-[18px]">calendar_today</span>
-                  <span className="font-body-sm text-body-sm">{t('common:nav.meetings', 'Meetings')}</span>
+                  <span className="material-symbols-outlined text-[18px]">video_chat</span>
+                  <span className="font-body-sm text-body-sm">{t('common:nav.meetings', 'Cuộc họp')}</span>
                 </div>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-container text-outline font-normal">
-                  Đang phát triển
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
+                  Mới
                 </span>
               </button>
 

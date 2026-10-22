@@ -1,0 +1,374 @@
+import React, { useState, useEffect } from 'react';
+import { authApi } from '@/features/auth/api/authApi';
+import { ProjectMember } from '@/features/project/types';
+import { meetingApi } from '../api/meetingApi';
+import { MeetingItem } from '../types/meeting.types';
+import { CreateMeetingModal } from './CreateMeetingModal';
+import { MeetingRoomModal } from './MeetingRoomModal';
+import { MeetingDetailModal } from './MeetingDetailModal';
+
+interface ProjectMeetingTabProps {
+  projectId: string;
+  projectName: string;
+  workspaceId: string;
+  isPM: boolean;
+  members: ProjectMember[];
+}
+
+export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
+  projectId,
+  projectName,
+  workspaceId,
+  isPM,
+  members,
+}) => {
+  const currentUser = authApi.getStoredUser();
+
+  const [meetings, setMeetings] = useState<MeetingItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Filters
+  const [activeFilter, setActiveFilter] = useState<'ALL' | 'ONGOING' | 'SCHEDULED' | 'ENDED'>('ALL');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Modals state
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [activeRoomMeeting, setActiveRoomMeeting] = useState<MeetingItem | null>(null);
+  const [selectedDetailMeetingId, setSelectedDetailMeetingId] = useState<string | null>(null);
+
+  const fetchMeetings = async () => {
+    if (!projectId) return;
+    try {
+      setIsLoading(true);
+      setError(null);
+      const data = await meetingApi.getProjectMeetings(projectId);
+      setMeetings(data);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách cuộc họp dự án');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchMeetings();
+  }, [projectId]);
+
+  // Lọc cuộc họp
+  const filteredMeetings = meetings.filter((m) => {
+    // Filter theo tab
+    if (activeFilter !== 'ALL' && m.status !== activeFilter) {
+      return false;
+    }
+    // Filter theo search
+    if (searchQuery.trim() && !m.title.toLowerCase().includes(searchQuery.toLowerCase())) {
+      return false;
+    }
+    return true;
+  });
+
+  const handleStartInstantMeeting = async () => {
+    try {
+      const now = new Date();
+      const title = `Họp nhanh: ${projectName} - ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
+      const allMemberUserIds = members.map((m) => m.userId);
+
+      const created = await meetingApi.createMeeting(projectId, {
+        title,
+        scheduledTime: now.toISOString(),
+        invitedUserIds: allMemberUserIds,
+      });
+
+      fetchMeetings();
+      setActiveRoomMeeting(created);
+    } catch (err: any) {
+      alert(err?.response?.data?.message || err?.message || 'Không thể tạo cuộc họp nhanh');
+    }
+  };
+
+  const handleDeleteMeeting = async (meetingId: string, title: string) => {
+    if (!window.confirm(`Bạn có chắc chắn muốn hủy cuộc họp "${title}"?`)) {
+      return;
+    }
+    try {
+      await meetingApi.cancelMeeting(meetingId);
+      fetchMeetings();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || err?.message || 'Lỗi khi hủy cuộc họp');
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-6 animate-fade-in">
+      {/* Top Header Card */}
+      <div className="p-6 rounded-3xl bg-surface border border-outline-variant/30 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
+        <div className="flex items-start gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[28px]">video_chat</span>
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-on-surface">Cuộc họp dự án & Biên bản AI</h2>
+            <p className="text-xs text-on-surface-variant mt-0.5">
+              Họp trực tuyến âm thanh/hình ảnh chuẩn HD (Jitsi), tự động trích xuất Action Items, Quyết định và tạo Task vào Kanban.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap self-start md:self-auto">
+          <button
+            type="button"
+            onClick={handleStartInstantMeeting}
+            className="px-4 py-2 rounded-2xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-semibold text-xs flex items-center gap-2 border border-outline-variant/40 transition-colors shadow-2xs motion-press"
+          >
+            <span className="material-symbols-outlined text-[18px] text-rose-500">bolt</span>
+            <span>Họp nhanh tức thì</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsCreateModalOpen(true)}
+            className="px-4 py-2 rounded-2xl bg-primary hover:bg-primary/90 text-on-primary font-semibold text-xs flex items-center gap-2 shadow-xs transition-colors motion-press"
+          >
+            <span className="material-symbols-outlined text-[18px]">add</span>
+            <span>Lên lịch cuộc họp</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Filter & Search Bar */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        {/* Status Filter Buttons */}
+        <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-surface-container border border-outline-variant/20 overflow-x-auto">
+          {[
+            { id: 'ALL', label: 'Tất cả', count: meetings.length },
+            { id: 'ONGOING', label: 'Đang họp', count: meetings.filter((m) => m.status === 'ONGOING').length },
+            { id: 'SCHEDULED', label: 'Sắp diễn ra', count: meetings.filter((m) => m.status === 'SCHEDULED').length },
+            { id: 'ENDED', label: 'Đã kết thúc', count: meetings.filter((m) => m.status === 'ENDED').length },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveFilter(tab.id as any)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                activeFilter === tab.id
+                  ? 'bg-surface text-primary shadow-xs font-bold'
+                  : 'text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                  activeFilter === tab.id ? 'bg-primary/10 text-primary' : 'bg-surface-container-high'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          ))}
+        </div>
+
+        {/* Search */}
+        <div className="relative min-w-[240px]">
+          <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-on-surface-variant">
+            search
+          </span>
+          <input
+            type="text"
+            placeholder="Tìm theo tên cuộc họp..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full pl-9 pr-3 py-1.5 rounded-2xl bg-surface border border-outline-variant/30 text-xs text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary transition-colors"
+          />
+        </div>
+      </div>
+
+      {/* Error state */}
+      {error && (
+        <div className="p-4 rounded-2xl bg-error/10 border border-error/20 text-error text-xs flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px]">error</span>
+            <span>{error}</span>
+          </div>
+          <button type="button" onClick={fetchMeetings} className="underline font-semibold hover:opacity-80">
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {/* Loading state */}
+      {isLoading ? (
+        <div className="py-16 flex flex-col items-center justify-center gap-3 text-on-surface-variant">
+          <span className="material-symbols-outlined text-[32px] animate-spin text-primary">progress_activity</span>
+          <p className="text-xs">Đang tải danh sách cuộc họp...</p>
+        </div>
+      ) : filteredMeetings.length === 0 ? (
+        <div className="py-16 px-4 rounded-3xl border border-dashed border-outline-variant/50 flex flex-col items-center justify-center text-center gap-3 bg-surface/50">
+          <div className="w-14 h-14 rounded-full bg-surface-container-high flex items-center justify-center text-on-surface-variant">
+            <span className="material-symbols-outlined text-[32px]">videocam_off</span>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-on-surface">Không có cuộc họp nào</h3>
+            <p className="text-xs text-on-surface-variant mt-1 max-w-sm">
+              {searchQuery || activeFilter !== 'ALL'
+                ? 'Không tìm thấy cuộc họp nào phù hợp với bộ lọc hiện tại.'
+                : 'Dự án chưa có cuộc họp nào được lên lịch. Hãy tạo cuộc họp mới để thảo luận cùng nhóm!'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsCreateModalOpen(true)}
+            className="mt-2 px-4 py-2 rounded-2xl bg-primary text-on-primary text-xs font-semibold flex items-center gap-2 hover:bg-primary/90 transition-colors motion-press"
+          >
+            <span className="material-symbols-outlined text-[18px]">add</span>
+            <span>Lên lịch cuộc họp ngay</span>
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredMeetings.map((m) => {
+            const isOngoing = m.status === 'ONGOING';
+            const isScheduled = m.status === 'SCHEDULED';
+            const isEnded = m.status === 'ENDED';
+
+            return (
+              <div
+                key={m.id}
+                className={`p-5 rounded-3xl border transition-all flex flex-col justify-between gap-4 ${
+                  isOngoing
+                    ? 'bg-rose-500/5 border-rose-500/40 shadow-xs'
+                    : 'bg-surface border-outline-variant/40 hover:border-primary/40 shadow-2xs'
+                }`}
+              >
+                <div>
+                  {/* Status badge */}
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <span
+                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
+                        isOngoing
+                          ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 animate-pulse'
+                          : isScheduled
+                          ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30'
+                          : isEnded
+                          ? 'bg-surface-container text-on-surface-variant'
+                          : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      {m.status}
+                    </span>
+
+                    {m.participantCount !== undefined && (
+                      <span className="text-xs text-on-surface-variant flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[15px]">group</span>
+                        <span>{m.participantCount}</span>
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Title */}
+                  <h3 className="text-sm font-bold text-on-surface line-clamp-2 leading-snug">{m.title}</h3>
+
+                  {/* Time Info */}
+                  <div className="mt-3 flex flex-col gap-1 text-xs text-on-surface-variant">
+                    <div className="flex items-center gap-1.5">
+                      <span className="material-symbols-outlined text-[16px] text-primary">calendar_today</span>
+                      <span>
+                        {m.scheduledTime
+                          ? new Date(m.scheduledTime).toLocaleString('vi-VN', {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            })
+                          : 'Họp tức thì'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-[11px]">
+                      <span className="material-symbols-outlined text-[16px]">account_circle</span>
+                      <span>Tạo bởi {m.organizerName}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Footer Buttons */}
+                <div className="pt-3 border-t border-outline-variant/20 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDetailMeetingId(m.id)}
+                    className="px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold flex items-center gap-1.5 transition-colors motion-press"
+                  >
+                    <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
+                    <span>Biên bản & AI</span>
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    {(isPM || m.organizerId === currentUser?.id) && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMeeting(m.id, m.title)}
+                        title="Hủy/Xóa cuộc họp"
+                        className="p-1.5 rounded-xl hover:bg-error/10 text-outline hover:text-error transition-colors"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">delete</span>
+                      </button>
+                    )}
+
+                    {(isOngoing || isScheduled) && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveRoomMeeting(m)}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors motion-press ${
+                          isOngoing
+                            ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                            : 'bg-primary hover:bg-primary/90 text-on-primary'
+                        }`}
+                      >
+                        <span className="material-symbols-outlined text-[16px]">video_call</span>
+                        <span>{isOngoing ? 'Vào phòng ngay' : 'Mở phòng'}</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modals */}
+      <CreateMeetingModal
+        isOpen={isCreateModalOpen}
+        workspaceId={workspaceId}
+        projectId={projectId}
+        onClose={() => setIsCreateModalOpen(false)}
+        onMeetingCreated={(newMeeting) => {
+          fetchMeetings();
+          setActiveRoomMeeting(newMeeting);
+        }}
+      />
+
+      <MeetingRoomModal
+        isOpen={!!activeRoomMeeting}
+        meeting={activeRoomMeeting}
+        currentUserName={currentUser?.fullName || 'TnTask Member'}
+        currentUserEmail={currentUser?.email}
+        isOrganizerOrPM={activeRoomMeeting?.organizerId === currentUser?.id || isPM}
+        onClose={() => setActiveRoomMeeting(null)}
+        onMeetingEnded={() => {
+          fetchMeetings();
+        }}
+      />
+
+      <MeetingDetailModal
+        isOpen={!!selectedDetailMeetingId}
+        meetingId={selectedDetailMeetingId || ''}
+        onClose={() => setSelectedDetailMeetingId(null)}
+        onJoinRoom={(detail) => {
+          setActiveRoomMeeting(detail);
+        }}
+        onMeetingUpdated={() => {
+          fetchMeetings();
+        }}
+      />
+    </div>
+  );
+};

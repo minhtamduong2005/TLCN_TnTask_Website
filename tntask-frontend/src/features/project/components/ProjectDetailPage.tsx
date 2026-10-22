@@ -7,13 +7,14 @@ import { SprintManagementView } from '@/features/sprint/components/SprintManagem
 import { TaskManagementView } from '@/features/task/components/TaskManagementView';
 import { KanbanBoardView } from '@/features/task/components/KanbanBoardView';
 import { ProjectChatView } from '@/features/chat/components/ProjectChatView';
+import { ProjectMeetingTab } from '@/features/meeting/components/ProjectMeetingTab';
 import { authApi } from '@/features/auth/api/authApi';
 
 interface ProjectDetailPageProps {
   projectId: string;
   workspaceId: string;
   isWorkspaceOwner: boolean;
-  initialTab?: 'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'members' | 'settings';
+  initialTab?: 'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'members' | 'settings';
   onBack: () => void;
   onProjectUpdated?: () => void;
   onProjectDeleted?: () => void;
@@ -28,10 +29,10 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   onProjectUpdated,
   onProjectDeleted,
 }) => {
-  const { t } = useTranslation(['project', 'common', 'sprint', 'task']);
+  const { t } = useTranslation(['project', 'common', 'sprint', 'task', 'meeting']);
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'members' | 'settings'>(initialTab || 'overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'members' | 'settings'>(initialTab || 'overview');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const currentUser = authApi.getStoredUser();
@@ -394,6 +395,19 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
         <button
           type="button"
+          onClick={() => setActiveTab('meetings')}
+          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
+            activeTab === 'meetings'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px]">video_chat</span>
+          <span>{t('meeting:title', 'Cuộc họp')}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('members')}
           className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
             activeTab === 'members'
@@ -626,6 +640,32 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
               <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
             </button>
           </div>
+
+          {/* Meeting Management Overview Card (FR-MEET-01, FR-AI-06) */}
+          <div className="p-6 rounded-2xl border border-outline-variant/40 bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-2xl bg-rose-500/10 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[28px]">video_chat</span>
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold text-on-surface">
+                  Cuộc họp dự án & Biên bản AI
+                </h3>
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  Đàm thoại âm thanh/hình ảnh trực tiếp, tự động bóc tách Action Items và tạo Task vào Kanban
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('meetings')}
+              className="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold transition-colors flex items-center gap-1.5 self-start sm:self-auto shrink-0 motion-press"
+            >
+              <span>Vào phòng họp</span>
+              <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -673,6 +713,17 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             email: m.email,
             avatarUrl: m.avatarUrl,
           }))}
+        />
+      )}
+
+      {/* Tab: MEETINGS (FR-MEET-01 -> FR-MEET-06, FR-AI-06 -> FR-AI-10) */}
+      {activeTab === 'meetings' && (
+        <ProjectMeetingTab
+          projectId={projectId}
+          projectName={project.name}
+          workspaceId={workspaceId}
+          isPM={isPM}
+          members={project.members}
         />
       )}
 

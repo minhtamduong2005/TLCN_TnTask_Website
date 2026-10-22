@@ -12,5 +12,9 @@ public interface AiSuggestionRepository extends JpaRepository<AiSuggestion, UUID
 
     List<AiSuggestion> findByChatMessageIdOrderByCreatedAtDesc(UUID chatMessageId);
 
+    List<AiSuggestion> findByMeetingTranscriptIdOrderByCreatedAtDesc(UUID meetingTranscriptId);
+
+    long countByMeetingTranscriptId(UUID meetingTranscriptId);
+
     List<AiSuggestion> findByRelatedTaskIdOrderByCreatedAtDesc(UUID relatedTaskId);
 }

@@ -1,0 +1,215 @@
+package com.tntask.modules.meeting.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.modules.ai.suggestion.repository.AiSuggestionRepository;
+import com.tntask.modules.auth.entity.SystemRole;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.entity.UserStatus;
+import com.tntask.modules.auth.repository.UserRepository;
+import com.tntask.modules.meeting.dto.CreateMeetingRequest;
+import com.tntask.modules.meeting.dto.MeetingDetailResponse;
+import com.tntask.modules.meeting.dto.MeetingParticipantDto;
+import com.tntask.modules.meeting.dto.MeetingResponse;
+import com.tntask.modules.meeting.dto.MeetingTranscriptDto;
+import com.tntask.modules.meeting.dto.SubmitTranscriptRequest;
+import com.tntask.modules.meeting.entity.Meeting;
+import com.tntask.modules.meeting.entity.MeetingParticipant;
+import com.tntask.modules.meeting.entity.MeetingStatus;
+import com.tntask.modules.meeting.entity.MeetingTranscript;
+import com.tntask.modules.meeting.entity.ParticipantStatus;
+import com.tntask.modules.meeting.entity.TranscriptStatus;
+import com.tntask.modules.meeting.repository.MeetingParticipantRepository;
+import com.tntask.modules.meeting.repository.MeetingRepository;
+import com.tntask.modules.meeting.repository.MeetingTranscriptRepository;
+import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.entity.ProjectRole;
+import com.tntask.modules.project.entity.ProjectStatus;
+import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.workspace.entity.Workspace;
+import com.tntask.modules.workspace.service.WorkspaceSecurityService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class MeetingServiceTest {
+
+    @Mock
+    private MeetingRepository meetingRepository;
+
+    @Mock
+    private MeetingParticipantRepository meetingParticipantRepository;
+
+    @Mock
+    private MeetingTranscriptRepository meetingTranscriptRepository;
+
+    @Mock
+    private ProjectRepository projectRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private ProjectSecurityService projectSecurityService;
+
+    @Mock
+    private WorkspaceSecurityService workspaceSecurityService;
+
+    @Mock
+    private NotificationService notificationService;
+
+    @Mock
+    private AiSuggestionRepository aiSuggestionRepository;
+
+    @InjectMocks
+    private MeetingServiceImpl meetingService;
+
+    private User testUser;
+    private Project testProject;
+    private Workspace testWorkspace;
+    private Meeting testMeeting;
+
+    @BeforeEach
+    void setUp() {
+        testUser = User.builder()
+                .email("test@tntask.com")
+                .fullName("Test User")
+                .systemRole(SystemRole.USER)
+                .status(UserStatus.ACTIVE)
+                .build();
+        testUser.setId(UUID.randomUUID());
+
+        testWorkspace = Workspace.builder()
+                .name("Test Workspace")
+                .build();
+        testWorkspace.setId(UUID.randomUUID());
+
+        testProject = Project.builder()
+                .workspace(testWorkspace)
+                .name("Test Project")
+                .startDate(LocalDate.now())
+                .status(ProjectStatus.ACTIVE)
+                .build();
+        testProject.setId(UUID.randomUUID());
+
+        testMeeting = Meeting.builder()
+                .project(testProject)
+                .organizer(testUser)
+                .title("Daily Standup")
+                .scheduledTime(Instant.now().plusSeconds(3600))
+                .status(MeetingStatus.SCHEDULED)
+                .roomUrl("https://meet.jit.si/tntask-test")
+                .participants(new ArrayList<>())
+                .build();
+        testMeeting.setId(UUID.randomUUID());
+    }
+
+    @Test
+    @DisplayName("Tạo cuộc họp thành công và sinh room_url an toàn (FR-MEET-01)")
+    void createMeeting_Success() {
+        UUID invitedUserId = UUID.randomUUID();
+        User invitedUser = User.builder()
+                .email("member@tntask.com")
+                .fullName("Member User")
+                .systemRole(SystemRole.USER)
+                .status(UserStatus.ACTIVE)
+                .build();
+        invitedUser.setId(invitedUserId);
+
+        CreateMeetingRequest request = CreateMeetingRequest.builder()
+                .title("Sprint Planning")
+                .scheduledTime(Instant.now().plusSeconds(1800))
+                .invitedUserIds(List.of(invitedUserId))
+                .build();
+
+        when(projectRepository.findByIdAndDeletedAtIsNull(testProject.getId())).thenReturn(Optional.of(testProject));
+        when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(userRepository.findById(invitedUserId)).thenReturn(Optional.of(invitedUser));
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(invocation -> {
+            Meeting m = invocation.getArgument(0);
+            m.setId(UUID.randomUUID());
+            return m;
+        });
+
+        MeetingResponse response = meetingService.createMeeting(testProject.getId(), request, testUser.getId());
+
+        assertNotNull(response);
+        assertEquals("Sprint Planning", response.getTitle());
+        assertTrue(response.getRoomUrl().startsWith("https://meet.jit.si/tntask-"));
+        assertEquals("SCHEDULED", response.getStatus());
+
+        verify(projectSecurityService).requireProjectMember(testProject, testUser.getId());
+        verify(meetingParticipantRepository, times(2)).save(any(MeetingParticipant.class));
+        verify(notificationService).createNotification(eq(invitedUserId), eq("MEETING_INVITATION"), any(), any(), eq("MEETING"), any());
+    }
+
+    @Test
+    @DisplayName("Tham gia cuộc họp chuyển trạng thái sang ONGOING (FR-MEET-02)")
+    void joinMeeting_TransitionsToOngoing() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(meetingParticipantRepository.findByMeetingIdAndUserId(testMeeting.getId(), testUser.getId()))
+                .thenReturn(Optional.empty());
+        when(meetingParticipantRepository.save(any(MeetingParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MeetingParticipantDto result = meetingService.joinMeeting(testMeeting.getId(), testUser.getId());
+
+        assertNotNull(result);
+        assertEquals("JOINED", result.getStatus());
+        assertEquals(MeetingStatus.ONGOING, testMeeting.getStatus());
+        assertNotNull(testMeeting.getStartedAt());
+        verify(meetingRepository).save(testMeeting);
+    }
+
+    @Test
+    @DisplayName("Kết thúc cuộc họp chuyển trạng thái sang ENDED (FR-MEET-04)")
+    void endMeeting_Success() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MeetingResponse response = meetingService.endMeeting(testMeeting.getId(), testUser.getId());
+
+        assertNotNull(response);
+        assertEquals("ENDED", response.getStatus());
+        assertNotNull(testMeeting.getEndedAt());
+    }
+
+    @Test
+    @DisplayName("Nộp biên bản cuộc họp thành công (FR-MEET-05)")
+    void submitTranscript_Success() {
+        SubmitTranscriptRequest request = SubmitTranscriptRequest.builder()
+                .content("[00:05] PM: Bắt đầu họp\n[05:10] Dev: Sẽ hoàn thành API Chat trước ngày mai")
+                .build();
+
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingTranscriptRepository.findByMeetingId(testMeeting.getId())).thenReturn(Optional.empty());
+        when(meetingTranscriptRepository.save(any(MeetingTranscript.class))).thenAnswer(inv -> {
+            MeetingTranscript t = inv.getArgument(0);
+            t.setId(UUID.randomUUID());
+            return t;
+        });
+
+        MeetingTranscriptDto result = meetingService.submitTranscript(testMeeting.getId(), request, testUser.getId());
+
+        assertNotNull(result);
+        assertTrue(result.getContent().contains("Dev: Sẽ hoàn thành API Chat"));
+        assertEquals("COMPLETED", result.getProcessingStatus());
+    }
+}

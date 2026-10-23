@@ -66,6 +66,12 @@ class AiExtractionServiceTest {
     @Mock
     private TaskService taskService;
 
+    @Mock
+    private com.tntask.modules.ai.client.GeminiAiClient geminiAiClient;
+
+    @Mock
+    private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+
     @InjectMocks
     private AiExtractionServiceImpl aiExtractionService;
 
@@ -208,7 +214,7 @@ class AiExtractionServiceTest {
                         [18:20] Hoà: Phụ thuộc vào phân hệ Auth cần xong trước (DEPENDENCY)
                         [22:00] Khách: Yêu cầu bổ sung xuất file Excel (REQUIREMENT)
                         """)
-                .processingStatus(TranscriptStatus.PROCESSING)
+                .processingStatus(TranscriptStatus.COMPLETED)
                 .build();
         transcript.setId(UUID.randomUUID());
 
@@ -278,7 +284,7 @@ class AiExtractionServiceTest {
 
         when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
         when(meetingTranscriptRepository.findById(transcriptId)).thenReturn(Optional.of(transcript));
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        doNothing().when(projectSecurityService).requireProjectManager(testProject, userId);
         when(taskService.createTask(eq(projectId), eq(userId), any())).thenReturn(taskResponse);
         when(aiSuggestionRepository.save(any())).thenReturn(suggestion);
         when(aiTraceLinkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));

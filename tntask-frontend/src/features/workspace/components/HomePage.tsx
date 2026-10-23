@@ -14,6 +14,7 @@ import { WorkspaceTaskPage } from '@/features/task/components/WorkspaceTaskPage'
 import { WorkspaceKanbanPage } from '@/features/task/components/WorkspaceKanbanPage';
 import { WorkspaceQuickCreateTaskModal } from '@/features/task/components/WorkspaceQuickCreateTaskModal';
 import { WorkspaceChatHub } from '@/features/chat/components/WorkspaceChatHub';
+import { QuickChatFloatingWidget } from '@/features/chat/components/QuickChatFloatingWidget';
 import { WorkspaceMeetingHub } from '@/features/meeting/components/WorkspaceMeetingHub';
 
 export const HomePage: React.FC = () => {
@@ -805,6 +806,17 @@ export const HomePage: React.FC = () => {
           handleNavSelect('tasks');
         }}
       />
+
+      {/* Floating Quick Chat Widget (góc dưới bên phải - hoạt động độc lập không làm nhảy trang) */}
+      {currentUser && activeWorkspace && activeNav !== 'notes-and-chat' && (
+        <QuickChatFloatingWidget
+          workspaceId={activeWorkspace.id}
+          onOpenFullChat={(id) => {
+            if (id) setSelectedProjectId(id);
+            handleNavSelect('notes-and-chat');
+          }}
+        />
+      )}
     </div>
   );
 };

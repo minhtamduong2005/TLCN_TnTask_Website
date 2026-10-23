@@ -1,6 +1,9 @@
 package com.tntask.modules.ai.extraction.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tntask.common.exception.AppException;
+import com.tntask.modules.ai.client.GeminiAiClient;
 import com.tntask.modules.ai.suggestion.dto.AiSuggestionResponse;
 import com.tntask.modules.ai.suggestion.entity.AiSuggestion;
 import com.tntask.modules.ai.suggestion.repository.AiSuggestionRepository;
@@ -27,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -43,6 +47,8 @@ public class AiExtractionServiceImpl implements AiExtractionService {
     private final AiTraceLinkRepository aiTraceLinkRepository;
     private final ProjectSecurityService projectSecurityService;
     private final TaskService taskService;
+    private final GeminiAiClient geminiAiClient;
+    private final ObjectMapper objectMapper;
 
     @Override
     @Transactional
@@ -126,7 +132,13 @@ public class AiExtractionServiceImpl implements AiExtractionService {
             throw new AppException("Gợi ý AI không có nguồn hợp lệ", HttpStatus.BAD_REQUEST);
         }
 
-        projectSecurityService.requireProjectMember(project, currentUserId);
+        // BR-AI-02: Đề xuất từ cuộc họp chỉ được duyệt bởi Project Manager
+        // Đề xuất từ Chat: tất cả thành viên Project có thể chuyển đổi
+        if ("MEETING".equals(sourceType)) {
+            projectSecurityService.requireProjectManager(project, currentUserId);
+        } else {
+            projectSecurityService.requireProjectMember(project, currentUserId);
+        }
 
         // Tạo công việc mới trong Project
         CreateTaskRequest createRequest = CreateTaskRequest.builder()
@@ -174,13 +186,29 @@ public class AiExtractionServiceImpl implements AiExtractionService {
             throw new AppException("Biên bản cuộc họp trống, không thể trích xuất tín hiệu", HttpStatus.BAD_REQUEST);
         }
 
+        // BR-MEET-03: Meeting Intelligence chỉ phân tích khi Transcript ở trạng thái COMPLETED
+        if (transcript.getProcessingStatus() != TranscriptStatus.COMPLETED) {
+            throw new AppException(
+                    "Biên bản cuộc họp chưa hoàn thành xử lý (trạng thái hiện tại: " + transcript.getProcessingStatus()
+                    + "). Hãy đảm bảo transcript đã được nộp và có trạng thái COMPLETED trước khi kích hoạt AI phân tích.",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
         // Kiểm tra xem đã có gợi ý nào được tạo từ Transcript này chưa
         List<AiSuggestion> existing = aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(transcript.getId());
         if (!existing.isEmpty()) {
             return existing.stream().map(this::mapToResponse).toList();
         }
 
-        List<AiSuggestion> extractedSignals = parseSignalsFromMeetingTranscript(content, transcript);
+        // Thử Gemini AI trước (#14: tích hợp AI thật thay vì regex)
+        List<AiSuggestion> extractedSignals = tryExtractWithGemini(content, transcript, meeting);
+
+        // Fallback về rule-based nếu Gemini chưa có API key hoặc gặp lỗi
+        if (extractedSignals == null) {
+            log.info("[AI] Gemini không khả dụng, fallback sang rule-based extraction cho cuộc họp {}", meetingId);
+            extractedSignals = parseSignalsFromMeetingTranscript(content, transcript);
+        }
 
         if (extractedSignals.isEmpty()) {
             // Gợi ý tổng kết mặc định nếu không khớp mẫu câu cụ thể
@@ -198,10 +226,6 @@ public class AiExtractionServiceImpl implements AiExtractionService {
         }
 
         List<AiSuggestion> saved = aiSuggestionRepository.saveAll(extractedSignals);
-
-        // Đánh dấu biên bản đã hoàn thành phân tích
-        transcript.setProcessingStatus(TranscriptStatus.COMPLETED);
-        meetingTranscriptRepository.save(transcript);
 
         return saved.stream().map(this::mapToResponse).toList();
     }
@@ -411,5 +435,133 @@ public class AiExtractionServiceImpl implements AiExtractionService {
                 .suggestedDeadline(s.getSuggestedDeadline())
                 .createdAt(s.getCreatedAt())
                 .build();
+    }
+
+    /**
+     * #14: Goi Gemini AI de trich xuat 6 nhom tin hieu tu transcript cuoc hop.
+     * Tra ve null neu Gemini khong kha dung (API key chua cau hinh hoac loi mang).
+     * Tra ve list (co the rong) neu Gemini da xu ly thanh cong.
+     *
+     * FR-AI-08: Chunking transcript dai truoc khi gui de phu hop context window.
+     * FR-AI-09: Trich xuat 6 nhom: REQUIREMENT, DECISION, ACTION_ITEM, BLOCKER, DEPENDENCY, RISK.
+     */
+    private List<AiSuggestion> tryExtractWithGemini(String transcriptContent,
+                                                    MeetingTranscript transcript,
+                                                    Meeting meeting) {
+        // FR-AI-08: Chunk transcript neu qua dai (gioi han ~12000 ky tu / chunk ~ 3000 token)
+        final int CHUNK_SIZE = 12_000;
+        List<String> chunks = new ArrayList<>();
+        if (transcriptContent.length() <= CHUNK_SIZE) {
+            chunks.add(transcriptContent);
+        } else {
+            for (int i = 0; i < transcriptContent.length(); i += CHUNK_SIZE) {
+                chunks.add(transcriptContent.substring(i, Math.min(i + CHUNK_SIZE, transcriptContent.length())));
+            }
+        }
+
+        List<AiSuggestion> allSignals = new ArrayList<>();
+        boolean geminiUsed = false;
+
+        for (String chunk : chunks) {
+            String prompt = buildMeetingExtractionPrompt(chunk, meeting.getTitle());
+            String rawResponse = geminiAiClient.generate(prompt);
+
+            if (rawResponse == null) {
+                return null; // Gemini khong kha dung, bao caller fallback
+            }
+
+            geminiUsed = true;
+            List<AiSuggestion> chunkSignals = parseGeminiMeetingSignals(rawResponse, transcript);
+            allSignals.addAll(chunkSignals);
+        }
+
+        if (geminiUsed) {
+            log.info("[AI] Gemini da trich xuat {} tin hieu tu {} chunk(s) cua cuoc hop '{}'",
+                    allSignals.size(), chunks.size(), meeting.getTitle());
+        }
+        return allSignals;
+    }
+
+    /**
+     * Xay dung prompt gui Gemini de trich xuat tin hieu nghiep vu tu bien ban cuoc hop.
+     * Yeu cau Gemini tra ve JSON array theo Unified Extraction Schema (FR-AI-09).
+     */
+    private String buildMeetingExtractionPrompt(String transcriptChunk, String meetingTitle) {
+        return "Ban la AI phan tich cuoc hop chuyen nghiep. Hay doc bien ban cuoc hop duoi day va trich xuat cac tin hieu nghiep vu quan trong.\n\n"
+                + "Cuoc hop: \"" + meetingTitle + "\"\n\n"
+                + "BIEN BAN:\n" + transcriptChunk + "\n\n"
+                + "Hay tra ve mot JSON array (va chi JSON array, khong them chu nao khac) theo dinh dang:\n"
+                + "[\n"
+                + "  {\n"
+                + "    \"type\": \"ACTION_ITEM | DECISION | REQUIREMENT | BLOCKER | DEPENDENCY | RISK\",\n"
+                + "    \"title\": \"tieu de ngan gon (toi da 120 ky tu)\",\n"
+                + "    \"description\": \"mo ta chi tiet\",\n"
+                + "    \"sourceReference\": \"[mm:ss] Ten nguoi noi: noi dung trich dan\",\n"
+                + "    \"suggestedAssignee\": \"ten nguoi duoc giao viec (neu co, null neu khong ro)\",\n"
+                + "    \"suggestedPriority\": \"URGENT | HIGH | MEDIUM | LOW\",\n"
+                + "    \"suggestedDeadline\": \"YYYY-MM-DD hoac null\"\n"
+                + "  }\n"
+                + "]\n\n"
+                + "Chi trich xuat tin hieu ro rang, co can cu trong bien ban. Bo qua cac cau giao tiep thong thuong.";
+    }
+
+    /**
+     * Parse JSON response tu Gemini thanh danh sach AiSuggestion.
+     */
+    @SuppressWarnings("unchecked")
+    private List<AiSuggestion> parseGeminiMeetingSignals(String jsonResponse, MeetingTranscript transcript) {
+        List<AiSuggestion> result = new ArrayList<>();
+        try {
+            // Trich xuat JSON array tu response (de phong Gemini chen them chu)
+            int start = jsonResponse.indexOf('[');
+            int end = jsonResponse.lastIndexOf(']');
+            if (start == -1 || end == -1 || end <= start) {
+                log.warn("[AI] Gemini response khong chua JSON array hop le");
+                return result;
+            }
+            String jsonArray = jsonResponse.substring(start, end + 1);
+
+            List<Map<String, Object>> items = objectMapper.readValue(jsonArray, new TypeReference<>() {});
+            for (Map<String, Object> item : items) {
+                String type = getString(item, "type");
+                String title = getString(item, "title");
+                if (type == null || title == null) continue;
+
+                // Validate type nam trong 6 nhom hop le
+                if (!List.of("ACTION_ITEM", "DECISION", "REQUIREMENT", "BLOCKER", "DEPENDENCY", "RISK").contains(type)) {
+                    continue;
+                }
+
+                String deadlineStr = getString(item, "suggestedDeadline");
+                LocalDate deadline = null;
+                if (deadlineStr != null && !deadlineStr.isBlank() && !"null".equalsIgnoreCase(deadlineStr)) {
+                    try { deadline = LocalDate.parse(deadlineStr); } catch (Exception ignored) {}
+                }
+
+                result.add(AiSuggestion.builder()
+                        .meetingTranscriptId(transcript.getId())
+                        .type(type)
+                        .title(title.length() > 120 ? title.substring(0, 117) + "..." : title)
+                        .description(getString(item, "description"))
+                        .source("MEETING")
+                        .sourceReference(getString(item, "sourceReference") != null
+                                ? getString(item, "sourceReference") : "[00:00]")
+                        .suggestedAssignee(getString(item, "suggestedAssignee"))
+                        .status("PENDING")
+                        .suggestedPriority(getString(item, "suggestedPriority") != null
+                                ? getString(item, "suggestedPriority") : "MEDIUM")
+                        .suggestedDeadline(deadline)
+                        .build());
+            }
+        } catch (Exception e) {
+            log.error("[AI] Khong the parse Gemini response: {}", e.getMessage());
+        }
+        return result;
+    }
+
+    private String getString(Map<String, Object> map, String key) {
+        Object val = map.get(key);
+        if (val == null || "null".equals(val.toString())) return null;
+        return val.toString().trim();
     }
 }

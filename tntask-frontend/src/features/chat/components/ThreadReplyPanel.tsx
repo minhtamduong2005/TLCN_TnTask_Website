@@ -11,6 +11,7 @@ interface ThreadReplyPanelProps {
   parentMessage: ChatMessage | null;
   members: MentionMember[];
   onClose: () => void;
+  compact?: boolean;
 }
 
 export const ThreadReplyPanel: React.FC<ThreadReplyPanelProps> = ({
@@ -18,6 +19,7 @@ export const ThreadReplyPanel: React.FC<ThreadReplyPanelProps> = ({
   parentMessage,
   members,
   onClose,
+  compact = false,
 }) => {
   const currentUser = authApi.getStoredUser();
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -38,7 +40,13 @@ export const ThreadReplyPanel: React.FC<ThreadReplyPanelProps> = ({
   if (!parentMessage) return null;
 
   return (
-    <div className="w-full sm:w-80 md:w-96 border-l border-outline-variant/40 bg-surface flex flex-col h-full shadow-lg z-20 shrink-0 animate-in slide-in-from-right duration-200">
+    <div
+      className={
+        compact
+          ? 'absolute inset-0 z-30 bg-surface flex flex-col h-full shadow-2xl animate-in slide-in-from-right duration-200'
+          : 'w-full sm:w-80 md:w-96 border-l border-outline-variant/40 bg-surface flex flex-col h-full shadow-lg z-20 shrink-0 animate-in slide-in-from-right duration-200'
+      }
+    >
       {/* Header */}
       <div className="p-3 border-b border-outline-variant/30 flex items-center justify-between bg-surface-container-low/60 shrink-0">
         <div className="flex items-center gap-2">

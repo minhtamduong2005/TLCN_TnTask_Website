@@ -1,0 +1,262 @@
+import React, { useEffect, useState } from 'react';
+import { projectApi } from '@/features/project/api/projectApi';
+import { ProjectSummary } from '@/features/project/types';
+import { ProjectChatView } from './ProjectChatView';
+
+interface QuickChatFloatingWidgetProps {
+  workspaceId: string;
+  onOpenFullChat: (projectId: string | null) => void;
+}
+
+export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = ({
+  workspaceId,
+  onOpenFullChat,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
+  const [searchChannelQuery, setSearchChannelQuery] = useState('');
+
+  // Tải danh sách các dự án đang hoạt động trong workspace
+  useEffect(() => {
+    if (!workspaceId) return;
+    setIsLoading(true);
+    projectApi
+      .getWorkspaceProjects(workspaceId, 'ACTIVE')
+      .then((data) => {
+        setProjects(data);
+
+        // Khởi tạo kênh chat độc lập của widget (không ảnh hưởng tới trang chính)
+        setSelectedProjectId((current) => {
+          // Nếu widget đang mở sẵn 1 project hợp lệ thì giữ nguyên
+          if (current && data.some((p) => p.id === current)) {
+            return current;
+          }
+          // Đọc kênh chat riêng của widget từ localStorage
+          const storedWidgetProject = localStorage.getItem(`tntask_widget_chat_project_${workspaceId}`);
+          if (storedWidgetProject && data.some((p) => p.id === storedWidgetProject)) {
+            return storedWidgetProject;
+          }
+          // Nếu chỉ có đúng 1 dự án trong workspace thì chọn luôn kênh đó
+          if (data.length === 1) {
+            return data[0].id;
+          }
+          // Mặc định hiển thị danh sách kênh để người dùng chọn
+          return null;
+        });
+      })
+      .catch((err) => console.error('Failed to load projects for quick chat widget:', err))
+      .finally(() => setIsLoading(false));
+  }, [workspaceId]);
+
+  // Chọn kênh trao đổi trong widget (hoàn toàn độc lập, không điều hướng trang chính)
+  const handleSelectChannel = (pId: string | null) => {
+    setSelectedProjectId(pId);
+    if (pId) {
+      localStorage.setItem(`tntask_widget_chat_project_${workspaceId}`, pId);
+    } else {
+      localStorage.removeItem(`tntask_widget_chat_project_${workspaceId}`);
+    }
+  };
+
+  // Đóng widget khi nhấn ESC
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isOpen) {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
+  // Kiểm tra dự án hợp lệ trong danh sách projects đã load
+  const validCurrentProject = projects.find((p) => p.id === selectedProjectId);
+
+  const filteredProjects = projects.filter((p) =>
+    p.name.toLowerCase().includes(searchChannelQuery.toLowerCase().trim())
+  );
+
+  return (
+    <>
+      {/* Cửa sổ chat nhanh nổi (Quick Chat Floating Panel) */}
+      {isOpen && (
+        <aside
+          role="dialog"
+          aria-label="Cửa sổ chat nhanh"
+          className="fixed bottom-[88px] right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[440px] h-[580px] max-h-[calc(100vh-105px)] flex flex-col bg-surface border border-outline-variant/50 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl"
+        >
+          {validCurrentProject ? (
+            /* View phòng chat của dự án */
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+              <ProjectChatView
+                projectId={validCurrentProject.id}
+                projectName={validCurrentProject.name}
+                onBack={() => handleSelectChannel(null)}
+                onOpenFull={() => {
+                  onOpenFullChat(validCurrentProject.id);
+                  setIsOpen(false);
+                }}
+                onClose={() => setIsOpen(false)}
+                compact={true}
+              />
+            </div>
+          ) : (
+            /* View danh sách kênh dự án trong Workspace */
+            <div className="flex-1 flex flex-col h-full overflow-hidden bg-surface">
+              {/* Header danh sách kênh */}
+              <div className="p-3.5 border-b border-outline-variant/30 bg-surface-container-low/50 flex items-center justify-between shrink-0 gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-[18px]">forum</span>
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-xs md:text-sm font-bold text-on-surface truncate">
+                      Kênh Trao Đổi Dự Án
+                    </h2>
+                    <p className="text-[11px] text-outline">
+                      {projects.length} dự án trong không gian làm việc
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenFullChat(null);
+                      setIsOpen(false);
+                    }}
+                    className="w-8 h-8 rounded-xl text-outline hover:text-primary hover:bg-surface-container flex items-center justify-center transition-colors"
+                    title="Mở trang Chat toàn màn hình"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">open_in_new</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsOpen(false)}
+                    className="w-8 h-8 rounded-xl text-outline hover:text-error hover:bg-surface-container flex items-center justify-center transition-colors"
+                    title="Đóng cửa sổ"
+                  >
+                    <span className="material-symbols-outlined text-[18px]">close</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Ô tìm kiếm kênh */}
+              <div className="p-3 border-b border-outline-variant/20 bg-surface">
+                <div className="relative">
+                  <span className="material-symbols-outlined absolute left-2.5 top-1/2 -translate-y-1/2 text-[16px] text-outline">
+                    search
+                  </span>
+                  <input
+                    type="text"
+                    value={searchChannelQuery}
+                    onChange={(e) => setSearchChannelQuery(e.target.value)}
+                    placeholder="Tìm kiếm kênh dự án..."
+                    className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary/40"
+                  />
+                  {searchChannelQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchChannelQuery('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-outline hover:text-on-surface"
+                    >
+                      <span className="material-symbols-outlined text-[14px]">close</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Danh sách các kênh dự án */}
+              <div className="flex-1 overflow-y-auto p-3 space-y-2">
+                {isLoading ? (
+                  <div className="h-full flex flex-col items-center justify-center gap-2 text-outline text-xs py-10">
+                    <span className="material-symbols-outlined text-[24px] animate-spin text-primary">
+                      progress_activity
+                    </span>
+                    <span>Đang tải danh sách kênh...</span>
+                  </div>
+                ) : projects.length === 0 ? (
+                  <div className="h-full flex flex-col items-center justify-center text-center p-6 text-outline">
+                    <span className="material-symbols-outlined text-[32px] text-outline/60 mb-2">
+                      folder_off
+                    </span>
+                    <p className="text-xs font-semibold text-on-surface">Chưa có dự án nào</p>
+                    <p className="text-[11px] text-outline mt-1">
+                      Hãy tạo dự án mới trong không gian làm việc để bắt đầu kênh chat trao đổi.
+                    </p>
+                  </div>
+                ) : filteredProjects.length === 0 ? (
+                  <div className="text-center py-8 text-outline text-xs">
+                    Không tìm thấy dự án khớp với từ khóa "{searchChannelQuery}"
+                  </div>
+                ) : (
+                  filteredProjects.map((project) => (
+                    <button
+                      key={project.id}
+                      type="button"
+                      onClick={() => handleSelectChannel(project.id)}
+                      className="w-full text-left p-3 rounded-xl bg-surface-container-lowest hover:bg-surface-container-low border border-outline-variant/30 hover:border-primary/40 transition-all flex items-center justify-between group shadow-2xs"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                          <span className="material-symbols-outlined text-[20px]">folder</span>
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-xs font-bold text-on-surface group-hover:text-primary transition-colors truncate">
+                            {project.name}
+                          </h4>
+                          <p className="text-[11px] text-outline truncate mt-0.5">
+                            {project.description || 'Kênh trao đổi chính của dự án'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-primary shrink-0 opacity-70 group-hover:opacity-100 transition-opacity">
+                        <span className="text-[11px] font-semibold hidden sm:inline">Vào chat</span>
+                        <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </aside>
+      )}
+
+      {/* Floating Action Button (FAB) ở góc dưới phải */}
+      <div className="fixed bottom-6 right-6 z-50">
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          className={`relative group flex items-center justify-center w-14 h-14 rounded-full shadow-2xl transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-primary/20 ${
+            isOpen
+              ? 'bg-surface-container-highest text-on-surface hover:bg-surface-container-high'
+              : 'bg-primary text-on-primary hover:bg-primary-container hover:scale-105 active:scale-95'
+          }`}
+          title={isOpen ? 'Đóng cửa sổ chat' : 'Chat nhanh với nhóm'}
+          aria-label={isOpen ? 'Đóng cửa sổ chat' : 'Mở chat nhanh'}
+        >
+          <span
+            className={`material-symbols-outlined text-[28px] transition-transform duration-300 ${
+              isOpen ? 'rotate-90' : 'group-hover:rotate-12'
+            }`}
+          >
+            {isOpen ? 'close' : 'chat'}
+          </span>
+
+          {/* Pulse indicator khi đóng báo hiệu sẵn sàng trao đổi */}
+          {!isOpen && (
+            <span className="absolute top-1 right-1 flex h-3.5 w-3.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-surface"></span>
+            </span>
+          )}
+        </button>
+      </div>
+    </>
+  );
+};

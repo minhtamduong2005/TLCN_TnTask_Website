@@ -78,6 +78,9 @@ class MeetingServiceTest {
     @Mock
     private AiSuggestionRepository aiSuggestionRepository;
 
+    @Mock
+    private com.tntask.config.JaaSProperties jaaSProperties;
+
     @InjectMocks
     private MeetingServiceImpl meetingService;
 
@@ -198,6 +201,7 @@ class MeetingServiceTest {
                 .content("[00:05] PM: Bắt đầu họp\n[05:10] Dev: Sẽ hoàn thành API Chat trước ngày mai")
                 .build();
 
+        testMeeting.setStatus(MeetingStatus.ENDED);
         when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
         when(meetingTranscriptRepository.findByMeetingId(testMeeting.getId())).thenReturn(Optional.empty());
         when(meetingTranscriptRepository.save(any(MeetingTranscript.class))).thenAnswer(inv -> {

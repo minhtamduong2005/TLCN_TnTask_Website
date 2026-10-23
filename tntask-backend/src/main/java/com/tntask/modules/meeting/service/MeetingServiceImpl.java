@@ -1,6 +1,7 @@
 package com.tntask.modules.meeting.service;
 
 import com.tntask.common.exception.AppException;
+import com.tntask.config.JaaSProperties;
 import com.tntask.modules.ai.suggestion.repository.AiSuggestionRepository;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
@@ -35,8 +36,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Cài đặt nghiệp vụ Quản lý Cuộc họp trực tuyến (SRS Mục 3.8, FR-MEET-01 -> FR-MEET-06).
@@ -55,6 +58,7 @@ public class MeetingServiceImpl implements MeetingService {
     private final WorkspaceSecurityService workspaceSecurityService;
     private final NotificationService notificationService;
     private final AiSuggestionRepository aiSuggestionRepository;
+    private final JaaSProperties jaaSProperties;
 
     @Override
     @Transactional
@@ -67,7 +71,7 @@ public class MeetingServiceImpl implements MeetingService {
         User organizer = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException("Không tìm thấy thông tin người dùng", HttpStatus.NOT_FOUND));
 
-        // Sinh liên kết phòng họp JaaS / Jitsi Meet an toàn
+        // Sinh liên kết phòng họp JaaS / Jitsi Meet an toàn (lỗi #11)
         String roomName;
         if (request.getCustomRoomName() != null && !request.getCustomRoomName().trim().isEmpty()) {
             roomName = request.getCustomRoomName().trim().toLowerCase().replaceAll("[^a-z0-9_-]", "-");
@@ -76,7 +80,10 @@ public class MeetingServiceImpl implements MeetingService {
             String meetingRandom = UUID.randomUUID().toString().substring(0, 8);
             roomName = "tntask-" + projectPrefix + "-" + meetingRandom;
         }
-        String roomUrl = "https://meet.jit.si/" + roomName;
+        // Dùng JaaS URL bảo mật nếu đã cấu hình app-id; fallback về meet.jit.si cho môi trường dev
+        String roomUrl = jaaSProperties.isConfigured()
+                ? "https://8x8.vc/" + jaaSProperties.getAppId() + "/" + roomName
+                : "https://meet.jit.si/" + roomName;
 
         Meeting meeting = Meeting.builder()
                 .project(project)
@@ -149,7 +156,9 @@ public class MeetingServiceImpl implements MeetingService {
             meetings = meetingRepository.findByProjectIdOrderByScheduledTimeDesc(projectId);
         }
 
-        return meetings.stream().map(this::mapToResponse).toList();
+        // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1
+        Map<UUID, MeetingTranscript> transcriptMap = buildTranscriptMap(meetings);
+        return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()))).toList();
     }
 
     @Override
@@ -164,7 +173,9 @@ public class MeetingServiceImpl implements MeetingService {
             meetings = meetingRepository.findByWorkspaceIdOrderByScheduledTimeDesc(workspaceId);
         }
 
-        return meetings.stream().map(this::mapToResponse).toList();
+        // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1
+        Map<UUID, MeetingTranscript> transcriptMap = buildTranscriptMap(meetings);
+        return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()))).toList();
     }
 
     @Override
@@ -212,6 +223,14 @@ public class MeetingServiceImpl implements MeetingService {
 
         requireOrganizerOrManager(meeting, currentUserId);
 
+        // #9: Chỉ cho phép cập nhật khi cuộc họp còn ở trạng thái SCHEDULED (chưa bắt đầu)
+        if (meeting.getStatus() != MeetingStatus.SCHEDULED) {
+            throw new AppException(
+                    "Chỉ có thể chỉnh sửa cuộc họp khi chưa bắt đầu (trạng thái hiện tại: " + meeting.getStatus() + ")",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
         if (request.getTitle() != null && !request.getTitle().trim().isEmpty()) {
             meeting.setTitle(request.getTitle().trim());
         }
@@ -236,7 +255,9 @@ public class MeetingServiceImpl implements MeetingService {
         }
 
         meeting = meetingRepository.save(meeting);
-        return mapToResponse(meeting);
+        // Lấy lại transcript từ DB sau khi save để map response
+        Optional<MeetingTranscript> transcriptOpt = meetingTranscriptRepository.findByMeetingId(meetingId);
+        return mapToResponse(meeting, transcriptOpt.orElse(null));
     }
 
     @Override
@@ -246,6 +267,17 @@ public class MeetingServiceImpl implements MeetingService {
                 .orElseThrow(() -> new AppException("Không tìm thấy cuộc họp", HttpStatus.NOT_FOUND));
 
         requireOrganizerOrManager(meeting, currentUserId);
+
+        // State machine guard: chỉ được hủy khi đang SCHEDULED
+        if (meeting.getStatus() == MeetingStatus.ENDED) {
+            throw new AppException("Không thể hủy cuộc họp đã kết thúc", HttpStatus.BAD_REQUEST);
+        }
+        if (meeting.getStatus() == MeetingStatus.CANCELLED) {
+            throw new AppException("Cuộc họp đã được hủy trước đó", HttpStatus.BAD_REQUEST);
+        }
+        if (meeting.getStatus() == MeetingStatus.ONGOING) {
+            throw new AppException("Không thể hủy cuộc họp đang diễn ra, hãy dùng chức năng Kết thúc", HttpStatus.BAD_REQUEST);
+        }
 
         meeting.setStatus(MeetingStatus.CANCELLED);
         meetingRepository.save(meeting);
@@ -257,7 +289,17 @@ public class MeetingServiceImpl implements MeetingService {
         Meeting meeting = meetingRepository.findById(meetingId)
                 .orElseThrow(() -> new AppException("Không tìm thấy cuộc họp", HttpStatus.NOT_FOUND));
 
-        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);
+        // BR-MEET-01: Chỉ thành viên được mời hoặc người tổ chức mới được tham gia cuộc họp
+        boolean isOrganizer = meeting.getOrganizer().getId().equals(currentUserId);
+        boolean isInvited = meetingParticipantRepository.existsByMeetingIdAndUserId(meetingId, currentUserId);
+        if (!isOrganizer && !isInvited) {
+            throw new AppException("Bạn không được mời tham gia cuộc họp này", HttpStatus.FORBIDDEN);
+        }
+
+        // Cuộc họp phải đang ở trạng thái có thể tham gia
+        if (meeting.getStatus() == MeetingStatus.ENDED || meeting.getStatus() == MeetingStatus.CANCELLED) {
+            throw new AppException("Cuộc họp đã kết thúc hoặc bị hủy, không thể tham gia", HttpStatus.BAD_REQUEST);
+        }
 
         User currentUser = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException("Không tìm thấy thông tin người dùng", HttpStatus.NOT_FOUND));
@@ -268,7 +310,6 @@ public class MeetingServiceImpl implements MeetingService {
             if (meeting.getStartedAt() == null) {
                 meeting.setStartedAt(Instant.now());
             }
-            meetingRepository.save(meeting);
         }
 
         // Cập nhật trạng thái người tham gia
@@ -277,14 +318,15 @@ public class MeetingServiceImpl implements MeetingService {
                 .orElseGet(() -> MeetingParticipant.builder()
                         .meeting(meeting)
                         .user(currentUser)
-                        .status(ParticipantStatus.JOINED)
-                        .joinedAt(Instant.now())
                         .build());
 
         participant.setStatus(ParticipantStatus.JOINED);
         if (participant.getJoinedAt() == null) {
             participant.setJoinedAt(Instant.now());
         }
+
+        // Lưu cả meeting (nếu status thay đổi) và participant trong cùng transaction
+        meetingRepository.save(meeting);
         participant = meetingParticipantRepository.save(participant);
 
         return mapToParticipantDto(participant);
@@ -298,8 +340,21 @@ public class MeetingServiceImpl implements MeetingService {
 
         requireOrganizerOrManager(meeting, currentUserId);
 
+        // State machine guard: chỉ được kết thúc khi đang SCHEDULED hoặc ONGOING
+        if (meeting.getStatus() == MeetingStatus.ENDED) {
+            throw new AppException("Cuộc họp đã kết thúc trước đó", HttpStatus.BAD_REQUEST);
+        }
+        if (meeting.getStatus() == MeetingStatus.CANCELLED) {
+            throw new AppException("Không thể kết thúc cuộc họp đã bị hủy", HttpStatus.BAD_REQUEST);
+        }
+
+        Instant now = Instant.now();
+        // Ghi nhận started_at nếu chưa có (trường hợp kết thúc trước khi ai kịp join)
+        if (meeting.getStartedAt() == null) {
+            meeting.setStartedAt(now);
+        }
         meeting.setStatus(MeetingStatus.ENDED);
-        meeting.setEndedAt(Instant.now());
+        meeting.setEndedAt(now);
         meeting = meetingRepository.save(meeting);
 
         return mapToResponse(meeting);
@@ -313,9 +368,18 @@ public class MeetingServiceImpl implements MeetingService {
 
         requireOrganizerOrManager(meeting, currentUserId);
 
+        // FR-MEET-05: Transcript chỉ được nộp sau khi cuộc họp đã kết thúc
+        if (meeting.getStatus() != MeetingStatus.ENDED) {
+            throw new AppException(
+                    "Chỉ được nộp biên bản sau khi cuộc họp kết thúc (trạng thái hiện tại: " + meeting.getStatus() + ")",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
         MeetingTranscript transcript = meetingTranscriptRepository.findByMeetingId(meetingId)
                 .orElseGet(() -> MeetingTranscript.builder()
                         .meeting(meeting)
+                        .content("")
                         .build());
 
         transcript.setContent(request.getContent().trim());
@@ -349,9 +413,22 @@ public class MeetingServiceImpl implements MeetingService {
         }
     }
 
-    private MeetingResponse mapToResponse(Meeting meeting) {
+    /**
+     * #8 helper: Build map meetingId → transcript bằng 1 query batch duy nhất.
+     */
+    private Map<UUID, MeetingTranscript> buildTranscriptMap(List<Meeting> meetings) {
+        if (meetings.isEmpty()) return Map.of();
+        List<UUID> meetingIds = meetings.stream().map(Meeting::getId).toList();
+        return meetingTranscriptRepository.findByMeetingIdIn(meetingIds).stream()
+                .collect(Collectors.toMap(t -> t.getMeeting().getId(), t -> t));
+    }
+
+    /**
+     * Map Meeting → MeetingResponse với transcript đã pre-fetched (tránh N+1).
+     * Dùng cho list endpoints. Nếu transcript == null nghĩa là cuộc họp chưa có biên bản.
+     */
+    private MeetingResponse mapToResponse(Meeting meeting, MeetingTranscript transcript) {
         int participantCount = meeting.getParticipants() != null ? meeting.getParticipants().size() : 0;
-        Optional<MeetingTranscript> transcriptOpt = meetingTranscriptRepository.findByMeetingId(meeting.getId());
 
         return MeetingResponse.builder()
                 .id(meeting.getId())
@@ -368,10 +445,18 @@ public class MeetingServiceImpl implements MeetingService {
                 .status(meeting.getStatus().name())
                 .roomUrl(meeting.getRoomUrl())
                 .participantCount(participantCount)
-                .hasTranscript(transcriptOpt.isPresent())
-                .transcriptStatus(transcriptOpt.map(t -> t.getProcessingStatus().name()).orElse(null))
+                .hasTranscript(transcript != null)
+                .transcriptStatus(transcript != null ? transcript.getProcessingStatus().name() : null)
                 .createdAt(meeting.getCreatedAt())
                 .build();
+    }
+
+    /**
+     * Overload dùng cho single-meeting endpoints (create, end, join...) — vẫn query DB 1 lần.
+     */
+    private MeetingResponse mapToResponse(Meeting meeting) {
+        Optional<MeetingTranscript> transcriptOpt = meetingTranscriptRepository.findByMeetingId(meeting.getId());
+        return mapToResponse(meeting, transcriptOpt.orElse(null));
     }
 
     private MeetingParticipantDto mapToParticipantDto(MeetingParticipant p) {

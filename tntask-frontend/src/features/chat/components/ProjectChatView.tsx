@@ -12,12 +12,20 @@ interface ProjectChatViewProps {
   projectId: string;
   projectName?: string;
   members?: MentionMember[];
+  onBack?: () => void;
+  onOpenFull?: () => void;
+  onClose?: () => void;
+  compact?: boolean;
 }
 
 export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
   projectId,
   projectName,
   members,
+  onBack,
+  onOpenFull,
+  onClose,
+  compact = false,
 }) => {
   const currentUser = authApi.getStoredUser();
   const [internalMembers, setInternalMembers] = useState<MentionMember[]>(members || []);
@@ -113,14 +121,25 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
       {/* Khung chat chính */}
       <div className="flex-1 flex flex-col h-full min-h-0 min-w-0 bg-surface overflow-hidden">
         {/* Header Kênh Chat */}
-        <div className="p-3.5 border-b border-outline-variant/30 bg-surface-container-low/50 flex items-center justify-between shrink-0 gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="p-3 border-b border-outline-variant/30 bg-surface-container-low/50 flex items-center justify-between shrink-0 gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                className="w-8 h-8 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors shrink-0"
+                title="Đổi kênh dự án"
+              >
+                <span className="material-symbols-outlined text-[18px]">arrow_back</span>
+              </button>
+            )}
+
             <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <span className="material-symbols-outlined text-[18px]">chat_bubble</span>
             </div>
             <div className="min-w-0">
               <h2 className="text-xs md:text-sm font-bold text-on-surface truncate">
-                {projectName ? `Kênh trao đổi — ${projectName}` : 'Kênh trao đổi dự án'}
+                {projectName ? `${projectName}` : 'Kênh trao đổi dự án'}
               </h2>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span
@@ -132,18 +151,18 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
                       : 'bg-rose-500'
                   }`}
                 />
-                <span className="text-[11px] text-outline">
+                <span className="text-[11px] text-outline truncate">
                   {isConnected ? (
-                    'Thời gian thực (Đã kết nối)'
+                    'Thời gian thực'
                   ) : status === 'CONNECTING' ? (
-                    'Đang kết nối lại...'
+                    'Đang kết nối...'
                   ) : (
                     <button
                       type="button"
                       onClick={() => reconnect()}
                       className="hover:underline text-primary"
                     >
-                      Mất kết nối (Bấm để thử lại)
+                      Mất kết nối (Thử lại)
                     </button>
                   )}
                 </span>
@@ -151,8 +170,8 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
             </div>
           </div>
 
-          {/* Công cụ tìm kiếm & thông tin */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Công cụ tìm kiếm & controls */}
+          <div className="flex items-center gap-1 shrink-0">
             {isSearching ? (
               <div className="flex items-center gap-1 bg-surface-container-lowest border border-outline-variant/60 rounded-xl px-2 py-1 text-xs">
                 <span className="material-symbols-outlined text-[16px] text-outline">search</span>
@@ -160,9 +179,9 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm tin nhắn..."
+                  placeholder="Tìm tin..."
                   autoFocus
-                  className="bg-transparent focus:outline-none text-xs w-36 md:w-48 text-on-surface"
+                  className="bg-transparent focus:outline-none text-xs w-28 sm:w-36 text-on-surface"
                 />
                 <button
                   type="button"
@@ -183,6 +202,28 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
                 title="Tìm kiếm tin nhắn"
               >
                 <span className="material-symbols-outlined text-[18px]">search</span>
+              </button>
+            )}
+
+            {onOpenFull && (
+              <button
+                type="button"
+                onClick={onOpenFull}
+                className="w-8 h-8 rounded-xl text-outline hover:text-primary hover:bg-surface-container flex items-center justify-center transition-colors"
+                title="Mở toàn màn hình"
+              >
+                <span className="material-symbols-outlined text-[18px]">open_in_new</span>
+              </button>
+            )}
+
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-8 h-8 rounded-xl text-outline hover:text-error hover:bg-surface-container flex items-center justify-center transition-colors"
+                title="Đóng cửa sổ chat"
+              >
+                <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
             )}
           </div>
@@ -265,6 +306,7 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
           parentMessage={activeThreadMessage}
           members={internalMembers}
           onClose={() => setActiveThreadMessage(null)}
+          compact={compact}
         />
       )}
     </div>

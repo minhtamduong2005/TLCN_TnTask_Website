@@ -13,6 +13,9 @@ import { ProjectDetailPage } from '@/features/project/components/ProjectDetailPa
 import { WorkspaceTaskPage } from '@/features/task/components/WorkspaceTaskPage';
 import { WorkspaceKanbanPage } from '@/features/task/components/WorkspaceKanbanPage';
 import { WorkspaceQuickCreateTaskModal } from '@/features/task/components/WorkspaceQuickCreateTaskModal';
+import { WorkspaceChatHub } from '@/features/chat/components/WorkspaceChatHub';
+import { QuickChatFloatingWidget } from '@/features/chat/components/QuickChatFloatingWidget';
+import { WorkspaceMeetingHub } from '@/features/meeting/components/WorkspaceMeetingHub';
 
 export const HomePage: React.FC = () => {
   const { t } = useTranslation(['workspace', 'common', 'task', 'project']);
@@ -191,31 +194,37 @@ export const HomePage: React.FC = () => {
 
               <button
                 type="button"
-                disabled
-                title="Tính năng đang được phát triển"
-                className="w-full flex items-center justify-between px-space-sm py-2 rounded text-outline/60 cursor-not-allowed select-none opacity-60 text-left"
+                onClick={() => setActiveNav('notes-and-chat')}
+                className={`w-full flex items-center justify-between px-space-sm py-2 rounded text-left transition-colors ${
+                  activeNav === 'notes-and-chat'
+                    ? 'bg-primary/10 text-primary font-medium'
+                    : 'text-on-surface-variant hover:bg-surface-container-high/60 hover:text-on-surface'
+                }`}
               >
                 <div className="flex items-center gap-space-sm">
                   <span className="material-symbols-outlined text-[18px]">chat_bubble_outline</span>
                   <span className="font-body-sm text-body-sm">{t('common:nav.notesAndChat', 'Notes & Chat')}</span>
                 </div>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-container text-outline font-normal">
-                  Đang phát triển
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
+                  Mới
                 </span>
               </button>
 
               <button
                 type="button"
-                disabled
-                title="Tính năng đang được phát triển"
-                className="w-full flex items-center justify-between px-space-sm py-2 rounded text-outline/60 cursor-not-allowed select-none opacity-60 text-left"
+                onClick={() => handleNavSelect('meetings')}
+                className={`w-full flex items-center justify-between px-space-sm py-2 rounded text-left transition-colors motion-press ${
+                  activeNav === 'meetings'
+                    ? 'bg-primary/10 text-primary font-medium shadow-2xs'
+                    : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                }`}
               >
                 <div className="flex items-center gap-space-sm">
-                  <span className="material-symbols-outlined text-[18px]">calendar_today</span>
-                  <span className="font-body-sm text-body-sm">{t('common:nav.meetings', 'Meetings')}</span>
+                  <span className="material-symbols-outlined text-[18px]">video_chat</span>
+                  <span className="font-body-sm text-body-sm">{t('common:nav.meetings', 'Cuộc họp')}</span>
                 </div>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-surface-container text-outline font-normal">
-                  Đang phát triển
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
+                  Mới
                 </span>
               </button>
 
@@ -660,6 +669,18 @@ export const HomePage: React.FC = () => {
                     handleNavSelect('projects');
                   }}
                 />
+              ) : activeNav === 'notes-and-chat' ? (
+                <WorkspaceChatHub
+                  workspaceId={activeWorkspace?.id || ''}
+                  selectedProjectId={selectedProjectId}
+                  onSelectProject={(id) => setSelectedProjectId(id)}
+                />
+              ) : activeNav === 'meetings' ? (
+                <WorkspaceMeetingHub
+                  workspaceId={activeWorkspace?.id || ''}
+                  currentUserId={currentUser?.id}
+                  onSelectProject={(id) => setSelectedProjectId(id)}
+                />
               ) : (
                 <>
                   {/* Under Construction Hero Container */}
@@ -676,11 +697,7 @@ export const HomePage: React.FC = () => {
                     </h1>
 
                     <h2 className="text-xl sm:text-2xl text-on-surface-variant font-medium mt-3">
-                      {activeNav === 'notes-and-chat'
-                        ? 'Ghi Chú & Kênh Trò Chuyện Nhóm'
-                        : activeNav === 'meetings'
-                        ? 'Quản Lý Cuộc Họp & Biên Bản AI'
-                        : 'Dashboard Thống Kê & Tổng Quan Tiến Độ'}
+                      Dashboard Thống Kê & Tổng Quan Tiến Độ
                     </h2>
 
                     <p className="font-body-lg text-body-lg text-outline max-w-2xl mt-4 leading-relaxed font-light">
@@ -790,6 +807,17 @@ export const HomePage: React.FC = () => {
           handleNavSelect('tasks');
         }}
       />
+
+      {/* Floating Quick Chat Widget (góc dưới bên phải - hoạt động độc lập không làm nhảy trang) */}
+      {currentUser && activeWorkspace && activeNav !== 'notes-and-chat' && (
+        <QuickChatFloatingWidget
+          workspaceId={activeWorkspace.id}
+          onOpenFullChat={(id) => {
+            if (id) setSelectedProjectId(id);
+            handleNavSelect('notes-and-chat');
+          }}
+        />
+      )}
     </div>
   );
 };

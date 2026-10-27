@@ -8,6 +8,7 @@ import {
   TaskPriority,
   TaskStatus,
 } from '../types';
+import { TaskDiscussionTab } from '@/features/chat/components/TaskDiscussionTab';
 
 interface MemberOption {
   id: string;
@@ -56,6 +57,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [warningMsg, setWarningMsg] = useState<string | null>(null);
+  const [modalTab, setModalTab] = useState<'details' | 'discussion'>('details');
 
   // Edit fields
   const [isEditing, setIsEditing] = useState(false);
@@ -372,6 +374,36 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </div>
         </div>
 
+        {/* Tab Switcher */}
+        {task && !isLoading && !error && (
+          <div className="flex items-center gap-2 px-6 pt-2 border-b border-outline-variant/20 bg-surface-container-low/30">
+            <button
+              type="button"
+              onClick={() => setModalTab('details')}
+              className={`flex items-center gap-1.5 pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all ${
+                modalTab === 'details'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-outline hover:text-on-surface'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">description</span>
+              <span>{t('task:tabs.details', 'Chi tiết')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setModalTab('discussion')}
+              className={`flex items-center gap-1.5 pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all ${
+                modalTab === 'discussion'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-outline hover:text-on-surface'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">forum</span>
+              <span>{t('task:tabs.discussion', 'Thảo luận')}</span>
+            </button>
+          </div>
+        )}
+
         {/* Loading / Error States */}
         {isLoading ? (
           <div className="p-12 flex flex-col items-center justify-center gap-3 text-on-surface-variant">
@@ -384,6 +416,18 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           <div className="p-8 text-center text-error space-y-2">
             <span className="material-symbols-outlined text-[32px]">error</span>
             <p className="text-xs font-medium">{error || t('task:empty.notFound', 'Không tìm thấy công việc')}</p>
+          </div>
+        ) : modalTab === 'discussion' ? (
+          <div className="flex-1 p-5 overflow-hidden flex flex-col bg-surface-container-lowest">
+            <TaskDiscussionTab
+              projectId={task.projectId}
+              taskId={task.id}
+              members={members.map((m) => ({
+                id: m.userId || m.id,
+                fullName: m.fullName,
+                avatarUrl: m.avatarUrl,
+              }))}
+            />
           </div>
         ) : (
           <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs">

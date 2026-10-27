@@ -1,0 +1,615 @@
+import React, { useState, useEffect } from 'react';
+import { meetingApi } from '../api/meetingApi';
+import { MeetingDetail, AiMeetingSuggestion } from '../types/meeting.types';
+
+interface MeetingDetailModalProps {
+  isOpen: boolean;
+  meetingId: string;
+  onClose: () => void;
+  onJoinRoom?: (detail: MeetingDetail) => void;
+  onMeetingUpdated?: () => void;
+}
+
+export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
+  isOpen,
+  meetingId,
+  onClose,
+  onJoinRoom,
+  onMeetingUpdated,
+}) => {
+
+  const [detail, setDetail] = useState<MeetingDetail | null>(null);
+  const [activeTab, setActiveTab] = useState<'overview' | 'transcript' | 'ai'>('overview');
+  const [suggestions, setSuggestions] = useState<AiMeetingSuggestion[]>([]);
+  const [signalFilter, setSignalFilter] = useState<'ALL' | 'ACTION_ITEM' | 'DECISION' | 'RISK_BLOCKER' | 'REQUIREMENT'>('ALL');
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isExtractingAi, setIsExtractingAi] = useState(false);
+  const [isSavingTranscript, setIsSavingTranscript] = useState(false);
+  const [convertingSuggestionId, setConvertingSuggestionId] = useState<string | null>(null);
+
+  const [transcriptContent, setTranscriptContent] = useState('');
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleInsertSampleTranscript = () => {
+    const sample = `[00:05] PM: Bắt đầu cuộc họp sprint planning cho phân hệ Quản lý Cuộc họp và Meeting Intelligence.
+[02:15] Nam: Chúng ta thống nhất dùng mô hình Modular Monolith và Spring Boot 3.3.4 (DECISION)
+[05:40] Minh: Tôi sẽ hoàn thiện API tạo phòng họp và tích hợp Jitsi Meet trước thứ Sáu (ACTION_ITEM)
+[08:20] Lan: Cần bổ sung thêm bộ lọc theo 4 trạng thái cuộc họp trên giao diện Hub (REQUIREMENT)
+[10:30] Tuấn: WebSocket đang bị timeout nếu người dùng để tab chạy ngầm quá 15 phút (BLOCKER)
+[14:10] PM: Nếu tài khoản Cloudinary hết hạn mức thì tính năng upload avatar có thể bị gián đoạn (RISK)
+[18:00] Nam: Tôi sẽ phối hợp cùng Minh viết Unit Test cho MeetingService và MeetingController (ACTION_ITEM)`;
+    setTranscriptContent(sample);
+  };
+
+  const fetchMeetingData = async () => {
+    if (!meetingId) return;
+    try {
+      setIsLoading(true);
+      setErrorMsg(null);
+      const data = await meetingApi.getMeetingDetail(meetingId);
+      setDetail(data);
+      if (data.transcript) {
+        setTranscriptContent(data.transcript.content || '');
+      }
+
+      // Tải danh sách gợi ý AI nếu có transcript
+      if (data.transcript) {
+        try {
+          const aiItems = await meetingApi.getSuggestions(meetingId);
+          setSuggestions(aiItems);
+        } catch {
+          // ignore
+        }
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể tải thông tin cuộc họp');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && meetingId) {
+      fetchMeetingData();
+      setActiveTab('overview');
+      setSuccessMsg(null);
+    }
+  }, [isOpen, meetingId]);
+
+  if (!isOpen) return null;
+
+  const handleSaveTranscript = async () => {
+    if (!transcriptContent.trim()) {
+      setErrorMsg('Vui lòng nhập nội dung biên bản thoại');
+      return;
+    }
+    try {
+      setIsSavingTranscript(true);
+      setErrorMsg(null);
+      await meetingApi.submitTranscript(meetingId, { content: transcriptContent.trim() });
+      setSuccessMsg('Đã lưu biên bản thoại thành công!');
+      fetchMeetingData();
+      onMeetingUpdated?.();
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể lưu biên bản');
+    } finally {
+      setIsSavingTranscript(false);
+    }
+  };
+
+  const handleExtractSignals = async () => {
+    try {
+      setIsExtractingAi(true);
+      setErrorMsg(null);
+      const extracted = await meetingApi.extractSignals(meetingId);
+      setSuggestions(extracted);
+      setSuccessMsg(`Đã trích xuất thành công ${extracted.length} tín hiệu nghiệp vụ từ cuộc họp!`);
+      fetchMeetingData();
+      onMeetingUpdated?.();
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể trích xuất tín hiệu AI');
+    } finally {
+      setIsExtractingAi(false);
+    }
+  };
+
+  const handleConvertToTask = async (suggestion: AiMeetingSuggestion) => {
+    try {
+      setConvertingSuggestionId(suggestion.id);
+      await meetingApi.convertSuggestionToTask(suggestion.id);
+      setSuccessMsg(`Đã chuyển đổi gợi ý "${suggestion.title}" thành Task chính thức trên Kanban!`);
+      // Update local state
+      setSuggestions((prev) =>
+        prev.map((s) => (s.id === suggestion.id ? { ...s, status: 'ACCEPTED' } : s))
+      );
+      onMeetingUpdated?.();
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Lỗi khi chuyển thành công việc');
+    } finally {
+      setConvertingSuggestionId(null);
+    }
+  };
+
+  const handleRejectSuggestion = async (suggestionId: string) => {
+    try {
+      await meetingApi.rejectSuggestion(suggestionId);
+      setSuggestions((prev) =>
+        prev.map((s) => (s.id === suggestionId ? { ...s, status: 'REJECTED' } : s))
+      );
+    } catch (err: any) {
+      setErrorMsg(err?.response?.data?.message || err?.message || 'Lỗi khi từ chối gợi ý');
+    }
+  };
+
+  const getSignalBadge = (type: string) => {
+    switch (type) {
+      case 'ACTION_ITEM':
+        return {
+          bg: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30',
+          icon: 'task_alt',
+          label: 'Việc cần làm (Action Item)',
+        };
+      case 'DECISION':
+        return {
+          bg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
+          icon: 'verified',
+          label: 'Quyết định (Decision)',
+        };
+      case 'BLOCKER':
+        return {
+          bg: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30',
+          icon: 'block',
+          label: 'Điểm nghẽn (Blocker)',
+        };
+      case 'RISK':
+        return {
+          bg: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
+          icon: 'warning',
+          label: 'Cảnh báo rủi ro (Risk)',
+        };
+      case 'DEPENDENCY':
+        return {
+          bg: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30',
+          icon: 'hub',
+          label: 'Phụ thuộc (Dependency)',
+        };
+      case 'REQUIREMENT':
+        return {
+          bg: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30',
+          icon: 'assignment',
+          label: 'Yêu cầu mới (Requirement)',
+        };
+      default:
+        return {
+          bg: 'bg-surface-container text-on-surface border-outline-variant/30',
+          icon: 'info',
+          label: type,
+        };
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-fade-in overflow-y-auto">
+      <div className="relative w-full max-w-3xl bg-surface border border-outline-variant/40 rounded-3xl shadow-2xl p-6 sm:p-7 flex flex-col gap-5 my-8 max-h-[90vh]">
+        {/* Header */}
+        <div className="flex items-center justify-between pb-3 border-b border-outline-variant/30 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+              <span className="material-symbols-outlined text-[24px]">groups</span>
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-on-surface truncate max-w-lg">
+                {detail?.title || 'Chi tiết cuộc họp'}
+              </h2>
+              <p className="text-xs text-on-surface-variant">
+                Dự án: <span className="font-semibold text-primary">{detail?.projectName}</span> • Tạo bởi {detail?.organizerName}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {detail && detail.status !== 'CANCELLED' && detail.status !== 'ENDED' && (
+              <button
+                type="button"
+                onClick={() => {
+                  onJoinRoom?.(detail);
+                  onClose();
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press"
+              >
+                <span className="material-symbols-outlined text-[16px]">video_call</span>
+                <span>Vào phòng họp</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-full hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors"
+            >
+              <span className="material-symbols-outlined text-[20px]">close</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Notifications */}
+        {errorMsg && (
+          <div className="p-3.5 rounded-2xl bg-error/10 border border-error/30 text-error text-xs flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px]">error</span>
+              <span>{errorMsg}</span>
+            </div>
+            <button type="button" onClick={() => setErrorMsg(null)} className="hover:opacity-75">
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+        )}
+
+        {successMsg && (
+          <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[18px]">check_circle</span>
+              <span>{successMsg}</span>
+            </div>
+            <button type="button" onClick={() => setSuccessMsg(null)} className="hover:opacity-75">
+              <span className="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+        )}
+
+        {/* Tab Headers */}
+        <div className="flex items-center gap-2 border-b border-outline-variant/30 text-xs shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab('overview')}
+            className={`px-4 py-2 font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
+              activeTab === 'overview'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]">info</span>
+            <span>Tổng quan & Thành viên</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('transcript')}
+            className={`px-4 py-2 font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
+              activeTab === 'transcript'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]">transcribe</span>
+            <span>Biên bản đàm thoại (Transcript)</span>
+            {detail?.hasTranscript && (
+              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('ai')}
+            className={`px-4 py-2 font-semibold border-b-2 transition-colors flex items-center gap-1.5 ${
+              activeTab === 'ai'
+                ? 'border-primary text-primary'
+                : 'border-transparent text-on-surface-variant hover:text-on-surface'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
+            <span>Biên bản AI (Meeting Intelligence)</span>
+            {suggestions.length > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-primary/20 text-primary font-bold">
+                {suggestions.length}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Tab Content Body */}
+        <div className="flex-1 overflow-y-auto pr-1">
+          {isLoading ? (
+            <div className="py-12 flex flex-col items-center justify-center gap-2 text-on-surface-variant">
+              <span className="material-symbols-outlined text-[32px] animate-spin text-primary">progress_activity</span>
+              <p className="text-xs">Đang tải thông tin cuộc họp...</p>
+            </div>
+          ) : detail ? (
+            <>
+              {/* TAB 1: OVERVIEW */}
+              {activeTab === 'overview' && (
+                <div className="flex flex-col gap-5 animate-fade-in">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/30 flex flex-col gap-1">
+                      <span className="text-[11px] text-on-surface-variant font-medium">Trạng thái</span>
+                      <span className="text-xs font-bold uppercase tracking-wider text-primary">
+                        {detail.status}
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/30 flex flex-col gap-1">
+                      <span className="text-[11px] text-on-surface-variant font-medium">Thời gian lên lịch</span>
+                      <span className="text-xs font-semibold text-on-surface">
+                        {new Date(detail.scheduledTime).toLocaleString('vi-VN')}
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/30 flex flex-col gap-1">
+                      <span className="text-[11px] text-on-surface-variant font-medium">Bắt đầu thực tế</span>
+                      <span className="text-xs font-semibold text-on-surface">
+                        {detail.startedAt ? new Date(detail.startedAt).toLocaleTimeString('vi-VN') : 'Chưa bắt đầu'}
+                      </span>
+                    </div>
+
+                    <div className="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/30 flex flex-col gap-1">
+                      <span className="text-[11px] text-on-surface-variant font-medium">Kết thúc thực tế</span>
+                      <span className="text-xs font-semibold text-on-surface">
+                        {detail.endedAt ? new Date(detail.endedAt).toLocaleTimeString('vi-VN') : 'Chưa kết thúc'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Participants List */}
+                  <div className="flex flex-col gap-2">
+                    <h3 className="text-xs font-bold text-on-surface">
+                      Thành viên tham gia ({detail.participants.length})
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {detail.participants.map((p) => (
+                        <div
+                          key={p.userId}
+                          className="p-3 rounded-2xl border border-outline-variant/30 bg-surface-container-lowest flex items-center justify-between"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-full bg-primary/20 text-primary text-xs font-bold flex items-center justify-center">
+                              {p.avatarUrl ? (
+                                <img src={p.avatarUrl} alt={p.fullName} className="w-full h-full rounded-full object-cover" />
+                              ) : (
+                                p.fullName.charAt(0).toUpperCase()
+                              )}
+                            </div>
+                            <div>
+                              <p className="text-xs font-bold text-on-surface">{p.fullName}</p>
+                              <span className="text-[10px] text-on-surface-variant">{p.email}</span>
+                            </div>
+                          </div>
+
+                          <span
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                              p.status === 'JOINED'
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                                : 'bg-surface-container text-on-surface-variant'
+                            }`}
+                          >
+                            {p.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: TRANSCRIPT */}
+              {activeTab === 'transcript' && (
+                <div className="flex flex-col gap-4 animate-fade-in">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xs font-bold text-on-surface">Biên bản thoại cuộc họp (Transcript)</h3>
+                      <p className="text-[11px] text-on-surface-variant">
+                        Nhập hoặc cập nhật nội dung đàm thoại có mốc thời gian dạng <span className="font-mono text-primary">[mm:ss] Speaker: nội dung</span>
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleInsertSampleTranscript}
+                        className="px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-medium flex items-center gap-1.5 transition-colors motion-press border border-outline-variant/30"
+                      >
+                        <span className="material-symbols-outlined text-[16px] text-primary">auto_fix_high</span>
+                        <span>Mẫu thoại demo</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleSaveTranscript}
+                        disabled={isSavingTranscript}
+                        className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
+                      >
+                        <span className="material-symbols-outlined text-[16px]">save</span>
+                        <span>{isSavingTranscript ? 'Đang lưu...' : 'Lưu biên bản'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={12}
+                    value={transcriptContent}
+                    onChange={(e) => setTranscriptContent(e.target.value)}
+                    placeholder={`[00:05] PM: Bắt đầu cuộc họp sprint planning
+[02:15] Nam: Chúng ta thống nhất dùng mô hình Modular Monolith (DECISION)
+[05:40] Minh: Tôi sẽ hoàn thành API Meeting trước thứ Sáu (ACTION_ITEM)
+[10:20] Lan: Phần WebSocket đang gặp lỗi handshake 1006 khi chạy proxy (BLOCKER)
+[14:30] PM: Nếu Cloudinary hết quota upload ảnh có thể bị gián đoạn (RISK)`}
+                    className="w-full p-4 rounded-2xl border border-outline-variant bg-surface text-on-surface font-mono text-xs leading-relaxed focus:ring-2 focus:ring-primary/40 focus:outline-hidden"
+                  />
+                </div>
+              )}
+
+              {/* TAB 3: MEETING INTELLIGENCE (AI) */}
+              {activeTab === 'ai' && (
+                <div className="flex flex-col gap-4 animate-fade-in">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                        <span className="material-symbols-outlined text-primary text-[18px]">auto_awesome</span>
+                        <span>Trợ lý AI phân tích cuộc họp (Meeting Intelligence)</span>
+                      </h3>
+                      <p className="text-[11px] text-on-surface-variant">
+                        Tự động nhận diện 6 nhóm tín hiệu nghiệp vụ (Action Item, Quyết định, Điểm nghẽn, Rủi ro...) kèm mốc thời gian
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleExtractSignals}
+                      disabled={isExtractingAi || !detail.hasTranscript}
+                      title={!detail.hasTranscript ? 'Cần có biên bản transcript trước khi trích xuất' : undefined}
+                      className="px-4 py-2 rounded-xl bg-linear-to-r from-primary to-indigo-600 hover:opacity-90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">
+                        {isExtractingAi ? 'progress_activity' : 'psychology'}
+                      </span>
+                      <span>{isExtractingAi ? 'Đang phân tích...' : 'Kích hoạt AI trích xuất'}</span>
+                    </button>
+                  </div>
+
+                  {!detail.hasTranscript ? (
+                    <div className="p-8 rounded-2xl border border-dashed border-outline-variant flex flex-col items-center justify-center gap-2 text-center text-on-surface-variant">
+                      <span className="material-symbols-outlined text-[36px] text-outline">description</span>
+                      <p className="text-xs font-semibold">Chưa có dữ liệu biên bản thoại (Transcript)</p>
+                      <p className="text-[11px] max-w-sm">
+                        Hãy chuyển qua tab <b>Biên bản đàm thoại</b> để nhập nội dung cuộc họp trước khi chạy trợ lý AI phân tích.
+                      </p>
+                    </div>
+                  ) : suggestions.length === 0 ? (
+                    <div className="p-8 rounded-2xl border border-dashed border-outline-variant flex flex-col items-center justify-center gap-2 text-center text-on-surface-variant">
+                      <span className="material-symbols-outlined text-[36px] text-primary">auto_awesome</span>
+                      <p className="text-xs font-semibold">Sẵn sàng phân tích tín hiệu cuộc họp</p>
+                      <p className="text-[11px] max-w-sm">
+                        Bấm nút <b>"Kích hoạt AI trích xuất"</b> phía trên để AI tự động nhận diện việc cần làm và quyết định.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      {/* Signal Filter Chips */}
+                      <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-surface-container border border-outline-variant/20 overflow-x-auto">
+                        {[
+                          { id: 'ALL', label: 'Tất cả', count: suggestions.length },
+                          { id: 'ACTION_ITEM', label: 'Việc cần làm', count: suggestions.filter((s) => s.type === 'ACTION_ITEM').length },
+                          { id: 'DECISION', label: 'Quyết định', count: suggestions.filter((s) => s.type === 'DECISION').length },
+                          { id: 'RISK_BLOCKER', label: 'Rủi ro & Điểm nghẽn', count: suggestions.filter((s) => s.type === 'BLOCKER' || s.type === 'RISK' || s.type === 'DEPENDENCY').length },
+                          { id: 'REQUIREMENT', label: 'Yêu cầu mới', count: suggestions.filter((s) => s.type === 'REQUIREMENT').length },
+                        ].map((chip) => (
+                          <button
+                            key={chip.id}
+                            type="button"
+                            onClick={() => setSignalFilter(chip.id as any)}
+                            className={`px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
+                              signalFilter === chip.id
+                                ? 'bg-surface text-primary shadow-xs font-bold'
+                                : 'text-on-surface-variant hover:text-on-surface'
+                            }`}
+                          >
+                            <span>{chip.label}</span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-surface-container-high">
+                              {chip.count}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+
+                      {suggestions
+                        .filter((s) => {
+                          if (signalFilter === 'ALL') return true;
+                          if (signalFilter === 'ACTION_ITEM') return s.type === 'ACTION_ITEM';
+                          if (signalFilter === 'DECISION') return s.type === 'DECISION';
+                          if (signalFilter === 'RISK_BLOCKER') return s.type === 'BLOCKER' || s.type === 'RISK' || s.type === 'DEPENDENCY';
+                          if (signalFilter === 'REQUIREMENT') return s.type === 'REQUIREMENT';
+                          return true;
+                        })
+                        .map((item) => {
+                        const badge = getSignalBadge(item.type);
+                        const isAccepted = item.status === 'ACCEPTED';
+                        const isRejected = item.status === 'REJECTED';
+
+                        return (
+                          <div
+                            key={item.id}
+                            className={`p-4 rounded-2xl border transition-all flex flex-col gap-3 ${
+                              isAccepted
+                                ? 'bg-emerald-500/5 border-emerald-500/30'
+                                : isRejected
+                                ? 'bg-surface-container-lowest/50 border-outline-variant/20 opacity-60'
+                                : 'bg-surface border-outline-variant/40 hover:border-primary/40 shadow-xs'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${badge.bg}`}>
+                                  <span className="material-symbols-outlined text-[12px]">{badge.icon}</span>
+                                  <span>{badge.label}</span>
+                                </span>
+
+                                <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-on-surface font-semibold border border-outline-variant/30">
+                                  {item.sourceReference}
+                                </span>
+
+                                {item.suggestedPriority && (
+                                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold border border-amber-500/30">
+                                    Ưu tiên: {item.suggestedPriority}
+                                  </span>
+                                )}
+                              </div>
+
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">
+                                {item.status}
+                              </span>
+                            </div>
+
+                            <div>
+                              <h4 className="text-xs font-bold text-on-surface">{item.title}</h4>
+                              <p className="text-xs text-on-surface-variant mt-1 leading-relaxed whitespace-pre-wrap">
+                                {item.description}
+                              </p>
+                            </div>
+
+                            {/* Actions for ACTION_ITEM */}
+                            {!isAccepted && !isRejected && (
+                              <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/20">
+                                <button
+                                  type="button"
+                                  onClick={() => handleRejectSuggestion(item.id)}
+                                  className="px-3 py-1 rounded-xl text-on-surface-variant hover:bg-surface-container text-xs font-medium transition-colors"
+                                >
+                                  Bỏ qua
+                                </button>
+
+                                {(item.type === 'ACTION_ITEM' || item.type === 'REQUIREMENT' || item.type === 'BLOCKER' || item.type === 'RISK') && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleConvertToTask(item)}
+                                    disabled={convertingSuggestionId === item.id}
+                                    className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors motion-press"
+                                  >
+                                    <span className="material-symbols-outlined text-[14px]">
+                                      {convertingSuggestionId === item.id ? 'progress_activity' : 'add_task'}
+                                    </span>
+                                    <span>{convertingSuggestionId === item.id ? 'Đang tạo...' : 'Tạo Task trên Kanban'}</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                            {isAccepted && (
+                              <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
+                                <span className="material-symbols-outlined text-[16px]">check_circle</span>
+                                <span>Đã chuyển đổi thành công việc chính thức trên Kanban (AiTraceLink)</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+};

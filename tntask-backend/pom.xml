@@ -126,6 +126,9 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+
+        <!-- Gemini / OpenAI REST client — dùng Spring RestClient tích hợp sẵn (Spring Web) -->
+        <!-- Không cần SDK ngoài, chỉ cần Jackson đã có trong spring-boot-starter-web -->
     </dependencies>
 
     <build>

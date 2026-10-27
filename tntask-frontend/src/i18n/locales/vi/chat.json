@@ -1,0 +1,37 @@
+{
+  "title": "Trò chuyện & Hợp tác",
+  "projectChat": "Kênh trao đổi dự án",
+  "taskDiscussion": "Thảo luận công việc",
+  "realtime": "Thời gian thực",
+  "connecting": "Đang kết nối...",
+  "empty": {
+    "title": "Chưa có tin nhắn nào",
+    "description": "Hãy bắt đầu cuộc thảo luận đầu tiên với nhóm để cập nhật tiến độ công việc!"
+  },
+  "input": {
+    "placeholder": "Nhập tin nhắn... (Gõ @ để nhắc tên đồng đội)",
+    "send": "Gửi",
+    "uploading": "Đang tải tệp..."
+  },
+  "thread": {
+    "title": "Chuỗi phản hồi",
+    "replyCount": "{{count}} phản hồi",
+    "replyBtn": "Trả lời",
+    "replyPlaceholder": "Trả lời tin nhắn này..."
+  },
+  "ai": {
+    "extractBtn": "Trích xuất AI",
+    "extracting": "Đang phân tích...",
+    "detectedCount": "Gợi ý công việc AI phát hiện ({{count}})",
+    "createTask": "Tạo Task",
+    "created": "Đã tạo Task",
+    "dismiss": "Bỏ qua",
+    "dismissed": "Đã bỏ qua",
+    "suggestedDeadline": "Hạn chót đề xuất: {{deadline}}"
+  },
+  "attachment": {
+    "download": "Tải xuống",
+    "preview": "Xem trước",
+    "fileSize": "{{size}} MB"
+  }
+}

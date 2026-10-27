@@ -460,9 +460,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
             title={t('task:kanban.refreshTooltip', 'Làm mới dữ liệu')}
             className="p-2 rounded-xl border border-outline-variant hover:bg-surface-container text-on-surface transition-colors motion-press disabled:opacity-50"
           >
-            <span className={`material-symbols-outlined text-[18px] ${isLoading ? 'animate-spin' : ''}`}>
-              refresh
-            </span>
+            <span className={`material-symbols-outlined text-[18px] ${isLoading ? 'animate-spin' : ''}`}>refresh</span>
           </button>
 
           {!isArchived && (

@@ -1,0 +1,270 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { MeetingItem } from '../types/meeting.types';
+import { meetingApi } from '../api/meetingApi';
+
+interface MeetingRoomModalProps {
+  isOpen: boolean;
+  meeting: MeetingItem | null;
+  currentUserName: string;
+  currentUserEmail?: string;
+  isOrganizerOrPM: boolean;
+  onClose: () => void;
+  onMeetingEnded?: (endedMeeting: MeetingItem) => void;
+}
+
+declare global {
+  interface Window {
+    JitsiMeetExternalAPI?: any;
+  }
+}
+
+export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
+  isOpen,
+  meeting,
+  currentUserName,
+  currentUserEmail,
+  isOrganizerOrPM,
+  onClose,
+  onMeetingEnded,
+}) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const jitsiApiRef = useRef<any>(null);
+
+  const [isEnding, setIsEnding] = useState(false);
+  const [meetingDuration, setMeetingDuration] = useState(0);
+  const [useIframeFallback, setUseIframeFallback] = useState(false);
+
+  // Timer đếm thời gian cuộc họp
+  useEffect(() => {
+    if (!isOpen || !meeting) {
+      setMeetingDuration(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setMeetingDuration((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isOpen, meeting]);
+
+  const formatDuration = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  };
+
+  // Khởi tạo Jitsi Meet External API SDK
+  useEffect(() => {
+    if (!isOpen || !meeting) return;
+
+    // Trích xuất room name từ roomUrl (ví dụ https://meet.jit.si/room-abc -> room-abc)
+    let roomName = meeting.roomUrl.replace('https://meet.jit.si/', '').replace('http://meet.jit.si/', '');
+    if (!roomName) roomName = `tntask-room-${meeting.id}`;
+
+    const loadJitsiScript = () => {
+      if (window.JitsiMeetExternalAPI) {
+        initJitsi(roomName);
+        return;
+      }
+
+      const existingScript = document.getElementById('jitsi-external-api');
+      if (!existingScript) {
+        const script = document.createElement('script');
+        script.id = 'jitsi-external-api';
+        script.src = 'https://meet.jit.si/external_api.js';
+        script.async = true;
+        script.onload = () => initJitsi(roomName);
+        script.onerror = () => {
+          console.warn('[Meeting] Jitsi external_api.js blocked or offline, using iframe fallback');
+          setUseIframeFallback(true);
+        };
+        document.body.appendChild(script);
+      } else {
+        existingScript.addEventListener('load', () => initJitsi(roomName));
+      }
+    };
+
+    const initJitsi = (room: string) => {
+      if (!containerRef.current || !window.JitsiMeetExternalAPI) {
+        setUseIframeFallback(true);
+        return;
+      }
+
+      // Xoá instance cũ nếu có
+      if (jitsiApiRef.current) {
+        try {
+          jitsiApiRef.current.dispose();
+        } catch {
+          // ignore
+        }
+      }
+      containerRef.current.innerHTML = '';
+
+      try {
+        const domain = 'meet.jit.si';
+        const options = {
+          roomName: room,
+          width: '100%',
+          height: '100%',
+          parentNode: containerRef.current,
+          userInfo: {
+            displayName: currentUserName || 'TnTask Member',
+            email: currentUserEmail || '',
+          },
+          configOverwrite: {
+            prejoinPageEnabled: false,
+            startWithAudioMuted: false,
+            startWithVideoMuted: false,
+            disableDeepLinking: true,
+            enableWelcomePage: false,
+          },
+          interfaceConfigOverwrite: {
+            TOOLBAR_BUTTONS: [
+              'microphone',
+              'camera',
+              'closedcaptions',
+              'desktop',
+              'fullscreen',
+              'fodeviceselection',
+              'hangup',
+              'chat',
+              'raisehand',
+              'videoquality',
+              'filmstrip',
+              'tileview',
+            ],
+            SHOW_JITSI_WATERMARK: false,
+          },
+        };
+
+        const api = new window.JitsiMeetExternalAPI(domain, options);
+        jitsiApiRef.current = api;
+
+        api.addEventListeners({
+          readyToClose: () => {
+            onClose();
+          },
+        });
+      } catch (err) {
+        console.error('[Meeting] Error initializing Jitsi External API:', err);
+        setUseIframeFallback(true);
+      }
+    };
+
+    loadJitsiScript();
+
+    return () => {
+      if (jitsiApiRef.current) {
+        try {
+          jitsiApiRef.current.dispose();
+        } catch {
+          // ignore
+        }
+        jitsiApiRef.current = null;
+      }
+    };
+  }, [isOpen, meeting, currentUserName, currentUserEmail, onClose]);
+
+  if (!isOpen || !meeting) return null;
+
+  const handleEndMeeting = async () => {
+    if (!window.confirm('Bạn có chắc chắn muốn kết thúc cuộc họp này cho tất cả thành viên không?')) {
+      return;
+    }
+    try {
+      setIsEnding(true);
+      const ended = await meetingApi.endMeeting(meeting.id);
+      if (jitsiApiRef.current) {
+        try {
+          jitsiApiRef.current.dispose();
+        } catch {
+          // ignore
+        }
+      }
+      onMeetingEnded?.(ended);
+      onClose();
+    } catch (err: any) {
+      alert(err?.response?.data?.message || err?.message || 'Không thể kết thúc cuộc họp');
+    } finally {
+      setIsEnding(false);
+    }
+  };
+
+  const handleLeaveRoom = () => {
+    if (jitsiApiRef.current) {
+      try {
+        jitsiApiRef.current.dispose();
+      } catch {
+        // ignore
+      }
+    }
+    onClose();
+  };
+
+  const fallbackUrl = `${meeting.roomUrl}#userInfo.displayName="${encodeURIComponent(
+    currentUserName || 'TnTask Member'
+  )}"&config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md animate-fade-in p-2 sm:p-4">
+      <div className="relative w-full h-[95vh] max-w-7xl bg-surface border border-outline-variant/40 rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+        {/* Top Header Bar */}
+        <div className="flex items-center justify-between px-6 py-3.5 bg-surface-container-low border-b border-outline-variant/30 shrink-0">
+          <div className="flex items-center gap-3">
+            {/* Live Indicator */}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
+              <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+              <span>LIVE</span>
+            </div>
+
+            <div>
+              <h2 className="text-sm font-bold text-on-surface truncate max-w-md">{meeting.title}</h2>
+              <div className="flex items-center gap-2 text-[11px] text-on-surface-variant">
+                <span>{meeting.projectName}</span>
+                <span>•</span>
+                <span className="font-mono text-primary font-medium">{formatDuration(meetingDuration)}</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Action buttons */}
+          <div className="flex items-center gap-2">
+            {isOrganizerOrPM && (
+              <button
+                type="button"
+                onClick={handleEndMeeting}
+                disabled={isEnding}
+                className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[16px]">call_end</span>
+                <span>{isEnding ? 'Đang kết thúc...' : 'Kết thúc cuộc họp'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLeaveRoom}
+              className="px-3.5 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold transition-colors flex items-center gap-1.5 motion-press"
+            >
+              <span className="material-symbols-outlined text-[16px]">logout</span>
+              <span>Rời phòng</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Video Conference Container */}
+        <div className="flex-1 w-full h-full relative bg-black/95">
+          {useIframeFallback ? (
+            <iframe
+              src={fallbackUrl}
+              allow="camera; microphone; fullscreen; display-capture; autoplay"
+              className="w-full h-full border-0"
+              title={meeting.title}
+            />
+          ) : (
+            <div ref={containerRef} className="w-full h-full" />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

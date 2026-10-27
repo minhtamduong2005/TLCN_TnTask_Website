@@ -1,0 +1,34 @@
+{
+  "title": "Cuộc họp",
+  "hubTitle": "Quản lý cuộc họp & Biên bản AI",
+  "hubSubtitle": "Họp trực tuyến với video/âm thanh chất lượng cao, tự động ghi âm và trích xuất biên bản họp thông minh",
+  "createMeeting": "Lên lịch cuộc họp",
+  "instantMeeting": "Họp nhanh tức thì",
+  "joinMeeting": "Vào phòng họp",
+  "leaveMeeting": "Rời phòng",
+  "endMeeting": "Kết thúc cuộc họp",
+  "tabs": {
+    "all": "Tất cả",
+    "ongoing": "Đang họp",
+    "scheduled": "Sắp diễn ra",
+    "ended": "Đã kết thúc"
+  },
+  "status": {
+    "scheduled": "Sắp diễn ra",
+    "ongoing": "Đang diễn ra",
+    "ended": "Đã kết thúc",
+    "cancelled": "Đã hủy"
+  },
+  "ai": {
+    "title": "Biên bản AI Meeting Intelligence",
+    "extract": "Trích xuất tín hiệu AI",
+    "extractSuccess": "Đã trích xuất thành công các tín hiệu nghiệp vụ từ cuộc họp!",
+    "convertToTask": "Tạo Task vào Kanban",
+    "convertedSuccess": "Đã chuyển đổi gợi ý thành Task chính thức!",
+    "reject": "Bỏ qua",
+    "actionItems": "Việc cần làm (Action Items)",
+    "decisions": "Quyết định (Decisions)",
+    "risks": "Rủi ro & Trở ngại (Risks & Blockers)",
+    "requirements": "Yêu cầu mới (Requirements)"
+  }
+}

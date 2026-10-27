@@ -1,0 +1,34 @@
+{
+  "title": "Meetings",
+  "hubTitle": "Meeting Management & AI Intelligence",
+  "hubSubtitle": "Video conferencing with HD audio/video, automated transcripts and intelligent meeting minutes",
+  "createMeeting": "Schedule Meeting",
+  "instantMeeting": "Instant Meeting",
+  "joinMeeting": "Join Meeting",
+  "leaveMeeting": "Leave Room",
+  "endMeeting": "End Meeting",
+  "tabs": {
+    "all": "All",
+    "ongoing": "Ongoing",
+    "scheduled": "Scheduled",
+    "ended": "Ended"
+  },
+  "status": {
+    "scheduled": "Scheduled",
+    "ongoing": "Ongoing",
+    "ended": "Ended",
+    "cancelled": "Cancelled"
+  },
+  "ai": {
+    "title": "AI Meeting Intelligence",
+    "extract": "Extract AI Signals",
+    "extractSuccess": "Successfully extracted business signals from the meeting!",
+    "convertToTask": "Convert to Kanban Task",
+    "convertedSuccess": "Successfully converted suggestion to official Kanban task!",
+    "reject": "Dismiss",
+    "actionItems": "Action Items",
+    "decisions": "Decisions",
+    "risks": "Risks & Blockers",
+    "requirements": "Requirements"
+  }
+}

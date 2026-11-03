@@ -34,6 +34,7 @@ interface TaskDetailModalProps {
   sprints: SprintOption[];
   members: MemberOption[];
   allProjectTasks: TaskItem[];
+  displayMode?: 'drawer' | 'modal';
   onTaskUpdated: () => void;
   onTaskDeleted?: () => void;
 }
@@ -48,11 +49,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   sprints,
   members,
   allProjectTasks,
+  displayMode = 'drawer',
   onTaskUpdated,
   onTaskDeleted,
 }) => {
   const { t } = useTranslation(['task', 'common', 'sprint']);
 
+  const [currentMode, setCurrentMode] = useState<'drawer' | 'modal'>(displayMode);
   const [task, setTask] = useState<TaskDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -342,10 +345,22 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const doneSubtasks = task?.subtasks ? task.subtasks.filter((s) => s.status === 'DONE').length : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-inverse-surface/40 backdrop-blur-xs animate-fade-in">
-      <div className="w-full max-w-3xl bg-surface-container-lowest rounded-2xl shadow-2xl border border-outline-variant/40 overflow-hidden flex flex-col max-h-[92vh]">
+    <div
+      className={`fixed inset-0 z-50 bg-black/40 backdrop-blur-xs animate-fade-in ${
+        currentMode === 'drawer' ? 'flex justify-end' : 'flex items-center justify-center p-3 sm:p-4'
+      }`}
+      onClick={onClose}
+    >
+      <div
+        className={`bg-white dark:bg-[#1c1816] text-on-surface border border-outline-variant/30 dark:border-white/10 shadow-2xl overflow-hidden flex flex-col ${
+          currentMode === 'drawer'
+            ? 'w-full sm:w-[580px] lg:w-[680px] h-full border-l animate-slide-in-right'
+            : 'w-full max-w-3xl rounded-2xl max-h-[92vh] animate-scale-in'
+        }`}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Top Header */}
-        <div className="flex items-center justify-between px-6 py-3.5 border-b border-outline-variant/20 bg-surface-container-low/50">
+        <div className="flex items-center justify-between px-6 py-3.5 border-b border-outline-variant/20 dark:border-white/10 bg-surface-container-low/50 dark:bg-white/5">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-primary text-[20px]">task_alt</span>
             <span className="text-xs font-semibold text-on-surface uppercase tracking-wider">
@@ -353,7 +368,19 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            {/* Mode toggle: Drawer vs Centered Modal */}
+            <button
+              type="button"
+              onClick={() => setCurrentMode((prev) => (prev === 'drawer' ? 'modal' : 'drawer'))}
+              className="p-1.5 rounded-lg text-outline hover:text-on-surface hover:bg-surface-container transition-colors hidden sm:inline-flex"
+              title={currentMode === 'drawer' ? 'Mở rộng hộp thoại' : 'Thu về dạng thanh trượt bên (Inspector Sheet)'}
+            >
+              <span className="material-symbols-outlined text-[18px]">
+                {currentMode === 'drawer' ? 'open_in_full' : 'dock_to_right'}
+              </span>
+            </button>
+
             {isPM && !isArchived && (
               <button
                 type="button"
@@ -367,7 +394,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-outline hover:text-on-surface hover:bg-surface-container-high transition-colors"
+              className="p-1.5 rounded-lg text-outline hover:text-on-surface hover:bg-surface-container transition-colors"
             >
               <span className="material-symbols-outlined text-[20px]">close</span>
             </button>
@@ -376,7 +403,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
         {/* Tab Switcher */}
         {task && !isLoading && !error && (
-          <div className="flex items-center gap-2 px-6 pt-2 border-b border-outline-variant/20 bg-surface-container-low/30">
+          <div className="flex items-center gap-2 px-6 pt-2 border-b border-outline-variant/20 dark:border-white/10 bg-surface-container-low/30 dark:bg-white/5">
             <button
               type="button"
               onClick={() => setModalTab('details')}
@@ -406,19 +433,19 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
         {/* Loading / Error States */}
         {isLoading ? (
-          <div className="p-12 flex flex-col items-center justify-center gap-3 text-on-surface-variant">
+          <div className="flex-1 p-12 flex flex-col items-center justify-center gap-3 text-on-surface-variant bg-white dark:bg-[#1c1816]">
             <span className="material-symbols-outlined text-[32px] animate-spin text-primary">
               progress_activity
             </span>
             <span className="text-xs font-medium">{t('task:loading', 'Đang tải chi tiết công việc...')}</span>
           </div>
         ) : error || !task ? (
-          <div className="p-8 text-center text-error space-y-2">
+          <div className="flex-1 p-8 text-center text-error space-y-2 bg-white dark:bg-[#1c1816]">
             <span className="material-symbols-outlined text-[32px]">error</span>
             <p className="text-xs font-medium">{error || t('task:empty.notFound', 'Không tìm thấy công việc')}</p>
           </div>
         ) : modalTab === 'discussion' ? (
-          <div className="flex-1 p-5 overflow-hidden flex flex-col bg-surface-container-lowest">
+          <div className="flex-1 p-5 overflow-hidden flex flex-col bg-white dark:bg-[#1c1816]">
             <TaskDiscussionTab
               projectId={task.projectId}
               taskId={task.id}
@@ -430,7 +457,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             />
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs">
+          <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs bg-white dark:bg-[#1c1816]">
             {/* Soft Warning Banner (BR-TASK-03, BR-TASK-04) */}
             {warningMsg && (
               <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-300 flex items-start gap-2 animate-fade-in">

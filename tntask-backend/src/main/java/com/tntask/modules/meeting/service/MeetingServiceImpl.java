@@ -30,11 +30,13 @@ import com.tntask.modules.workspace.service.WorkspaceSecurityService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -59,6 +61,7 @@ public class MeetingServiceImpl implements MeetingService {
     private final NotificationService notificationService;
     private final AiSuggestionRepository aiSuggestionRepository;
     private final JaaSProperties jaaSProperties;
+    private final SimpMessagingTemplate messagingTemplate;
 
     @Override
     @Transactional
@@ -103,7 +106,8 @@ public class MeetingServiceImpl implements MeetingService {
                 .status(ParticipantStatus.JOINED)
                 .joinedAt(Instant.now())
                 .build();
-        meetingParticipantRepository.save(organizerParticipant);
+        organizerParticipant = meetingParticipantRepository.save(organizerParticipant);
+        meeting.getParticipants().add(organizerParticipant);
 
         // Mời các thành viên được chỉ định
         if (request.getInvitedUserIds() != null && !request.getInvitedUserIds().isEmpty()) {
@@ -119,7 +123,8 @@ public class MeetingServiceImpl implements MeetingService {
                             .user(invitedUser)
                             .status(ParticipantStatus.INVITED)
                             .build();
-                    meetingParticipantRepository.save(participant);
+                    participant = meetingParticipantRepository.save(participant);
+                    meeting.getParticipants().add(participant);
 
                     // Gửi thông báo đến thành viên được mời (SRS FR-MEET-01, Mục 3.10)
                     try {
@@ -281,6 +286,17 @@ public class MeetingServiceImpl implements MeetingService {
 
         meeting.setStatus(MeetingStatus.CANCELLED);
         meetingRepository.save(meeting);
+
+        try {
+            Map<String, Object> event = new HashMap<>();
+            event.put("eventType", "MEETING_CANCELLED");
+            event.put("meetingId", meeting.getId().toString());
+            event.put("projectId", meeting.getProject().getId().toString());
+            event.put("message", "Cuộc họp đã bị hủy");
+            messagingTemplate.convertAndSend("/topic/project/" + meeting.getProject().getId() + "/meetings", event);
+        } catch (Exception e) {
+            log.warn("Không thể gửi sự kiện hủy họp qua WebSocket: {}", e.getMessage());
+        }
     }
 
     @Override
@@ -356,6 +372,19 @@ public class MeetingServiceImpl implements MeetingService {
         meeting.setStatus(MeetingStatus.ENDED);
         meeting.setEndedAt(now);
         meeting = meetingRepository.save(meeting);
+
+        // Phát tín hiệu WebSocket để buộc tất cả người tham gia rời khỏi phòng họp ngay lập tức
+        try {
+            Map<String, Object> event = new HashMap<>();
+            event.put("eventType", "MEETING_ENDED");
+            event.put("meetingId", meeting.getId().toString());
+            event.put("projectId", meeting.getProject().getId().toString());
+            event.put("endedAt", now.toString());
+            event.put("message", "Chủ phòng đã kết thúc cuộc họp. Tất cả thành viên sẽ rời khỏi phòng.");
+            messagingTemplate.convertAndSend("/topic/project/" + meeting.getProject().getId() + "/meetings", event);
+        } catch (Exception e) {
+            log.warn("Không thể gửi sự kiện kết thúc họp qua WebSocket: {}", e.getMessage());
+        }
 
         return mapToResponse(meeting);
     }

@@ -141,7 +141,7 @@
       "collaborativeSessions": "Phiên làm việc cộng tác"
     },
     "quote": "“Cấu trúc không phải là sự giam cầm; đó là không gian để những suy nghĩ sáng suốt xuất hiện tự nhiên.”",
-    "sanctuaryWorkspace": "Không gian làm việc tĩnh lặng — Studio 03",
+    "sanctuaryWorkspace": "Không gian làm việc tĩnh lặng - Studio 03",
     "focusPreserved": "3 giờ tập trung không ngắt quãng được duy trì",
     "focusForToday": "Tiêu điểm hôm nay",
     "remaining": "còn lại",
@@ -156,5 +156,83 @@
     "clarityOverVelocity": "Rõ ràng hơn Tốc độ",
     "clarityDesc": "Bảo vệ khoảng thời gian làm việc tập trung cao độ. Dành các cuộc trao đổi vào buổi chiều để giữ buổi sáng thông suốt.",
     "curatedBy": "Được tuyển chọn bởi Trưởng nhóm Kỹ thuật"
+  },
+  "searchPrompt": "Tìm kiếm tác vụ hoặc gõ lệnh...",
+  "newTaskAction": "Việc mới",
+  "myProfile": "Hồ sơ cá nhân",
+  "workspaceSettings": "Cài đặt Workspace",
+  "noProjects": "Chưa có dự án",
+  "liveSyncActive": "Live Sync Đang hoạt động",
+  "liveSyncConnecting": "Đang kết nối lại...",
+  "collapseMenu": "Thu gọn thanh điều hướng",
+  "expandMenu": "Mở rộng thanh điều hướng",
+  "bento": {
+    "sprintPulse": {
+      "activeTitle": "Sprint Đang Chạy",
+      "idleTitle": "Chu Kỳ Sprint",
+      "noActiveTitle": "Chưa kích hoạt Sprint",
+      "noActiveDesc": "Hãy lên kế hoạch từ Backlog và bắt đầu Sprint để theo dõi tiến độ thời gian thực.",
+      "progress": "Tiến độ",
+      "completed": "Hoàn thành",
+      "inProgress": "Đang xử lý",
+      "todo": "Cần làm",
+      "blocked": "Tắc nghẽn",
+      "daysLeft": "{{count}} ngày còn lại",
+      "daysOverdue": "Quá hạn {{count}} ngày",
+      "boardCta": "Mở bảng Kanban",
+      "sprintCta": "Quản lý Sprint"
+    },
+    "myFocus": {
+      "tag": "Tiêu Điểm Cá Nhân (My Focus)",
+      "createAction": "Tạo việc",
+      "title": "Cần thực hiện ngay",
+      "subtitle": "Các công việc ưu tiên phân công trực tiếp cho bạn",
+      "empty": "Tuyệt vời! Bạn không còn tác vụ tồn đọng nào.",
+      "emptyCta": "Khám phá danh sách công việc",
+      "viewAll": "Xem tất cả việc của tôi",
+      "priorityUrgent": "Gấp",
+      "priorityHigh": "Cao",
+      "priorityMedium": "Vừa",
+      "priorityLow": "Thấp",
+      "overdue": "Quá hạn",
+      "today": "Hôm nay",
+      "daysAhead": "{{count}} ngày tới"
+    },
+    "aiSignals": {
+      "tag": "AI Meeting Signals",
+      "groupsCount": "6 Nhóm Tín Hiệu",
+      "title": "Trí tuệ Cuộc họp",
+      "subtitle": "Tín hiệu và đề xuất hành động trích xuất từ biên bản thoại",
+      "emptyTitle": "Chưa có tín hiệu họp gần đây",
+      "emptyDesc": "Tạo phòng họp hoặc nhập biên bản thoại để AI tự động trích xuất tín hiệu.",
+      "convertCta": "Tạo Task",
+      "converted": "Đã tạo task",
+      "convertError": "Không thể chuyển đổi đề xuất thành task",
+      "viewMeetings": "Xem chi tiết biên bản họp",
+      "actionItem": "Hành động",
+      "decision": "Quyết định",
+      "risk": "Rủi ro",
+      "requirement": "Yêu cầu",
+      "note": "Ghi chú"
+    },
+    "projects": {
+      "tag": "Không Gian Dự Án Đang Chạy",
+      "title": "Dự Án Trọng Tâm ({{count}})",
+      "createAction": "Khởi tạo dự án",
+      "emptyTitle": "Chưa có dự án nào trong không gian này",
+      "emptyDesc": "Bắt đầu tạo dự án để tổ chức Sprint và phân bổ công việc cho đội ngũ.",
+      "activeStatus": "Đang chạy",
+      "archivedStatus": "Lưu trữ",
+      "noDesc": "Chưa có mô tả dự án",
+      "doneRatio": "{{done}}/{{total}} việc hoàn thành",
+      "enterProject": "Vào dự án"
+    }
+  },
+  "palette": {
+    "searchPlaceholder": "Gõ lệnh, tên công việc hoặc chuyển nhanh phân hệ...",
+    "noResults": "Không tìm thấy kết quả phù hợp",
+    "keysHelpMove": "↑↓ để di chuyển",
+    "keysHelpSelect": "↵ để chọn",
+    "keysHelpClose": "ESC để đóng"
   }
 }

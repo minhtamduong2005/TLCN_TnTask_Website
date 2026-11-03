@@ -6,14 +6,20 @@ import com.tntask.common.exception.AppException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -139,7 +145,7 @@ public class CloudinaryServiceImpl implements CloudinaryService {
             Path targetPath = targetDir.resolve(storedFilename);
             Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
 
-            return "/" + uploadDir + "/" + folder + "/" + storedFilename;
+            return "/api/v1/" + uploadDir + "/" + folder + "/" + storedFilename;
         } catch (IOException e) {
             log.error("Lỗi khi lưu tệp vào local storage: {}", e.getMessage(), e);
             throw new AppException("Lỗi khi lưu trữ tệp tin trên máy chủ");
@@ -158,15 +164,15 @@ public class CloudinaryServiceImpl implements CloudinaryService {
                     cloudinary.uploader().destroy(publicId, ObjectUtils.emptyMap());
                     log.info("[Cloudinary] Đã xóa ảnh trên Cloudinary: publicId={}", publicId);
                 }
-            } catch (Exception e) {
+            } catch (IOException e) {
                 log.warn("[Cloudinary] Không thể xóa ảnh trên Cloudinary: {}", e.getMessage());
             }
             return;
         }
 
-        // Xóa trên local nếu là file local
+        // Xóa file local nếu URL là dạng /api/v1/uploads/avatars/...
         if (imageUrl.startsWith("/api/v1/uploads/avatars/")) {
-            String filename = imageUrl.substring("/api/v1/uploads/avatars/".length());
+            String filename = imageUrl.replace("/api/v1/uploads/avatars/", "");
             try {
                 Path avatarDir = Paths.get(uploadDir, "avatars").toAbsolutePath().normalize();
                 Path localFile = avatarDir.resolve(filename).normalize();
@@ -177,6 +183,74 @@ public class CloudinaryServiceImpl implements CloudinaryService {
             } catch (IOException e) {
                 log.warn("Không thể xóa file avatar cục bộ {}: {}", filename, e.getMessage());
             }
+        }
+    }
+
+    @Override
+    public byte[] downloadFile(String fileUrl) {
+        if (fileUrl == null || fileUrl.isBlank()) {
+            throw new AppException("Đường dẫn tệp không hợp lệ", HttpStatus.BAD_REQUEST);
+        }
+
+        // 1. Tệp lưu cục bộ trên máy chủ (bắt đầu bằng /api/v1/uploads hoặc /uploads)
+        if (fileUrl.startsWith("/api/v1/uploads/") || fileUrl.startsWith("/uploads/")) {
+            String relativePath = fileUrl.replaceFirst("^(/api/v1)?/uploads/", "");
+            Path targetFile = Paths.get(uploadDir, relativePath).toAbsolutePath().normalize();
+            try {
+                if (!Files.exists(targetFile)) {
+                    throw new AppException("Tệp không tồn tại trên hệ thống", HttpStatus.NOT_FOUND);
+                }
+                return Files.readAllBytes(targetFile);
+            } catch (IOException e) {
+                log.error("Lỗi khi đọc file cục bộ: {}", e.getMessage());
+                throw new AppException("Lỗi khi đọc tệp tin từ hệ thống");
+            }
+        }
+
+        // 2. Tệp lưu trên Cloudinary
+        if (fileUrl.contains("cloudinary.com") && isConfigured()) {
+            try {
+                String publicId = extractPublicId(fileUrl);
+                if (publicId != null) {
+                    Map<?, ?> resourceInfo = cloudinary.api().resource(publicId, ObjectUtils.emptyMap());
+                    String assetId = (String) resourceInfo.get("asset_id");
+                    if (assetId != null) {
+                        return downloadCloudinaryAsset(assetId);
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("[Cloudinary] Không thể tải qua API asset/download ({}), fallback thử tải trực tiếp qua URL", e.getMessage());
+            }
+        }
+
+        // 3. Fallback: Tải trực tiếp qua HTTP GET từ fileUrl
+        try {
+            return new URI(fileUrl).toURL().openStream().readAllBytes();
+        } catch (Exception e) {
+            log.error("Lỗi khi tải tệp từ đường dẫn URL: {}", e.getMessage());
+            throw new AppException("Không thể tải nội dung tệp");
+        }
+    }
+
+    private byte[] downloadCloudinaryAsset(String assetId) throws IOException {
+        String authStr = apiKey + ":" + apiSecret;
+        String authB64 = Base64.getEncoder().encodeToString(authStr.getBytes(StandardCharsets.UTF_8));
+        String endpoint = "https://api.cloudinary.com/v1_1/" + cloudName + "/asset/download?asset_id=" + assetId;
+
+        try {
+            HttpURLConnection conn = (HttpURLConnection) new URI(endpoint).toURL().openConnection();
+            conn.setRequestProperty("Authorization", "Basic " + authB64);
+            conn.setRequestMethod("GET");
+
+            if (conn.getResponseCode() >= 400) {
+                throw new IOException("Cloudinary download trả về mã lỗi: " + conn.getResponseCode());
+            }
+
+            try (InputStream in = conn.getInputStream()) {
+                return in.readAllBytes();
+            }
+        } catch (Exception e) {
+            throw new IOException("Lỗi kết nối tải asset từ Cloudinary: " + e.getMessage(), e);
         }
     }
 

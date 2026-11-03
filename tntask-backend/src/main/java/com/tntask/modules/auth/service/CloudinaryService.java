@@ -35,6 +35,15 @@ public interface CloudinaryService {
     void deleteImage(String imageUrl);
 
     /**
+     * Tải nội dung tệp (byte[]) từ Cloudinary hoặc ổ đĩa cục bộ.
+     * Cho phép máy chủ proxy streaming tệp an toàn tới người dùng.
+     *
+     * @param fileUrl đường dẫn tệp
+     * @return mảng byte của tệp
+     */
+    byte[] downloadFile(String fileUrl);
+
+    /**
      * Kiểm tra xem các biến môi trường Cloudinary đã được cấu hình chưa.
      */
     boolean isConfigured();

@@ -90,12 +90,20 @@ public class ChatServiceImpl implements ChatService {
             }
         }
 
+        boolean hasContent = StringUtils.hasText(request.getContent());
+        boolean hasAttachments = request.getAttachments() != null && !request.getAttachments().isEmpty();
+        if (!hasContent && !hasAttachments) {
+            throw new AppException("Nội dung tin nhắn hoặc tệp đính kèm không được để trống", HttpStatus.BAD_REQUEST);
+        }
+
+        String finalContent = hasContent ? request.getContent().trim() : "";
+
         ChatMessage message = ChatMessage.builder()
                 .project(project)
                 .task(task)
                 .sender(sender)
                 .parentMessage(parentMessage)
-                .content(request.getContent().trim())
+                .content(finalContent)
                 .sentAt(Instant.now())
                 .build();
 
@@ -145,7 +153,6 @@ public class ChatServiceImpl implements ChatService {
                         .fileSize(attReq.getFileSize())
                         .build();
                 attachment = fileAttachmentRepository.save(attachment);
-
                 attachmentResponses.add(mapToFileAttachmentResponse(attachment));
             }
         }
@@ -275,16 +282,40 @@ public class ChatServiceImpl implements ChatService {
         );
         String fileUrl = cloudinaryService.uploadFile(file, "tntask/chat/" + projectId);
 
-        // Lưu FileAttachment vào DB để có ID thật (tránh trả về ID ảo)
-        FileAttachment attachment = FileAttachment.builder()
+        return FileAttachmentResponse.builder()
                 .fileName(originalFilename)
                 .fileUrl(fileUrl)
                 .fileType(file.getContentType())
                 .fileSize(file.getSize())
+                .uploadedAt(Instant.now())
                 .build();
-        attachment = fileAttachmentRepository.save(attachment);
+    }
 
-        return mapToFileAttachmentResponse(attachment);
+    @Override
+    @Transactional(readOnly = true)
+    public FileAttachment getAttachment(UUID attachmentId, UUID currentUserId) {
+        FileAttachment attachment = fileAttachmentRepository.findById(attachmentId)
+                .orElseThrow(() -> new AppException("Không tìm thấy tệp đính kèm", HttpStatus.NOT_FOUND));
+
+        Project project = null;
+        if (attachment.getChatMessage() != null) {
+            project = attachment.getChatMessage().getProject();
+        } else if (attachment.getTask() != null) {
+            project = projectRepository.findByIdAndDeletedAtIsNull(attachment.getTask().getProjectId()).orElse(null);
+        }
+
+        if (project != null) {
+            projectSecurityService.requireProjectMember(project, currentUserId);
+        }
+
+        return attachment;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] downloadAttachment(UUID attachmentId, UUID currentUserId) {
+        FileAttachment attachment = getAttachment(attachmentId, currentUserId);
+        return cloudinaryService.downloadFile(attachment.getFileUrl());
     }
 
     private void broadcastMessage(ChatMessageResponse response) {

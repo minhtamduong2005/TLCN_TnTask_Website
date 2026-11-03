@@ -141,7 +141,7 @@
       "collaborativeSessions": "Collaborative sessions"
     },
     "quote": "“Structure isn't confinement; it is the space through which clear thoughts emerge effortlessly.”",
-    "sanctuaryWorkspace": "Sanctuary Workspace — Studio 03",
+    "sanctuaryWorkspace": "Sanctuary Workspace - Studio 03",
     "focusPreserved": "3h uninterrupted focus preserved",
     "focusForToday": "Focus for Today",
     "remaining": "remaining",
@@ -156,5 +156,83 @@
     "clarityOverVelocity": "Clarity over Velocity",
     "clarityDesc": "Protect deep execution windows. Batch conversations after midday to keep early hours unburdened.",
     "curatedBy": "Curated by Engineering Lead"
+  },
+  "searchPrompt": "Search tasks or type a command...",
+  "newTaskAction": "New Task",
+  "myProfile": "My Profile",
+  "workspaceSettings": "Workspace Settings",
+  "noProjects": "No projects yet",
+  "liveSyncActive": "Live Sync Active",
+  "liveSyncConnecting": "Reconnecting...",
+  "collapseMenu": "Collapse sidebar",
+  "expandMenu": "Expand sidebar",
+  "bento": {
+    "sprintPulse": {
+      "activeTitle": "Active Sprint",
+      "idleTitle": "Sprint Cycle",
+      "noActiveTitle": "No Active Sprint",
+      "noActiveDesc": "Plan from Backlog and activate a Sprint to track real-time velocity.",
+      "progress": "Progress",
+      "completed": "Completed",
+      "inProgress": "In Progress",
+      "todo": "To Do",
+      "blocked": "Blocked",
+      "daysLeft": "{{count}} days left",
+      "daysOverdue": "Overdue by {{count}} days",
+      "boardCta": "Open Kanban Board",
+      "sprintCta": "Manage Sprints"
+    },
+    "myFocus": {
+      "tag": "Personal Focus (My Focus)",
+      "createAction": "New Task",
+      "title": "Immediate Action Needed",
+      "subtitle": "High-priority tasks directly assigned to you",
+      "empty": "All caught up! You have no pending focus tasks.",
+      "emptyCta": "Explore task backlog",
+      "viewAll": "View all my tasks",
+      "priorityUrgent": "Urgent",
+      "priorityHigh": "High",
+      "priorityMedium": "Medium",
+      "priorityLow": "Low",
+      "overdue": "Overdue",
+      "today": "Today",
+      "daysAhead": "in {{count}} days"
+    },
+    "aiSignals": {
+      "tag": "AI Meeting Signals",
+      "groupsCount": "6 Signal Categories",
+      "title": "Meeting Intelligence",
+      "subtitle": "Signals & actionable proposals extracted from audio transcripts",
+      "emptyTitle": "No recent meeting signals",
+      "emptyDesc": "Launch a meeting room or upload notes to extract AI intelligence.",
+      "convertCta": "Create Task",
+      "converted": "Task created",
+      "convertError": "Could not convert suggestion to task",
+      "viewMeetings": "View meeting notes",
+      "actionItem": "Action Item",
+      "decision": "Decision",
+      "risk": "Risk",
+      "requirement": "Requirement",
+      "note": "Note"
+    },
+    "projects": {
+      "tag": "Active Project Spaces",
+      "title": "Key Projects ({{count}})",
+      "createAction": "Create Project",
+      "emptyTitle": "No projects in this workspace yet",
+      "emptyDesc": "Create your first project to organize Sprints and distribute work.",
+      "activeStatus": "Active",
+      "archivedStatus": "Archived",
+      "noDesc": "No description provided",
+      "doneRatio": "{{done}}/{{total}} tasks completed",
+      "enterProject": "Enter Project"
+    }
+  },
+  "palette": {
+    "searchPlaceholder": "Type a command, task name, or jump to a module...",
+    "noResults": "No matching commands or items found",
+    "keysHelpMove": "↑↓ navigate",
+    "keysHelpSelect": "↵ select",
+    "keysHelpClose": "ESC close"
   }
 }

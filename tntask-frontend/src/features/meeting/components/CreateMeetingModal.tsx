@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectSummary, ProjectDetail } from '@/features/project/types';
+import { authApi } from '@/features/auth/api/authApi';
 import { meetingApi } from '../api/meetingApi';
 import { MeetingItem } from '../types/meeting.types';
 
@@ -19,6 +20,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
   onClose,
   onMeetingCreated,
 }) => {
+  const currentUser = authApi.getStoredUser();
 
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(preSelectedProjectId || '');
@@ -84,8 +86,12 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
       .getProjectDetail(selectedProjectId)
       .then((data) => {
         setProjectDetail(data);
-        // Mặc định chọn tất cả thành viên trong dự án
-        setSelectedUserIds(data.members.map((m) => m.userId));
+        // Mặc định chọn tất cả thành viên trong dự án và đảm bảo luôn có người tạo
+        const memberIds = data.members.map((m) => m.userId);
+        if (currentUser?.id && !memberIds.includes(currentUser.id)) {
+          memberIds.push(currentUser.id);
+        }
+        setSelectedUserIds(memberIds);
       })
       .catch((err) => {
         console.warn('Lỗi tải thành viên dự án:', err);
@@ -98,6 +104,10 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
   if (!isOpen) return null;
 
   const toggleUserSelection = (userId: string) => {
+    // Không cho phép bỏ chọn người tạo cuộc họp
+    if (currentUser?.id && userId === currentUser.id) {
+      return;
+    }
     setSelectedUserIds((prev) =>
       prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
     );
@@ -106,9 +116,14 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
   const handleSelectAllMembers = () => {
     if (!projectDetail) return;
     if (selectedUserIds.length === projectDetail.members.length) {
-      setSelectedUserIds([]);
+      // Khi bấm bỏ chọn tất cả, vẫn giữ lại người tạo
+      setSelectedUserIds(currentUser?.id ? [currentUser.id] : []);
     } else {
-      setSelectedUserIds(projectDetail.members.map((m) => m.userId));
+      const allIds = projectDetail.members.map((m) => m.userId);
+      if (currentUser?.id && !allIds.includes(currentUser.id)) {
+        allIds.push(currentUser.id);
+      }
+      setSelectedUserIds(allIds);
     }
   };
 
@@ -131,11 +146,16 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
       setIsSubmitting(true);
       setError(null);
 
+      // Luôn đảm bảo ID người tạo có trong danh sách mời
+      const allInvitedIds = Array.from(
+        new Set([...selectedUserIds, ...(currentUser?.id ? [currentUser.id] : [])])
+      );
+
       const scheduledTimeIso = new Date(scheduledDateTime).toISOString();
       const newMeeting = await meetingApi.createMeeting(selectedProjectId, {
         title: title.trim(),
         scheduledTime: scheduledTimeIso,
-        invitedUserIds: selectedUserIds,
+        invitedUserIds: allInvitedIds,
         customRoomName: customRoomName.trim() || undefined,
       });
 
@@ -249,22 +269,27 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
             ) : projectDetail && projectDetail.members.length > 0 ? (
               <div className="max-h-40 overflow-y-auto border border-outline-variant/30 rounded-2xl p-2 bg-surface-container-lowest grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {projectDetail.members.map((m) => {
-                  const isSelected = selectedUserIds.includes(m.userId);
+                  const isCreator = currentUser?.id === m.userId;
+                  const isSelected = selectedUserIds.includes(m.userId) || isCreator;
                   return (
                     <div
                       key={m.userId}
-                      onClick={() => toggleUserSelection(m.userId)}
-                      className={`p-2 rounded-xl border flex items-center gap-2.5 cursor-pointer transition-all ${
-                        isSelected
-                          ? 'border-primary/50 bg-primary/10 text-on-surface'
-                          : 'border-outline-variant/30 bg-surface hover:bg-surface-container text-on-surface-variant'
+                      onClick={() => !isCreator && toggleUserSelection(m.userId)}
+                      className={`p-2 rounded-xl border flex items-center gap-2.5 transition-all ${
+                        isCreator
+                          ? 'cursor-default border-primary/50 bg-primary/10 text-on-surface'
+                          : isSelected
+                          ? 'cursor-pointer border-primary/50 bg-primary/10 text-on-surface'
+                          : 'cursor-pointer border-outline-variant/30 bg-surface hover:bg-surface-container text-on-surface-variant'
                       }`}
+                      title={isCreator ? 'Người tạo cuộc họp mặc định tham gia' : undefined}
                     >
                       <input
                         type="checkbox"
                         checked={isSelected}
+                        disabled={isCreator}
                         onChange={() => {}} // handled by parent onClick
-                        className="rounded text-primary focus:ring-primary pointer-events-none"
+                        className="rounded text-primary focus:ring-primary pointer-events-none disabled:opacity-80"
                       />
                       <div className="w-6 h-6 rounded-full bg-primary/20 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">
                         {m.avatarUrl ? (
@@ -273,7 +298,14 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
                           m.fullName.charAt(0).toUpperCase()
                         )}
                       </div>
-                      <span className="text-xs truncate font-medium">{m.fullName}</span>
+                      <div className="flex items-center gap-1.5 truncate">
+                        <span className="text-xs truncate font-medium">{m.fullName}</span>
+                        {isCreator && (
+                          <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-primary/20 text-primary shrink-0">
+                            Bạn (Người tạo)
+                          </span>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

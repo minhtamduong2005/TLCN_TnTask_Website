@@ -103,6 +103,22 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<'deadline' | 'priority' | 'default'>('default');
 
+  // Collapsible columns (FR-KANBAN-05 / Modern Linear style)
+  const [collapsedColumns, setCollapsedColumns] = useState<Record<TaskStatus, boolean>>({
+    TODO: false,
+    IN_PROGRESS: false,
+    REVIEW: false,
+    DONE: false,
+    BLOCKED: false,
+  });
+
+  const toggleColumnCollapse = (status: TaskStatus) => {
+    setCollapsedColumns((prev) => ({
+      ...prev,
+      [status]: !prev[status],
+    }));
+  };
+
   // Drag & Drop state (FR-KANBAN-02)
   const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
   const [dragOverColumn, setDragOverColumn] = useState<TaskStatus | null>(null);
@@ -477,9 +493,9 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
       </div>
 
       {/* Toolbar Filter & Sort (FR-KANBAN-04) */}
-      <div className="p-3.5 rounded-2xl border border-outline-variant/40 bg-surface-container-low/40 flex flex-wrap items-center gap-3">
+      <div className="sticky top-14 z-20 backdrop-blur-md bg-surface/85 border border-outline-variant/60 shadow-xs p-3.5 rounded-2xl flex flex-wrap items-center gap-3">
         {/* Search */}
-        <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
+        <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
           <span className="material-symbols-outlined text-[16px] text-outline absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
             search
           </span>
@@ -500,6 +516,28 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
             </button>
           )}
         </div>
+
+        {/* Quick My Tasks Filter Toggle */}
+        {currentUserId && (
+          <button
+            type="button"
+            onClick={() => {
+              if (selectedAssigneeId === currentUserId) {
+                setSelectedAssigneeId('');
+              } else {
+                setSelectedAssigneeId(currentUserId);
+              }
+            }}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all motion-press ${
+              selectedAssigneeId === currentUserId
+                ? 'bg-primary text-on-primary border-primary shadow-2xs'
+                : 'bg-surface border-outline-variant text-on-surface-variant hover:border-primary/40'
+            }`}
+          >
+            <span className="material-symbols-outlined text-[15px]">person</span>
+            <span>{t('task:filters.myTasks', 'Việc của tôi')}</span>
+          </button>
+        )}
 
         {/* Sprint filter */}
         <div className="min-w-[150px]">
@@ -559,20 +597,66 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
         </div>
       </div>
 
-      {/* Kanban Board Container (5 Columns) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3.5 items-start overflow-x-auto pb-4">
+      {/* Kanban Board Container (Flexible Columns with Collapse support) */}
+      <div className="flex gap-3.5 items-start overflow-x-auto pb-6 w-full">
         {KANBAN_COLUMNS.map((column) => {
           const columnTasks = columnsData[column.status] || [];
           const isOver = dragOverColumn === column.status;
           const statusKey = column.status.toLowerCase();
           const localizedColumnTitle = t(`task:status.${statusKey}`, column.status);
+          const isCollapsed = collapsedColumns[column.status];
+
+          if (isCollapsed) {
+            return (
+              <div
+                key={column.status}
+                onDragOver={(e) => handleDragOver(e, column.status)}
+                onDrop={() => handleDropOnColumn(column.status)}
+                onClick={() => toggleColumnCollapse(column.status)}
+                title={t('task:kanban.expandColumn', 'Nhấp để mở rộng cột')}
+                className={`w-12 shrink-0 flex flex-col items-center py-4 rounded-2xl border transition-all duration-200 cursor-pointer select-none min-h-[520px] bg-surface-container-lowest/60 hover:bg-surface-container-low hover:border-primary/50 group ${
+                  isOver
+                    ? 'border-primary ring-2 ring-primary/30 bg-primary/10'
+                    : column.borderAccent
+                }`}
+              >
+                <div className="flex flex-col items-center gap-2">
+                  <span className={`material-symbols-outlined text-[18px] ${column.headerColor}`}>
+                    {column.icon}
+                  </span>
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${column.badgeColor}`}>
+                    {columnTasks.length}
+                  </span>
+                </div>
+
+                {/* Vertical rotated title */}
+                <div className="my-auto flex items-center justify-center py-4">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-on-surface-variant [writing-mode:vertical-rl] rotate-180 group-hover:text-primary transition-colors whitespace-nowrap">
+                    {localizedColumnTitle}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    toggleColumnCollapse(column.status);
+                  }}
+                  className="p-1 rounded-lg text-outline group-hover:text-primary hover:bg-surface-container transition-colors"
+                  title={t('task:kanban.expandColumn', 'Mở rộng')}
+                >
+                  <span className="material-symbols-outlined text-[16px]">chevron_right</span>
+                </button>
+              </div>
+            );
+          }
 
           return (
             <div
               key={column.status}
               onDragOver={(e) => handleDragOver(e, column.status)}
               onDrop={() => handleDropOnColumn(column.status)}
-              className={`flex flex-col rounded-2xl border transition-all duration-200 min-h-[520px] max-h-[750px] bg-surface-container-lowest/50 ${
+              className={`flex-1 min-w-[280px] max-w-[380px] flex flex-col rounded-2xl border transition-all duration-200 min-h-[520px] max-h-[750px] bg-surface-container-lowest/50 ${
                 isOver
                   ? 'border-primary ring-2 ring-primary/30 bg-primary/5 scale-[1.01]'
                   : `${column.borderAccent} hover:border-outline-variant`
@@ -588,11 +672,21 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
                     {localizedColumnTitle}
                   </span>
                 </div>
-                <span
-                  className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${column.badgeColor}`}
-                >
-                  {columnTasks.length}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${column.badgeColor}`}
+                  >
+                    {columnTasks.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => toggleColumnCollapse(column.status)}
+                    title={t('task:kanban.collapseColumn', 'Thu gọn cột')}
+                    className="p-1 rounded-lg text-outline/60 hover:text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
+                  >
+                    <span className="material-symbols-outlined text-[15px]">unfold_less</span>
+                  </button>
+                </div>
               </div>
 
               {/* Tasks Cards List */}
@@ -625,7 +719,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
                         className={`group p-3.5 rounded-xl border bg-surface text-on-surface shadow-2xs hover:shadow-md transition-all duration-150 cursor-pointer relative select-none ${
                           isDragging
                             ? 'opacity-40 scale-95 border-dashed border-primary ring-2 ring-primary/20'
-                            : 'border-outline-variant/50 hover:border-primary/50'
+                            : 'border-outline-variant/50 hover:border-primary/50 hover:-translate-y-0.5'
                         } ${!draggable ? 'cursor-default' : ''}`}
                       >
                         {/* Top card bar: Badges (Priority, Reassign, Overdue) */}
@@ -656,7 +750,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
                               <span
                                 title={t(
                                   'task:warnings.needsReassignment',
-                                  'Người thực hiện cũ đã rời dự án — cần phân công lại'
+                                  'Người thực hiện cũ đã rời dự án: cần phân công lại'
                                 )}
                                 className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-500/30 animate-pulse"
                               >
@@ -828,6 +922,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
           taskId={selectedTaskId}
           isOpen={!!selectedTaskId}
           onClose={() => setSelectedTaskId(null)}
+          displayMode="drawer"
           isPM={isPM}
           currentUserId={currentUserId || ''}
           isArchived={isArchived}

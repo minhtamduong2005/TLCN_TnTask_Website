@@ -91,7 +91,6 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
 
   const ongoingCount = meetings.filter((m) => m.status === 'ONGOING').length;
   const upcomingCount = meetings.filter((m) => m.status === 'SCHEDULED').length;
-  const pastCount = meetings.filter((m) => m.status === 'ENDED' || m.status === 'CANCELLED').length;
 
   const handleJoinMeeting = async (meeting: MeetingItem) => {
     try {
@@ -163,11 +162,10 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('upcoming')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 ${
-              activeTab === 'upcoming'
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 ${activeTab === 'upcoming'
                 ? 'bg-surface text-primary shadow-xs border border-outline-variant/30'
                 : 'text-on-surface-variant hover:text-on-surface'
-            }`}
+              }`}
           >
             <span className="material-symbols-outlined text-[16px]">event</span>
             <span>Sắp tới</span>
@@ -179,11 +177,10 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('ongoing')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 ${
-              activeTab === 'ongoing'
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 ${activeTab === 'ongoing'
                 ? 'bg-surface text-rose-600 dark:text-rose-400 shadow-xs border border-outline-variant/30'
                 : 'text-on-surface-variant hover:text-on-surface'
-            }`}
+              }`}
           >
             <span className="material-symbols-outlined text-[16px] text-rose-500">sensors</span>
             <span>Đang diễn ra</span>
@@ -197,17 +194,14 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('past')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 ${
-              activeTab === 'past'
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all flex items-center gap-1.5 shrink-0 ${activeTab === 'past'
                 ? 'bg-surface text-primary shadow-xs border border-outline-variant/30'
                 : 'text-on-surface-variant hover:text-on-surface'
-            }`}
+              }`}
           >
             <span className="material-symbols-outlined text-[16px]">history</span>
             <span>Lịch sử & Biên bản</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-container-high text-on-surface-variant font-bold">
-              {pastCount}
-            </span>
+
           </button>
         </div>
 
@@ -260,8 +254,8 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
               {activeTab === 'ongoing'
                 ? 'Hiện tại không có phòng họp nào đang diễn ra.'
                 : activeTab === 'upcoming'
-                ? 'Bạn chưa có cuộc họp nào được lên lịch sắp tới.'
-                : 'Chưa có lịch sử cuộc họp đã kết thúc.'}
+                  ? 'Bạn chưa có cuộc họp nào được lên lịch sắp tới.'
+                  : 'Chưa có lịch sử cuộc họp đã kết thúc.'}
             </p>
           </div>
           {activeTab !== 'past' && (
@@ -285,34 +279,31 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
             return (
               <div
                 key={m.id}
-                className={`p-5 rounded-3xl border transition-all flex flex-col justify-between gap-4 ${
-                  isOngoing
+                className={`p-5 rounded-3xl border transition-all flex flex-col justify-between gap-4 ${isOngoing
                     ? 'bg-rose-500/5 border-rose-500/40 shadow-xs'
                     : 'bg-surface border-outline-variant/40 hover:border-primary/40 shadow-2xs'
-                }`}
+                  }`}
               >
                 <div>
                   {/* Top Badges */}
                   <div className="flex items-center justify-between gap-2 mb-3">
                     <span
                       onClick={() => onSelectProject?.(m.projectId)}
-                      className={`text-[11px] font-semibold text-primary px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 truncate max-w-[150px] ${
-                        onSelectProject ? 'cursor-pointer hover:bg-primary/20 transition-colors' : ''
-                      }`}
+                      className={`text-[11px] font-semibold text-primary px-2.5 py-0.5 rounded-full bg-primary/10 border border-primary/20 truncate max-w-[150px] ${onSelectProject ? 'cursor-pointer hover:bg-primary/20 transition-colors' : ''
+                        }`}
                     >
                       {m.projectName}
                     </span>
 
                     <span
-                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                        isOngoing
+                      className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${isOngoing
                           ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30 animate-pulse'
                           : isScheduled
-                          ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30'
-                          : isEnded
-                          ? 'bg-surface-container text-on-surface-variant'
-                          : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                      }`}
+                            ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/30'
+                            : isEnded
+                              ? 'bg-surface-container text-on-surface-variant'
+                              : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                        }`}
                     >
                       {m.status}
                     </span>
@@ -371,11 +362,10 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
                       <button
                         type="button"
                         onClick={() => handleJoinMeeting(m)}
-                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors motion-press ${
-                          isOngoing
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors motion-press ${isOngoing
                             ? 'bg-rose-600 hover:bg-rose-700 text-white'
                             : 'bg-primary hover:bg-primary/90 text-on-primary'
-                        }`}
+                          }`}
                       >
                         <span className="material-symbols-outlined text-[16px]">video_call</span>
                         <span>{isOngoing ? 'Vào phòng ngay' : 'Mở phòng'}</span>

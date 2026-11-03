@@ -9,6 +9,9 @@ export default {
   theme: {
     extend: {
       colors: {
+        'surface-card': 'var(--surface-card)',
+        'surface-hover': 'var(--surface-hover)',
+        'bg-canvas': 'var(--bg-canvas)',
         surface: '#fff8f6',
         'on-surface-variant': '#50443f',
         'primary-container': '#5a3e2d',
@@ -57,6 +60,9 @@ export default {
         'secondary-fixed': '#ffdcc5',
         'outline-variant': '#d4c3bb',
       },
+      borderColor: {
+        crisp: 'var(--border-crisp)',
+      },
       borderRadius: {
         DEFAULT: '0.125rem',
         sm: '0.125rem',
@@ -81,6 +87,7 @@ export default {
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
         serif: ['"Playfair Display"', 'Georgia', 'serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       fontSize: {
         'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.04em', fontWeight: '500' }],

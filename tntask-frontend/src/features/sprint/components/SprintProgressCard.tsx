@@ -56,7 +56,7 @@ export const SprintProgressCard: React.FC<SprintProgressCardProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <h3 className="text-base font-bold text-on-surface">
-              {t('sprint:progress.title', 'Tiến độ Sprint')} — {progress.sprintName}
+              {t('sprint:progress.title', 'Tiến độ Sprint')}: {progress.sprintName}
             </h3>
           </div>
           <p className="text-xs text-on-surface-variant mt-0.5">

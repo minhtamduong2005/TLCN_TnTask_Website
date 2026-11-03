@@ -15,7 +15,7 @@ function getInitials(fullName: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-/** Đánh giá độ mạnh mật khẩu — trả về 0-4 */
+/** Đánh giá độ mạnh mật khẩu: trả về 0-4 */
 function getPasswordStrength(password: string): number {
   if (!password) return 0;
   let score = 0;

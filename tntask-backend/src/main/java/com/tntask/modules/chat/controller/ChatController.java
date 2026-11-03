@@ -6,12 +6,14 @@ import com.tntask.modules.chat.dto.ChatHistoryResponse;
 import com.tntask.modules.chat.dto.ChatMessageResponse;
 import com.tntask.modules.chat.dto.FileAttachmentResponse;
 import com.tntask.modules.chat.dto.SendMessageRequest;
+import com.tntask.modules.chat.entity.FileAttachment;
 import com.tntask.modules.chat.service.ChatService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -24,6 +26,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -104,5 +108,36 @@ public class ChatController {
         FileAttachmentResponse response = chatService.uploadChatAttachment(projectId, currentUser.getId(), file);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(BaseResponse.ok("Tải tệp lên thành công", response));
+    }
+
+    @GetMapping("/chat/attachments/{attachmentId}/download")
+    @Operation(summary = "Tải về hoặc xem tệp đính kèm an toàn", description = "Stream trực tiếp dữ liệu tệp đính kèm, vượt qua hạn chế ACL của Cloudinary và xác thực thành viên dự án")
+    public ResponseEntity<byte[]> downloadAttachment(
+            @PathVariable UUID attachmentId,
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestParam(defaultValue = "false") boolean inline
+    ) {
+        FileAttachment attachment = chatService.getAttachment(attachmentId, currentUser.getId());
+        byte[] data = chatService.downloadAttachment(attachmentId, currentUser.getId());
+
+        String rawFileName = attachment.getFileName() != null ? attachment.getFileName() : "attachment";
+        String encodedFileName = URLEncoder.encode(rawFileName, StandardCharsets.UTF_8).replace("+", "%20");
+        String dispositionType = inline ? "inline" : "attachment";
+        String fallbackFileName = rawFileName.replaceAll("[^a-zA-Z0-9._-]", "_");
+        String contentDisposition = dispositionType + "; filename=\"" + fallbackFileName + "\"; filename*=UTF-8''" + encodedFileName;
+
+        MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
+        if (attachment.getFileType() != null && !attachment.getFileType().isBlank()) {
+            try {
+                mediaType = MediaType.parseMediaType(attachment.getFileType());
+            } catch (Exception ignored) {
+            }
+        }
+
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .contentLength(data.length)
+                .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
+                .body(data);
     }
 }

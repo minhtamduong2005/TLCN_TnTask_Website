@@ -4,6 +4,7 @@ import com.tntask.modules.chat.dto.ChatHistoryResponse;
 import com.tntask.modules.chat.dto.ChatMessageResponse;
 import com.tntask.modules.chat.dto.FileAttachmentResponse;
 import com.tntask.modules.chat.dto.SendMessageRequest;
+import com.tntask.modules.chat.entity.FileAttachment;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
@@ -45,4 +46,14 @@ public interface ChatService {
      * Tải lên tệp đính kèm phục vụ tin nhắn chat.
      */
     FileAttachmentResponse uploadChatAttachment(UUID projectId, UUID userId, MultipartFile file);
+
+    /**
+     * Lấy thực thể FileAttachment có kiểm tra quyền truy cập dự án của người dùng.
+     */
+    FileAttachment getAttachment(UUID attachmentId, UUID currentUserId);
+
+    /**
+     * Tải nội dung tệp đính kèm (byte[]) để streaming về client an toàn.
+     */
+    byte[] downloadAttachment(UUID attachmentId, UUID currentUserId);
 }

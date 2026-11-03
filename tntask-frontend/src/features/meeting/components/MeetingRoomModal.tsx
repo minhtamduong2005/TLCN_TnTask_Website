@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { MeetingItem } from '../types/meeting.types';
 import { meetingApi } from '../api/meetingApi';
+import { wsManager } from '@/shared/lib/websocket-client';
 
 interface MeetingRoomModalProps {
   isOpen: boolean;
@@ -29,10 +30,87 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const jitsiApiRef = useRef<any>(null);
+  const hasExitedRef = useRef(false);
 
   const [isEnding, setIsEnding] = useState(false);
   const [meetingDuration, setMeetingDuration] = useState(0);
   const [useIframeFallback, setUseIframeFallback] = useState(false);
+
+  // Buộc người dùng rời khỏi phòng họp khi cuộc họp kết thúc
+  const forceExitRoom = useCallback(
+    (reason: string) => {
+      if (hasExitedRef.current) return;
+      hasExitedRef.current = true;
+
+      if (jitsiApiRef.current) {
+        try {
+          jitsiApiRef.current.executeCommand('hangup');
+        } catch {
+          // ignore
+        }
+        try {
+          jitsiApiRef.current.dispose();
+        } catch {
+          // ignore
+        }
+        jitsiApiRef.current = null;
+      }
+
+      alert(reason);
+
+      if (meeting) {
+        onMeetingEnded?.({ ...meeting, status: 'ENDED' });
+      }
+      onClose();
+    },
+    [meeting, onClose, onMeetingEnded]
+  );
+
+  // Reset flag khi modal mở
+  useEffect(() => {
+    if (isOpen) {
+      hasExitedRef.current = false;
+    }
+  }, [isOpen]);
+
+  // 1. Lắng nghe WebSocket: khi chủ phòng kết thúc họp, tất cả thành viên trong phòng lập tức bị out
+  useEffect(() => {
+    if (!isOpen || !meeting) return;
+
+    const topic = `/topic/project/${meeting.projectId}/meetings`;
+    const unsubscribe = wsManager.subscribe(topic, (data: any) => {
+      if (
+        (data?.eventType === 'MEETING_ENDED' || data?.eventType === 'MEETING_CANCELLED') &&
+        data?.meetingId === meeting.id
+      ) {
+        forceExitRoom(data.message || 'Cuộc họp đã được kết thúc bởi chủ phòng.');
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [isOpen, meeting, forceExitRoom]);
+
+  // 2. Heartbeat polling dự phòng: kiểm tra mỗi 3 giây
+  useEffect(() => {
+    if (!isOpen || !meeting) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const detail = await meetingApi.getMeetingDetail(meeting.id);
+        if (detail.status === 'ENDED' || detail.status === 'CANCELLED') {
+          forceExitRoom('Cuộc họp đã kết thúc. Bạn đã được chuyển ra ngoài phòng họp.');
+        }
+      } catch (err: any) {
+        if (err?.response?.status === 404) {
+          forceExitRoom('Cuộc họp không còn tồn tại.');
+        }
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [isOpen, meeting, forceExitRoom]);
 
   // Timer đếm thời gian cuộc họp
   useEffect(() => {
@@ -167,22 +245,34 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
   if (!isOpen || !meeting) return null;
 
   const handleEndMeeting = async () => {
-    if (!window.confirm('Bạn có chắc chắn muốn kết thúc cuộc họp này cho tất cả thành viên không?')) {
+    if (
+      !window.confirm(
+        'Bạn có chắc chắn muốn kết thúc cuộc họp này cho tất cả thành viên không? Mọi người trong phòng sẽ tự động rời khỏi phòng họp.'
+      )
+    ) {
       return;
     }
     try {
       setIsEnding(true);
+      hasExitedRef.current = true;
       const ended = await meetingApi.endMeeting(meeting.id);
       if (jitsiApiRef.current) {
+        try {
+          jitsiApiRef.current.executeCommand('hangup');
+        } catch {
+          // ignore
+        }
         try {
           jitsiApiRef.current.dispose();
         } catch {
           // ignore
         }
+        jitsiApiRef.current = null;
       }
       onMeetingEnded?.(ended);
       onClose();
     } catch (err: any) {
+      hasExitedRef.current = false;
       alert(err?.response?.data?.message || err?.message || 'Không thể kết thúc cuộc họp');
     } finally {
       setIsEnding(false);

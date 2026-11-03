@@ -1,8 +1,13 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { chatApi } from '../api/chatApi';
 import { FileAttachmentPayload } from '../types/chat.types';
 import { FileAttachmentPreview } from './FileAttachmentPreview';
 import { MentionMember, MentionPopover } from './MentionPopover';
+
+interface StagedLocalFile {
+  file: File;
+  previewUrl: string;
+}
 
 interface ChatInputProps {
   projectId: string;
@@ -26,10 +31,10 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   disabled = false,
 }) => {
   const [content, setContent] = useState('');
-  const [stagedAttachments, setStagedAttachments] = useState<FileAttachmentPayload[]>([]);
+  const [stagedFiles, setStagedFiles] = useState<StagedLocalFile[]>([]);
   const [mentionedUserIds, setMentionedUserIds] = useState<string[]>([]);
-  const [isUploading, setIsUploading] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState<string | null>(null);
 
   // Mention Popover state
   const [isMentionOpen, setIsMentionOpen] = useState(false);
@@ -38,6 +43,20 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Giữ ref để thu hồi các blob URLs khi unmount
+  const stagedFilesRef = useRef<StagedLocalFile[]>([]);
+  stagedFilesRef.current = stagedFiles;
+
+  useEffect(() => {
+    return () => {
+      stagedFilesRef.current.forEach((item) => {
+        if (item.previewUrl) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+      });
+    };
+  }, []);
 
   // Tự động điều chỉnh độ cao textarea
   const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -89,59 +108,92 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     }, 50);
   };
 
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Chọn tệp cục bộ (Local Staging) - KHÔNG upload lên Cloudinary ngay
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    setIsUploading(true);
-    try {
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        const res = await chatApi.uploadAttachment(projectId, file);
-        setStagedAttachments((prev) => [
-          ...prev,
-          {
-            fileName: res.fileName,
-            fileUrl: res.fileUrl,
-            fileType: res.fileType || undefined,
-            fileSize: res.fileSize || undefined,
-          },
-        ]);
+    const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
+    const newStaged: StagedLocalFile[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (file.size > MAX_FILE_SIZE) {
+        alert(`Tệp "${file.name}" vượt quá kích thước tối đa 25MB.`);
+        continue;
       }
-    } catch (err: any) {
-      alert(err?.message || 'Lỗi khi tải tệp lên');
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
+      newStaged.push({
+        file,
+        previewUrl: URL.createObjectURL(file),
+      });
+    }
+
+    setStagedFiles((prev) => [...prev, ...newStaged]);
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
   };
 
-  const handleRemoveAttachment = (index: number) => {
-    setStagedAttachments((prev) => prev.filter((_, i) => i !== index));
+  // Bấm X: Thu hồi blob URL và loại bỏ khỏi state (0 bytes rác trên Cloudinary)
+  const handleRemoveFile = (index: number) => {
+    setStagedFiles((prev) => {
+      const target = prev[index];
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
   };
 
+  // Bấm Gửi: Upload các tệp đã staged lên Cloudinary -> lấy URL -> gửi tin nhắn
   const handleSend = async () => {
-    if (disabled || isSending || isUploading) return;
-    if (!content.trim() && stagedAttachments.length === 0) return;
+    if (disabled || isSending) return;
+    if (!content.trim() && stagedFiles.length === 0) return;
 
     setIsSending(true);
+    setUploadStatus(stagedFiles.length > 0 ? `Đang chuẩn bị tải lên ${stagedFiles.length} tệp...` : null);
+
     try {
+      const uploadedAttachments: FileAttachmentPayload[] = [];
+
+      for (let i = 0; i < stagedFiles.length; i++) {
+        const item = stagedFiles[i];
+        setUploadStatus(`Đang tải tệp ${i + 1}/${stagedFiles.length}: ${item.file.name}...`);
+        const res = await chatApi.uploadAttachment(projectId, item.file);
+        uploadedAttachments.push({
+          fileName: res.fileName,
+          fileUrl: res.fileUrl,
+          fileType: res.fileType || undefined,
+          fileSize: res.fileSize || undefined,
+        });
+      }
+
+      setUploadStatus('Đang gửi tin nhắn...');
       await onSendMessage(content, {
-        mentionedUserIds,
-        attachments: stagedAttachments,
+        mentionedUserIds: mentionedUserIds.length > 0 ? mentionedUserIds : undefined,
+        attachments: uploadedAttachments.length > 0 ? uploadedAttachments : undefined,
+      });
+
+      // Dọn dẹp blob URLs sau khi gửi thành công
+      stagedFiles.forEach((item) => {
+        if (item.previewUrl) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
       });
 
       setContent('');
-      setStagedAttachments([]);
+      setStagedFiles([]);
       setMentionedUserIds([]);
       if (textareaRef.current) {
         textareaRef.current.style.height = 'auto';
         textareaRef.current.focus();
       }
+    } catch (err: any) {
+      alert(err?.response?.data?.message || err?.message || 'Lỗi khi tải tệp lên hoặc gửi tin nhắn');
     } finally {
       setIsSending(false);
+      setUploadStatus(null);
     }
   };
 
@@ -169,17 +221,30 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         />
       )}
 
-      {/* Danh sách tệp đính kèm chuẩn bị gửi */}
-      {stagedAttachments.length > 0 && (
+      {/* Danh sách tệp đính kèm cục bộ (Local Staged) chuẩn bị gửi */}
+      {stagedFiles.length > 0 && (
         <div className="flex flex-wrap gap-2 pt-1">
-          {stagedAttachments.map((att, idx) => (
+          {stagedFiles.map((item, idx) => (
             <FileAttachmentPreview
               key={idx}
-              attachment={att}
+              attachment={{
+                fileName: item.file.name,
+                fileUrl: item.previewUrl,
+                fileType: item.file.type || undefined,
+                fileSize: item.file.size,
+              }}
               removable
-              onRemove={() => handleRemoveAttachment(idx)}
+              onRemove={() => handleRemoveFile(idx)}
             />
           ))}
+        </div>
+      )}
+
+      {/* Hiển thị tiến trình tải tệp nếu đang gửi */}
+      {uploadStatus && (
+        <div className="text-[11px] text-primary flex items-center gap-1.5 px-1 font-medium animate-pulse">
+          <span className="material-symbols-outlined text-[14px] animate-spin">progress_activity</span>
+          <span>{uploadStatus}</span>
         </div>
       )}
 
@@ -188,24 +253,19 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         <input
           type="file"
           ref={fileInputRef}
-          onChange={handleFileUpload}
+          onChange={handleFileSelect}
           className="hidden"
           multiple
+          disabled={disabled || isSending}
         />
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          disabled={disabled || isUploading}
+          disabled={disabled || isSending}
           className="w-9 h-9 rounded-xl flex items-center justify-center text-outline hover:text-on-surface hover:bg-surface-container transition-colors disabled:opacity-40 shrink-0"
           title="Đính kèm tệp hoặc ảnh"
         >
-          {isUploading ? (
-            <span className="material-symbols-outlined text-[20px] animate-spin text-primary">
-              progress_activity
-            </span>
-          ) : (
-            <span className="material-symbols-outlined text-[20px]">attach_file</span>
-          )}
+          <span className="material-symbols-outlined text-[20px]">attach_file</span>
         </button>
 
         {/* Khung nhập văn bản đa dòng */}
@@ -217,7 +277,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             onChange={handleInput}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            disabled={disabled}
+            disabled={disabled || isSending}
             className="w-full bg-transparent resize-none text-xs text-on-surface placeholder:text-outline/70 focus:outline-none px-2 py-1 max-h-36 leading-relaxed"
           />
         </div>
@@ -229,8 +289,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           disabled={
             disabled ||
             isSending ||
-            isUploading ||
-            (!content.trim() && stagedAttachments.length === 0)
+            (!content.trim() && stagedFiles.length === 0)
           }
           className="w-9 h-9 rounded-xl bg-primary text-on-primary hover:bg-primary/90 flex items-center justify-center transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed shrink-0 motion-press"
           title="Gửi tin nhắn (Enter)"

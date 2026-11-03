@@ -41,7 +41,7 @@ export interface BaseResponse<T> {
   timestamp: string;
 }
 
-/** FR-AUTH-07: Cập nhật thông tin cá nhân — không bao gồm email */
+/** FR-AUTH-07: Cập nhật thông tin cá nhân: không bao gồm email */
 export interface UpdateProfileRequest {
   fullName: string;
   avatarUrl?: string | null;

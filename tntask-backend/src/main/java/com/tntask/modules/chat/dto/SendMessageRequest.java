@@ -1,6 +1,5 @@
 package com.tntask.modules.chat.dto;
 
-import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -23,7 +22,6 @@ public class SendMessageRequest {
 
     private UUID parentMessageId;
 
-    @NotBlank(message = "Nội dung tin nhắn không được để trống")
     private String content;
 
     private List<UUID> mentionedUserIds;

@@ -24,6 +24,9 @@ public class NotificationServiceImpl implements NotificationService {
     private final NotificationRepository notificationRepository;
     private final SimpMessagingTemplate messagingTemplate;
 
+    @org.springframework.beans.factory.annotation.Value("${app.notification.max-page-size:50}")
+    private int maxPageSize;
+
     @Override
     @Transactional
     public NotificationResponse createNotification(
@@ -60,7 +63,7 @@ public class NotificationServiceImpl implements NotificationService {
     @Override
     @Transactional(readOnly = true)
     public NotificationListResponse getUserNotifications(UUID userId, int page, int size) {
-        int pageSize = Math.max(1, Math.min(size, 50));
+        int pageSize = Math.max(1, Math.min(size, maxPageSize > 0 ? maxPageSize : 50));
         int pageIndex = Math.max(0, page);
 
         List<Notification> list = notificationRepository.findByUserIdOrderByCreatedAtDesc(

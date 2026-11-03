@@ -36,6 +36,7 @@ import com.tntask.modules.task.repository.SubtaskRepository;
 import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskDependencyRepository;
 import com.tntask.modules.task.repository.TaskRepository;
+import com.tntask.modules.notification.service.NotificationService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
@@ -74,6 +75,7 @@ public class TaskService {
     private final ProjectSecurityService projectSecurityService;
     private final EntityManager entityManager;
     private final SimpMessagingTemplate messagingTemplate;
+    private final NotificationService notificationService;
 
     // =========================================================================
     // TASK CRUD & LIFECYCLE
@@ -133,7 +135,24 @@ public class TaskService {
                         .assignedAt(Instant.now())
                         .build();
 
-                taskAssigneeRepository.save(assignee);
+                                taskAssigneeRepository.save(assignee);
+
+                if (!resolvedUserId.equals(currentUserId)) {
+                    try {
+                        User creator = userRepository.findById(currentUserId).orElse(null);
+                        String creatorName = creator != null ? creator.getFullName() : "Trưởng dự án";
+                        notificationService.createNotification(
+                                resolvedUserId,
+                                "TASK_ASSIGNED",
+                                creatorName + " đã giao việc cho bạn",
+                                "Công việc: \"" + savedTask.getTitle() + "\" trong dự án " + project.getName(),
+                                "TASK",
+                                savedTask.getId()
+                        );
+                    } catch (Exception e) {
+                        log.warn("Không thể gửi thông báo gán task cho user {}: {}", resolvedUserId, e.getMessage());
+                    }
+                }
             }
         }
 
@@ -350,6 +369,27 @@ public class TaskService {
         task.setStatus(targetStatus);
         Task saved = taskRepository.save(task);
 
+        // Phát thông báo in-app cho các thành viên phụ trách task nếu không phải người cập nhật
+        try {
+            List<TaskAssignee> assignees = taskAssigneeRepository.findByTaskIdWithUser(taskId);
+            User actor = userRepository.findById(currentUserId).orElse(null);
+            String actorName = actor != null ? actor.getFullName() : "Một thành viên";
+            for (TaskAssignee ta : assignees) {
+                if (ta.getUser() != null && !ta.getUser().getId().equals(currentUserId)) {
+                    notificationService.createNotification(
+                            ta.getUser().getId(),
+                            "TASK_STATUS_CHANGED",
+                            actorName + " đã cập nhật trạng thái công việc",
+                            "Công việc: \"" + task.getTitle() + "\" chuyển sang trạng thái: " + targetStatus,
+                            "TASK",
+                            task.getId()
+                    );
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Lỗi khi gửi thông báo cập nhật trạng thái task: {}", e.getMessage());
+        }
+
         // FR-KANBAN-03: Phát sự kiện thời gian thực khi chuyển trạng thái Task trên Kanban
         broadcastTaskEvent(TaskWebSocketEvent.builder()
                 .eventType(TaskWebSocketEvent.EventType.STATUS_UPDATED)
@@ -393,7 +433,24 @@ public class TaskService {
                             .assignedAt(Instant.now())
                             .build();
 
-                    taskAssigneeRepository.save(assignee);
+                                        taskAssigneeRepository.save(assignee);
+
+                    if (!resolvedUserId.equals(currentUserId)) {
+                        try {
+                            User actor = userRepository.findById(currentUserId).orElse(null);
+                            String actorName = actor != null ? actor.getFullName() : "Trưởng dự án";
+                            notificationService.createNotification(
+                                    resolvedUserId,
+                                    "TASK_ASSIGNED",
+                                    actorName + " đã phân công công việc cho bạn",
+                                    "Công việc: \"" + task.getTitle() + "\" trong dự án " + project.getName(),
+                                    "TASK",
+                                    task.getId()
+                            );
+                        } catch (Exception e) {
+                            log.warn("Không thể gửi thông báo phân công task cho user {}: {}", resolvedUserId, e.getMessage());
+                        }
+                    }
                 } catch (AppException e) {
                     // Nếu là người dùng không còn hoạt động trong dự án, tự động bỏ qua thay vì ngắt quãng toàn bộ luồng phân công lại của PM
                     if ("Người dùng không phải thành viên hoạt động trong dự án này".equals(e.getMessage())) {

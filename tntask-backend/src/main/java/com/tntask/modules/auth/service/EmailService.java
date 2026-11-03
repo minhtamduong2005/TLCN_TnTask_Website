@@ -24,4 +24,17 @@ public interface EmailService {
      * @param inviteToken   mã token lời mời (thời hạn 7 ngày)
      */
     void sendWorkspaceInvitationEmail(String toEmail, String inviterName, String workspaceName, com.tntask.modules.workspace.entity.WorkspaceRole role, String inviteToken);
+
+    /**
+     * Gửi email nhắc nhở hạn chót công việc sắp tới trước 24 giờ (FR-NOTI-01).
+     *
+     * @param toEmail       địa chỉ email người nhận
+     * @param recipientName họ tên người nhận
+     * @param taskTitle     tiêu đề công việc
+     * @param projectName   tên dự án chứa công việc
+     * @param deadline      chuỗi ngày hạn chót
+     * @param priority      mức độ ưu tiên của công việc
+     * @param taskUrl       liên kết trực tiếp để mở công việc trên giao diện web
+     */
+    void sendTaskDeadlineReminderEmail(String toEmail, String recipientName, String taskTitle, String projectName, String deadline, String priority, String taskUrl);
 }

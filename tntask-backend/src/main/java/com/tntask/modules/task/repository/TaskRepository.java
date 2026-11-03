@@ -140,4 +140,13 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
     @Modifying
     @Query("UPDATE Task t SET t.sprintId = NULL, t.updatedAt = CURRENT_TIMESTAMP WHERE t.id = :taskId AND t.deletedAt IS NULL")
     int removeTaskFromSprint(@Param("taskId") UUID taskId);
+
+    /**
+     * FR-NOTI-01: Tìm các Task chưa hoàn thành có hạn chót trong khoảng startDate đến endDate.
+     */
+    @Query("SELECT t FROM Task t WHERE t.deletedAt IS NULL AND t.status != 'DONE' AND t.deadline IS NOT NULL AND t.deadline >= :startDate AND t.deadline <= :endDate")
+    List<Task> findTasksApproachingDeadline(
+            @Param("startDate") java.time.LocalDate startDate,
+            @Param("endDate") java.time.LocalDate endDate
+    );
 }

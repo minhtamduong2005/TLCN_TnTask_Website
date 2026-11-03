@@ -1,0 +1,132 @@
+package com.tntask.modules.task.scheduler;
+
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.service.EmailService;
+import com.tntask.modules.notification.repository.NotificationRepository;
+import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.task.entity.Task;
+import com.tntask.modules.task.entity.TaskAssignee;
+import com.tntask.modules.task.repository.TaskAssigneeRepository;
+import com.tntask.modules.task.repository.TaskRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+
+/**
+ * TaskDeadlineScheduler — Tự động quét và gửi cảnh báo hạn chót (Deadline) trước 24 giờ (SRS Mục 3.10, FR-NOTI-01).
+ * Hỗ trợ đồng thời 2 kênh: Thông báo In-App (WebSocket) và Email thông báo qua SMTP.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class TaskDeadlineScheduler {
+
+    private final TaskRepository taskRepository;
+    private final TaskAssigneeRepository taskAssigneeRepository;
+    private final ProjectRepository projectRepository;
+    private final NotificationService notificationService;
+    private final NotificationRepository notificationRepository;
+    private final EmailService emailService;
+
+    @Value("${app.frontend.url:http://localhost:3000}")
+    private String frontendUrl;
+
+    @Value("${app.scheduling.deadline-reminder.enabled:true}")
+    private boolean reminderEnabled;
+
+    @Value("${app.scheduling.deadline-reminder.hours-ahead:24}")
+    private int hoursAhead;
+
+    @Value("${app.scheduling.deadline-reminder.cooldown-hours:24}")
+    private int cooldownHours;
+
+    /**
+     * Chạy định kỳ để kiểm tra các task sắp đến hạn chót trong vòng 24 giờ.
+     * Mặc định quét mỗi 1 tiếng ("0 0 * * * *").
+     */
+    @Scheduled(cron = "${app.scheduling.deadline-reminder.cron:0 0 * * * *}")
+    @Transactional(readOnly = true)
+    public void scanAndRemindApproachingDeadlines() {
+        if (!reminderEnabled) {
+            log.debug("[DeadlineScheduler] Bộ quét hạn chót công việc đang tắt (disabled).");
+            return;
+        }
+
+        log.info("[DeadlineScheduler] Bắt đầu quét các công việc sắp đến hạn chót trong vòng {} giờ...", hoursAhead);
+        try {
+            LocalDate today = LocalDate.now();
+            int daysAhead = Math.max(1, (int) Math.ceil(hoursAhead / 24.0));
+            LocalDate endDate = today.plusDays(daysAhead);
+
+            List<Task> urgentTasks = taskRepository.findTasksApproachingDeadline(today, endDate);
+            if (urgentTasks.isEmpty()) {
+                log.info("[DeadlineScheduler] Không có công việc nào sắp đến hạn chót cần nhắc nhở.");
+                return;
+            }
+
+            int remindedCount = 0;
+            Instant cooldownThreshold = Instant.now().minus(cooldownHours, ChronoUnit.HOURS);
+
+            for (Task task : urgentTasks) {
+                Project project = projectRepository.findById(task.getProjectId()).orElse(null);
+                String projectName = project != null ? project.getName() : "Dự án";
+
+                List<TaskAssignee> assignees = taskAssigneeRepository.findByTaskIdWithUser(task.getId());
+                for (TaskAssignee ta : assignees) {
+                    User user = ta.getUser();
+                    if (user == null || user.getId() == null) continue;
+
+                    // Kiểm tra xem đã gửi thông báo loại TASK_DEADLINE_APPROACHING cho user đối với task này trong 24h qua chưa
+                    boolean alreadyNotified = notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(
+                            user.getId(), "TASK_DEADLINE_APPROACHING", task.getId(), cooldownThreshold
+                    );
+
+                    if (!alreadyNotified) {
+                        // 1. Tạo thông báo thời gian thực In-App (WebSocket)
+                        String title = "Hạn chót công việc sắp tới (còn ~" + hoursAhead + "h)";
+                        String content = "Công việc: \"" + task.getTitle() + "\" thuộc dự án \"" + projectName + "\" sẽ đến hạn vào " + task.getDeadline() + ". Vui lòng kiểm tra và hoàn thành sớm!";
+                        notificationService.createNotification(
+                                user.getId(),
+                                "TASK_DEADLINE_APPROACHING",
+                                title,
+                                content,
+                                "TASK",
+                                task.getId()
+                        );
+
+                        // 2. Gửi Email thông báo qua SMTP
+                        if (user.getEmail() != null && !user.getEmail().isBlank()) {
+                            String taskUrl = frontendUrl + "/workspace/projects/" + task.getProjectId();
+                            emailService.sendTaskDeadlineReminderEmail(
+                                    user.getEmail(),
+                                    user.getFullName(),
+                                    task.getTitle(),
+                                    projectName,
+                                    task.getDeadline() != null ? task.getDeadline().toString() : "Hôm nay",
+                                    task.getPriority(),
+                                    taskUrl
+                            );
+                        }
+
+                        remindedCount++;
+                    }
+                }
+            }
+
+            log.info("[DeadlineScheduler] Hoàn tất quét hạn chót. Đã gửi nhắc nhở cho {} lượt phân công.", remindedCount);
+        } catch (Exception e) {
+            log.error("[DeadlineScheduler] Lỗi trong quá trình quét hạn chót: {}", e.getMessage(), e);
+        }
+    }
+}
+

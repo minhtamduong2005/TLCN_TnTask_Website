@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { NotificationBell } from '@/features/notification';
+
 import { projectApi } from '../api/projectApi';
 import { ProjectDetail, ProjectMember, ProjectRole } from '../types';
 import { AddProjectMemberModal } from './AddProjectMemberModal';
@@ -226,17 +228,29 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   return (
     <div className="flex-1 w-full flex flex-col gap-5 animate-fade-in">
       {/* Top Navigation & Breadcrumbs */}
-      <div className="flex items-center gap-2 text-xs text-on-surface-variant">
-        <button
-          type="button"
-          onClick={onBack}
-          className="hover:text-primary transition-colors flex items-center gap-1 font-medium"
-        >
-          <span className="material-symbols-outlined text-[16px]">arrow_back</span>
-          <span>{t('project:title', 'Dự án')}</span>
-        </button>
-        <span>/</span>
-        <span className="text-on-surface font-semibold truncate max-w-xs">{project.name}</span>
+      <div className="flex items-center justify-between gap-2 text-xs text-on-surface-variant">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onBack}
+            className="hover:text-primary transition-colors flex items-center gap-1 font-medium"
+          >
+            <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+            <span>{t('project:title', 'Dự án')}</span>
+          </button>
+          <span>/</span>
+          <span className="text-on-surface font-semibold truncate max-w-xs">{project.name}</span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <NotificationBell
+            onNavigate={(resourceType) => {
+              if (resourceType === 'TASK') setActiveTab('tasks');
+              else if (resourceType === 'CHAT_MESSAGE') setActiveTab('chat');
+              else if (resourceType === 'MEETING') setActiveTab('meetings');
+            }}
+          />
+        </div>
       </div>
 
       {/* Project Banner / Header Card */}

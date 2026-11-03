@@ -23,6 +23,8 @@ import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectSummary } from '@/features/project/types';
 import { useWebSocket } from '@/shared/hooks/useWebSocket';
 import { AutumnLeafLogo } from '@/shared/components/AutumnLeafLogo';
+import { NotificationBell } from '@/features/notification';
+
 
 export const HomePage: React.FC = () => {
   const { t } = useTranslation(['workspace', 'common', 'task', 'project']);
@@ -63,6 +65,28 @@ export const HomePage: React.FC = () => {
     document.documentElement.classList.remove('dark');
     localStorage.removeItem('tntask_theme');
   }, []);
+
+  const handleNotificationNavigate = (resourceType: string, resourceId?: string | null) => {
+    switch (resourceType) {
+      case 'TASK':
+        setActiveNav('tasks');
+        break;
+      case 'CHAT_MESSAGE':
+        setActiveNav('notes-and-chat');
+        break;
+      case 'MEETING':
+        setActiveNav('meetings');
+        break;
+      case 'PROJECT':
+        if (resourceId) {
+          setSelectedProjectId(resourceId);
+          setActiveNav('projects');
+        }
+        break;
+      default:
+        break;
+    }
+  };
 
   const toggleSidebarCollapse = () => {
     const next = !sidebarCollapsed;
@@ -468,6 +492,9 @@ export const HomePage: React.FC = () => {
               <span className="material-symbols-outlined text-[16px]">add</span>
               <span className="hidden sm:inline">{t('workspace:newTaskAction', 'Việc mới')}</span>
             </button>
+
+            {/* Real-time Notification Bell (SRS Mục 3.10) */}
+            <NotificationBell onNavigate={handleNotificationNavigate} />
 
             <LanguageSwitcher showLabel={false} />
 

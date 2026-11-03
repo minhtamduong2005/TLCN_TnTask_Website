@@ -27,6 +27,9 @@ public class EmailServiceImpl implements EmailService {
     @Value("${app.mail.from:noreply@tntask.dev}")
     private String mailFrom;
 
+    @Value("${app.mail.sender-name:TnTask Team}")
+    private String mailSenderName;
+
     @Value("${app.frontend.url:http://localhost:3000}")
     private String frontendUrl;
 
@@ -49,7 +52,7 @@ public class EmailServiceImpl implements EmailService {
             );
 
             String sender = (mailUsername != null && !mailUsername.isBlank()) ? mailUsername.trim() : mailFrom;
-            helper.setFrom(sender, "TnTask Team");
+            helper.setFrom(sender, mailSenderName != null && !mailSenderName.isBlank() ? mailSenderName : "TnTask Team");
             helper.setTo(toEmail);
             helper.setSubject("Đặt lại mật khẩu tài khoản TnTask của bạn");
 
@@ -90,7 +93,7 @@ public class EmailServiceImpl implements EmailService {
             );
 
             String sender = (mailUsername != null && !mailUsername.isBlank()) ? mailUsername.trim() : mailFrom;
-            helper.setFrom(sender, "TnTask Team");
+            helper.setFrom(sender, mailSenderName != null && !mailSenderName.isBlank() ? mailSenderName : "TnTask Team");
             helper.setTo(toEmail);
             helper.setSubject("[TnTask] Lời mời tham gia Không gian làm việc: " + workspaceName);
 
@@ -211,6 +214,112 @@ public class EmailServiceImpl implements EmailService {
                 inviteUrl,
                 inviteUrl,
                 inviteUrl
+        );
+    }
+
+    @Async("mailTaskExecutor")
+    @Override
+    public void sendTaskDeadlineReminderEmail(String toEmail, String recipientName, String taskTitle, String projectName, String deadline, String priority, String taskUrl) {
+        if (mailSender == null || mailUsername == null || mailUsername.isBlank()) {
+            log.warn("[EmailService] SMTP chưa được cấu hình (SPRING_MAIL_USERNAME trống). Bỏ qua gửi email nhắc hạn chót đến: {}", toEmail);
+            return;
+        }
+
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(
+                    message,
+                    MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED,
+                    StandardCharsets.UTF_8.name()
+            );
+
+            String sender = (mailUsername != null && !mailUsername.isBlank()) ? mailUsername.trim() : mailFrom;
+            helper.setFrom(sender, mailSenderName != null && !mailSenderName.isBlank() ? mailSenderName : "TnTask Team");
+            helper.setTo(toEmail);
+            helper.setSubject("[TnTask - Nhắc nhở hạn chót] Công việc '" + taskTitle + "' sắp đến hạn (còn 24h)!");
+
+            String htmlContent = buildTaskDeadlineReminderHtml(recipientName, taskTitle, projectName, deadline, priority, taskUrl);
+            helper.setText(htmlContent, true);
+
+            mailSender.send(message);
+            log.info("[EmailService] Đã gửi thành công email nhắc nhở hạn chót công việc đến: {}", toEmail);
+        } catch (MessagingException e) {
+            log.error("[EmailService] Lỗi khi tạo MIME message nhắc hạn chót cho {}: {}", toEmail, e.getMessage(), e);
+        } catch (Exception e) {
+            log.error("[EmailService] Lỗi khi gửi email nhắc hạn chót qua SMTP cho {}: {}", toEmail, e.getMessage(), e);
+        }
+    }
+
+    private String buildTaskDeadlineReminderHtml(String recipientName, String taskTitle, String projectName, String deadline, String priority, String taskUrl) {
+        String priorityBadgeColor = switch (priority != null ? priority.toUpperCase() : "MEDIUM") {
+            case "URGENT", "HIGH" -> "#dc2626";
+            case "LOW" -> "#16a34a";
+            default -> "#ea580c";
+        };
+
+        return """
+            <!DOCTYPE html>
+            <html lang="vi">
+            <head>
+              <meta charset="UTF-8">
+              <style>
+                body { margin: 0; padding: 0; background-color: #fff8f6; font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #211a18; }
+                .container { max-width: 580px; margin: 30px auto; background: #ffffff; border-radius: 12px; border: 1px solid #d4c3bb; overflow: hidden; box-shadow: 0 4px 12px rgba(65, 40, 25, 0.05); }
+                .header { background: #b91c1c; padding: 26px; text-align: center; color: #ffffff; }
+                .header h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
+                .content { padding: 32px 30px; line-height: 1.6; font-size: 15px; }
+                .highlight-box { background: #fef2f2; border-left: 4px solid #b91c1c; padding: 16px 20px; border-radius: 6px; margin: 20px 0; }
+                .highlight-box p { margin: 6px 0; }
+                .badge { display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 700; color: #ffffff; background-color: %s; }
+                .btn-container { text-align: center; margin: 30px 0; }
+                .btn { display: inline-block; background-color: #b91c1c; color: #ffffff !important; padding: 13px 36px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 15px; }
+                .note { font-size: 13px; color: #82746e; border-top: 1px solid #ede0dc; padding-top: 18px; margin-top: 26px; }
+                .link-fallback { word-break: break-all; color: #755844; font-size: 13px; }
+              </style>
+            </head>
+            <body>
+              <div class="container">
+                <div class="header">
+                  <h1>⚠️ Nhắc nhở hạn chót công việc</h1>
+                </div>
+                <div class="content">
+                  <p>Xin chào <strong>%s</strong>,</p>
+                  <p>Hệ thống <strong>TnTask</strong> xin thông báo một công việc bạn đang phụ trách sắp đến hạn chót trong vòng <strong>24 giờ tới</strong>:</p>
+                  
+                  <div class="highlight-box">
+                    <p>📌 <strong>Tên công việc:</strong> %s</p>
+                    <p>📂 <strong>Dự án:</strong> %s</p>
+                    <p>⏰ <strong>Hạn chót:</strong> <strong style="color: #b91c1c;">%s (Còn ~24 giờ)</strong></p>
+                    <p>⚡ <strong>Mức độ ưu tiên:</strong> <span class="badge">%s</span></p>
+                  </div>
+
+                  <p>Vui lòng kiểm tra tiến độ và cập nhật trạng thái công việc trên hệ thống trước khi hết hạn:</p>
+                  
+                  <div class="btn-container">
+                    <a href="%s" class="btn" target="_blank">Xem công việc trên TnTask</a>
+                  </div>
+                  
+                  <p>Hoặc truy cập bằng liên kết sau:</p>
+                  <p class="link-fallback"><a href="%s">%s</a></p>
+                  
+                  <div class="note">
+                    <p>• Hãy kéo thẻ công việc sang cột <strong>Review</strong> hoặc <strong>Done</strong> trên bảng Kanban ngay khi hoàn thành để PM và các thành viên được cập nhật kịp thời.</p>
+                    <p>• Đây là email tự động gửi từ hệ thống quản lý công việc TnTask.</p>
+                  </div>
+                </div>
+              </div>
+            </body>
+            </html>
+            """.formatted(
+                priorityBadgeColor,
+                recipientName != null ? recipientName : "bạn",
+                taskTitle,
+                projectName,
+                deadline,
+                priority != null ? priority : "MEDIUM",
+                taskUrl,
+                taskUrl,
+                taskUrl
         );
     }
 }

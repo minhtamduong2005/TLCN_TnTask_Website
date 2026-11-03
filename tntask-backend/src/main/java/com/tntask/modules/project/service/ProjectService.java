@@ -19,6 +19,7 @@ import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.entity.ProjectStatus;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.notification.service.NotificationService;
 import com.tntask.modules.task.repository.SubtaskRepository;
 import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskRepository;
@@ -56,6 +57,7 @@ public class ProjectService {
     private final SubtaskRepository subtaskRepository;
     private final WorkspaceSecurityService workspaceSecurityService;
     private final ProjectSecurityService projectSecurityService;
+    private final NotificationService notificationService;
 
     /**
      * FR-PRJ-01: Tạo Project mới trong phạm vi Workspace.
@@ -246,6 +248,22 @@ public class ProjectService {
 
         member = projectMemberRepository.save(member);
         log.info("Thêm thành viên vào Project: projectId={}, userId={}, role={}", projectId, targetUser.getId(), member.getRole());
+
+        // Phát thông báo thời gian thực cho người được thêm vào Dự án (FR-NOTI-01)
+        try {
+            User actor = userRepository.findById(actorId).orElse(null);
+            String actorName = actor != null ? actor.getFullName() : "Trưởng dự án";
+            notificationService.createNotification(
+                    targetUser.getId(),
+                    "PROJECT_MEMBER_ADDED",
+                    "Bạn đã được thêm vào dự án",
+                    actorName + " đã thêm bạn vào dự án \"" + project.getName() + "\" với vai trò: " + member.getRole(),
+                    "PROJECT",
+                    project.getId()
+            );
+        } catch (Exception e) {
+            log.warn("Lỗi khi gửi thông báo thêm thành viên dự án: {}", e.getMessage());
+        }
 
         return toMemberResponse(member);
     }

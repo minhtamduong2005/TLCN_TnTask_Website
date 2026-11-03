@@ -1,5 +1,13 @@
 package com.tntask.modules.ai.extraction.service;
 
+import java.text.Normalizer;
+
+import com.tntask.modules.project.entity.ProjectRole;
+
+import com.tntask.modules.chat.entity.ChatMention;
+
+import com.tntask.modules.auth.entity.User;
+
 
 
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -278,46 +286,18 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
+                String attAssignee = message.getSender() != null ? formatMemberWithEmail(message.getSender()) : null;
                 extractedSuggestions.add(AiSuggestion.builder()
-
-
-
                         .chatMessageId(messageId)
-
-
-
                         .type("ACTION_ITEM")
-
-
-
                         .title("Kiểm tra tệp đính kèm: " + firstFileName)
-
-
-
-                        .description("Xem xét và xử lý tệp đính kèm \"" + firstFileName + "\" được gửi bởi " + message.getSender().getFullName())
-
-
-
+                        .description("Xem xét và xử lý tệp đính kèm \"" + firstFileName + "\" được gửi bởi " + (message.getSender() != null ? message.getSender().getFullName() : "thành viên"))
                         .source("CHAT")
-
-
-
                         .sourceReference(firstFileName)
-
-
-
                         .status("PENDING")
-
-
-
+                        .suggestedAssignee(attAssignee)
                         .suggestedPriority("MEDIUM")
-
-
-
                         .suggestedDeadline(LocalDate.now().plusDays(3))
-
-
-
                         .build());
 
 
@@ -446,23 +426,14 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
+        ChatMessage message = null;
+        MeetingTranscript transcript = null;
         Project project;
-
-
-
         String sourceType;
-
-
-
         String sourceLabel;
 
-
-
         if (suggestion.getChatMessageId() != null) {
-
-
-
-            ChatMessage message = chatMessageRepository.findById(suggestion.getChatMessageId())
+            message = chatMessageRepository.findById(suggestion.getChatMessageId())
 
 
 
@@ -483,10 +454,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
         } else if (suggestion.getMeetingTranscriptId() != null) {
-
-
-
-            MeetingTranscript transcript = meetingTranscriptRepository.findById(suggestion.getMeetingTranscriptId())
+            transcript = meetingTranscriptRepository.findById(suggestion.getMeetingTranscriptId())
 
 
 
@@ -578,34 +546,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
         // Tự động gán người nhận việc nếu tên trùng khớp thành viên trong dự án, hoặc gán cho người chuyển đổi
         try {
-            List<ProjectMember> activeMembers = projectMemberRepository.findByProjectIdAndStatusWithUser(
-                    project.getId(), ProjectMemberStatus.ACTIVE
-            );
-
-            UUID matchedUserId = null;
-            if (suggestion.getSuggestedAssignee() != null && !suggestion.getSuggestedAssignee().isBlank()) {
-                String assigneeQuery = suggestion.getSuggestedAssignee().trim().toLowerCase();
-                String[] queryTokens = assigneeQuery.split("\\s+");
-
-                matchedUserId = activeMembers.stream()
-                        .filter(pm -> pm.getUser() != null && pm.getUser().getFullName() != null)
-                        .filter(pm -> {
-                            String memberName = pm.getUser().getFullName().toLowerCase();
-                            boolean directMatch = memberName.contains(assigneeQuery) || assigneeQuery.contains(memberName);
-                            boolean tokenMatch = java.util.Arrays.stream(queryTokens)
-                                    .filter(t -> t.length() >= 2)
-                                    .anyMatch(memberName::contains);
-                            return directMatch || tokenMatch;
-                        })
-                        .map(pm -> pm.getUser().getId())
-                        .findFirst()
-                        .orElse(null);
-            }
-
-            if (matchedUserId == null) {
-                matchedUserId = currentUserId;
-            }
-
+            UUID matchedUserId = resolveAssigneeUserId(suggestion, project, currentUserId, message, transcript);
             createRequest.setAssigneeIds(List.of(matchedUserId));
         } catch (Exception e) {
             log.warn("[AI Convert] Lỗi khi map assignee: {}", e.getMessage());
@@ -1059,7 +1000,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-                        .suggestedAssignee(speaker)
+                        .suggestedAssignee(disambiguateMeetingAssignee(speaker, transcript))
 
 
 
@@ -1311,6 +1252,32 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
+    
+    private LocalDate parseDeadlineToDate(String text, LocalDate baseDate) {
+        if (text == null) return baseDate.plusDays(3);
+        String lower = text.toLowerCase();
+        if (lower.contains("hôm nay")) return baseDate;
+        if (lower.contains("ngày mai")) return baseDate.plusDays(1);
+        if (lower.contains("ngày kia") || lower.contains("mốt")) return baseDate.plusDays(2);
+        if (lower.contains("tuần sau")) return baseDate.plusWeeks(1);
+        if (lower.contains("thứ hai") || lower.contains("thứ 2")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.MONDAY);
+        if (lower.contains("thứ ba") || lower.contains("thứ 3")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.TUESDAY);
+        if (lower.contains("thứ tư") || lower.contains("thứ 4")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.WEDNESDAY);
+        if (lower.contains("thứ năm") || lower.contains("thứ 5")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.THURSDAY);
+        if (lower.contains("thứ sáu") || lower.contains("thứ 6")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.FRIDAY);
+        if (lower.contains("thứ bảy") || lower.contains("thứ 7")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.SATURDAY);
+        if (lower.contains("chủ nhật") || lower.contains("cn")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.SUNDAY);
+        return baseDate.plusDays(3);
+    }
+
+    private LocalDate nextDayOfWeek(LocalDate date, java.time.DayOfWeek targetDay) {
+        int daysUntil = targetDay.getValue() - date.getDayOfWeek().getValue();
+        if (daysUntil <= 0) {
+            daysUntil += 7;
+        }
+        return date.plusDays(daysUntil);
+    }
+
     private AiSuggestion buildSuggestion(String rawAction, ChatMessage message) {
 
 
@@ -1331,46 +1298,23 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
+                String fallbackAssignee = message.getSender() != null ? formatMemberWithEmail(message.getSender()) : null;
+        if (message.getMentions() != null && !message.getMentions().isEmpty() && message.getMentions().get(0).getUser() != null) {
+            fallbackAssignee = formatMemberWithEmail(message.getMentions().get(0).getUser());
+        }
+        LocalDate deadline = parseDeadlineToDate(rawAction, LocalDate.now());
+
         return AiSuggestion.builder()
-
-
-
                 .chatMessageId(message.getId())
-
-
-
                 .type("ACTION_ITEM")
-
-
-
                 .title(title)
-
-
-
-                .description("Action Item được trích xuất từ tin nhắn:\n\"" + message.getContent() + "\"")
-
-
-
+                .description("Action Item được trích xuất từ tin nhắn: \"" + message.getContent() + "\"")
                 .source("CHAT")
-
-
-
                 .sourceReference(message.getContent().substring(0, Math.min(message.getContent().length(), 400)))
-
-
-
                 .status("PENDING")
-
-
-
+                .suggestedAssignee(fallbackAssignee)
                 .suggestedPriority(detectPriority(rawAction))
-
-
-
-                .suggestedDeadline(LocalDate.now().plusDays(3))
-
-
-
+                .suggestedDeadline(deadline)
                 .build();
 
 
@@ -1712,7 +1656,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
                 );
                 memberNames = members.stream()
                         .filter(m -> m.getUser() != null && m.getUser().getFullName() != null)
-                        .map(m -> m.getUser().getFullName())
+                        .map(m -> m.getUser().getFullName() + " (" + m.getUser().getEmail() + ")" + (m.getRole() == ProjectRole.PROJECT_MANAGER ? " [PM]" : ""))
                         .collect(java.util.stream.Collectors.joining(", "));
             }
         } catch (Exception ignored) {}
@@ -1742,7 +1686,9 @@ LUU Y NGHIEP VU QUAN TRONG:
 1. CHỈ trích xuất các thông tin THỰC SỰ liên quan đến công việc, phát triển phần mềm và quản lý dự án.
 2. TUYỆT ĐỐI BỎ QUA các câu chào hỏi xã giao, rủ rê ăn uống, cà phê, hẹn hò, chuyện phiếm hoặc tán gẫu đời sống.
 3. Nếu không có bất kỳ công việc, quyết định hay vấn đề nào liên quan đến dự án, hãy trả về mảng rỗng: []
-4. Voi suggestedAssignee: Hay xac dinh ro nguoi nhan viec hoac nguoi noi phu trach (uu tien khop ten thanh vien du an; neu khong co thi ghi ten nguoi noi trong bien ban, khong de trong).
+4. Voi suggestedAssignee: Hay xac dinh ro nguoi nhan viec hoac nguoi noi phu trach:
+   - BAT BUOC ghi ro Ho Ten kem Email theo dinh dang: "Ho Ten (email)" (vi du: 'Duong Minh Tam (duongminhtam199@gmail.com)' hoac 'Duong Minh Tam (23110311@student.hcmute.edu.vn)') de phan biet chinh xac giua cac thanh vien co ten giong nhau trong du an.
+   - Uu tien khop ten va email thanh vien du an; neu khong khop thi ghi ten nguoi noi trong bien ban, khong de trong.
 5. Quy doi thoi han tuong doi (vd: 'thu Sau toi', 'ngay mai', 'cuoi thang') thanh ngay cu the YYYY-MM-DD dua tren ngay hom nay (%s).
 
 Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown nao ngoai JSON):
@@ -1902,7 +1848,7 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
 
 
 
-                        .suggestedAssignee(getString(item, "suggestedAssignee"))
+                        .suggestedAssignee(disambiguateMeetingAssignee(getString(item, "suggestedAssignee"), transcript))
 
 
 
@@ -2018,7 +1964,34 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
 
 
 
-        String prompt = buildChatExtractionPrompt(content, message.getSender().getFullName(), message.getProject().getName(), attachmentNames);
+        String memberNames = "";
+        try {
+            List<ProjectMember> activeMembers = projectMemberRepository.findByProjectIdAndStatusWithUser(
+                    message.getProject().getId(), ProjectMemberStatus.ACTIVE
+            );
+            if (activeMembers != null) {
+                memberNames = activeMembers.stream()
+                        .filter(pm -> pm.getUser() != null && pm.getUser().getFullName() != null)
+                        .map(pm -> pm.getUser().getFullName() + " (" + pm.getUser().getEmail() + ")" + (pm.getRole() == ProjectRole.PROJECT_MANAGER ? " [PM]" : ""))
+                        .collect(java.util.stream.Collectors.joining(", "));
+            }
+        } catch (Exception ignored) {}
+
+        List<String> mentionedNames = (message.getMentions() != null)
+                ? message.getMentions().stream()
+                        .filter(m -> m.getUser() != null && m.getUser().getFullName() != null)
+                        .map(m -> m.getUser().getFullName() + " (" + m.getUser().getEmail() + ")")
+                        .toList()
+                : List.of();
+
+        String prompt = buildChatExtractionPrompt(
+                content,
+                message.getSender() != null ? formatMemberWithEmail(message.getSender()) : "Người gửi",
+                message.getProject() != null ? message.getProject().getName() : "",
+                attachmentNames,
+                memberNames,
+                mentionedNames
+        );
 
 
 
@@ -2054,126 +2027,55 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
 
 
 
-    private String buildChatExtractionPrompt(String content, String senderName, String projectName, List<String> attachments) {
-
-
-
+    private String buildChatExtractionPrompt(String content, String senderName, String projectName, List<String> attachments, String memberNames, List<String> mentionedNames) {
         StringBuilder sb = new StringBuilder();
-
-
-
         sb.append("Bạn là trợ lý AI quản lý dự án chuyên nghiệp trong hệ thống TnTask.\n");
-
-
-
         sb.append("Hãy đọc tin nhắn trao đổi dưới đây và trích xuất các công việc cần làm (Action Items) nếu có.\n\n");
-
-
-
         sb.append("Dự án: \"").append(projectName).append("\"\n");
-
-
-
         sb.append("Người gửi: ").append(senderName).append("\n");
-
-
-
-        if (!attachments.isEmpty()) {
-
-
-
-            sb.append("Tệp đính kèm: ").append(String.join(", ", attachments)).append("\n");
-
-
-
+        sb.append("Ngày hôm nay: ").append(LocalDate.now()).append("\n");
+        if (memberNames != null && !memberNames.isBlank()) {
+            sb.append("Danh sách thành viên dự án: [").append(memberNames).append("]\n");
         }
-
-
-
+        if (mentionedNames != null && !mentionedNames.isEmpty()) {
+            sb.append("Thành viên được @nhắc tên trong tin nhắn: [").append(String.join(", ", mentionedNames)).append("]\n");
+        }
+        if (!attachments.isEmpty()) {
+            sb.append("Tệp đính kèm: ").append(String.join(", ", attachments)).append("\n");
+        }
         sb.append("Nội dung tin nhắn:\n\"").append(content).append("\"\n\n");
 
-
-
         sb.append("LỚP BẢO VỆ CHẶN TÁC VỤ RÁC (STRICT WORK-RELEVANCE GUARDRAIL):\n");
-
-
-
         sb.append("- CHỈ trích xuất khi nội dung là công việc/nhiệm vụ chuyên môn trong dự án (lập trình, sửa lỗi bug, thiết kế UI, viết tài liệu, cấu hình server, kiểm thử, phân tích yêu cầu, deploy, database...).\n");
-
-
-
         sb.append("- TUYỆT ĐỐI BỎ QUA VÀ BẮT BUỘC TRẢ VỀ [] đối với:\n");
-
-
-
         sb.append("  + Rủ rê ăn uống, hẹn hò, giải trí cá nhân (ví dụ: 'đi ăn tối với tôi không', 'uống trà sữa nhé', 'đi nhậu không', 'đi cafe', 'xem phim').\n");
-
-
-
         sb.append("  + Đời sống cá nhân, than phiền, tâm trạng (ví dụ: 'buồn ngủ quá', 'mệt thật sự', 'ốm rồi', 'hôm nay mưa to', 'kẹt xe quá').\n");
-
-
-
         sb.append("  + Giao tiếp xã giao, cảm ơn, tán gẫu, trêu đùa (ví dụ: 'chào buổi sáng', 'cảm ơn bạn nhé', 'haha vui thế', 'ok bạn').\n\n");
 
-
+        sb.append("QUY TẮC PHÂN CÔNG (ASSIGNEE) VÀ HẠN CHÓT (DEADLINE):\n");
+        sb.append("1. suggestedAssignee: Hãy xác định rõ người thực hiện nhiệm vụ:\n");
+        sb.append("   - BẮT BUỘC ghi rõ Họ Tên kèm Email theo cú pháp: 'Họ Tên (email)' (ví dụ: 'Dương Minh Tâm (duongminhtam199@gmail.com)' hoặc 'Duong Minh Tam (23110311@student.hcmute.edu.vn)'), ĐẶC BIỆT khi dự án có nhiều người trùng tên hoặc tên gần giống nhau.\n");
+        sb.append("   - Nếu tin nhắn giao việc cho ai (nhắc tên hoặc @mention), hãy gán cho người đó (ưu tiên tuyệt đối thành viên được @nhắc tên trong tin nhắn).\n");
+        sb.append("   - Nếu người gửi tự nhận làm ('tôi sẽ...', 'mình sẽ làm...', 'tớ nhận fix bug...'), hãy gán người gửi (").append(senderName).append(").\n");
+        sb.append("   - Nếu không rõ, hãy gán cho người được @mention hoặc người gửi kèm email, KHÔNG để null.\n");
+        sb.append("2. suggestedDeadline: Hãy quy đổi mốc thời hạn được nhắc đến thành ngày cụ thể định dạng YYYY-MM-DD dựa trên Ngày hôm nay (").append(LocalDate.now()).append("):\n");
+        sb.append("   - Ví dụ: 'hôm nay' -> hôm nay, 'ngày mai' -> ngày mai, 'thứ Sáu tới' -> thứ Sáu gần nhất, 'tuần sau' -> +7 ngày.\n");
+        sb.append("   - Nếu tin nhắn không đề cập hạn chót, hãy tự động đề xuất một thời hạn hợp lý là 3 ngày kể từ hôm nay (").append(LocalDate.now().plusDays(3)).append("), KHÔNG để null.\n\n");
 
         sb.append("QUY TẮC ĐỊNH DẠNG:\n");
-
-
-
         sb.append("1. Nếu có công việc dự án hợp lệ, hãy trả về JSON array:\n");
-
-
-
         sb.append("[\n");
-
-
-
         sb.append("  {\n");
-
-
-
         sb.append("    \"title\": \"tiêu đề công việc ngắn gọn (tối đa 120 ký tự)\",\n");
-
-
-
         sb.append("    \"description\": \"mô tả chi tiết nội dung công việc\",\n");
-
-
-
-        sb.append("    \"suggestedAssignee\": \"tên người được giao việc nếu có, nếu không có để null\",\n");
-
-
-
+        sb.append("    \"suggestedAssignee\": \"Tên thành viên nhận việc\",\n");
         sb.append("    \"suggestedPriority\": \"URGENT | HIGH | MEDIUM | LOW\",\n");
-
-
-
-        sb.append("    \"suggestedDeadline\": \"YYYY-MM-DD hoặc null\"\n");
-
-
-
+        sb.append("    \"suggestedDeadline\": \"YYYY-MM-DD\"\n");
         sb.append("  }\n");
-
-
-
         sb.append("]\n");
-
-
-
         sb.append("2. Nếu KHÔNG liên quan đến công việc dự án, hãy trả về mảng rỗng: []\n");
-
-
-
         sb.append("3. Chỉ trả về DUY NHẤT một JSON array hợp lệ, không kèm thêm bất kỳ văn bản giải thích nào khác.");
-
-
-
         return sb.toString();
-
-
-
     }
 
 
@@ -2297,6 +2199,9 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
 
 
 
+                String chatAssignee = getString(item, "suggestedAssignee");
+                chatAssignee = disambiguateChatAssignee(chatAssignee, message);
+
                 result.add(AiSuggestion.builder()
 
 
@@ -2325,7 +2230,7 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
 
 
 
-                        .suggestedAssignee(getString(item, "suggestedAssignee"))
+                        .suggestedAssignee(chatAssignee)
 
 
 
@@ -2513,7 +2418,262 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
 
 
 
+
+    // =========================================================================
+    // HỆ THỐNG ĐỊNH DANH VÀ ÁNH XẠ ASSIGNEE THÔNG MINH TRÁNH NHẦM LẪN THÀNH VIÊN TRÙNG TÊN
+    // =========================================================================
+
+    public UUID resolveAssigneeUserId(AiSuggestion suggestion, Project project, UUID currentUserId, ChatMessage message, MeetingTranscript transcript) {
+        if (suggestion.getSuggestedAssignee() == null || suggestion.getSuggestedAssignee().isBlank()) {
+            return currentUserId;
+        }
+
+        List<ProjectMember> activeMembers = projectMemberRepository.findByProjectIdAndStatusWithUser(
+                project.getId(), ProjectMemberStatus.ACTIVE
+        );
+        if (activeMembers == null || activeMembers.isEmpty()) {
+            return currentUserId;
+        }
+
+        String rawAssignee = suggestion.getSuggestedAssignee().trim();
+
+        // 1. Ưu tiên tuyệt đối: Tìm Email trong rawAssignee (vd: "Duong Minh Tam (23110311@student.hcmute.edu.vn)")
+        java.util.regex.Matcher emailMatcher = java.util.regex.Pattern.compile("(?i)[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}").matcher(rawAssignee);
+        if (emailMatcher.find()) {
+            String foundEmail = emailMatcher.group().toLowerCase();
+            for (ProjectMember pm : activeMembers) {
+                if (pm.getUser() != null && pm.getUser().getEmail() != null && foundEmail.equalsIgnoreCase(pm.getUser().getEmail())) {
+                    log.info("[AI Assignee] Khớp chính xác theo Email: '{}' -> User {}", foundEmail, pm.getUser().getId());
+                    return pm.getUser().getId();
+                }
+            }
+        }
+
+        // 2. Chat Context: Kiểm tra @mentions và người gửi trong ChatMessage nếu suggestion từ Chat
+        if (message != null) {
+            if (message.getMentions() != null && !message.getMentions().isEmpty()) {
+                for (ChatMention mention : message.getMentions()) {
+                    if (mention.getUser() != null) {
+                        User u = mention.getUser();
+                        if (isNameOrEmailMatch(rawAssignee, u)) {
+                            log.info("[AI Assignee] Khớp theo @Mention trong Chat: User {} ({})", u.getFullName(), u.getEmail());
+                            return u.getId();
+                        }
+                    }
+                }
+            }
+            if (message.getSender() != null && isNameOrEmailMatch(rawAssignee, message.getSender())) {
+                log.info("[AI Assignee] Khớp theo Người gửi trong Chat: User {} ({})", message.getSender().getFullName(), message.getSender().getEmail());
+                return message.getSender().getId();
+            }
+        }
+
+        // 3. Khớp chính xác có dấu (Exact match with Vietnamese accents, case-insensitive)
+        String cleanName = rawAssignee.replaceAll("\\(.*?\\)|\\[.*?\\]", "").trim();
+        List<ProjectMember> exactMatches = activeMembers.stream()
+                .filter(pm -> pm.getUser() != null && pm.getUser().getFullName() != null)
+                .filter(pm -> pm.getUser().getFullName().equalsIgnoreCase(cleanName))
+                .toList();
+
+        if (exactMatches.size() == 1) {
+            log.info("[AI Assignee] Khớp chính xác có dấu: '{}' -> User {}", exactMatches.get(0).getUser().getFullName(), exactMatches.get(0).getUser().getId());
+            return exactMatches.get(0).getUser().getId();
+        } else if (exactMatches.size() > 1) {
+            for (ProjectMember pm : exactMatches) {
+                if (pm.getUser().getEmail() != null && rawAssignee.toLowerCase().contains(pm.getUser().getEmail().toLowerCase())) {
+                    return pm.getUser().getId();
+                }
+                if (rawAssignee.toLowerCase().contains("pm") && pm.getRole() == ProjectRole.PROJECT_MANAGER) {
+                    return pm.getUser().getId();
+                }
+            }
+            return exactMatches.get(0).getUser().getId();
+        }
+
+        // 4. Khớp không dấu chính xác (Normalized exact match)
+        String normCleanName = removeAccents(cleanName).toLowerCase();
+        List<ProjectMember> normMatches = activeMembers.stream()
+                .filter(pm -> pm.getUser() != null && pm.getUser().getFullName() != null)
+                .filter(pm -> removeAccents(pm.getUser().getFullName()).equalsIgnoreCase(normCleanName))
+                .toList();
+
+        if (normMatches.size() == 1) {
+            log.info("[AI Assignee] Khớp chính xác không dấu: '{}' -> User {}", normCleanName, normMatches.get(0).getUser().getId());
+            return normMatches.get(0).getUser().getId();
+        } else if (normMatches.size() > 1) {
+            for (ProjectMember pm : normMatches) {
+                if (pm.getUser().getFullName().equalsIgnoreCase(cleanName)) {
+                    return pm.getUser().getId();
+                }
+            }
+            for (ProjectMember pm : normMatches) {
+                if (pm.getUser().getEmail() != null && rawAssignee.toLowerCase().contains(pm.getUser().getEmail().toLowerCase())) {
+                    return pm.getUser().getId();
+                }
+            }
+            return normMatches.get(0).getUser().getId();
+        }
+
+        // 5. Khớp Token / Substring thông minh (Scoring-based)
+        ProjectMember bestCandidate = null;
+        int highestScore = 0;
+
+        for (ProjectMember pm : activeMembers) {
+            if (pm.getUser() == null || pm.getUser().getFullName() == null) continue;
+            int score = calculateMatchScore(rawAssignee, pm);
+            if (score > highestScore) {
+                highestScore = score;
+                bestCandidate = pm;
+            }
+        }
+
+        if (bestCandidate != null && highestScore >= 40) {
+            log.info("[AI Assignee] Khớp theo điểm số ({}/100): User {}", highestScore, bestCandidate.getUser().getFullName());
+            return bestCandidate.getUser().getId();
+        }
+
+        return currentUserId;
+    }
+
+    public String disambiguateChatAssignee(String rawAssignee, ChatMessage message) {
+        if (message == null) return rawAssignee;
+
+        if (rawAssignee != null && rawAssignee.matches("(?i).*\\([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}\\).*")) {
+            return rawAssignee;
+        }
+
+        if (message.getMentions() != null && !message.getMentions().isEmpty()) {
+            if (rawAssignee == null || rawAssignee.isBlank() || "null".equalsIgnoreCase(rawAssignee)) {
+                User u = message.getMentions().get(0).getUser();
+                return u != null ? formatMemberWithEmail(u) : rawAssignee;
+            }
+            for (ChatMention mention : message.getMentions()) {
+                if (mention.getUser() != null && isNameOrEmailMatch(rawAssignee, mention.getUser())) {
+                    return formatMemberWithEmail(mention.getUser());
+                }
+            }
+        }
+
+        if (rawAssignee == null || rawAssignee.isBlank() || "null".equalsIgnoreCase(rawAssignee)) {
+            if (message.getSender() != null) {
+                return formatMemberWithEmail(message.getSender());
+            }
+            return rawAssignee;
+        }
+
+        if (message.getSender() != null && isNameOrEmailMatch(rawAssignee, message.getSender())) {
+            return formatMemberWithEmail(message.getSender());
+        }
+
+        try {
+            if (message.getProject() != null) {
+                List<ProjectMember> activeMembers = projectMemberRepository.findByProjectIdAndStatusWithUser(
+                        message.getProject().getId(), ProjectMemberStatus.ACTIVE
+                );
+                if (activeMembers != null) {
+                    for (ProjectMember pm : activeMembers) {
+                        if (pm.getUser() != null && isNameOrEmailMatch(rawAssignee, pm.getUser())) {
+                            return formatMemberWithEmail(pm.getUser());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        return rawAssignee;
+    }
+
+    public String disambiguateMeetingAssignee(String rawAssignee, MeetingTranscript transcript) {
+        if (rawAssignee == null || rawAssignee.isBlank() || "null".equalsIgnoreCase(rawAssignee)) {
+            return rawAssignee;
+        }
+        if (rawAssignee.matches("(?i).*\\([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}\\).*")) {
+            return rawAssignee;
+        }
+
+        try {
+            if (transcript != null && transcript.getMeeting() != null && transcript.getMeeting().getProject() != null) {
+                List<ProjectMember> activeMembers = projectMemberRepository.findByProjectIdAndStatusWithUser(
+                        transcript.getMeeting().getProject().getId(), ProjectMemberStatus.ACTIVE
+                );
+                if (activeMembers != null) {
+                    for (ProjectMember pm : activeMembers) {
+                        if (pm.getUser() != null && isNameOrEmailMatch(rawAssignee, pm.getUser())) {
+                            return formatMemberWithEmail(pm.getUser());
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        return rawAssignee;
+    }
+
+    public String formatMemberWithEmail(User user) {
+        if (user == null) return null;
+        if (user.getEmail() != null && !user.getEmail().isBlank()) {
+            return user.getFullName() + " (" + user.getEmail() + ")";
+        }
+        return user.getFullName();
+    }
+
+    public boolean isNameOrEmailMatch(String rawQuery, User user) {
+        if (user == null || rawQuery == null) return false;
+        String q = rawQuery.toLowerCase();
+        if (user.getEmail() != null && q.contains(user.getEmail().toLowerCase())) {
+            return true;
+        }
+        String userFullName = user.getFullName();
+        if (userFullName == null) return false;
+
+        String cleanName = rawQuery.replaceAll("\\(.*?\\)|\\[.*?\\]", "").trim();
+        if (userFullName.equalsIgnoreCase(cleanName)) {
+            return true;
+        }
+        return removeAccents(userFullName).equalsIgnoreCase(removeAccents(cleanName));
+    }
+
+    public static String removeAccents(String text) {
+        if (text == null) return "";
+        String normalized = Normalizer.normalize(text, Normalizer.Form.NFD);
+        return normalized.replaceAll("\\p{M}", "").replace("đ", "d").replace("Đ", "D");
+    }
+
+    private int calculateMatchScore(String rawAssignee, ProjectMember pm) {
+        int score = 0;
+        User u = pm.getUser();
+        String query = rawAssignee.toLowerCase();
+        String normQuery = removeAccents(query);
+
+        if (u.getEmail() != null) {
+            String emailPrefix = u.getEmail().split("@")[0].toLowerCase();
+            if (query.contains(emailPrefix) || normQuery.contains(emailPrefix)) {
+                score += 60;
+            }
+        }
+
+        String memberName = u.getFullName().toLowerCase();
+        String normMemberName = removeAccents(memberName);
+
+        if (memberName.contains(query) || query.contains(memberName)) {
+            score += 40;
+        } else if (normMemberName.contains(normQuery) || normQuery.contains(normMemberName)) {
+            score += 30;
+        }
+
+        String[] memberTokens = normMemberName.split("\\s+");
+        String[] queryTokens = normQuery.split("\\s+");
+        if (memberTokens.length > 0 && queryTokens.length > 0) {
+            String memberLastName = memberTokens[memberTokens.length - 1];
+            for (String qt : queryTokens) {
+                if (qt.equalsIgnoreCase(memberLastName) && qt.length() >= 2) {
+                    score += 20;
+                    break;
+                }
+            }
+        }
+
+        return score;
+    }
+
 }
-
-
-

@@ -55,6 +55,11 @@ import com.tntask.modules.project.entity.ProjectStatus;
 
 
 import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.project.repository.ProjectMemberRepository;
+import com.tntask.modules.project.entity.ProjectMember;
+import com.tntask.modules.project.entity.ProjectMemberStatus;
+import com.tntask.modules.chat.entity.ChatMention;
+import com.tntask.modules.chat.entity.ChatMentionId;
 
 
 
@@ -251,6 +256,9 @@ class AiExtractionServiceTest {
 
 
     private ProjectSecurityService projectSecurityService;
+
+    @Mock
+    private ProjectMemberRepository projectMemberRepository;
 
 
 
@@ -1480,5 +1488,110 @@ class AiExtractionServiceTest {
 
 
 
-}
 
+    @Test
+    @DisplayName("Gợi ý có 2 thành viên trùng tên (Dương Minh Tâm vs Duong Minh Tam): Phân giải chuẩn xác theo email")
+    void testConvertSuggestionToTask_DisambiguateAssignee_ByEmail() {
+        UUID suggestionId = UUID.randomUUID();
+        UUID user1Id = UUID.randomUUID();
+        UUID user2Id = UUID.randomUUID();
+
+        User user1 = User.builder()
+                .fullName("Dương Minh Tâm")
+                .email("duongminhtam199@gmail.com")
+                .build();
+        user1.setId(user1Id);
+
+        User user2 = User.builder()
+                .fullName("Duong Minh Tam")
+                .email("23110311@student.hcmute.edu.vn")
+                .build();
+        user2.setId(user2Id);
+
+        ProjectMember pm1 = ProjectMember.builder().project(testProject).user(user1).build();
+        ProjectMember pm2 = ProjectMember.builder().project(testProject).user(user2).build();
+
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId)
+                .chatMessageId(messageId)
+                .type("ACTION_ITEM")
+                .title("Kiểm thử module AI")
+                .description("Mô tả")
+                .source("CHAT")
+                .sourceReference("tham chiếu")
+                .status("PENDING")
+                .suggestedAssignee("Duong Minh Tam (23110311@student.hcmute.edu.vn)")
+                .build();
+
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        when(projectMemberRepository.findByProjectIdAndStatusWithUser(projectId, ProjectMemberStatus.ACTIVE))
+                .thenReturn(List.of(pm1, pm2));
+
+        org.mockito.ArgumentCaptor<com.tntask.modules.task.dto.CreateTaskRequest> captor =
+                org.mockito.ArgumentCaptor.forClass(com.tntask.modules.task.dto.CreateTaskRequest.class);
+        when(taskService.createTask(eq(projectId), eq(userId), captor.capture()))
+                .thenReturn(TaskDetailResponse.builder().id(UUID.randomUUID()).projectId(projectId).title("Kiểm thử module AI").build());
+        when(aiSuggestionRepository.save(any())).thenReturn(suggestion);
+        when(aiTraceLinkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        aiExtractionService.convertSuggestionToTask(suggestionId, userId);
+
+        assertEquals(List.of(user2Id), captor.getValue().getAssigneeIds(), "Phải gán đúng user2 (student) thay vì user1 (PM)");
+    }
+
+    @Test
+    @DisplayName("Gợi ý từ Chat có @Mention: Phân giải chuẩn xác theo người được nhắc tên")
+    void testConvertSuggestionToTask_DisambiguateAssignee_ByChatMention() {
+        UUID suggestionId = UUID.randomUUID();
+        UUID user1Id = UUID.randomUUID();
+        UUID user2Id = UUID.randomUUID();
+
+        User user1 = User.builder().fullName("Dương Minh Tâm").email("duongminhtam199@gmail.com").build();
+        user1.setId(user1Id);
+        User user2 = User.builder().fullName("Duong Minh Tam").email("23110311@student.hcmute.edu.vn").build();
+        user2.setId(user2Id);
+
+        ProjectMember pm1 = ProjectMember.builder().project(testProject).user(user1).build();
+        ProjectMember pm2 = ProjectMember.builder().project(testProject).user(user2).build();
+
+        ChatMessage chatWithMention = ChatMessage.builder()
+                .id(messageId)
+                .project(testProject)
+                .sender(user1)
+                .content("@Duong Minh Tam làm xong báo mình nhé")
+                .mentions(List.of(ChatMention.builder().chatMessage(testMessage).user(user2).build()))
+                .build();
+
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId)
+                .chatMessageId(messageId)
+                .type("ACTION_ITEM")
+                .title("Làm xong báo mình")
+                .description("Mô tả")
+                .source("CHAT")
+                .sourceReference("tham chiếu")
+                .status("PENDING")
+                .suggestedAssignee("Duong Minh Tam")
+                .build();
+
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(chatWithMention));
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        when(projectMemberRepository.findByProjectIdAndStatusWithUser(projectId, ProjectMemberStatus.ACTIVE))
+                .thenReturn(List.of(pm1, pm2));
+
+        org.mockito.ArgumentCaptor<com.tntask.modules.task.dto.CreateTaskRequest> captor =
+                org.mockito.ArgumentCaptor.forClass(com.tntask.modules.task.dto.CreateTaskRequest.class);
+        when(taskService.createTask(eq(projectId), eq(userId), captor.capture()))
+                .thenReturn(TaskDetailResponse.builder().id(UUID.randomUUID()).projectId(projectId).title("Làm xong báo mình").build());
+        when(aiSuggestionRepository.save(any())).thenReturn(suggestion);
+        when(aiTraceLinkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        aiExtractionService.convertSuggestionToTask(suggestionId, userId);
+
+        assertEquals(List.of(user2Id), captor.getValue().getAssigneeIds(), "Phải ưu tiên người được @mention trong ChatMessage");
+    }
+
+}

@@ -605,9 +605,12 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                                 )}
 
                                 {item.suggestedAssignee ? (
-                                  <span className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 font-semibold border border-blue-500/30">
-                                    <span className="material-symbols-outlined text-[12px]">person</span>
-                                    <span>Giao cho: {item.suggestedAssignee}</span>
+                                  <span
+                                    className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 font-semibold border border-blue-500/30 max-w-full"
+                                    title={`Người phụ trách: ${item.suggestedAssignee}`}
+                                  >
+                                    <span className="material-symbols-outlined text-[12px] shrink-0">person</span>
+                                    <span className="truncate">Giao cho: {item.suggestedAssignee}</span>
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant/30">
@@ -657,6 +660,24 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                                     {convertingSuggestionId === item.id ? 'progress_activity' : 'add_task'}
                                   </span>
                                   <span>{convertingSuggestionId === item.id ? 'Đang tạo...' : 'Tạo Task trên Kanban'}</span>
+                                </button>
+                              </div>
+                            )}
+
+                            {isRejected && (
+                              <div className="flex items-center justify-between pt-2 border-t border-outline-variant/20">
+                                <span className="text-xs text-outline italic">Đã bỏ qua gợi ý này</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleConvertToTask(item)}
+                                  disabled={convertingSuggestionId === item.id}
+                                  className="px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-primary/10 text-primary text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors motion-press"
+                                  title="Tạo lại task từ gợi ý này"
+                                >
+                                  <span className="material-symbols-outlined text-[14px]">
+                                    {convertingSuggestionId === item.id ? 'progress_activity' : 'restart_alt'}
+                                  </span>
+                                  <span>{convertingSuggestionId === item.id ? 'Đang tạo...' : 'Tạo lại Task trên Kanban'}</span>
                                 </button>
                               </div>
                             )}

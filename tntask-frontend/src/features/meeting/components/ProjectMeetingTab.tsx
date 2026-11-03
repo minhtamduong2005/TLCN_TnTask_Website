@@ -358,17 +358,19 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
         }}
       />
 
-      <MeetingDetailModal
-        isOpen={!!selectedDetailMeetingId}
-        meetingId={selectedDetailMeetingId || ''}
-        onClose={() => setSelectedDetailMeetingId(null)}
-        onJoinRoom={(detail) => {
-          setActiveRoomMeeting(detail);
-        }}
-        onMeetingUpdated={() => {
-          fetchMeetings();
-        }}
-      />
+      {selectedDetailMeetingId && (
+        <MeetingDetailModal
+          isOpen={true}
+          meetingId={selectedDetailMeetingId}
+          onClose={() => setSelectedDetailMeetingId(null)}
+          onJoinRoom={(detail) => {
+            setActiveRoomMeeting(detail);
+          }}
+          onMeetingUpdated={() => {
+            fetchMeetings();
+          }}
+        />
+      )}
     </div>
   );
 };

@@ -37,5 +37,7 @@ public class MeetingDetailResponse {
 
     private List<MeetingParticipantDto> participants;
     private MeetingTranscriptDto transcript;
+    private boolean hasTranscript;
+    private String transcriptStatus;
     private int aiSuggestionCount;
 }

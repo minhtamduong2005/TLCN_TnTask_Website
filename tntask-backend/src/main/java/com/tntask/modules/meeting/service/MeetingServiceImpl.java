@@ -216,6 +216,8 @@ public class MeetingServiceImpl implements MeetingService {
                 .createdAt(meeting.getCreatedAt())
                 .participants(participants.stream().map(this::mapToParticipantDto).toList())
                 .transcript(transcriptOpt.map(this::mapToTranscriptDto).orElse(null))
+                .hasTranscript(transcriptOpt.isPresent())
+                .transcriptStatus(transcriptOpt.map(t -> t.getProcessingStatus().name()).orElse(null))
                 .aiSuggestionCount(aiSuggestionCount)
                 .build();
     }
@@ -414,6 +416,7 @@ public class MeetingServiceImpl implements MeetingService {
         transcript.setContent(request.getContent().trim());
         transcript.setProcessingStatus(TranscriptStatus.COMPLETED);
         transcript = meetingTranscriptRepository.save(transcript);
+        meeting.setTranscript(transcript);
 
         return mapToTranscriptDto(transcript);
     }

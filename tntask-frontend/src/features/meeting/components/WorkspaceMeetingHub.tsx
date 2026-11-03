@@ -402,17 +402,19 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
         }}
       />
 
-      <MeetingDetailModal
-        isOpen={!!selectedDetailMeetingId}
-        meetingId={selectedDetailMeetingId || ''}
-        onClose={() => setSelectedDetailMeetingId(null)}
-        onJoinRoom={(detail) => {
-          handleJoinMeeting(detail);
-        }}
-        onMeetingUpdated={() => {
-          fetchWorkspaceData();
-        }}
-      />
+      {selectedDetailMeetingId && (
+        <MeetingDetailModal
+          isOpen={true}
+          meetingId={selectedDetailMeetingId}
+          onClose={() => setSelectedDetailMeetingId(null)}
+          onJoinRoom={(detail) => {
+            handleJoinMeeting(detail);
+          }}
+          onMeetingUpdated={() => {
+            fetchWorkspaceData();
+          }}
+        />
+      )}
     </div>
   );
 };

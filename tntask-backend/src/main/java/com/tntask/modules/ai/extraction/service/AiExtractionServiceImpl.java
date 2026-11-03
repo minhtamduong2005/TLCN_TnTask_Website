@@ -51,6 +51,9 @@ import com.tntask.modules.project.entity.Project;
 
 
 import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.project.entity.ProjectMember;
+import com.tntask.modules.project.entity.ProjectMemberStatus;
+import com.tntask.modules.project.repository.ProjectMemberRepository;
 
 
 
@@ -175,6 +178,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
     private final TaskService taskService;
+    private final ProjectMemberRepository projectMemberRepository;
 
 
 
@@ -572,6 +576,42 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
                 .build();
 
+        // Tự động gán người nhận việc nếu tên trùng khớp thành viên trong dự án, hoặc gán cho người chuyển đổi
+        try {
+            List<ProjectMember> activeMembers = projectMemberRepository.findByProjectIdAndStatusWithUser(
+                    project.getId(), ProjectMemberStatus.ACTIVE
+            );
+
+            UUID matchedUserId = null;
+            if (suggestion.getSuggestedAssignee() != null && !suggestion.getSuggestedAssignee().isBlank()) {
+                String assigneeQuery = suggestion.getSuggestedAssignee().trim().toLowerCase();
+                String[] queryTokens = assigneeQuery.split("\\s+");
+
+                matchedUserId = activeMembers.stream()
+                        .filter(pm -> pm.getUser() != null && pm.getUser().getFullName() != null)
+                        .filter(pm -> {
+                            String memberName = pm.getUser().getFullName().toLowerCase();
+                            boolean directMatch = memberName.contains(assigneeQuery) || assigneeQuery.contains(memberName);
+                            boolean tokenMatch = java.util.Arrays.stream(queryTokens)
+                                    .filter(t -> t.length() >= 2)
+                                    .anyMatch(memberName::contains);
+                            return directMatch || tokenMatch;
+                        })
+                        .map(pm -> pm.getUser().getId())
+                        .findFirst()
+                        .orElse(null);
+            }
+
+            if (matchedUserId == null) {
+                matchedUserId = currentUserId;
+            }
+
+            createRequest.setAssigneeIds(List.of(matchedUserId));
+        } catch (Exception e) {
+            log.warn("[AI Convert] Lỗi khi map assignee: {}", e.getMessage());
+            createRequest.setAssigneeIds(List.of(currentUserId));
+        }
+
 
 
         TaskDetailResponse createdTask = taskService.createTask(project.getId(), currentUserId, createRequest);
@@ -723,104 +763,32 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
         List<AiSuggestion> existing = aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(transcript.getId());
-
-
-
         if (!existing.isEmpty()) {
-
-
-
-            return existing.stream().map(this::mapToResponse).toList();
-
-
-
+            boolean hasAccepted = existing.stream().anyMatch(s -> "ACCEPTED".equalsIgnoreCase(s.getStatus()));
+            if (hasAccepted) {
+                return existing.stream().map(this::mapToResponse).toList();
+            }
+            aiSuggestionRepository.deleteAll(existing);
         }
 
-
-
-        // Thử Gemini AI trước (#14: tích hợp AI thật thay vì regex)
-
-
-
+        // 1. Thử gọi Gemini AI thật trước (#14, FR-AI-06 -> FR-AI-09)
         List<AiSuggestion> extractedSignals = tryExtractWithGemini(content, transcript, meeting);
 
-
-
-        // Fallback về rule-based nếu Gemini chưa có API key hoặc gặp lỗi
-
-
-
+        // 2. Fallback về rule-based nếu Gemini chưa có API key hoặc gặp sự cố
         if (extractedSignals == null) {
-
-
-
             log.info("[AI] Gemini không khả dụng, fallback sang rule-based extraction cho cuộc họp {}", meetingId);
-
-
-
             extractedSignals = parseSignalsFromMeetingTranscript(content, transcript);
-
-
-
         }
 
+        // 3. Lớp bảo vệ Guardrail 2 lớp: lọc bỏ triệt để các câu tán gẫu, rủ rê ăn uống, ngoài lề
+        List<AiSuggestion> workRelatedSignals = extractedSignals.stream()
+                .filter(s -> isWorkRelatedActionItem(s.getTitle(), s.getDescription(), s.getSourceReference()))
+                .toList();
 
-
-        if (extractedSignals.isEmpty()) {
-
-
-
-            // Gợi ý tổng kết mặc định nếu không khớp mẫu câu cụ thể
-
-
-
-            extractedSignals.add(AiSuggestion.builder()
-
-
-
-                    .meetingTranscriptId(transcript.getId())
-
-
-
-                    .type("ACTION_ITEM")
-
-
-
-                    .title("Tổng hợp công việc sau cuộc họp " + meeting.getTitle())
-
-
-
-                    .description("Nội dung được AI trích xuất từ cuộc họp \"" + meeting.getTitle() + "\":\n\n" + generateTitle(content))
-
-
-
-                    .source("MEETING")
-
-
-
-                    .sourceReference("[00:00]")
-
-
-
-                    .status("PENDING")
-
-
-
-                    .suggestedPriority(detectPriority(content))
-
-
-
-                    .suggestedDeadline(LocalDate.now().plusDays(3))
-
-
-
-                    .build());
-
-
-
+        if (workRelatedSignals.isEmpty()) {
+            log.info("[AI Meeting] Không tìm thấy tín hiệu công việc hợp lệ nào trong biên bản cuộc họp {}", meetingId);
+            return List.of();
         }
-
-
 
         List<AiSuggestion> saved = aiSuggestionRepository.saveAll(extractedSignals);
 
@@ -1059,9 +1027,10 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
             if (type != null) {
-
-
-
+                if (!isWorkRelatedActionItem(title, speechContent, speechContent)) {
+                    log.info("[AI Meeting Guardrail] Rule-based bỏ qua tín hiệu ngoài lề: '{}'", title);
+                    continue;
+                }
                 AiSuggestion suggestion = AiSuggestion.builder()
 
 
@@ -1658,7 +1627,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-            String prompt = buildMeetingExtractionPrompt(chunk, meeting.getTitle());
+            String prompt = buildMeetingExtractionPrompt(chunk, meeting);
 
 
 
@@ -1734,93 +1703,62 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-    private String buildMeetingExtractionPrompt(String transcriptChunk, String meetingTitle) {
+    private String buildMeetingExtractionPrompt(String transcriptChunk, Meeting meeting) {
+        String memberNames = "";
+        try {
+            if (meeting.getProject() != null) {
+                List<ProjectMember> members = projectMemberRepository.findByProjectIdAndStatusWithUser(
+                        meeting.getProject().getId(), ProjectMemberStatus.ACTIVE
+                );
+                memberNames = members.stream()
+                        .filter(m -> m.getUser() != null && m.getUser().getFullName() != null)
+                        .map(m -> m.getUser().getFullName())
+                        .collect(java.util.stream.Collectors.joining(", "));
+            }
+        } catch (Exception ignored) {}
 
+        String projectContext = meeting.getProject() != null ? "Dự án: \"" + meeting.getProject().getName() + "\"\n" : "";
+        String membersContext = !memberNames.isBlank() ? "Danh sách thành viên dự án: [" + memberNames + "]\n" : "";
 
+        return """
+Ban la AI Tro ly Du an phan tich cuoc hop chuyen nghiep trong he thong TNTASK.
+Nhiem vu cua ban la doc bien ban cuoc hop va trich xuat chinh xac cac tin hieu cong viec thuc te theo Unified Extraction Schema.
 
-        return "Ban la AI phan tich cuoc hop chuyen nghiep. Hay doc bien ban cuoc hop duoi day va trich xuat cac tin hieu nghiep vu quan trong.\n\n"
+%sCuoc hop: "%s"
+Ngay phan tich (Hom nay): %s
+%s
+BIEN BAN THOAI CUOC HOP:
+%s
 
+QUY TAC 6 NHOM TIN HIEU CHUAN:
+- ACTION_ITEM: Dau viec, nhiem vu can thuc hien cu the (co nguoi nhan hoac thoi han ro rang).
+- DECISION: Quyet dinh da thong nhat ve kien truc, cong nghe, pham vi hoac quy trinh.
+- REQUIREMENT: Yeu cau tinh nang moi hoac thay doi nghiep vu tu khach hang/PM.
+- BLOCKER: Su co, loi nghiem trong hoac vuong mac ky thuat dang can tro tien do.
+- DEPENDENCY: Su phu thuoc giua cac module, API, database hoac cong viec can xong truoc.
+- RISK: Canh bao nguy co ve tai nguyen, cham tien do, he thong qua tai hoac chi phi.
 
+LUU Y NGHIEP VU QUAN TRONG:
+1. CHỈ trích xuất các thông tin THỰC SỰ liên quan đến công việc, phát triển phần mềm và quản lý dự án.
+2. TUYỆT ĐỐI BỎ QUA các câu chào hỏi xã giao, rủ rê ăn uống, cà phê, hẹn hò, chuyện phiếm hoặc tán gẫu đời sống.
+3. Nếu không có bất kỳ công việc, quyết định hay vấn đề nào liên quan đến dự án, hãy trả về mảng rỗng: []
+4. Voi suggestedAssignee: Hay xac dinh ro nguoi nhan viec hoac nguoi noi phu trach (uu tien khop ten thanh vien du an; neu khong co thi ghi ten nguoi noi trong bien ban, khong de trong).
+5. Quy doi thoi han tuong doi (vd: 'thu Sau toi', 'ngay mai', 'cuoi thang') thanh ngay cu the YYYY-MM-DD dua tren ngay hom nay (%s).
 
-                + "Cuoc hop: \"" + meetingTitle + "\"\n\n"
-
-
-
-                + "BIEN BAN:\n" + transcriptChunk + "\n\n"
-
-
-
-                + "Hay tra ve mot JSON array (va chi JSON array, khong them chu nao khac) theo dinh dang:\n"
-
-
-
-                + "[\n"
-
-
-
-                + "  {\n"
-
-
-
-                + "    \"type\": \"ACTION_ITEM | DECISION | REQUIREMENT | BLOCKER | DEPENDENCY | RISK\",\n"
-
-
-
-                + "    \"title\": \"tieu de ngan gon (toi da 120 ky tu)\",\n"
-
-
-
-                + "    \"description\": \"mo ta chi tiet\",\n"
-
-
-
-                + "    \"sourceReference\": \"[mm:ss] Ten nguoi noi: noi dung trich dan\",\n"
-
-
-
-                + "    \"suggestedAssignee\": \"ten nguoi duoc giao viec (neu co, null neu khong ro)\",\n"
-
-
-
-                + "    \"suggestedPriority\": \"URGENT | HIGH | MEDIUM | LOW\",\n"
-
-
-
-                + "    \"suggestedDeadline\": \"YYYY-MM-DD hoac null\"\n"
-
-
-
-                + "  }\n"
-
-
-
-                + "]\n\n"
-
-
-
-                + "Chi trich xuat tin hieu ro rang, co can cu trong bien ban. Bo qua cac cau giao tiep thong thuong.";
-
-
-
+Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown nao ngoai JSON):
+[
+  {
+    "type": "ACTION_ITEM | DECISION | REQUIREMENT | BLOCKER | DEPENDENCY | RISK",
+    "title": "Tieu de ngan gon suc tich (duoi 120 ky tu)",
+    "description": "Mo ta chi tiet boi canh va yeu cau",
+    "sourceReference": "[mm:ss] Ten nguoi noi: noi dung trich dan",
+    "suggestedAssignee": "Ten thanh vien du an hoac null",
+    "suggestedPriority": "URGENT | HIGH | MEDIUM | LOW",
+    "suggestedDeadline": "YYYY-MM-DD hoac null"
+  }
+]
+""".formatted(projectContext, meeting.getTitle(), LocalDate.now(), membersContext, transcriptChunk, LocalDate.now());
     }
-
-
-
-    /**
-
-
-
-     * Parse JSON response tu Gemini thanh danh sach AiSuggestion.
-
-
-
-     */
-
-
-
-    @SuppressWarnings("unchecked")
-
-
 
     private List<AiSuggestion> parseGeminiMeetingSignals(String jsonResponse, MeetingTranscript transcript) {
 
@@ -1904,6 +1842,13 @@ public class AiExtractionServiceImpl implements AiExtractionService {
                 }
 
 
+
+                String sourceRef = getString(item, "sourceReference");
+                String desc = getString(item, "description");
+                if (!isWorkRelatedActionItem(title, desc, sourceRef)) {
+                    log.info("[AI Meeting Guardrail] Gemini trích xuất nội dung không liên quan công việc, bỏ qua: '{}'", title);
+                    continue;
+                }
 
                 String deadlineStr = getString(item, "suggestedDeadline");
 

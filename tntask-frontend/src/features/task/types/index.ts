@@ -39,13 +39,33 @@ export interface TaskItem {
   deadline?: string | null;
   label?: string | null;
   needsReassignment: boolean;
-  isOverdue: boolean;
+  isOverdue?: boolean;
+  overdue?: boolean;
   assignees: TaskAssignee[];
   totalSubtasks: number;
   doneSubtasks: number;
   dependencyCount: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export function isTaskOverdue(task?: {
+  isOverdue?: boolean;
+  overdue?: boolean;
+  deadline?: string | null;
+  status?: TaskStatus | string;
+}): boolean {
+  if (!task || task.status === 'DONE') return false;
+  if (task.isOverdue === true || (task as any).overdue === true) return true;
+  if (task.deadline) {
+    const d = new Date();
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const today = `${year}-${month}-${day}`;
+    return task.deadline < today;
+  }
+  return false;
 }
 
 export interface TaskDetail extends TaskItem {

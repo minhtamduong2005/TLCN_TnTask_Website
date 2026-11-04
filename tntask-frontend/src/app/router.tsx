@@ -8,6 +8,12 @@ import { HomePage } from '@/features/workspace/components/HomePage';
 import { WorkspaceSettingsPage } from '@/features/workspace/components/WorkspaceSettingsPage';
 import { AcceptInvitationPage } from '@/features/workspace/components/AcceptInvitationPage';
 import { LandingPage } from '@/features/landing/components/LandingPage';
+import {
+  AdminGuard,
+  AdminLayout,
+  AdminOverviewPage,
+  AdminUsersPage,
+} from '@/features/admin';
 
 export const router = createBrowserRouter([
   {
@@ -29,6 +35,25 @@ export const router = createBrowserRouter([
   {
     path: '/profile',
     element: <ProfilePage />,
+  },
+  {
+    path: '/admin',
+    element: <AdminGuard />,
+    children: [
+      {
+        element: <AdminLayout />,
+        children: [
+          {
+            index: true,
+            element: <AdminOverviewPage />,
+          },
+          {
+            path: 'users',
+            element: <AdminUsersPage />,
+          },
+        ],
+      },
+    ],
   },
   {
     path: '/login',

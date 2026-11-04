@@ -1,0 +1,145 @@
+{
+  "portalBadge": "System Admin",
+  "tabs": {
+    "overview": "System Overview",
+    "users": "User Management & Audit"
+  },
+  "backToWorkspace": "Go to Workspace",
+  "footer": "TnTask Enterprise Administration Portal — Enterprise Governance & Security Audit",
+  "forbidden": {
+    "title": "403 - Access Denied",
+    "description": "This area is strictly restricted to System Administrators. Your account does not have sufficient permissions to access this page.",
+    "backHome": "Back to Workspace"
+  },
+  "overview": {
+    "title": "System Overview",
+    "subtitle": "Comprehensive system-level metrics report and overall resource status.",
+    "refresh": "Refresh metrics",
+    "cards": {
+      "totalUsers": "Total Users",
+      "activeUsers": "Active",
+      "lockedUsers": "Locked",
+      "totalWorkspaces": "Workspaces",
+      "workspacesDesc": "Total active workspaces across the system",
+      "totalProjects": "System Projects",
+      "activeProjects": "Active",
+      "archivedProjects": "Archived",
+      "totalTasks": "Tasks",
+      "tasksDesc": "Total tasks managed across all projects"
+    },
+    "governance": {
+      "title": "Access Control Policy (Two-Tier RBAC)",
+      "desc": "The system enforces a strict two-tier access control model to ensure privacy and security:",
+      "auditTitle": "Metadata Audit (Read-only Audit View):",
+      "auditDesc": "System Admin is permitted to view the list of user Workspaces and Projects with assigned roles for offboarding and audit.",
+      "isolationTitle": "Business Content Isolation:",
+      "isolationDesc": "System Admin has no default access to Task, Chat, Meeting, or AI Suggestion content inside Projects unless formally invited as a member."
+    },
+    "quickManage": {
+      "title": "Account Management & Project Audit",
+      "desc": "Access all system accounts to search, verify activity status, lock/unlock violating accounts, or audit personnel roles before offboarding.",
+      "button": "View User List & Audit"
+    }
+  },
+  "users": {
+    "title": "User Management & Role Audit",
+    "subtitle": "View user accounts, audit project role assignments, lock or delete system accounts.",
+    "refresh": "Refresh",
+    "searchPlaceholder": "Search by name or email...",
+    "filterStatus": {
+      "all": "All statuses",
+      "active": "Active",
+      "locked": "Locked"
+    },
+    "filterRole": {
+      "all": "All roles",
+      "admin": "System Admin",
+      "user": "User"
+    },
+    "resetFilter": "Reset",
+    "table": {
+      "user": "User",
+      "systemRole": "System Role",
+      "status": "Status",
+      "workspace": "Workspace",
+      "project": "Project",
+      "createdAt": "Created At",
+      "actions": "Actions",
+      "you": "You",
+      "active": "Active",
+      "locked": "Locked",
+      "empty": "No user accounts match the selected filters.",
+      "loading": "Loading users list...",
+      "pagination": "Showing page {{current}} of {{total}} pages ({{count}} users)"
+    },
+    "actions": {
+      "auditTooltip": "Role Audit & View Details",
+      "lockTooltip": "Lock account",
+      "unlockTooltip": "Unlock account",
+      "deleteTooltip": "Permanently delete account"
+    },
+    "selfLockAlert": "You cannot lock your own account.",
+    "confirmAction": "Are you sure you want to {{action}} account \"{{email}}\"?",
+    "successAction": "Successfully {{action}} account.",
+    "deleteModal": {
+      "title": "Confirm permanent account deletion?",
+      "desc": "You are about to permanently delete account {{name}} ({{email}}). This will revoke all workspace and project memberships and cannot be undone.",
+      "warningTitle": "Safety Notice:",
+      "warningDesc": "If the account has created important historical records (Tasks, Chats, Meetings), permanent deletion will be prevented to protect data integrity. In that case, use the Lock Account feature.",
+      "cancel": "Cancel",
+      "confirm": "Confirm Delete"
+    }
+  },
+  "auditModal": {
+    "title": "Loading user information...",
+    "active": "Active",
+    "locked": "Locked",
+    "createdAt": "Created: {{date}}",
+    "noticeTitle": "Read-only Audit View:",
+    "noticeDesc": "Permission metadata below is provided for security auditing and offboarding purposes. System administrators may audit role assignments without accessing internal project content.",
+    "tabs": {
+      "workspaces": "Workspaces ({{count}})",
+      "projects": "Assigned Projects ({{count}})"
+    },
+    "loading": "Loading permission metadata...",
+    "th": {
+      "workspaceName": "Workspace Name",
+      "projectName": "Project Name",
+      "belongToWs": "Belongs to Workspace",
+      "role": "Role",
+      "status": "Status",
+      "joinedAt": "Joined At"
+    },
+    "statusActive": "Active",
+    "statusRemoved": "Removed",
+    "emptyWorkspaces": "This user has not joined any workspace.",
+    "emptyProjects": "This user is not assigned to any project.",
+    "lockAccount": "Lock account",
+    "unlockAccount": "Unlock account",
+    "promoteAdmin": "Promote to System Admin",
+    "demoteUser": "Demote to Standard User",
+    "selfNotice": "* This is your account; administrative self-modification is restricted for safety.",
+    "close": "Close"
+  },
+  "feedbackModal": {
+    "lockTitle": "Account Locked Successfully!",
+    "lockDesc": "Account \"{{email}}\" has been set to Locked. All active sessions are terminated immediately.",
+    "unlockTitle": "Account Unlocked Successfully!",
+    "unlockDesc": "Account \"{{email}}\" has been reactivated. The user can now log in and resume normal activity.",
+    "roleTitle": "Role Updated Successfully!",
+    "roleDesc": "Account \"{{email}}\" has been updated with the new system role.",
+    "gotIt": "Got it"
+  },
+  "confirmModal": {
+    "lockTitle": "Confirm lock account?",
+    "lockDesc": "Are you sure you want to lock account \"{{email}}\"? This user will be immediately prevented from logging in.",
+    "lockButton": "Lock account",
+    "unlockTitle": "Confirm unlock account?",
+    "unlockDesc": "Are you sure you want to unlock account \"{{email}}\"? The user will be able to log in to the system again.",
+    "unlockButton": "Unlock account",
+    "roleTitle": "Confirm role change?",
+    "roleDesc": "Are you sure you want to change the role of \"{{name}}\" to {{role}}?",
+    "roleButton": "Confirm change",
+    "cancel": "Cancel"
+  }
+}

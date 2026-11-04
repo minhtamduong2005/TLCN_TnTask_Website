@@ -15,6 +15,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, UUID> {
 
     Optional<Workspace> findByIdAndDeletedAtIsNull(UUID id);
 
+    long countByDeletedAtIsNull();
+
     @Query("""
         SELECT w FROM Workspace w
         JOIN WorkspaceMember wm ON wm.workspace.id = w.id

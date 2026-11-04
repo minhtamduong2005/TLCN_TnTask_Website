@@ -551,6 +551,19 @@ export const HomePage: React.FC = () => {
                         </Link>
                       )}
 
+                      {currentUser?.systemRole === 'SYSTEM_ADMIN' && (
+                        <Link
+                          to="/admin"
+                          onClick={() => setUserMenuOpen(false)}
+                          className="flex items-center gap-2 px-4 py-2 text-xs text-rose-700 bg-rose-500/5 hover:bg-rose-500/10 font-semibold transition-colors"
+                        >
+                          <span className="material-symbols-outlined text-[16px] text-rose-600">
+                            shield_person
+                          </span>
+                          <span>Quản trị hệ thống</span>
+                        </Link>
+                      )}
+
                       <button
                         type="button"
                         onClick={handleLogout}

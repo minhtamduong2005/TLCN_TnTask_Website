@@ -18,6 +18,10 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
 
     boolean existsByIdAndDeletedAtIsNull(UUID id);
 
+    long countByDeletedAtIsNull();
+
+    long countByStatusAndDeletedAtIsNull(ProjectStatus status);
+
     long countByWorkspaceIdAndDeletedAtIsNull(UUID workspaceId);
 
     List<Project> findByWorkspaceIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID workspaceId);

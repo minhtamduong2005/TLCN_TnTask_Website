@@ -88,7 +88,3 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
     </div>
   );
 };
-<<<<<<< Updated upstream
-=======
-
->>>>>>> Stashed changes

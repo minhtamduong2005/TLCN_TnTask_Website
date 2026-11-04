@@ -50,7 +50,3 @@ export interface ActivityLogFilter {
   page?: number;
   size?: number;
 }
-<<<<<<< Updated upstream
-=======
-
->>>>>>> Stashed changes

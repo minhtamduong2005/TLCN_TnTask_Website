@@ -204,7 +204,3 @@ export const ActivityTimelineItem: React.FC<ActivityTimelineItemProps> = ({
     </div>
   );
 };
-<<<<<<< Updated upstream
-=======
-
->>>>>>> Stashed changes

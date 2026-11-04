@@ -34,7 +34,3 @@ export const activityLogApi = {
     return res.data.data;
   },
 };
-<<<<<<< Updated upstream
-=======
-
->>>>>>> Stashed changes

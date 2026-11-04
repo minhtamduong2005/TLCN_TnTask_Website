@@ -296,6 +296,9 @@ class AiExtractionServiceTest {
 
     private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
+    @Mock
+    private com.tntask.modules.activitylog.service.ActivityLogService activityLogService;
+
 
 
 

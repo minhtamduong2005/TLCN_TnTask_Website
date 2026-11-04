@@ -114,6 +114,8 @@ import org.springframework.stereotype.Service;
 
 
 import org.springframework.transaction.annotation.Transactional;
+import com.tntask.modules.activitylog.entity.ActivityAction;
+import com.tntask.modules.activitylog.service.ActivityLogService;
 
 
 
@@ -195,6 +197,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
     private final ObjectMapper objectMapper;
+    private final ActivityLogService activityLogService;
 
 
 
@@ -605,7 +608,15 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
         aiTraceLinkRepository.save(traceLink);
 
-
+        activityLogService.log(
+                currentUserId,
+                project.getId(),
+                ActivityAction.AI_PROPOSAL_CONFIRMED,
+                "AI_SUGGESTION",
+                suggestion.getId(),
+                suggestion.getTitle(),
+                "Phê duyệt đề xuất AI và tạo công việc: " + createdTask.getTitle()
+        );
 
         log.info("Đã chuyển đổi thành công AiSuggestion {} ({}) thành Task {} cho project {}", suggestion.getId(), sourceType, createdTask.getId(), project.getId());
 

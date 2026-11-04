@@ -11,13 +11,14 @@ import { KanbanBoardView } from '@/features/task/components/KanbanBoardView';
 import { ProjectChatView } from '@/features/chat/components/ProjectChatView';
 import { ProjectMeetingTab } from '@/features/meeting/components/ProjectMeetingTab';
 import { ProjectDashboardView } from '@/features/dashboard/components/ProjectDashboardView';
+import { ProjectActivityLogView } from '@/features/activitylog';
 import { authApi } from '@/features/auth/api/authApi';
 
 interface ProjectDetailPageProps {
   projectId: string;
   workspaceId: string;
   isWorkspaceOwner: boolean;
-  initialTab?: 'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'members' | 'settings';
+  initialTab?: 'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'activity' | 'members' | 'settings';
   onBack: () => void;
   onProjectUpdated?: () => void;
   onProjectDeleted?: () => void;
@@ -35,7 +36,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const { t } = useTranslation(['project', 'common', 'sprint', 'task', 'meeting']);
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'members' | 'settings'>(initialTab || 'overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'activity' | 'members' | 'settings'>(initialTab || 'overview');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const currentUser = authApi.getStoredUser();
@@ -423,6 +424,19 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
         <button
           type="button"
+          onClick={() => setActiveTab('activity')}
+          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
+            activeTab === 'activity'
+              ? 'border-primary text-primary'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface'
+          }`}
+        >
+          <span className="material-symbols-outlined text-[18px]">history</span>
+          <span>{t('project:tabs.activity', 'Nhật ký')}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('members')}
           className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
             activeTab === 'members'
@@ -520,6 +534,14 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           workspaceId={workspaceId}
           isPM={isPM}
           members={project.members}
+        />
+      )}
+
+      {/* Tab: ACTIVITY LOG (Mục 3.13, FR-LOG-01 -> FR-LOG-03) */}
+      {activeTab === 'activity' && (
+        <ProjectActivityLogView
+          projectId={projectId}
+          isPM={isPM}
         />
       )}
 

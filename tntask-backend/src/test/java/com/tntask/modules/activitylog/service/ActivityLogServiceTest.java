@@ -1,0 +1,215 @@
+package com.tntask.modules.activitylog.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.common.exception.ResourceNotFoundException;
+import com.tntask.modules.activitylog.dto.ActivityLogPageResponse;
+import com.tntask.modules.activitylog.dto.ActivityLogResponse;
+import com.tntask.modules.activitylog.entity.ActivityAction;
+import com.tntask.modules.activitylog.entity.ActivityLog;
+import com.tntask.modules.activitylog.repository.ActivityLogRepository;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.repository.UserRepository;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class ActivityLogServiceTest {
+
+    @Mock
+    private ActivityLogRepository activityLogRepository;
+
+    @Mock
+    private ProjectRepository projectRepository;
+
+    @Mock
+    private UserRepository userRepository;
+
+    @Mock
+    private ProjectSecurityService projectSecurityService;
+
+    @InjectMocks
+    private ActivityLogServiceImpl activityLogService;
+
+    private UUID projectId;
+    private UUID userId;
+    private Project project;
+    private User user;
+
+    @BeforeEach
+    void setUp() {
+        projectId = UUID.randomUUID();
+        userId = UUID.randomUUID();
+
+        project = Project.builder()
+                .name("TnTask System")
+                .build();
+        project.setId(projectId);
+
+        user = User.builder()
+                .email("user@tntask.com")
+                .fullName("Nguyễn Văn A")
+                .build();
+        user.setId(userId);
+    }
+
+    @Test
+    @DisplayName("log() - Lưu bản ghi ActivityLog thành công vào database")
+    void testLog_Success() {
+        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
+
+        UUID taskId = UUID.randomUUID();
+        activityLogService.log(
+                userId,
+                projectId,
+                ActivityAction.TASK_CREATED,
+                "TASK",
+                taskId,
+                "Lập trình backend",
+                "Tạo công việc: Lập trình backend"
+        );
+
+        ArgumentCaptor<ActivityLog> captor = ArgumentCaptor.forClass(ActivityLog.class);
+        verify(activityLogRepository).save(captor.capture());
+
+        ActivityLog saved = captor.getValue();
+        assertThat(saved.getProjectId()).isEqualTo(projectId);
+        assertThat(saved.getUser().getId()).isEqualTo(userId);
+        assertThat(saved.getAction()).isEqualTo(ActivityAction.TASK_CREATED);
+        assertThat(saved.getResourceType()).isEqualTo("TASK");
+        assertThat(saved.getResourceId()).isEqualTo(taskId);
+        assertThat(saved.getResourceName()).isEqualTo("Lập trình backend");
+        assertThat(saved.getDescription()).isEqualTo("Tạo công việc: Lập trình backend");
+    }
+
+    @Test
+    @DisplayName("log() - Không lưu nếu không tìm thấy User")
+    void testLog_UserNotFound_DoesNotSave() {
+        when(userRepository.findById(userId)).thenReturn(Optional.empty());
+
+        activityLogService.log(
+                userId,
+                projectId,
+                ActivityAction.TASK_CREATED,
+                "TASK",
+                UUID.randomUUID(),
+                "Lập trình",
+                "Tạo task"
+        );
+
+        verify(activityLogRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("log() - Bỏ qua nếu thiếu trường định danh bắt buộc (userId / projectId / action)")
+    void testLog_MissingIdentifiers_DoesNotSave() {
+        activityLogService.log(null, projectId, ActivityAction.TASK_CREATED, "TASK", UUID.randomUUID(), "T", "D");
+        activityLogService.log(userId, null, ActivityAction.TASK_CREATED, "TASK", UUID.randomUUID(), "T", "D");
+        activityLogService.log(userId, projectId, null, "TASK", UUID.randomUUID(), "T", "D");
+
+        verify(activityLogRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("getProjectLogs() - Lấy danh sách nhật ký phân trang thành công")
+    void testGetProjectLogs_Success() {
+        when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
+        doNothing().when(projectSecurityService).requireProjectMember(project, userId);
+
+        ActivityLog logItem = ActivityLog.builder()
+                .id(UUID.randomUUID())
+                .projectId(projectId)
+                .user(user)
+                .action(ActivityAction.TASK_STATUS_CHANGED)
+                .timestamp(Instant.now())
+                .resourceType("TASK")
+                .resourceId(UUID.randomUUID())
+                .resourceName("Viết API")
+                .description("Chuyển trạng thái sang DONE")
+                .build();
+
+        PageRequest pageRequest = PageRequest.of(0, 10);
+        Page<ActivityLog> page = new PageImpl<>(List.of(logItem), pageRequest, 1);
+
+        when(activityLogRepository.findProjectLogs(eq(projectId), eq(ActivityAction.TASK_STATUS_CHANGED), isNull(), isNull(), isNull(), isNull(), eq(pageRequest)))
+                .thenReturn(page);
+
+        ActivityLogPageResponse response = activityLogService.getProjectLogs(
+                projectId, userId, ActivityAction.TASK_STATUS_CHANGED, null, null, null, null, pageRequest
+        );
+
+        assertThat(response.getItems()).hasSize(1);
+        ActivityLogResponse item = response.getItems().get(0);
+        assertThat(item.getAction()).isEqualTo(ActivityAction.TASK_STATUS_CHANGED);
+        assertThat(item.getUserName()).isEqualTo("Nguyễn Văn A");
+        assertThat(item.getResourceName()).isEqualTo("Viết API");
+        assertThat(response.getTotalElements()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("getProjectLogs() - Ném lỗi FORBIDDEN nếu không phải thành viên dự án")
+    void testGetProjectLogs_NotMember_ThrowsException() {
+        when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
+        doThrow(new AppException("Bạn không có quyền truy cập dự án này", HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireProjectMember(project, userId);
+
+        PageRequest pageRequest = PageRequest.of(0, 10);
+
+        assertThatThrownBy(() -> activityLogService.getProjectLogs(
+                projectId, userId, null, null, null, null, null, pageRequest
+        )).isInstanceOf(AppException.class)
+                .hasMessageContaining("Bạn không có quyền truy cập dự án này");
+    }
+
+    @Test
+    @DisplayName("getTaskLogs() - Lấy lịch sử thao tác của riêng một Task")
+    void testGetTaskLogs_Success() {
+        when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
+        doNothing().when(projectSecurityService).requireProjectMember(project, userId);
+
+        UUID taskId = UUID.randomUUID();
+        ActivityLog logItem = ActivityLog.builder()
+                .id(UUID.randomUUID())
+                .projectId(projectId)
+                .user(user)
+                .action(ActivityAction.TASK_UPDATED)
+                .timestamp(Instant.now())
+                .resourceType("TASK")
+                .resourceId(taskId)
+                .resourceName("Thiết kế giao diện")
+                .description("Cập nhật mô tả công việc")
+                .build();
+
+        when(activityLogRepository.findByProjectIdAndResourceIdOrderByTimestampDesc(projectId, taskId))
+                .thenReturn(List.of(logItem));
+
+        List<ActivityLogResponse> response = activityLogService.getTaskLogs(projectId, taskId, userId);
+
+        assertThat(response).hasSize(1);
+        assertThat(response.get(0).getResourceId()).isEqualTo(taskId);
+        assertThat(response.get(0).getDescription()).isEqualTo("Cập nhật mô tả công việc");
+    }
+}
+

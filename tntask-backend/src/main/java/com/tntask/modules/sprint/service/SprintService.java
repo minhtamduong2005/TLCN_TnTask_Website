@@ -29,6 +29,8 @@ import com.tntask.modules.task.entity.TaskAssignee;
 import com.tntask.modules.task.entity.TaskAssigneeId;
 import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskRepository;
+import com.tntask.modules.activitylog.entity.ActivityAction;
+import com.tntask.modules.activitylog.service.ActivityLogService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -55,6 +57,7 @@ public class SprintService {
     private final TaskAssigneeRepository taskAssigneeRepository;
     private final UserRepository userRepository;
     private final ProjectMemberRepository projectMemberRepository;
+    private final ActivityLogService activityLogService;
 
     /**
      * FR-SPR-01: Tạo Sprint mới trong Project.
@@ -77,6 +80,15 @@ public class SprintService {
                 .build();
 
         Sprint saved = sprintRepository.save(sprint);
+        activityLogService.log(
+                currentUserId,
+                projectId,
+                ActivityAction.SPRINT_CREATED,
+                "SPRINT",
+                saved.getId(),
+                saved.getName(),
+                "Tạo Sprint: " + saved.getName()
+        );
         return toDetailResponse(saved, List.of());
     }
 
@@ -159,6 +171,15 @@ public class SprintService {
 
         sprint.setStatus(SprintStatus.ACTIVE);
         Sprint updated = sprintRepository.save(sprint);
+        activityLogService.log(
+                currentUserId,
+                sprint.getProject().getId(),
+                ActivityAction.SPRINT_STARTED,
+                "SPRINT",
+                updated.getId(),
+                updated.getName(),
+                "Bắt đầu Sprint: " + updated.getName()
+        );
         return toSummaryResponse(updated);
     }
 
@@ -191,6 +212,15 @@ public class SprintService {
 
         sprint.setStatus(SprintStatus.COMPLETED);
         Sprint completed = sprintRepository.save(sprint);
+        activityLogService.log(
+                currentUserId,
+                sprint.getProject().getId(),
+                ActivityAction.SPRINT_COMPLETED,
+                "SPRINT",
+                completed.getId(),
+                completed.getName(),
+                "Hoàn thành Sprint: " + completed.getName()
+        );
         return toSummaryResponse(completed);
     }
 
@@ -211,6 +241,15 @@ public class SprintService {
         // An toàn dữ liệu: đưa toàn bộ task thuộc sprint này về Backlog
         taskRepository.moveAllTasksToBacklog(sprintId);
         sprintRepository.delete(sprint);
+        activityLogService.log(
+                currentUserId,
+                sprint.getProject().getId(),
+                ActivityAction.SPRINT_DELETED,
+                "SPRINT",
+                sprint.getId(),
+                sprint.getName(),
+                "Xóa Sprint: " + sprint.getName()
+        );
     }
 
     /**

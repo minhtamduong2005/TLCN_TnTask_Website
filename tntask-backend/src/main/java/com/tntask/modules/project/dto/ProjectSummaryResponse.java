@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 
-@Schema(description = "Thông tin tóm tắt của Project phục vụ danh sách thẻ (FR-PRJ-02)")
+@Schema(description = "Thông tin tóm tắt của Project phục vụ danh sách thẻ (FR-PRJ-02, FR-DASH-01)")
 public record ProjectSummaryResponse(
         @Schema(description = "ID của Project")
         UUID id,
@@ -36,6 +36,12 @@ public record ProjectSummaryResponse(
 
         @Schema(description = "Thống kê tiến độ Task")
         ProjectTaskStatsResponse taskStats,
+
+        @Schema(description = "Số lượng Sprint đang hoạt động (ACTIVE)")
+        long activeSprintsCount,
+
+        @Schema(description = "Số lượng Task quá hạn")
+        long overdueTasksCount,
 
         @Schema(description = "Vai trò của người dùng hiện tại trong dự án")
         ProjectRole currentUserRole,

@@ -20,6 +20,8 @@ import com.tntask.modules.project.entity.ProjectStatus;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.sprint.entity.SprintStatus;
+import com.tntask.modules.sprint.repository.SprintRepository;
 import com.tntask.modules.task.repository.SubtaskRepository;
 import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskRepository;
@@ -36,11 +38,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Service xử lý nghiệp vụ Quản lý Project (SRS Mục 3.3, FR-PRJ-01 -> FR-PRJ-10, BR-PRJ-01 -> BR-PRJ-05).
+ * Service xử lý nghiệp vụ Quản lý Project (SRS Mục 3.3, FR-PRJ-01 -> FR-PRJ-10, BR-PRJ-01 -> BR-PRJ-05, FR-DASH-01).
  */
 @Slf4j
 @Service
@@ -55,6 +58,7 @@ public class ProjectService {
     private final TaskRepository taskRepository;
     private final TaskAssigneeRepository taskAssigneeRepository;
     private final SubtaskRepository subtaskRepository;
+    private final SprintRepository sprintRepository;
     private final WorkspaceSecurityService workspaceSecurityService;
     private final ProjectSecurityService projectSecurityService;
     private final NotificationService notificationService;
@@ -378,8 +382,9 @@ public class ProjectService {
         long review = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "REVIEW");
         long done = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "DONE");
         long blocked = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "BLOCKED");
+        long overdue = taskRepository.countOverdueTasksByProjectId(projectId, LocalDate.now());
 
-        return ProjectTaskStatsResponse.of(total, todo, inProgress, review, done, blocked);
+        return ProjectTaskStatsResponse.of(total, todo, inProgress, review, done, blocked, overdue);
     }
 
     private ProjectSummaryResponse toSummaryResponse(Project project, UUID userId) {
@@ -387,6 +392,8 @@ public class ProjectService {
                 project.getId(), ProjectMemberStatus.ACTIVE
         );
         ProjectTaskStatsResponse stats = computeTaskStats(project.getId());
+        long activeSprintsCount = sprintRepository.countByProjectIdAndStatus(project.getId(), SprintStatus.ACTIVE);
+        long overdueTasksCount = stats.overdue();
         ProjectRole role = projectSecurityService.getCurrentUserRole(project, userId);
 
         return new ProjectSummaryResponse(
@@ -399,6 +406,8 @@ public class ProjectService {
                 project.getStatus(),
                 memberCount,
                 stats,
+                activeSprintsCount,
+                overdueTasksCount,
                 role,
                 project.getCreatedAt()
         );
@@ -412,6 +421,8 @@ public class ProjectService {
                 .toList();
 
         ProjectTaskStatsResponse stats = computeTaskStats(project.getId());
+        long activeSprintsCount = sprintRepository.countByProjectIdAndStatus(project.getId(), SprintStatus.ACTIVE);
+        long overdueTasksCount = stats.overdue();
         ProjectRole role = projectSecurityService.getCurrentUserRole(project, userId);
 
         return new ProjectDetailResponse(
@@ -426,6 +437,8 @@ public class ProjectService {
                 role,
                 memberResponses,
                 stats,
+                activeSprintsCount,
+                overdueTasksCount,
                 project.getCreatedAt(),
                 project.getUpdatedAt()
         );

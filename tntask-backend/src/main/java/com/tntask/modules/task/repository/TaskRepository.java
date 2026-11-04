@@ -1,5 +1,7 @@
 package com.tntask.modules.task.repository;
 
+import com.tntask.modules.dashboard.dto.MemberTaskStatsProjection;
+import com.tntask.modules.dashboard.dto.SprintTaskStatsProjection;
 import com.tntask.modules.task.entity.Task;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -7,13 +9,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * TaskRepository — hỗ trợ query theo phạm vi Workspace và Assignee.
- * Được sử dụng bởi WorkspaceMemberService để thực thi BR-WS-03.
+ * TaskRepository — hỗ trợ query theo phạm vi Workspace, Project, Sprint, Assignee và Dashboard.
  */
 @Repository
 public interface TaskRepository extends JpaRepository<Task, UUID> {
@@ -21,12 +23,6 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
     /**
      * BR-WS-03: Đánh dấu needs_reassignment = TRUE cho tất cả Task trong Workspace
      * mà user đang là Assignee, sau khi user bị loại khỏi Workspace.
-     *
-     * Logic:
-     *   - Tìm tất cả task thuộc các Project trong Workspace (task.project_id IN projects của workspace)
-     *   - Task đó có user là Assignee (tồn tại trong task_assignee)
-     *   - Task chưa bị xóa (deleted_at IS NULL)
-     *   - Task chưa Done (không đánh dấu task đã hoàn thành)
      */
     @Modifying
     @Query(nativeQuery = true, value = """
@@ -146,7 +142,99 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
      */
     @Query("SELECT t FROM Task t WHERE t.deletedAt IS NULL AND t.status != 'DONE' AND t.deadline IS NOT NULL AND t.deadline >= :startDate AND t.deadline <= :endDate")
     List<Task> findTasksApproachingDeadline(
-            @Param("startDate") java.time.LocalDate startDate,
-            @Param("endDate") java.time.LocalDate endDate
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
+    /**
+     * FR-DASH-01: Đếm số lượng Task quá hạn trong toàn bộ Project (chưa DONE, có deadline < currentDate).
+     */
+    @Query("SELECT COUNT(t) FROM Task t WHERE t.projectId = :projectId AND t.deletedAt IS NULL AND t.status != 'DONE' AND t.deadline IS NOT NULL AND t.deadline < :currentDate")
+    long countOverdueTasksByProjectId(
+            @Param("projectId") UUID projectId,
+            @Param("currentDate") LocalDate currentDate
+    );
+
+    /**
+     * FR-DASH-01, FR-DASH-04: Đếm số lượng Task quá hạn trong một Sprint cụ thể.
+     */
+    @Query("SELECT COUNT(t) FROM Task t WHERE t.sprintId = :sprintId AND t.deletedAt IS NULL AND t.status != 'DONE' AND t.deadline IS NOT NULL AND t.deadline < :currentDate")
+    long countOverdueTasksBySprintId(
+            @Param("sprintId") UUID sprintId,
+            @Param("currentDate") LocalDate currentDate
+    );
+
+    /**
+     * FR-DASH-02: Thống kê số lượng Task theo từng trạng thái cho từng thành viên trong Project.
+     */
+    @Query(nativeQuery = true, value = """
+        SELECT 
+            ta.user_id AS userId,
+            COUNT(t.id) AS total,
+            COUNT(CASE WHEN t.status = 'TODO' THEN 1 END) AS todo,
+            COUNT(CASE WHEN t.status = 'IN_PROGRESS' THEN 1 END) AS inProgress,
+            COUNT(CASE WHEN t.status = 'REVIEW' THEN 1 END) AS review,
+            COUNT(CASE WHEN t.status = 'DONE' THEN 1 END) AS done,
+            COUNT(CASE WHEN t.status = 'BLOCKED' THEN 1 END) AS blocked,
+            COUNT(CASE WHEN t.status != 'DONE' AND t.deadline IS NOT NULL AND t.deadline < :currentDate THEN 1 END) AS overdue
+        FROM task_assignee ta
+        JOIN task t ON ta.task_id = t.id
+        WHERE t.project_id = :projectId
+          AND t.deleted_at IS NULL
+        GROUP BY ta.user_id
+    """)
+    List<MemberTaskStatsProjection> getMemberTaskStatsByProjectId(
+            @Param("projectId") UUID projectId,
+            @Param("currentDate") LocalDate currentDate
+    );
+
+    /**
+     * FR-DASH-02: Thống kê Task cho một thành viên cụ thể trong Project (dùng khi Project Member xem của chính mình).
+     */
+    @Query(nativeQuery = true, value = """
+        SELECT 
+            ta.user_id AS userId,
+            COUNT(t.id) AS total,
+            COUNT(CASE WHEN t.status = 'TODO' THEN 1 END) AS todo,
+            COUNT(CASE WHEN t.status = 'IN_PROGRESS' THEN 1 END) AS inProgress,
+            COUNT(CASE WHEN t.status = 'REVIEW' THEN 1 END) AS review,
+            COUNT(CASE WHEN t.status = 'DONE' THEN 1 END) AS done,
+            COUNT(CASE WHEN t.status = 'BLOCKED' THEN 1 END) AS blocked,
+            COUNT(CASE WHEN t.status != 'DONE' AND t.deadline IS NOT NULL AND t.deadline < :currentDate THEN 1 END) AS overdue
+        FROM task_assignee ta
+        JOIN task t ON ta.task_id = t.id
+        WHERE t.project_id = :projectId
+          AND ta.user_id = :userId
+          AND t.deleted_at IS NULL
+        GROUP BY ta.user_id
+    """)
+    Optional<MemberTaskStatsProjection> getMemberTaskStatsByProjectIdAndUserId(
+            @Param("projectId") UUID projectId,
+            @Param("userId") UUID userId,
+            @Param("currentDate") LocalDate currentDate
+    );
+
+    /**
+     * FR-DASH-03: Thống kê tổng hợp Task theo từng Sprint trong Project phục vụ so sánh Sprint.
+     */
+    @Query(nativeQuery = true, value = """
+        SELECT 
+            t.sprint_id AS sprintId,
+            COUNT(t.id) AS total,
+            COUNT(CASE WHEN t.status = 'TODO' THEN 1 END) AS todo,
+            COUNT(CASE WHEN t.status = 'IN_PROGRESS' THEN 1 END) AS inProgress,
+            COUNT(CASE WHEN t.status = 'REVIEW' THEN 1 END) AS review,
+            COUNT(CASE WHEN t.status = 'DONE' THEN 1 END) AS done,
+            COUNT(CASE WHEN t.status = 'BLOCKED' THEN 1 END) AS blocked,
+            COUNT(CASE WHEN t.status != 'DONE' AND t.deadline IS NOT NULL AND t.deadline < :currentDate THEN 1 END) AS overdue
+        FROM task t
+        WHERE t.project_id = :projectId
+          AND t.sprint_id IS NOT NULL
+          AND t.deleted_at IS NULL
+        GROUP BY t.sprint_id
+    """)
+    List<SprintTaskStatsProjection> getSprintTaskStatsByProjectId(
+            @Param("projectId") UUID projectId,
+            @Param("currentDate") LocalDate currentDate
     );
 }

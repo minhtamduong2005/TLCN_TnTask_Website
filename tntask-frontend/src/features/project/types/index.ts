@@ -9,6 +9,7 @@ export interface ProjectTaskStats {
   review: number;
   done: number;
   blocked: number;
+  overdue?: number;
   completionPercent: number;
 }
 
@@ -22,6 +23,8 @@ export interface ProjectSummary {
   status: ProjectStatus;
   memberCount: number;
   taskStats: ProjectTaskStats;
+  activeSprintsCount?: number;
+  overdueTasksCount?: number;
   currentUserRole: ProjectRole | null;
   createdAt: string;
 }
@@ -49,6 +52,8 @@ export interface ProjectDetail {
   currentUserRole: ProjectRole | null;
   members: ProjectMember[];
   taskStats: ProjectTaskStats;
+  activeSprintsCount?: number;
+  overdueTasksCount?: number;
   createdAt: string;
   updatedAt: string;
 }

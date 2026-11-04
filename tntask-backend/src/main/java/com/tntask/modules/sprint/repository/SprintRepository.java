@@ -28,6 +28,11 @@ public interface SprintRepository extends JpaRepository<Sprint, UUID> {
     boolean existsByProjectIdAndStatus(UUID projectId, SprintStatus status);
 
     /**
+     * FR-DASH-01: Đếm số lượng Sprint theo trạng thái trong Project.
+     */
+    long countByProjectIdAndStatus(UUID projectId, SprintStatus status);
+
+    /**
      * Lấy Sprint đầu tiên đang ở trạng thái chỉ định trong Project.
      */
     Optional<Sprint> findFirstByProjectIdAndStatus(UUID projectId, SprintStatus status);

@@ -7,6 +7,7 @@ import {
   TaskItem,
   TaskPriority,
   TaskStatus,
+  isTaskOverdue,
 } from '../types';
 import { useTaskWebSocket } from '../hooks/useTaskWebSocket';
 import { CreateTaskModal } from './CreateTaskModal';
@@ -158,7 +159,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
     const total = tasks.length;
     const inProgress = tasks.filter((t) => t.status === 'IN_PROGRESS').length;
     const done = tasks.filter((t) => t.status === 'DONE').length;
-    const overdue = tasks.filter((t) => t.isOverdue && t.status !== 'DONE').length;
+    const overdue = tasks.filter((t) => isTaskOverdue(t)).length;
     const needsReassignment = tasks.filter((t) => t.needsReassignment).length;
     return { total, inProgress, done, overdue, needsReassignment };
   }, [tasks]);
@@ -502,7 +503,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                         </span>
                       )}
 
-                      {task.isOverdue && task.status !== 'DONE' && (
+                      {isTaskOverdue(task) && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md font-semibold bg-rose-500/10 text-rose-600 dark:text-rose-400">
                           <span className="material-symbols-outlined text-[14px]">alarm</span>
                           <span>{t('task:warnings.overdue')}</span>
@@ -549,7 +550,11 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
 
                     {/* Deadline */}
                     {task.deadline && (
-                      <div className="flex items-center gap-1 text-[11px] text-on-surface-variant shrink-0">
+                      <div className={`flex items-center gap-1 text-[11px] shrink-0 ${
+                        isTaskOverdue(task)
+                          ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                          : 'text-on-surface-variant'
+                      }`}>
                         <span className="material-symbols-outlined text-[14px]">calendar_today</span>
                         <span>{task.deadline}</span>
                       </div>

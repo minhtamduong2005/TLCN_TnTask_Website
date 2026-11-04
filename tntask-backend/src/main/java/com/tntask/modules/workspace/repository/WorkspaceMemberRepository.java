@@ -66,4 +66,30 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
         @Param("keyword") String keyword,
         Pageable pageable
     );
+
+    long countByUserIdAndStatus(UUID userId, MemberStatus status);
+
+    @Query("""
+        SELECT wm FROM WorkspaceMember wm
+        JOIN FETCH wm.workspace w
+        WHERE wm.user.id = :userId
+          AND w.deletedAt IS NULL
+        ORDER BY wm.createdAt DESC
+    """)
+    List<WorkspaceMember> findAllByUserIdWithWorkspace(@Param("userId") UUID userId);
+
+    @Query("""
+        SELECT wm.workspace.id FROM WorkspaceMember wm
+        WHERE wm.workspace.id IN (
+            SELECT wm2.workspace.id FROM WorkspaceMember wm2
+            WHERE wm2.user.id = :userId 
+              AND wm2.role = com.tntask.modules.workspace.entity.WorkspaceRole.OWNER 
+              AND wm2.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE
+        )
+        AND wm.role = com.tntask.modules.workspace.entity.WorkspaceRole.OWNER
+        AND wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE
+        GROUP BY wm.workspace.id
+        HAVING COUNT(wm.id) = 1
+    """)
+    List<UUID> findWorkspaceIdsWhereUserIsSoleOwner(@Param("userId") UUID userId);
 }

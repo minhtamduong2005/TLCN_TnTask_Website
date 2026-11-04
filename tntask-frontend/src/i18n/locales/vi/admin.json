@@ -1,0 +1,145 @@
+{
+  "portalBadge": "System Admin",
+  "tabs": {
+    "overview": "Tổng quan hệ thống",
+    "users": "Quản lý người dùng & Kiểm toán"
+  },
+  "backToWorkspace": "Đến Workspace",
+  "footer": "TnTask Enterprise Administration Portal — Hệ thống quản trị và kiểm toán an toàn",
+  "forbidden": {
+    "title": "403 - Quyền truy cập bị từ chối",
+    "description": "Khu vực này được bảo vệ nghiêm ngặt và chỉ dành riêng cho Quản trị viên hệ thống (System Administrator). Tài khoản của bạn không đủ thẩm quyền để truy cập trang này.",
+    "backHome": "Quay lại Không gian làm việc"
+  },
+  "overview": {
+    "title": "Tổng quan hệ thống",
+    "subtitle": "Báo cáo số liệu toàn diện và tình trạng tài nguyên ở cấp toàn hệ thống.",
+    "refresh": "Làm mới số liệu",
+    "cards": {
+      "totalUsers": "Tổng số người dùng",
+      "activeUsers": "Hoạt động",
+      "lockedUsers": "Bị khóa",
+      "totalWorkspaces": "Không gian làm việc",
+      "workspacesDesc": "Tổng số Workspace đang hoạt động trên hệ thống",
+      "totalProjects": "Dự án toàn hệ thống",
+      "activeProjects": "Đang chạy",
+      "archivedProjects": "Đã lưu trữ",
+      "totalTasks": "Công việc (Tasks)",
+      "tasksDesc": "Tổng số tác vụ được quản lý trong mọi dự án"
+    },
+    "governance": {
+      "title": "Chính sách kiểm soát truy cập (RBAC hai tầng)",
+      "desc": "Hệ thống áp dụng mô hình phân quyền hai tầng nghiêm ngặt nhằm đảm bảo tính bảo mật và riêng tư:",
+      "auditTitle": "Kiểm toán siêu dữ liệu (Read-only Audit View):",
+      "auditDesc": "System Admin được phép xem danh mục Workspace và Project mà người dùng tham gia kèm vai trò tương ứng để phục vụ bàn giao và kiểm toán tài khoản.",
+      "isolationTitle": "Cách ly nội dung dữ liệu nghiệp vụ:",
+      "isolationDesc": "System Admin không có quyền mặc định truy cập nội dung Task, Chat, Cuộc họp hoặc Đề xuất AI bên trong Project trừ khi được mời làm thành viên chính thức."
+    },
+    "quickManage": {
+      "title": "Quản lý tài khoản & Kiểm toán dự án",
+      "desc": "Truy cập danh sách tất cả tài khoản trong hệ thống để tìm kiếm, kiểm tra trạng thái hoạt động, khóa/mở khóa tài khoản khi có vi phạm, hoặc kiểm toán vai trò của nhân sự trước khi thu hồi quyền (Offboarding).",
+      "button": "Xem danh sách người dùng & Kiểm toán"
+    }
+  },
+  "users": {
+    "title": "Quản lý người dùng & Kiểm toán phân quyền",
+    "subtitle": "Xem danh sách tài khoản, kiểm toán vai trò dự án, khóa hoặc xóa tài khoản toàn hệ thống.",
+    "refresh": "Làm mới",
+    "searchPlaceholder": "Tìm theo họ tên hoặc email...",
+    "filterStatus": {
+      "all": "Tất cả trạng thái",
+      "active": "Đang hoạt động",
+      "locked": "Đã bị khóa"
+    },
+    "filterRole": {
+      "all": "Tất cả vai trò",
+      "admin": "System Admin",
+      "user": "User"
+    },
+    "resetFilter": "Đặt lại",
+    "table": {
+      "user": "Người dùng",
+      "systemRole": "Vai trò hệ thống",
+      "status": "Trạng thái",
+      "workspace": "Workspace",
+      "project": "Dự án",
+      "createdAt": "Ngày tạo",
+      "actions": "Thao tác",
+      "you": "Bạn",
+      "active": "Hoạt động",
+      "locked": "Bị khóa",
+      "empty": "Không tìm thấy tài khoản người dùng nào phù hợp với bộ lọc.",
+      "loading": "Đang tải danh sách người dùng...",
+      "pagination": "Hiển thị trang {{current}} trên tổng số {{total}} trang ({{count}} người dùng)"
+    },
+    "actions": {
+      "auditTooltip": "Kiểm toán vai trò & Xem chi tiết",
+      "lockTooltip": "Khóa tài khoản",
+      "unlockTooltip": "Mở khóa tài khoản",
+      "deleteTooltip": "Xóa tài khoản vĩnh viễn"
+    },
+    "selfLockAlert": "Bạn không thể tự khóa tài khoản của chính mình.",
+    "confirmAction": "Bạn có chắc chắn muốn {{action}} tài khoản \"{{email}}\"?",
+    "successAction": "Đã {{action}} tài khoản thành công.",
+    "deleteModal": {
+      "title": "Xác nhận xóa tài khoản vĩnh viễn?",
+      "desc": "Bạn sắp xóa vĩnh viễn tài khoản {{name}} ({{email}}). Thao tác này sẽ thu hồi toàn bộ quyền thành viên trong các Không gian làm việc và Dự án, hành động này không thể hoàn tác.",
+      "warningTitle": "Lưu ý an toàn:",
+      "warningDesc": "Nếu tài khoản đã phát sinh dữ liệu lịch sử quan trọng (Task, Chat, Cuộc họp), hệ thống sẽ từ chối xóa cứng để bảo vệ tính toàn vẹn dữ liệu. Trong trường hợp đó, hãy sử dụng tính năng Khóa tài khoản.",
+      "cancel": "Hủy bỏ",
+      "confirm": "Xác nhận xóa"
+    }
+  },
+  "auditModal": {
+    "title": "Đang tải thông tin...",
+    "active": "Đang hoạt động",
+    "locked": "Đã bị khóa",
+    "createdAt": "Tạo ngày: {{date}}",
+    "noticeTitle": "Chế độ kiểm toán chỉ đọc (Read-only Audit View):",
+    "noticeDesc": "Dữ liệu phân quyền bên dưới phục vụ mục đích kiểm toán an toàn thông tin và bàn giao tài khoản (Offboarding). Quản trị viên hệ thống có thể đối chiếu vai trò nhưng không truy cập nội dung công việc nội bộ.",
+    "tabs": {
+      "workspaces": "Không gian làm việc ({{count}})",
+      "projects": "Dự án tham gia ({{count}})"
+    },
+    "loading": "Đang tải hồ sơ phân quyền...",
+    "th": {
+      "workspaceName": "Tên Workspace",
+      "projectName": "Tên Dự án",
+      "belongToWs": "Thuộc Workspace",
+      "role": "Vai trò",
+      "status": "Trạng thái",
+      "joinedAt": "Ngày gia nhập"
+    },
+    "statusActive": "Hoạt động",
+    "statusRemoved": "Đã rời",
+    "emptyWorkspaces": "Người dùng này chưa tham gia Workspace nào.",
+    "emptyProjects": "Người dùng này chưa được phân công vào Dự án nào.",
+    "lockAccount": "Khóa tài khoản",
+    "unlockAccount": "Mở khóa tài khoản",
+    "promoteAdmin": "Nâng lên System Admin",
+    "demoteUser": "Hạ quyền xuống User",
+    "selfNotice": "* Đây là tài khoản của bạn, một số thao tác quản trị bản thân bị giới hạn để đảm bảo an toàn.",
+    "close": "Đóng"
+  },
+  "feedbackModal": {
+    "lockTitle": "Đã khóa tài khoản thành công!",
+    "lockDesc": "Tài khoản \"{{email}}\" đã bị chuyển sang trạng thái Bị khóa. Mọi phiên đăng nhập sẽ bị vô hiệu hóa ngay lập tức.",
+    "unlockTitle": "Đã mở khóa tài khoản thành công!",
+    "unlockDesc": "Tài khoản \"{{email}}\" đã được kích hoạt lại. Người dùng có thể đăng nhập và tiếp tục công việc bình thường.",
+    "roleTitle": "Cập nhật vai trò thành công!",
+    "roleDesc": "Tài khoản \"{{email}}\" đã được cập nhật vai trò mới.",
+    "gotIt": "Đã hiểu"
+  },
+  "confirmModal": {
+    "lockTitle": "Xác nhận khóa tài khoản?",
+    "lockDesc": "Bạn có chắc chắn muốn khóa tài khoản \"{{email}}\"? Tài khoản này sẽ bị vô hiệu hóa quyền đăng nhập ngay lập tức.",
+    "lockButton": "Khóa tài khoản",
+    "unlockTitle": "Xác nhận mở khóa tài khoản?",
+    "unlockDesc": "Bạn có chắc chắn muốn mở khóa tài khoản \"{{email}}\"? Người dùng sẽ có thể đăng nhập lại vào hệ thống.",
+    "unlockButton": "Mở khóa tài khoản",
+    "roleTitle": "Xác nhận đổi vai trò hệ thống?",
+    "roleDesc": "Bạn có chắc chắn muốn đổi vai trò của \"{{name}}\" thành {{role}}?",
+    "roleButton": "Xác nhận đổi",
+    "cancel": "Hủy bỏ"
+  }
+}

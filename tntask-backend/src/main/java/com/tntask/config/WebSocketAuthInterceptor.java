@@ -81,7 +81,11 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         }
 
         UUID userId = jwtTokenProvider.extractUserId(token);
-        UserDetails userDetails = customUserDetailsService.loadUserById(userId);
+        UserDetails userDetails = customUserDetailsService.loadUserById(userId);
+        if (!userDetails.isAccountNonLocked() || !userDetails.isEnabled()) {
+            log.warn("WebSocket CONNECT rejected: User {} account is locked or disabled", userId);
+            throw new AppException("Tài khoản của bạn đã bị khóa hoặc vô hiệu hóa", HttpStatus.UNAUTHORIZED);
+        }
         Authentication authentication = new UsernamePasswordAuthenticationToken(
                 userDetails, null, userDetails.getAuthorities()
         );

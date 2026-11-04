@@ -36,4 +36,17 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
     long countByProjectIdAndRoleAndStatus(UUID projectId, ProjectRole role, ProjectMemberStatus status);
 
     boolean existsByProjectIdAndUserIdAndStatus(UUID projectId, UUID userId, ProjectMemberStatus status);
+
+    long countByUserIdAndStatus(UUID userId, ProjectMemberStatus status);
+
+    @Query("""
+        SELECT pm FROM ProjectMember pm
+        JOIN FETCH pm.project p
+        JOIN FETCH p.workspace w
+        WHERE pm.user.id = :userId
+          AND p.deletedAt IS NULL
+          AND w.deletedAt IS NULL
+        ORDER BY pm.createdAt DESC
+    """)
+    List<ProjectMember> findAllByUserIdWithProject(@Param("userId") UUID userId);
 }

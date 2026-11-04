@@ -7,6 +7,7 @@ import {
   TaskItem,
   TaskPriority,
   TaskStatus,
+  isTaskOverdue,
 } from '../types';
 import { useTaskWebSocket } from '../hooks/useTaskWebSocket';
 import { CreateTaskModal } from './CreateTaskModal';
@@ -738,7 +739,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
                             </span>
 
                             {/* Overdue Badge */}
-                            {task.isOverdue && task.status !== 'DONE' && (
+                            {isTaskOverdue(task) && (
                               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
                                 <span className="material-symbols-outlined text-[12px]">schedule</span>
                                 <span>{t('task:stats.overdue', 'Quá hạn')}</span>
@@ -860,7 +861,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
                               <span
                                 title={`${t('task:fields.deadline', 'Hạn chót')}: ${task.deadline}`}
                                 className={`flex items-center gap-0.5 text-[10px] ${
-                                  task.isOverdue && task.status !== 'DONE'
+                                  isTaskOverdue(task)
                                     ? 'text-rose-600 dark:text-rose-400 font-bold'
                                     : ''
                                 }`}

@@ -589,7 +589,7 @@ Phân hệ này chịu trách nhiệm quản lý danh tính người dùng trong
 
 **FR-AUTH-11: Quản lý danh sách người dùng (dành cho System Administrator)**
 
-* Mô tả: System Administrator xem danh sách toàn bộ người dùng trong hệ thống, khóa/mở khóa hoặc xóa tài khoản khi cần thiết.
+* Mô tả: System Administrator xem danh sách toàn bộ người dùng trong hệ thống (kèm chi tiết danh mục Workspace/Project tham gia và vai trò tương ứng ở chế độ Chỉ đọc theo FR-ADMIN-01), khóa/mở khóa hoặc xóa tài khoản khi cần thiết.
 * Đầu vào: Bộ lọc (theo trạng thái, thời gian tạo...).
 * Đầu ra: Danh sách người dùng kèm trạng thái; thao tác khóa/mở khóa/xóa được ghi nhận vào Activity Log (liên kết Mục 3.13).
 
@@ -1597,11 +1597,11 @@ Phân hệ này dành riêng cho vai trò System Administrator (Mục 2.3.1), ph
 
 3.12.2. Danh sách yêu cầu chức năng
 
-**FR-ADMIN-01: Xem danh sách toàn bộ người dùng hệ thống**
+**FR-ADMIN-01: Xem danh sách và chi tiết người dùng hệ thống (kèm vai trò dự án)**
 
-* Mô tả: System Administrator xem danh sách tất cả tài khoản đã đăng ký, kèm trạng thái (đang hoạt động/bị khóa), thời gian tạo.
+* Mô tả: System Administrator xem danh sách tất cả tài khoản đã đăng ký, kèm trạng thái (đang hoạt động/bị khóa), thời gian tạo, hỗ trợ tìm kiếm/lọc theo email, họ tên, trạng thái. Khi xem chi tiết một tài khoản, hệ thống cho phép xem danh sách các Workspace và Project mà người dùng đó đang tham gia cùng vai trò tương ứng (ở chế độ Chỉ đọc – Read-only Audit View) nhằm phục vụ kiểm toán phân quyền và quy trình bàn giao/thu hồi tài khoản (Offboarding).
 
-Đầu ra: Danh sách người dùng, hỗ trợ tìm kiếm/lọc theo email, trạng thái.
+Đầu ra: Danh sách người dùng; giao diện xem chi tiết tài khoản kèm danh mục Workspace/Project tham gia và vai trò tương ứng (Read-only).
 
 **FR-ADMIN-02: Khóa / Mở khóa tài khoản người dùng**
 
@@ -1629,7 +1629,7 @@ Phân hệ này dành riêng cho vai trò System Administrator (Mục 2.3.1), ph
 
 3.12.4. Ràng buộc
 
-System Administrator không có quyền mặc định truy cập vào dữ liệu nghiệp vụ bên trong một Workspace/Project cụ thể (Task, Chat, Meeting...), trừ khi được cấp quyền bổ sung theo cơ chế đặc biệt — nhằm giữ đúng ranh giới RBAC hai tầng đã thiết lập tại Mục 2.3.1 và 7.1.
+System Administrator không có quyền mặc định truy cập hoặc can thiệp vào nội dung dữ liệu nghiệp vụ bên trong một Workspace/Project cụ thể (chi tiết Task, tin nhắn Chat, biên bản cuộc họp, đề xuất AI...) trừ khi được cấp quyền bổ sung theo cơ chế thành viên. Tuy nhiên, System Administrator được phép xem siêu dữ liệu phân quyền (Metadata: danh sách Workspace/Project tham gia và vai trò được gán) ở chế độ Chỉ đọc (Read-only) nhằm phục vụ công tác quản trị, bảo mật và kiểm toán tài khoản — đảm bảo đúng ranh giới RBAC hai tầng đã thiết lập tại Mục 2.3.1 và 7.1.
 
 ## **3.13. Activity Log**
 
@@ -1860,7 +1860,7 @@ Mục này tổng hợp và làm rõ các quy tắc nghiệp vụ đã được 
 
 **BR-ACL-02:** Mọi request đến tài nguyên (Task, Sprint, Chat, Meeting...) phải được kiểm tra quyền theo đúng phạm vi Project/Workspace chứa tài nguyên đó, không dựa trên vai trò toàn cục của người dùng.
 
-**BR-ACL-03:** System Administrator không có quyền mặc định truy cập dữ liệu nghiệp vụ bên trong một Project cụ thể (Task, Chat, Meeting, AI Suggestion), trừ khi được cấp quyền bổ sung theo cơ chế riêng (3.12.4).
+**BR-ACL-03:** System Administrator không có quyền mặc định truy cập vào nội dung dữ liệu nghiệp vụ bên trong một Project cụ thể (nội dung Task, tin nhắn Chat, biên bản cuộc họp, đề xuất AI). Tuy nhiên, System Administrator được phép xem siêu dữ liệu phân quyền (Metadata: danh sách dự án tham gia và vai trò tương ứng) ở chế độ Chỉ đọc (Read-only) phục vụ kiểm toán bảo mật và hỗ trợ kỹ thuật (3.12.2, 3.12.4).
 
 **BR-ACL-04:** Workspace Owner có quyền truy cập mặc định vào mọi Project trong Workspace của mình, kể cả khi không được thêm trực tiếp làm thành viên Project (3.3.6).
 

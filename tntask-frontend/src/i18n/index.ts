@@ -12,6 +12,7 @@ import viProject from './locales/vi/project.json';
 import viSprint from './locales/vi/sprint.json';
 import viChat from './locales/vi/chat.json';
 import viMeeting from './locales/vi/meeting.json';
+import viAdmin from './locales/vi/admin.json';
 
 import enCommon from './locales/en/common.json';
 import enAuth from './locales/en/auth.json';
@@ -23,6 +24,7 @@ import enProject from './locales/en/project.json';
 import enSprint from './locales/en/sprint.json';
 import enChat from './locales/en/chat.json';
 import enMeeting from './locales/en/meeting.json';
+import enAdmin from './locales/en/admin.json';
 
 export const defaultNS = 'common';
 export const resources = {
@@ -37,6 +39,7 @@ export const resources = {
     sprint: viSprint,
     chat: viChat,
     meeting: viMeeting,
+    admin: viAdmin,
   },
   en: {
     common: enCommon,
@@ -49,6 +52,7 @@ export const resources = {
     sprint: enSprint,
     chat: enChat,
     meeting: enMeeting,
+    admin: enAdmin,
   },
 } as const;
 
@@ -58,7 +62,7 @@ i18n
   .init({
     resources,
     fallbackLng: 'vi',
-    ns: ['common', 'auth', 'workspace', 'task', 'landing', 'profile', 'project', 'sprint', 'chat', 'meeting'],
+    ns: ['common', 'auth', 'workspace', 'task', 'landing', 'profile', 'project', 'sprint', 'chat', 'meeting', 'admin'],
     defaultNS: 'common',
     interpolation: { escapeValue: false },
     detection: {

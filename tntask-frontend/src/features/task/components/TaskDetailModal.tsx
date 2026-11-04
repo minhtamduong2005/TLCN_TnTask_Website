@@ -7,6 +7,7 @@ import {
   TaskItem,
   TaskPriority,
   TaskStatus,
+  isTaskOverdue,
 } from '../types';
 import { TaskDiscussionTab } from '@/features/chat/components/TaskDiscussionTab';
 
@@ -495,7 +496,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             )}
 
             {/* Overdue Warning */}
-            {task.isOverdue && task.status !== 'DONE' && (
+            {isTaskOverdue(task) && (
               <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center gap-2">
                 <span className="material-symbols-outlined text-[16px]">alarm</span>
                 <span className="font-medium text-xs">{t('task:warnings.overdue')}</span>

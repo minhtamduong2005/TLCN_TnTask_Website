@@ -70,7 +70,7 @@ export const SprintProgressCard: React.FC<SprintProgressCardProps> = ({
             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-surface-container-high text-on-surface-variant">
               {t('sprint:progress.completed', 'Đã kết thúc')}
             </span>
-          ) : progress.isOverdue ? (
+          ) : (progress.isOverdue || (progress as any).overdue) ? (
             <span className="px-3 py-1 rounded-full text-xs font-semibold bg-error/10 text-error flex items-center gap-1">
               <span className="material-symbols-outlined text-[14px]">warning</span>
               {t('sprint:progress.overdue', { count: Math.abs(progress.daysRemaining) })}

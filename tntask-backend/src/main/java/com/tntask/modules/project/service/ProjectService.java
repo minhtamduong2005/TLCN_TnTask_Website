@@ -20,6 +20,8 @@ import com.tntask.modules.project.entity.ProjectStatus;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.activitylog.entity.ActivityAction;
+import com.tntask.modules.activitylog.service.ActivityLogService;
 import com.tntask.modules.sprint.entity.SprintStatus;
 import com.tntask.modules.sprint.repository.SprintRepository;
 import com.tntask.modules.task.repository.SubtaskRepository;
@@ -62,6 +64,7 @@ public class ProjectService {
     private final WorkspaceSecurityService workspaceSecurityService;
     private final ProjectSecurityService projectSecurityService;
     private final NotificationService notificationService;
+    private final ActivityLogService activityLogService;
 
     /**
      * FR-PRJ-01: Tạo Project mới trong phạm vi Workspace.
@@ -269,6 +272,15 @@ public class ProjectService {
             log.warn("Lỗi khi gửi thông báo thêm thành viên dự án: {}", e.getMessage());
         }
 
+        activityLogService.log(
+                actorId,
+                projectId,
+                ActivityAction.MEMBER_ADDED,
+                "MEMBER",
+                targetUser.getId(),
+                targetUser.getFullName(),
+                "Thêm thành viên " + targetUser.getFullName() + " vào dự án"
+        );
         return toMemberResponse(member);
     }
 
@@ -303,6 +315,15 @@ public class ProjectService {
         member = projectMemberRepository.save(member);
         log.info("Đổi vai trò thành viên Project: projectId={}, memberId={}, newRole={}", projectId, memberId, request.role());
 
+        activityLogService.log(
+                actorId,
+                projectId,
+                ActivityAction.MEMBER_ROLE_CHANGED,
+                "MEMBER",
+                member.getUser().getId(),
+                member.getUser().getFullName(),
+                "Thay đổi vai trò của " + member.getUser().getFullName() + " thành " + request.role()
+        );
         return toMemberResponse(member);
     }
 
@@ -347,6 +368,16 @@ public class ProjectService {
             log.info("[BR-PRJ-03] Đã đánh dấu {} Task trong Project {} cần phân công lại và gỡ gán thành viên bị loại {}",
                     markedCount, projectId, removedUserId);
         }
+
+        activityLogService.log(
+                actorId,
+                projectId,
+                ActivityAction.MEMBER_REMOVED,
+                "MEMBER",
+                member.getUser().getId(),
+                member.getUser().getFullName(),
+                "Loại bỏ thành viên " + member.getUser().getFullName() + " khỏi dự án"
+        );
     }
 
     /**

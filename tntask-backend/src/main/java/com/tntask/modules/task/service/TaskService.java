@@ -37,6 +37,8 @@ import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskDependencyRepository;
 import com.tntask.modules.task.repository.TaskRepository;
 import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.activitylog.entity.ActivityAction;
+import com.tntask.modules.activitylog.service.ActivityLogService;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
 import lombok.RequiredArgsConstructor;
@@ -76,6 +78,7 @@ public class TaskService {
     private final EntityManager entityManager;
     private final SimpMessagingTemplate messagingTemplate;
     private final NotificationService notificationService;
+    private final ActivityLogService activityLogService;
 
     // =========================================================================
     // TASK CRUD & LIFECYCLE
@@ -156,6 +159,15 @@ public class TaskService {
             }
         }
 
+        activityLogService.log(
+                currentUserId,
+                projectId,
+                ActivityAction.TASK_CREATED,
+                "TASK",
+                savedTask.getId(),
+                savedTask.getTitle(),
+                "Tạo công việc: " + savedTask.getTitle()
+        );
         TaskDetailResponse detail = getTaskDetail(savedTask.getId(), currentUserId);
 
         // FR-KANBAN-03: Phát sự kiện thời gian thực khi tạo Task mới
@@ -322,6 +334,15 @@ public class TaskService {
                 .timestamp(Instant.now())
                 .build());
 
+        activityLogService.log(
+                currentUserId,
+                saved.getProjectId(),
+                ActivityAction.TASK_UPDATED,
+                "TASK",
+                saved.getId(),
+                saved.getTitle(),
+                "Cập nhật công việc: " + saved.getTitle()
+        );
         return buildTaskDetailResponse(saved, null);
     }
 
@@ -403,6 +424,15 @@ public class TaskService {
                 .timestamp(Instant.now())
                 .build());
 
+        activityLogService.log(
+                currentUserId,
+                saved.getProjectId(),
+                ActivityAction.TASK_STATUS_CHANGED,
+                "TASK",
+                saved.getId(),
+                saved.getTitle(),
+                "Chuyển trạng thái sang: " + targetStatus
+        );
         return buildTaskDetailResponse(saved, warningMsg);
     }
 
@@ -476,6 +506,15 @@ public class TaskService {
                 .timestamp(Instant.now())
                 .build());
 
+        activityLogService.log(
+                currentUserId,
+                saved.getProjectId(),
+                ActivityAction.TASK_ASSIGNED,
+                "TASK",
+                saved.getId(),
+                saved.getTitle(),
+                "Cập nhật người thực hiện cho công việc: " + saved.getTitle()
+        );
         return buildTaskDetailResponse(saved, null);
     }
 
@@ -498,6 +537,15 @@ public class TaskService {
         taskDependencyRepository.deleteAllByTaskId(taskId);
 
         // FR-KANBAN-03: Phát sự kiện thời gian thực khi xóa Task
+        activityLogService.log(
+                currentUserId,
+                task.getProjectId(),
+                ActivityAction.TASK_DELETED,
+                "TASK",
+                task.getId(),
+                task.getTitle(),
+                "Xóa công việc: " + task.getTitle()
+        );
         broadcastTaskEvent(TaskWebSocketEvent.builder()
                 .eventType(TaskWebSocketEvent.EventType.TASK_DELETED)
                 .projectId(task.getProjectId())
@@ -598,6 +646,15 @@ public class TaskService {
                 .build();
 
         Subtask saved = subtaskRepository.save(subtask);
+        activityLogService.log(
+                currentUserId,
+                task.getProjectId(),
+                ActivityAction.SUBTASK_CREATED,
+                "TASK",
+                task.getId(),
+                task.getTitle(),
+                "Thêm công việc con: " + saved.getTitle()
+        );
         return toSubtaskResponse(saved);
     }
 
@@ -658,6 +715,15 @@ public class TaskService {
         }
 
         Subtask saved = subtaskRepository.save(subtask);
+        activityLogService.log(
+                currentUserId,
+                task.getProjectId(),
+                ActivityAction.SUBTASK_STATUS_CHANGED,
+                "TASK",
+                task.getId(),
+                task.getTitle(),
+                "Cập nhật công việc con: " + saved.getTitle()
+        );
         return toSubtaskResponse(saved);
     }
 
@@ -681,6 +747,15 @@ public class TaskService {
         }
 
         subtaskRepository.delete(subtask);
+        activityLogService.log(
+                currentUserId,
+                task.getProjectId(),
+                ActivityAction.SUBTASK_DELETED,
+                "TASK",
+                task.getId(),
+                task.getTitle(),
+                "Xóa công việc con: " + subtask.getTitle()
+        );
     }
 
     // =========================================================================

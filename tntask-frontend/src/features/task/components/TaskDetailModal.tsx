@@ -9,6 +9,7 @@ import {
   TaskStatus,
 } from '../types';
 import { TaskDiscussionTab } from '@/features/chat/components/TaskDiscussionTab';
+import { TaskActivityHistoryTab } from '@/features/activitylog/components/TaskActivityHistoryTab';
 
 interface MemberOption {
   id: string;
@@ -60,7 +61,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [warningMsg, setWarningMsg] = useState<string | null>(null);
-  const [modalTab, setModalTab] = useState<'details' | 'discussion'>('details');
+  const [modalTab, setModalTab] = useState<'details' | 'discussion' | 'history'>('details');
 
   // Edit fields
   const [isEditing, setIsEditing] = useState(false);
@@ -428,6 +429,18 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               <span className="material-symbols-outlined text-[16px]">forum</span>
               <span>{t('task:tabs.discussion', 'Thảo luận')}</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setModalTab('history')}
+              className={`flex items-center gap-1.5 pb-2.5 px-3 text-xs font-semibold border-b-2 transition-all ${
+                modalTab === 'history'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-outline hover:text-on-surface'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[16px]">history</span>
+              <span>{t('task:tabs.history', 'Lịch sử')}</span>
+            </button>
           </div>
         )}
 
@@ -456,6 +469,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               }))}
             />
           </div>
+        ) : modalTab === 'history' ? (
+          <TaskActivityHistoryTab
+            projectId={task.projectId}
+            taskId={task.id}
+          />
         ) : (
           <div className="flex-1 overflow-y-auto p-6 space-y-6 text-xs bg-white dark:bg-[#1c1816]">
             {/* Soft Warning Banner (BR-TASK-03, BR-TASK-04) */}

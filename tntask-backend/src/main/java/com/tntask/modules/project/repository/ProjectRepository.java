@@ -85,14 +85,14 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
         JOIN FETCH p.workspace w
         WHERE p.deletedAt IS NULL
           AND (:workspaceId IS NULL OR w.id = :workspaceId)
-          AND (:keyword IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%')))
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR LOWER(COALESCE(p.description, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
           AND (:suspended IS NULL OR (:suspended = true AND p.suspendedAt IS NOT NULL) OR (:suspended = false AND p.suspendedAt IS NULL))
         ORDER BY p.createdAt DESC
     """, countQuery = """
         SELECT count(p) FROM Project p
         WHERE p.deletedAt IS NULL
           AND (:workspaceId IS NULL OR p.workspace.id = :workspaceId)
-          AND (:keyword IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%')))
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR LOWER(COALESCE(p.description, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
           AND (:suspended IS NULL OR (:suspended = true AND p.suspendedAt IS NOT NULL) OR (:suspended = false AND p.suspendedAt IS NULL))
     """)
     Page<Project> searchProjectsForAdmin(

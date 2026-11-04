@@ -714,6 +714,20 @@ public class TaskService {
     }
 
     private void checkProjectActive(Project project) {
+        if (project.isSuspended()) {
+            throw new AppException(
+                "Dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
+                (project.getSuspensionReason() != null ? project.getSuspensionReason() : "Vi phạm quy định"),
+                HttpStatus.FORBIDDEN
+            );
+        }
+        if (project.getWorkspace() != null && project.getWorkspace().isSuspended()) {
+            throw new AppException(
+                "Không gian làm việc chứa dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
+                (project.getWorkspace().getSuspensionReason() != null ? project.getWorkspace().getSuspensionReason() : "Vi phạm quy định"),
+                HttpStatus.FORBIDDEN
+            );
+        }
         if (project.getStatus() == ProjectStatus.ARCHIVED) {
             throw new AppException("Không thể thao tác trên Dự án đã lưu trữ (Archived)", HttpStatus.BAD_REQUEST);
         }

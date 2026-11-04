@@ -1,8 +1,10 @@
 package com.tntask.modules.admin.service;
 
+import com.tntask.modules.admin.dto.AdminProjectSummaryResponse;
 import com.tntask.modules.admin.dto.AdminSystemOverviewResponse;
 import com.tntask.modules.admin.dto.AdminUserDetailResponse;
 import com.tntask.modules.admin.dto.AdminUserSummaryResponse;
+import com.tntask.modules.admin.dto.AdminWorkspaceSummaryResponse;
 import com.tntask.modules.auth.entity.SystemRole;
 import com.tntask.modules.auth.entity.UserStatus;
 import org.springframework.data.domain.Page;
@@ -43,4 +45,24 @@ public interface AdminService {
      * FR-ADMIN-03: Xóa tài khoản người dùng khỏi hệ thống kèm kiểm tra an toàn dữ liệu.
      */
     void deleteUser(UUID currentAdminId, UUID targetUserId);
+
+    /**
+     * Lấy danh sách toàn bộ Không gian làm việc trên toàn hệ thống kèm phân trang và bộ lọc.
+     */
+    Page<AdminWorkspaceSummaryResponse> getWorkspaces(String keyword, Boolean suspended, int page, int size);
+
+    /**
+     * Đình chỉ hoặc mở khóa Không gian làm việc (Suspend / Unsuspend).
+     */
+    AdminWorkspaceSummaryResponse toggleWorkspaceSuspension(UUID currentAdminId, UUID workspaceId, boolean suspend, String reason);
+
+    /**
+     * Lấy danh sách toàn bộ Dự án trên toàn hệ thống kèm phân trang và bộ lọc.
+     */
+    Page<AdminProjectSummaryResponse> getProjects(UUID workspaceId, String keyword, Boolean suspended, int page, int size);
+
+    /**
+     * Đình chỉ hoặc mở khóa Dự án (Suspend / Unsuspend).
+     */
+    AdminProjectSummaryResponse toggleProjectSuspension(UUID currentAdminId, UUID projectId, boolean suspend, String reason);
 }

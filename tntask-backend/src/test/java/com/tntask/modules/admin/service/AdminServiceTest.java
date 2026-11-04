@@ -2,9 +2,12 @@ package com.tntask.modules.admin.service;
 
 import com.tntask.common.exception.AppException;
 import com.tntask.common.exception.ResourceNotFoundException;
+import com.tntask.modules.admin.dto.AdminProjectSummaryResponse;
 import com.tntask.modules.admin.dto.AdminSystemOverviewResponse;
 import com.tntask.modules.admin.dto.AdminUserDetailResponse;
 import com.tntask.modules.admin.dto.AdminUserSummaryResponse;
+import com.tntask.modules.admin.dto.AdminWorkspaceSummaryResponse;
+import com.tntask.modules.admin.dto.UpdateSuspensionRequest;
 import com.tntask.modules.auth.entity.SystemRole;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.entity.UserStatus;
@@ -230,5 +233,74 @@ class AdminServiceTest {
         );
         assertTrue(ex.getMessage().contains("không thể tự xóa"));
         verify(userRepository, never()).delete(any());
+    }
+
+    @Test
+    @DisplayName("Admin: Lấy danh sách workspace phân trang")
+    void getWorkspaces_success() {
+        Page<Workspace> page = new PageImpl<>(List.of(sampleWorkspace));
+        when(workspaceRepository.searchWorkspacesForAdmin(eq("Alpha"), eq(false), any(Pageable.class))).thenReturn(page);
+        when(workspaceMemberRepository.findFirstByWorkspaceIdAndRoleAndStatus(sampleWorkspace.getId(), WorkspaceRole.OWNER, MemberStatus.ACTIVE))
+                .thenReturn(Optional.empty());
+        when(workspaceMemberRepository.countByWorkspaceIdAndStatus(sampleWorkspace.getId(), MemberStatus.ACTIVE)).thenReturn(3L);
+        when(projectRepository.countByWorkspaceIdAndDeletedAtIsNull(sampleWorkspace.getId())).thenReturn(2L);
+
+        Page<AdminWorkspaceSummaryResponse> result = adminService.getWorkspaces("Alpha", false, 0, 10);
+
+        assertNotNull(result);
+        assertEquals(1, result.getTotalElements());
+        assertEquals(sampleWorkspace.getId(), result.getContent().get(0).getId());
+        assertEquals("Workspace Alpha", result.getContent().get(0).getName());
+        assertEquals(3L, result.getContent().get(0).getMembersCount());
+        assertEquals(2L, result.getContent().get(0).getProjectsCount());
+    }
+
+    @Test
+    @DisplayName("Admin: Vô hiệu hóa và mở khóa workspace")
+    void toggleWorkspaceSuspension_success() {
+        when(workspaceRepository.findByIdAndDeletedAtIsNull(sampleWorkspace.getId())).thenReturn(Optional.of(sampleWorkspace));
+        when(workspaceRepository.save(any(Workspace.class))).thenAnswer(i -> i.getArgument(0));
+
+        AdminWorkspaceSummaryResponse res1 = adminService.toggleWorkspaceSuspension(adminId, sampleWorkspace.getId(), true, "Vi phạm điều khoản dịch vụ");
+        assertTrue(res1.isSuspended());
+        assertEquals("Vi phạm điều khoản dịch vụ", res1.getSuspensionReason());
+
+        AdminWorkspaceSummaryResponse res2 = adminService.toggleWorkspaceSuspension(adminId, sampleWorkspace.getId(), false, null);
+        assertFalse(res2.isSuspended());
+        assertNull(res2.getSuspensionReason());
+    }
+
+    @Test
+    @DisplayName("Admin: Lấy danh sách project phân trang")
+    void getProjects_success() {
+        Page<Project> page = new PageImpl<>(List.of(sampleProject));
+        when(projectRepository.searchProjectsForAdmin(isNull(), eq("TnTask"), eq(false), any(Pageable.class))).thenReturn(page);
+        when(projectMemberRepository.countByProjectIdAndStatus(sampleProject.getId(), ProjectMemberStatus.ACTIVE)).thenReturn(4L);
+        when(taskRepository.countByProjectIdAndDeletedAtIsNull(sampleProject.getId())).thenReturn(15L);
+
+        Page<AdminProjectSummaryResponse> result = adminService.getProjects(null, "TnTask", false, 0, 10);
+
+        assertNotNull(result);
+        assertEquals(1, result.getTotalElements());
+        assertEquals(sampleProject.getId(), result.getContent().get(0).getId());
+        assertEquals("Project TnTask", result.getContent().get(0).getName());
+        assertEquals("Workspace Alpha", result.getContent().get(0).getWorkspaceName());
+        assertEquals(4L, result.getContent().get(0).getMembersCount());
+        assertEquals(15L, result.getContent().get(0).getTasksCount());
+    }
+
+    @Test
+    @DisplayName("Admin: Vô hiệu hóa và mở khóa project")
+    void toggleProjectSuspension_success() {
+        when(projectRepository.findByIdAndDeletedAtIsNull(sampleProject.getId())).thenReturn(Optional.of(sampleProject));
+        when(projectRepository.save(any(Project.class))).thenAnswer(i -> i.getArgument(0));
+
+        AdminProjectSummaryResponse res1 = adminService.toggleProjectSuspension(adminId, sampleProject.getId(), true, "Nghi vấn rò rỉ mã độc");
+        assertTrue(res1.isSuspended());
+        assertEquals("Nghi vấn rò rỉ mã độc", res1.getSuspensionReason());
+
+        AdminProjectSummaryResponse res2 = adminService.toggleProjectSuspension(adminId, sampleProject.getId(), false, null);
+        assertFalse(res2.isSuspended());
+        assertNull(res2.getSuspensionReason());
     }
 }

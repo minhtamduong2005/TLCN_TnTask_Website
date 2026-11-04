@@ -1,6 +1,8 @@
 package com.tntask.modules.workspace.repository;
 
 import com.tntask.modules.workspace.entity.Workspace;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -29,4 +31,17 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, UUID> {
 
     @Query(value = "SELECT COUNT(*) FROM project WHERE workspace_id = :workspaceId AND deleted_at IS NULL", nativeQuery = true)
     long countProjectsByWorkspaceId(@Param("workspaceId") UUID workspaceId);
+
+    @Query("""
+        SELECT w FROM Workspace w
+        WHERE w.deletedAt IS NULL
+          AND (:keyword IS NULL OR LOWER(w.name) LIKE LOWER(CONCAT('%', :keyword, '%')) OR LOWER(w.description) LIKE LOWER(CONCAT('%', :keyword, '%')))
+          AND (:suspended IS NULL OR (:suspended = true AND w.suspendedAt IS NOT NULL) OR (:suspended = false AND w.suspendedAt IS NULL))
+        ORDER BY w.createdAt DESC
+    """)
+    Page<Workspace> searchWorkspacesForAdmin(
+            @Param("keyword") String keyword,
+            @Param("suspended") Boolean suspended,
+            Pageable pageable
+    );
 }

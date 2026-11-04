@@ -2,7 +2,8 @@
   "portalBadge": "System Admin",
   "tabs": {
     "overview": "Tổng quan hệ thống",
-    "users": "Quản lý người dùng & Kiểm toán"
+    "users": "Quản lý người dùng & Kiểm toán",
+    "workspaces": "Không gian & Dự án"
   },
   "backToWorkspace": "Đến Workspace",
   "footer": "TnTask Enterprise Administration Portal — Hệ thống quản trị và kiểm toán an toàn",
@@ -38,7 +39,8 @@
     "quickManage": {
       "title": "Quản lý tài khoản & Kiểm toán dự án",
       "desc": "Truy cập danh sách tất cả tài khoản trong hệ thống để tìm kiếm, kiểm tra trạng thái hoạt động, khóa/mở khóa tài khoản khi có vi phạm, hoặc kiểm toán vai trò của nhân sự trước khi thu hồi quyền (Offboarding).",
-      "button": "Xem danh sách người dùng & Kiểm toán"
+      "button": "Xem danh sách người dùng & Kiểm toán",
+      "workspacesButton": "Quản trị Không gian & Dự án"
     }
   },
   "users": {
@@ -141,5 +143,33 @@
     "roleDesc": "Bạn có chắc chắn muốn đổi vai trò của \"{{name}}\" thành {{role}}?",
     "roleButton": "Xác nhận đổi",
     "cancel": "Hủy bỏ"
+  },
+  "workspaces": {
+    "title": "Quản trị Không gian & Dự án",
+    "subtitle": "Xem xét tổng thể các không gian làm việc và dự án trên toàn hệ thống. Đình chỉ hoặc mở khóa truy cập khi phát hiện rủi ro an toàn.",
+    "noticeTitle": "Quyền lực đình chỉ an toàn & Tôn trọng quyền riêng tư",
+    "noticeDesc": "Khi đình chỉ Không gian hoặc Dự án, mọi tác vụ (Task/Sprint/Chat) bên trong sẽ bị vô hiệu hóa chỉnh sửa ngay lập tức nhằm bảo vệ an toàn hệ thống. Quản trị viên hệ thống tuyệt đối không xem được nội dung chi tiết bên trong dự án.",
+    "tabs": {
+      "workspaces": "Không gian làm việc",
+      "projects": "Dự án"
+    },
+    "searchWsPlaceholder": "Tìm theo tên không gian làm việc, mô tả...",
+    "searchPrjPlaceholder": "Tìm theo tên dự án, mô tả...",
+    "filterAllStatus": "Tất cả trạng thái",
+    "filterActive": "Đang hoạt động",
+    "filterSuspended": "Bị đình chỉ",
+    "colName": "Không gian làm việc",
+    "colOwner": "Chủ sở hữu (Owner)",
+    "colMembers": "Thành viên",
+    "colProjects": "Dự án",
+    "colStatus": "Trạng thái",
+    "colActions": "Thao tác",
+    "colProject": "Dự án",
+    "colParentWorkspace": "Không gian trực thuộc",
+    "colStatusInternal": "Trạng thái dự án",
+    "colTasks": "Công việc",
+    "colPlatformStatus": "Kiểm soát nền tảng",
+    "empty": "Không tìm thấy không gian làm việc nào",
+    "emptyProjects": "Không tìm thấy dự án nào"
   }
 }

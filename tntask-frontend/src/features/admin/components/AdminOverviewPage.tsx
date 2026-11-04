@@ -202,13 +202,20 @@ export const AdminOverviewPage: React.FC = () => {
             </p>
           </div>
 
-          <div className="pt-2">
+          <div className="pt-2 flex flex-wrap gap-2.5">
             <Link
               to="/admin/users"
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary text-on-primary text-xs font-semibold rounded-xl hover:bg-primary/90 transition-all shadow-xs"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-primary text-on-primary text-xs font-semibold rounded-xl hover:bg-primary/90 transition-all shadow-xs"
             >
-              <span>{t('overview.quickManage.button', 'Xem danh sách người dùng & Kiểm toán')}</span>
+              <span>{t('overview.quickManage.button', 'Quản lý người dùng & Kiểm toán')}</span>
               <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+            </Link>
+            <Link
+              to="/admin/workspaces"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-surface hover:bg-surface-hover text-on-surface text-xs font-semibold rounded-xl border border-crisp transition-all shadow-xs"
+            >
+              <span className="material-symbols-outlined text-[16px] text-primary">corporate_fare</span>
+              <span>{t('overview.quickManage.workspacesButton', 'Quản trị Không gian & Dự án')}</span>
             </Link>
           </div>
         </div>

@@ -2,7 +2,8 @@
   "portalBadge": "System Admin",
   "tabs": {
     "overview": "System Overview",
-    "users": "User Management & Audit"
+    "users": "User Management & Audit",
+    "workspaces": "Workspaces & Projects"
   },
   "backToWorkspace": "Go to Workspace",
   "footer": "TnTask Enterprise Administration Portal — Enterprise Governance & Security Audit",
@@ -38,7 +39,8 @@
     "quickManage": {
       "title": "Account Management & Project Audit",
       "desc": "Access all system accounts to search, verify activity status, lock/unlock violating accounts, or audit personnel roles before offboarding.",
-      "button": "View User List & Audit"
+      "button": "View User List & Audit",
+      "workspacesButton": "Manage Workspaces & Projects"
     }
   },
   "users": {
@@ -141,5 +143,33 @@
     "roleDesc": "Are you sure you want to change the role of \"{{name}}\" to {{role}}?",
     "roleButton": "Confirm change",
     "cancel": "Cancel"
+  },
+  "workspaces": {
+    "title": "Workspaces & Projects Governance",
+    "subtitle": "Platform-wide view of workspaces and projects. Suspend or reactivate access when safety risks arise.",
+    "noticeTitle": "Safe Suspension Power & Privacy Respect",
+    "noticeDesc": "When suspending a Workspace or Project, all internal modifications (Task/Sprint/Chat) are immediately blocked to protect system security. System Admins never inspect internal confidential details.",
+    "tabs": {
+      "workspaces": "Workspaces",
+      "projects": "Projects"
+    },
+    "searchWsPlaceholder": "Search workspace name, description...",
+    "searchPrjPlaceholder": "Search project name, description...",
+    "filterAllStatus": "All Statuses",
+    "filterActive": "Active",
+    "filterSuspended": "Suspended",
+    "colName": "Workspace",
+    "colOwner": "Owner",
+    "colMembers": "Members",
+    "colProjects": "Projects",
+    "colStatus": "Status",
+    "colActions": "Actions",
+    "colProject": "Project",
+    "colParentWorkspace": "Parent Workspace",
+    "colStatusInternal": "Project Status",
+    "colTasks": "Tasks",
+    "colPlatformStatus": "Platform Status",
+    "empty": "No workspaces found",
+    "emptyProjects": "No projects found"
   }
 }

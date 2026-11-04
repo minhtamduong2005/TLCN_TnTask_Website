@@ -13,6 +13,7 @@ import {
   AdminLayout,
   AdminOverviewPage,
   AdminUsersPage,
+  AdminWorkspacesPage,
 } from '@/features/admin';
 
 export const router = createBrowserRouter([
@@ -50,6 +51,10 @@ export const router = createBrowserRouter([
           {
             path: 'users',
             element: <AdminUsersPage />,
+          },
+          {
+            path: 'workspaces',
+            element: <AdminWorkspacesPage />,
           },
         ],
       },

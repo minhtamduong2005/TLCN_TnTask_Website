@@ -1,5 +1,11 @@
 package com.tntask.modules.admin.service;
 
+import com.tntask.modules.admin.dto.AdminProjectSummaryResponse;
+import com.tntask.modules.admin.dto.AdminWorkspaceSummaryResponse;
+import com.tntask.modules.workspace.entity.Workspace;
+import com.tntask.modules.workspace.entity.WorkspaceRole;
+import com.tntask.modules.project.entity.Project;
+import java.time.Instant;
 import com.tntask.common.exception.AppException;
 import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.modules.admin.dto.AdminProjectAuditDto;
@@ -213,5 +219,150 @@ public class AdminServiceImpl implements AdminService {
             log.warn("Cannot delete user {} due to foreign key constraints: {}", targetUserId, ex.getMessage());
             throw new AppException("Không thể xóa vĩnh viễn tài khoản do có ràng buộc dữ liệu lịch sử (Task, Chat, Cuộc họp...). Bạn hãy sử dụng tính năng Khóa tài khoản (Lock) để vô hiệu hóa tài khoản an toàn.");
         }
+    }
+
+    @Override
+    public Page<AdminWorkspaceSummaryResponse> getWorkspaces(String keyword, Boolean suspended, int page, int size) {
+        String sanitizedKeyword = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null;
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)));
+
+        Page<Workspace> wsPage = workspaceRepository.searchWorkspacesForAdmin(sanitizedKeyword, suspended, pageable);
+
+        return wsPage.map(w -> {
+            var ownerOpt = workspaceMemberRepository.findFirstByWorkspaceIdAndRoleAndStatus(
+                    w.getId(), WorkspaceRole.OWNER, MemberStatus.ACTIVE
+            );
+            User owner = ownerOpt.map(WorkspaceMember::getUser).orElse(null);
+
+            long membersCount = workspaceMemberRepository.countByWorkspaceIdAndStatus(w.getId(), MemberStatus.ACTIVE);
+            long projectsCount = projectRepository.countByWorkspaceIdAndDeletedAtIsNull(w.getId());
+
+            return AdminWorkspaceSummaryResponse.builder()
+                    .id(w.getId())
+                    .name(w.getName())
+                    .description(w.getDescription())
+                    .avatarUrl(w.getAvatarUrl())
+                    .createdAt(w.getCreatedAt())
+                    .ownerId(owner != null ? owner.getId() : null)
+                    .ownerName(owner != null ? owner.getFullName() : "Chưa có chủ sở hữu")
+                    .ownerEmail(owner != null ? owner.getEmail() : "")
+                    .membersCount(membersCount)
+                    .projectsCount(projectsCount)
+                    .suspended(w.isSuspended())
+                    .suspendedAt(w.getSuspendedAt())
+                    .suspensionReason(w.getSuspensionReason())
+                    .build();
+        });
+    }
+
+    @Override
+    @Transactional
+    public AdminWorkspaceSummaryResponse toggleWorkspaceSuspension(UUID currentAdminId, UUID workspaceId, boolean suspend, String reason) {
+        Workspace workspace = workspaceRepository.findByIdAndDeletedAtIsNull(workspaceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Không gian làm việc"));
+
+        if (suspend) {
+            workspace.setSuspendedAt(Instant.now());
+            workspace.setSuspensionReason(reason != null && !reason.trim().isEmpty() ? reason.trim() : "Quản trị viên hệ thống tạm đình chỉ");
+            log.info("System Admin {} suspended workspace {} for reason: {}", currentAdminId, workspaceId, workspace.getSuspensionReason());
+        } else {
+            workspace.setSuspendedAt(null);
+            workspace.setSuspensionReason(null);
+            log.info("System Admin {} unsuspended workspace {}", currentAdminId, workspaceId);
+        }
+
+        workspaceRepository.save(workspace);
+
+        var ownerOpt = workspaceMemberRepository.findFirstByWorkspaceIdAndRoleAndStatus(
+                workspace.getId(), WorkspaceRole.OWNER, MemberStatus.ACTIVE
+        );
+        User owner = ownerOpt.map(WorkspaceMember::getUser).orElse(null);
+        long membersCount = workspaceMemberRepository.countByWorkspaceIdAndStatus(workspace.getId(), MemberStatus.ACTIVE);
+        long projectsCount = projectRepository.countByWorkspaceIdAndDeletedAtIsNull(workspace.getId());
+
+        return AdminWorkspaceSummaryResponse.builder()
+                .id(workspace.getId())
+                .name(workspace.getName())
+                .description(workspace.getDescription())
+                .avatarUrl(workspace.getAvatarUrl())
+                .createdAt(workspace.getCreatedAt())
+                .ownerId(owner != null ? owner.getId() : null)
+                .ownerName(owner != null ? owner.getFullName() : "Chưa có chủ sở hữu")
+                .ownerEmail(owner != null ? owner.getEmail() : "")
+                .membersCount(membersCount)
+                .projectsCount(projectsCount)
+                .suspended(workspace.isSuspended())
+                .suspendedAt(workspace.getSuspendedAt())
+                .suspensionReason(workspace.getSuspensionReason())
+                .build();
+    }
+
+    @Override
+    public Page<AdminProjectSummaryResponse> getProjects(UUID workspaceId, String keyword, Boolean suspended, int page, int size) {
+        String sanitizedKeyword = (keyword != null && !keyword.trim().isEmpty()) ? keyword.trim() : null;
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)));
+
+        Page<Project> prjPage = projectRepository.searchProjectsForAdmin(workspaceId, sanitizedKeyword, suspended, pageable);
+
+        return prjPage.map(p -> {
+            long membersCount = projectMemberRepository.countByProjectIdAndStatus(p.getId(), ProjectMemberStatus.ACTIVE);
+            long tasksCount = taskRepository.countByProjectIdAndDeletedAtIsNull(p.getId());
+
+            return AdminProjectSummaryResponse.builder()
+                    .id(p.getId())
+                    .name(p.getName())
+                    .description(p.getDescription())
+                    .workspaceId(p.getWorkspace().getId())
+                    .workspaceName(p.getWorkspace().getName())
+                    .status(p.getStatus())
+                    .startDate(p.getStartDate())
+                    .endDate(p.getEndDate())
+                    .createdAt(p.getCreatedAt())
+                    .membersCount(membersCount)
+                    .tasksCount(tasksCount)
+                    .suspended(p.isSuspended())
+                    .suspendedAt(p.getSuspendedAt())
+                    .suspensionReason(p.getSuspensionReason())
+                    .build();
+        });
+    }
+
+    @Override
+    @Transactional
+    public AdminProjectSummaryResponse toggleProjectSuspension(UUID currentAdminId, UUID projectId, boolean suspend, String reason) {
+        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Dự án"));
+
+        if (suspend) {
+            project.setSuspendedAt(Instant.now());
+            project.setSuspensionReason(reason != null && !reason.trim().isEmpty() ? reason.trim() : "Quản trị viên hệ thống tạm đình chỉ");
+            log.info("System Admin {} suspended project {} for reason: {}", currentAdminId, projectId, project.getSuspensionReason());
+        } else {
+            project.setSuspendedAt(null);
+            project.setSuspensionReason(null);
+            log.info("System Admin {} unsuspended project {}", currentAdminId, projectId);
+        }
+
+        projectRepository.save(project);
+
+        long membersCount = projectMemberRepository.countByProjectIdAndStatus(project.getId(), ProjectMemberStatus.ACTIVE);
+        long tasksCount = taskRepository.countByProjectIdAndDeletedAtIsNull(project.getId());
+
+        return AdminProjectSummaryResponse.builder()
+                .id(project.getId())
+                .name(project.getName())
+                .description(project.getDescription())
+                .workspaceId(project.getWorkspace().getId())
+                .workspaceName(project.getWorkspace().getName())
+                .status(project.getStatus())
+                .startDate(project.getStartDate())
+                .endDate(project.getEndDate())
+                .createdAt(project.getCreatedAt())
+                .membersCount(membersCount)
+                .tasksCount(tasksCount)
+                .suspended(project.isSuspended())
+                .suspendedAt(project.getSuspendedAt())
+                .suspensionReason(project.getSuspensionReason())
+                .build();
     }
 }

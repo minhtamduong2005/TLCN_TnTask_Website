@@ -2,6 +2,8 @@ package com.tntask.modules.project.repository;
 
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -76,5 +78,27 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
             @Param("userId") UUID userId,
             @Param("status") ProjectStatus status,
             @Param("isWorkspaceOwner") boolean isWorkspaceOwner
+    );
+
+    @Query(value = """
+        SELECT p FROM Project p
+        JOIN FETCH p.workspace w
+        WHERE p.deletedAt IS NULL
+          AND (:workspaceId IS NULL OR w.id = :workspaceId)
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR LOWER(COALESCE(p.description, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
+          AND (:suspended IS NULL OR (:suspended = true AND p.suspendedAt IS NOT NULL) OR (:suspended = false AND p.suspendedAt IS NULL))
+        ORDER BY p.createdAt DESC
+    """, countQuery = """
+        SELECT count(p) FROM Project p
+        WHERE p.deletedAt IS NULL
+          AND (:workspaceId IS NULL OR p.workspace.id = :workspaceId)
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR LOWER(COALESCE(p.description, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
+          AND (:suspended IS NULL OR (:suspended = true AND p.suspendedAt IS NOT NULL) OR (:suspended = false AND p.suspendedAt IS NULL))
+    """)
+    Page<Project> searchProjectsForAdmin(
+            @Param("workspaceId") UUID workspaceId,
+            @Param("keyword") String keyword,
+            @Param("suspended") Boolean suspended,
+            Pageable pageable
     );
 }

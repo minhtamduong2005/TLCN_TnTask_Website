@@ -1,11 +1,16 @@
 import { apiClient } from '@/shared/lib/api-client';
 import { BaseResponse } from '@/features/auth/types';
 import {
+  AdminProjectSummary,
+  AdminProjectsFilterParams,
   AdminSystemOverview,
   AdminUserDetail,
   AdminUserSummary,
   AdminUsersFilterParams,
+  AdminWorkspaceSummary,
+  AdminWorkspacesFilterParams,
   PageResponse,
+  UpdateSuspensionPayload,
 } from '../types';
 import { UserStatus, SystemRole } from '@/features/auth/types';
 
@@ -61,5 +66,47 @@ export const adminApi = {
    */
   async deleteUser(userId: string): Promise<void> {
     await apiClient.delete<BaseResponse<void>>(`/admin/users/${userId}`);
+  },
+
+  /**
+   * Lấy danh sách Không gian làm việc toàn hệ thống kèm trạng thái đình chỉ
+   */
+  async getWorkspaces(params?: AdminWorkspacesFilterParams): Promise<PageResponse<AdminWorkspaceSummary>> {
+    const res = await apiClient.get<BaseResponse<PageResponse<AdminWorkspaceSummary>>>('/admin/workspaces', {
+      params,
+    });
+    return res.data.data;
+  },
+
+  /**
+   * Đình chỉ hoặc mở khóa Không gian làm việc
+   */
+  async toggleWorkspaceSuspension(workspaceId: string, payload: UpdateSuspensionPayload): Promise<AdminWorkspaceSummary> {
+    const res = await apiClient.patch<BaseResponse<AdminWorkspaceSummary>>(
+      `/admin/workspaces/${workspaceId}/suspension`,
+      payload
+    );
+    return res.data.data;
+  },
+
+  /**
+   * Lấy danh sách Dự án toàn hệ thống kèm trạng thái đình chỉ
+   */
+  async getProjects(params?: AdminProjectsFilterParams): Promise<PageResponse<AdminProjectSummary>> {
+    const res = await apiClient.get<BaseResponse<PageResponse<AdminProjectSummary>>>('/admin/projects', {
+      params,
+    });
+    return res.data.data;
+  },
+
+  /**
+   * Đình chỉ hoặc mở khóa Dự án
+   */
+  async toggleProjectSuspension(projectId: string, payload: UpdateSuspensionPayload): Promise<AdminProjectSummary> {
+    const res = await apiClient.patch<BaseResponse<AdminProjectSummary>>(
+      `/admin/projects/${projectId}/suspension`,
+      payload
+    );
+    return res.data.data;
   },
 };

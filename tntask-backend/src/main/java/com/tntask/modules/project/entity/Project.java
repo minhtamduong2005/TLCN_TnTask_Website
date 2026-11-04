@@ -52,6 +52,12 @@ public class Project extends BaseEntity {
     @Builder.Default
     private ProjectStatus status = ProjectStatus.ACTIVE;
 
+    @Column(name = "suspended_at")
+    private Instant suspendedAt;
+
+    @Column(name = "suspension_reason")
+    private String suspensionReason;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
@@ -61,5 +67,9 @@ public class Project extends BaseEntity {
 
     public boolean isArchived() {
         return status == ProjectStatus.ARCHIVED;
+    }
+
+    public boolean isSuspended() {
+        return suspendedAt != null;
     }
 }

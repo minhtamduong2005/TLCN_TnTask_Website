@@ -64,6 +64,59 @@ export interface AdminUsersFilterParams {
   size?: number;
 }
 
+export interface AdminWorkspaceSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  avatarUrl: string | null;
+  createdAt: string;
+  ownerId: string | null;
+  ownerName: string | null;
+  ownerEmail: string | null;
+  membersCount: number;
+  projectsCount: number;
+  suspended: boolean;
+  suspendedAt: string | null;
+  suspensionReason: string | null;
+}
+
+export interface AdminProjectSummary {
+  id: string;
+  name: string;
+  description: string | null;
+  workspaceId: string;
+  workspaceName: string;
+  status: 'ACTIVE' | 'ARCHIVED';
+  startDate: string | null;
+  endDate: string | null;
+  createdAt: string;
+  membersCount: number;
+  tasksCount: number;
+  suspended: boolean;
+  suspendedAt: string | null;
+  suspensionReason: string | null;
+}
+
+export interface UpdateSuspensionPayload {
+  suspended: boolean;
+  reason?: string;
+}
+
+export interface AdminWorkspacesFilterParams {
+  keyword?: string;
+  suspended?: boolean;
+  page?: number;
+  size?: number;
+}
+
+export interface AdminProjectsFilterParams {
+  workspaceId?: string;
+  keyword?: string;
+  suspended?: boolean;
+  page?: number;
+  size?: number;
+}
+
 export interface PageResponse<T> {
   content: T[];
   totalElements: number;

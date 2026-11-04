@@ -4,6 +4,7 @@ export * from './components/AdminGuard';
 export * from './components/AdminLayout';
 export * from './components/AdminOverviewPage';
 export * from './components/AdminUsersPage';
+export * from './components/AdminWorkspacesPage';
 export * from './components/AdminUserAuditModal';
 export * from './components/AdminStatusFeedbackModal';
 export * from './components/AdminConfirmModal';

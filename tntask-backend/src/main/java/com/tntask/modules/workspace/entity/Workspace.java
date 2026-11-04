@@ -30,10 +30,20 @@ public class Workspace extends BaseEntity {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
+    @Column(name = "suspended_at")
+    private Instant suspendedAt;
+
+    @Column(name = "suspension_reason")
+    private String suspensionReason;
+
     @Column(name = "deleted_at")
     private Instant deletedAt;
 
     public boolean isDeleted() {
         return deletedAt != null;
+    }
+
+    public boolean isSuspended() {
+        return suspendedAt != null;
     }
 }

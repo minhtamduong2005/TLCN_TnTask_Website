@@ -2,6 +2,9 @@ package com.tntask.modules.admin.controller;
 
 import com.tntask.common.base.BaseResponse;
 import com.tntask.common.security.UserPrincipal;
+import com.tntask.modules.admin.dto.AdminProjectSummaryResponse;
+import com.tntask.modules.admin.dto.AdminWorkspaceSummaryResponse;
+import com.tntask.modules.admin.dto.UpdateSuspensionRequest;
 import com.tntask.modules.admin.dto.AdminSystemOverviewResponse;
 import com.tntask.modules.admin.dto.AdminUserDetailResponse;
 import com.tntask.modules.admin.dto.AdminUserSummaryResponse;
@@ -104,5 +107,62 @@ public class AdminController {
     ) {
         adminService.deleteUser(currentAdmin.getId(), userId);
         return ResponseEntity.ok(BaseResponse.ok("Đã xóa tài khoản người dùng thành công", null));
+    }
+
+    @GetMapping("/workspaces")
+    @Operation(summary = "Xem danh sách Không gian làm việc toàn hệ thống", description = "Lấy danh sách toàn bộ Không gian làm việc có hỗ trợ tìm kiếm và phân trang")
+    public ResponseEntity<BaseResponse<Page<AdminWorkspaceSummaryResponse>>> getWorkspaces(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Boolean suspended,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size
+    ) {
+        Page<AdminWorkspaceSummaryResponse> response = adminService.getWorkspaces(keyword, suspended, page, size);
+        return ResponseEntity.ok(BaseResponse.ok("Lấy danh sách Không gian làm việc thành công", response));
+    }
+
+    @PatchMapping("/workspaces/{workspaceId}/suspension")
+    @Operation(summary = "Đình chỉ / Mở khóa Không gian làm việc", description = "Tạm ngừng hoặc khôi phục hoạt động của một Không gian làm việc trên website")
+    public ResponseEntity<BaseResponse<AdminWorkspaceSummaryResponse>> updateWorkspaceSuspension(
+            @PathVariable UUID workspaceId,
+            @AuthenticationPrincipal UserPrincipal currentAdmin,
+            @Valid @RequestBody UpdateSuspensionRequest request
+    ) {
+        AdminWorkspaceSummaryResponse response = adminService.toggleWorkspaceSuspension(
+                currentAdmin.getId(), workspaceId, Boolean.TRUE.equals(request.getSuspended()), request.getReason()
+        );
+        String msg = Boolean.TRUE.equals(request.getSuspended())
+                ? "Đã đình chỉ Không gian làm việc thành công"
+                : "Đã mở khóa Không gian làm việc thành công";
+        return ResponseEntity.ok(BaseResponse.ok(msg, response));
+    }
+
+    @GetMapping("/projects")
+    @Operation(summary = "Xem danh sách Dự án toàn hệ thống", description = "Lấy danh sách toàn bộ Dự án có hỗ trợ lọc theo Workspace và tìm kiếm")
+    public ResponseEntity<BaseResponse<Page<AdminProjectSummaryResponse>>> getProjects(
+            @RequestParam(required = false) UUID workspaceId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Boolean suspended,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size
+    ) {
+        Page<AdminProjectSummaryResponse> response = adminService.getProjects(workspaceId, keyword, suspended, page, size);
+        return ResponseEntity.ok(BaseResponse.ok("Lấy danh sách Dự án thành công", response));
+    }
+
+    @PatchMapping("/projects/{projectId}/suspension")
+    @Operation(summary = "Đình chỉ / Mở khóa Dự án", description = "Tạm ngừng hoặc khôi phục hoạt động của một Dự án trên website")
+    public ResponseEntity<BaseResponse<AdminProjectSummaryResponse>> updateProjectSuspension(
+            @PathVariable UUID projectId,
+            @AuthenticationPrincipal UserPrincipal currentAdmin,
+            @Valid @RequestBody UpdateSuspensionRequest request
+    ) {
+        AdminProjectSummaryResponse response = adminService.toggleProjectSuspension(
+                currentAdmin.getId(), projectId, Boolean.TRUE.equals(request.getSuspended()), request.getReason()
+        );
+        String msg = Boolean.TRUE.equals(request.getSuspended())
+                ? "Đã đình chỉ Dự án thành công"
+                : "Đã mở khóa Dự án thành công";
+        return ResponseEntity.ok(BaseResponse.ok(msg, response));
     }
 }

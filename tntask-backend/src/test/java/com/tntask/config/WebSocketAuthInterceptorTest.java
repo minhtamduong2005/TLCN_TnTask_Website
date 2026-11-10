@@ -86,7 +86,7 @@ class WebSocketAuthInterceptorTest {
         accessor.addNativeHeader("Authorization", "Bearer valid-token");
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
-        when(jwtTokenProvider.validateToken("valid-token")).thenReturn(true);
+        when(jwtTokenProvider.validateAccessToken("valid-token")).thenReturn(true);
         when(jwtTokenProvider.extractUserId("valid-token")).thenReturn(userId);
         when(customUserDetailsService.loadUserById(userId)).thenReturn(userPrincipal);
 
@@ -115,10 +115,24 @@ class WebSocketAuthInterceptorTest {
         accessor.addNativeHeader("Authorization", "Bearer expired-token");
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
-        when(jwtTokenProvider.validateToken("expired-token")).thenReturn(false);
+        when(jwtTokenProvider.validateAccessToken("expired-token")).thenReturn(false);
 
         AppException ex = assertThrows(AppException.class, () -> interceptor.preSend(message, messageChannel));
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("CONNECT: Dùng refresh token -> Báo lỗi UNAUTHORIZED")
+    void testConnect_RefreshToken_Unauthorized() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.addNativeHeader("Authorization", "Bearer refresh-token");
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        when(jwtTokenProvider.validateAccessToken("refresh-token")).thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class, () -> interceptor.preSend(message, messageChannel));
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+        verify(customUserDetailsService, never()).loadUserById(any());
     }
 
     @Test

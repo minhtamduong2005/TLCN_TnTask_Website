@@ -75,7 +75,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         }
 
         String token = authHeader.substring(7);
-        if (!jwtTokenProvider.validateToken(token)) {
+        if (!jwtTokenProvider.validateAccessToken(token)) {
             log.warn("WebSocket CONNECT rejected: Token is expired or invalid");
             throw new AppException("Token JWT không hợp lệ hoặc đã hết hạn", HttpStatus.UNAUTHORIZED);
         }

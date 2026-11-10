@@ -1,0 +1,41 @@
+# Module chat (SRS 3.7) — backend + `tntask-frontend/src/features/chat`
+
+All logic is in `ChatServiceImpl` (behind the `ChatService` interface). There is no edit or delete of messages.
+
+## Data
+- `ChatMessage` does **not** extend `BaseEntity`: own UUID id, `sentAt` (`@CreationTimestamp`), no `updatedAt`, no soft delete. JPA relations to `Project` (required), `Task` (optional), `User` sender, `parentMessage` (self, optional).
+- One table holds three kinds of message:
+  - project channel: `task = null`, `parentMessage = null`
+  - task discussion (FR-CHAT-02): `task` set, `parentMessage = null`
+  - thread reply (FR-CHAT-03): `parentMessage` set (keeps whatever `taskId` the request sent)
+- `ChatMention`: composite key `(chat_message_id, user_id)`.
+- `FileAttachment`: belongs to a `chatMessage` or (column exists, unused by chat code) a `task`. Stores only metadata + `fileUrl`; the file itself was uploaded beforehand.
+
+## Permissions (BR-CHAT-02)
+Every operation calls `ProjectSecurityService.requireProjectMember` on the message's project; PM and member have the same rights. Project lookups use `findByIdAndDeletedAtIsNull` only when the request carries a `projectId`; paths that start from a message, task or attachment id use plain `findById`. No check for suspended or archived projects.
+
+## Behaviors
+- **Send** (REST `POST /projects/{id}/messages` or STOMP `/app/chat.send`, same `sendMessage`): content or at least one attachment required; content is trimmed. `taskId` must belong to the project; `parentMessageId` must belong to the project (any depth, no task match). Mentions: every id that exists as a `User` is saved and gets a `CHAT_MENTION` notification (except the sender), without checking project membership. Attachments are saved from the client-supplied metadata as-is.
+- **History** (FR-CHAT-06): cursor pagination on `sentAt` (`before`, `size` clamped to 1..100, default 30), newest first, top-level messages only. Response has `messages`, `hasMore`, `nextCursor` (= `sentAt` of the oldest returned), `totalReturned`.
+- **Thread**: `GET /messages/{id}/thread` returns all replies oldest first, unpaged. Each message response carries `replyCount`.
+- **Search**: `LIKE %keyword%` on content across the whole project (channel, task discussions and replies), limit clamped to 1..50.
+- **Upload** (FR-CHAT-05): `POST /projects/{id}/attachments` (multipart, ≤25 MB) uploads to Cloudinary folder `tntask/chat/{projectId}` and returns metadata only; nothing is persisted until the client sends a message with it.
+- **Download**: `GET /chat/attachments/{id}/download?inline=` proxies the bytes through `CloudinaryService.downloadFile(fileUrl)` (local `/uploads/...` path, Cloudinary API, or a plain HTTP GET of the URL) so private Cloudinary assets work.
+- Response mapping runs 3 queries per message (reply count, mentions, attachments).
+- No activity log is written for chat.
+
+## Realtime
+`broadcastMessage` sends the `ChatMessageResponse` to `/topic/project/{projectId}` (always, including task and thread messages), `/topic/task/{taskId}` when a task is set, and `/topic/message/{parentId}/replies` for replies. `WebSocketAuthInterceptor` checks membership on SUBSCRIBE for all three patterns. STOMP send errors are not reported back to the client (no `@MessageExceptionHandler`, no user queue).
+
+## Frontend
+- `api/chatApi.ts`: the REST endpoints above plus the AI calls for chat (`extractTasksFromMessage`, `getSuggestionsForMessage`, `convertSuggestionToTask`, `rejectSuggestion`; see `modules/ai/CLAUDE.md`). There is no `features/ai`.
+- `hooks/useChatMessages.ts`: React Query `useInfiniteQuery` keyed `['chat','project',projectId]` or `['chat','task',taskId]`; subscribes via the shared `useWebSocket`/`useSubscription` to the project topic and the task topic, filters by `taskId`, dedups by id, sorts by `sentAt`. Replies only bump the parent's `replyCount`. Sending is optimistic (`temp-*` id, `isPending`); it goes over STOMP when connected and falls back to REST only if the frame could not be sent. The pending message is matched to the echo by content + sender.
+- `hooks/useThreadReplies.ts`: `useQuery` keyed `['chat','thread',parentId]`, subscribes to `/topic/message/{id}/replies`.
+- `components/MessageItem.tsx` hosts the "extract tasks with AI" button and the suggestion accept/reject UI.
+
+## Endpoints
+`POST/GET /projects/{projectId}/messages`, `GET /projects/{projectId}/messages/search?keyword=&limit=`, `GET /tasks/{taskId}/messages`, `GET /messages/{messageId}/thread`, `POST /projects/{projectId}/attachments`, `GET /chat/attachments/{attachmentId}/download`. STOMP: `/app/chat.send`.
+
+Phụ thuộc: project: `ProjectSecurityService.requireProjectMember`, `ProjectRepository.findByIdAndDeletedAtIsNull`; task: `TaskRepository.findById`, `Task` (JPA relation); auth: `UserRepository`, `CloudinaryService.uploadFile / downloadFile`; notification: `NotificationService.createNotification` (`CHAT_MENTION`); frontend: `features/auth` (`authApi`), `features/project` (`projectApi`, types).
+
+Được dùng bởi: ai: `ChatMessageRepository.findById`, `ChatMessage`, `ChatMention` (extract/convert); config: `WebSocketAuthInterceptor` (`ChatMessageRepository.findById` for `/topic/message/*/replies`); frontend: `features/project/ProjectDetailPage` (`ProjectChatView`), `features/task/TaskDetailModal` (`TaskDiscussionTab`), `features/workspace/HomePage` (`WorkspaceChatHub`, `QuickChatFloatingWidget`).

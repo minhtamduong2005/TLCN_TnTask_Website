@@ -1,0 +1,44 @@
+# Module workspace (SRS 3.2) — backend + `tntask-frontend/src/features/workspace`
+
+## Data
+- `Workspace`: `name`, `description`, `avatarUrl`, `deletedAt` (soft delete), `suspendedAt` + `suspensionReason` (set by system admins, V6).
+- `WorkspaceMember`: unique on (workspace, user). `role` is `OWNER | PROJECT_MANAGER | PROJECT_MEMBER`; `status` is `ACTIVE | REMOVED`. Leaving or being removed only flips `status`, and re-joining reactivates the same row.
+- `WorkspaceInvitation`: `email`, `role`, `token` (random UUID), `status` (`PENDING | ACCEPTED | REJECTED | EXPIRED`), `expiresAt` (7 days), `invitedBy`.
+
+## Permissions (`WorkspaceSecurityService`)
+`requireActiveMember` / `requireOwnerOrManager` / `requireOwner` throw 403; `getRole` returns null for non-members. These checks look only at the membership row. They do **not** look at `workspace.deletedAt` or `suspendedAt`.
+
+| Action | Who |
+|---|---|
+| view workspace and members | active member |
+| update workspace, invite, list pending invites | OWNER or PROJECT_MANAGER |
+| change a member's role, delete workspace | OWNER |
+| remove member | OWNER (anyone); PROJECT_MANAGER (only `PROJECT_MEMBER`s) |
+| create a project in the workspace | OWNER or PROJECT_MANAGER (`ProjectService.createProject` calls `requireOwnerOrManager`; `ProjectSecurityService.canCreateProjectInWorkspace` exists but is unused) |
+
+The workspace role also matters at project level: an OWNER is treated as `PROJECT_MANAGER` in every project of the workspace, even without a project-member row (BR-ACL-04). See `ProjectSecurityService`.
+
+## Rules
+- Creating a workspace makes the creator `OWNER`. More than one OWNER is allowed (via change-role). BR-WS-01/02: you cannot demote, remove, or leave as the **last** active OWNER.
+- BR-WS-03, on remove or leave: in the same transaction, the member's unfinished tasks in the workspace get `needs_reassignment=true` (V4), and the user is removed as assignee from unfinished tasks and subtasks (`TaskRepository.markNeedsReassignmentByUserInWorkspace`, `TaskAssigneeRepository.deleteUncompletedByUserIdAndWorkspaceId`, `SubtaskRepository.unassignUncompletedByUserIdAndWorkspaceId`).
+- Invitations:
+  - You cannot invite someone as OWNER, or an email that is already an active member.
+  - Re-inviting an email with a pending invite reuses that invite: the role is updated, and the token and expiry are regenerated.
+  - Sending the email is best-effort: errors are logged and not thrown.
+  - Accepting requires being logged in with the **same email** as the invite. An expired invite is marked `EXPIRED` when someone tries to accept it. Accepting reactivates an old `REMOVED` row with the invite's role; the user's old `project_member` rows were never touched, so they come back as they were.
+  - Invites of a deleted workspace are hidden from `/invitations/me` and cannot be accepted.
+  - The invitee sees pending invites in the app (`GET /workspaces/invitations/me`, `PendingInvitationsBanner`) or opens the email link `/workspace/invitations/:token/accept`.
+- Remove/leave flips only the workspace row: `project_member` rows stay `ACTIVE`, and `ProjectSecurityService` never checks workspace membership.
+- Update: `description` null clears it, but `avatarUrl` null keeps the old value.
+- Delete is a soft delete of the workspace row only (owner only).
+- Suspension is enforced only on write paths in `TaskService` / `SprintService` (they check `project.isSuspended()` and `project.getWorkspace().isSuspended()`). Read paths ignore it.
+- This module writes no activity log, sends no notifications and pushes no WebSocket messages.
+
+## Frontend
+- `WorkspaceContext` (`useWorkspace`) holds the workspace list, the active workspace (`localStorage` key `tntask_active_workspace_id`, which falls back to the first workspace) and `isOwner`/`isManager` from `myRole`. It refetches on the window event `tntask_auth_changed`. Most pages are scoped to the active workspace from this context rather than taking a URL param.
+- `components/bento/*` are the dashboard widgets on `HomePage`; they read data from the task, sprint and AI modules. `CommandPaletteModal` is the global quick search/command UI.
+- `useWorkspace` is used only inside this feature; `App.tsx` mounts the provider. Other features get `workspaceId` as props from `HomePage`.
+
+Phụ thuộc: auth: UserRepository.findById/findByEmail, EmailService.sendWorkspaceInvitationEmail; task: TaskRepository.markNeedsReassignmentByUserInWorkspace, TaskAssigneeRepository.deleteUncompletedByUserIdAndWorkspaceId, SubtaskRepository.unassignUncompletedByUserIdAndWorkspaceId.
+
+Được dùng bởi: project: WorkspaceSecurityService.requireActiveMember/requireOwnerOrManager/getRole (getRole backs ProjectSecurityService.isWorkspaceOwner, so every project-scoped check in sprint, task, chat, meeting, ai, dashboard, activitylog goes through it), WorkspaceMemberRepository.findByWorkspaceIdAndUserIdAndStatus, WorkspaceRepository.findByIdAndDeletedAtIsNull, Workspace entity; meeting: WorkspaceSecurityService.requireActiveMember; sprint, task: Workspace.isSuspended; admin: WorkspaceRepository.searchWorkspacesForAdmin/findByIdAndDeletedAtIsNull/countByDeletedAtIsNull/save, WorkspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner/findAllByUserIdWithWorkspace/findFirstByWorkspaceIdAndRoleAndStatus/countByUserIdAndStatus/countByWorkspaceIdAndStatus/deleteAll; auth: WorkspaceRole; frontend: app/App.tsx (WorkspaceContext), app/router.tsx (HomePage, WorkspaceSettingsPage, AcceptInvitationPage), features/project/components/AddProjectMemberModal (workspaceApi.getMembers, workspace/types).

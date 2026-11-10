@@ -22,7 +22,7 @@ Append-only project history. Other modules call `ActivityLogService.log(userId, 
 - `log` is `@Async("activityLogExecutor")` (`config/AsyncConfig`: core 2, max 10, queue 500, default abort policy) + `REQUIRES_NEW`. It runs on another thread, so it can commit before — or regardless of — the caller's transaction. Missing `userId/projectId/action` or unknown user → warn and skip; any exception is caught and logged. `resourceType` null → `"UNKNOWN"`, `resourceId` null → `projectId`.
 - `getProjectLogs`: `requireProjectMember` (every member sees the whole project log), filters `action`, `userId`, `resourceType`, `fromTime`, `toTime` (ISO instants), sorted `timestamp DESC`, page size capped at 100 in the controller. Returns `ActivityLogPageResponse` (`items, page, size, totalElements, totalPages, hasNext`).
 - `getTaskLogs`: `requireProjectMember`, all rows of the project whose `resourceId = taskId`, no paging. Does not check that the task exists or belongs to the project (the projectId filter covers it).
-- The project is loaded with `findById`, not `findByIdAndDeletedAtIsNull`.
+- The project is loaded with `ProjectSecurityService.getAccessibleProject` (404 if the project or its workspace is deleted).
 
 ## Endpoints
 `GET /projects/{projectId}/activity-logs`, `GET /projects/{projectId}/tasks/{taskId}/activity-logs`.
@@ -31,6 +31,6 @@ Append-only project history. Other modules call `ActivityLogService.log(userId, 
 - `api/activityLogApi.ts` 1:1. `ProjectActivityLogView` (project tab `activity`): category chips map to `resourceType` (`TASK | SPRINT | MEMBER | AI_SUGGESTION`), plus an action dropdown and "load more" paging (size 20). The UI sends no `userId`/`fromTime`/`toTime` although the API supports them; the `isPM` prop is unused. `TaskActivityHistoryTab` is used inside the task detail modal. `ActivityTimelineItem` renders icon/label per action.
 - No React Query, no WebSocket (history is not realtime, per SRS 3.13.1). Components hard-code Vietnamese strings (no `useTranslation`).
 
-Phụ thuộc: project: `ProjectRepository.findById`, `ProjectSecurityService.requireProjectMember`; auth: `UserRepository.findById`; config: `AsyncConfig` (`activityLogExecutor`).
+Phụ thuộc: project: `ProjectSecurityService.getAccessibleProject / requireProjectMember`; auth: `UserRepository.findById`; config: `AsyncConfig` (`activityLogExecutor`).
 
 Được dùng bởi: task: `ActivityLogService.log` (`TaskService`, see table); sprint: `SprintService`; project: `ProjectService`; ai: `AiExtractionServiceImpl.convertSuggestionToTask`; frontend project: `ProjectDetailPage` → `ProjectActivityLogView`; frontend task: `TaskDetailModal` → `TaskActivityHistoryTab`.

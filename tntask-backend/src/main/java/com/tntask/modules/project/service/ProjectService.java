@@ -402,8 +402,7 @@ public class ProjectService {
     // =========================================================================
 
     private Project getProjectOrThrow(UUID projectId) {
-        return projectRepository.findByIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Dự án hoặc dự án đã bị xóa"));
+        return projectSecurityService.getAccessibleProject(projectId);
     }
 
     private ProjectTaskStatsResponse computeTaskStats(UUID projectId) {

@@ -6,6 +6,7 @@ import com.tntask.modules.project.entity.ProjectMember;
 import com.tntask.modules.project.entity.ProjectMemberStatus;
 import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
+import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.workspace.entity.WorkspaceRole;
 import com.tntask.modules.workspace.service.WorkspaceSecurityService;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,17 @@ public class ProjectSecurityService {
 
     private final ProjectMemberRepository projectMemberRepository;
     private final WorkspaceSecurityService workspaceSecurityService;
+    private final ProjectRepository projectRepository;
+
+    /**
+     * BR-WS-04 / FR-PRJ-06: Lấy Project theo id, chặn khi project hoặc workspace chứa nó đã bị xóa.
+     * Mọi đường tra project (kể cả từ id con: sprint, task, message, meeting...) phải đi qua hàm này.
+     * Chỉ tra cứu, không kiểm tra thành viên.
+     */
+    public Project getAccessibleProject(UUID projectId) {
+        return projectRepository.findAccessibleById(projectId)
+                .orElseThrow(() -> new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", HttpStatus.NOT_FOUND));
+    }
 
     /**
      * Kiểm tra người dùng có phải là Chủ sở hữu (OWNER) của Workspace chứa Project hay không (BR-ACL-04).

@@ -20,6 +20,13 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
 
     boolean existsByIdAndDeletedAtIsNull(UUID id);
 
+    /**
+     * BR-WS-04 / FR-PRJ-06: Tra Project còn truy cập được (project và workspace chứa nó đều chưa bị xóa).
+     * JOIN FETCH workspace để kiểm tra được cả khi gọi ngoài transaction (WebSocket interceptor).
+     */
+    @Query("SELECT p FROM Project p JOIN FETCH p.workspace w WHERE p.id = :id AND p.deletedAt IS NULL AND w.deletedAt IS NULL")
+    Optional<Project> findAccessibleById(@Param("id") UUID id);
+
     long countByDeletedAtIsNull();
 
     long countByStatusAndDeletedAtIsNull(ProjectStatus status);

@@ -123,6 +123,9 @@ class MeetingServiceTest {
                 .participants(new ArrayList<>())
                 .build();
         testMeeting.setId(UUID.randomUUID());
+
+        // Phiên 2: mọi đường tra project đi qua getAccessibleProject
+        lenient().when(projectSecurityService.getAccessibleProject(testProject.getId())).thenReturn(testProject);
     }
 
     @Test
@@ -143,7 +146,7 @@ class MeetingServiceTest {
                 .invitedUserIds(List.of(invitedUserId))
                 .build();
 
-        when(projectRepository.findByIdAndDeletedAtIsNull(testProject.getId())).thenReturn(Optional.of(testProject));
+        when(projectSecurityService.getAccessibleProject(testProject.getId())).thenReturn(testProject);
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
         when(userRepository.findById(invitedUserId)).thenReturn(Optional.of(invitedUser));
         when(meetingRepository.save(any(Meeting.class))).thenAnswer(invocation -> {
@@ -259,5 +262,42 @@ class MeetingServiceTest {
 
         assertEquals(1, result.size());
         verify(meetingRepository).findAccessibleByWorkspaceIdAndStatus(wsId, userId, MeetingStatus.SCHEDULED, false);
+    }
+
+    // ===== Phiên 2 (#38): cuộc họp của project/workspace đã xóa =====
+
+    private void projectDeleted() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(projectSecurityService.getAccessibleProject(testProject.getId()))
+                .thenThrow(new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", org.springframework.http.HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void getMeetingDetail_DeletedProject_NotFound() {
+        projectDeleted();
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.getMeetingDetail(testMeeting.getId(), testUser.getId()));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void joinMeeting_DeletedProject_NotFound() {
+        projectDeleted();
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.joinMeeting(testMeeting.getId(), testUser.getId()));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(meetingParticipantRepository, never()).save(any());
+    }
+
+    @Test
+    void endMeeting_DeletedWorkspace_NotFound() {
+        projectDeleted();
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.endMeeting(testMeeting.getId(), testUser.getId()));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(meetingRepository, never()).save(any());
     }
 }

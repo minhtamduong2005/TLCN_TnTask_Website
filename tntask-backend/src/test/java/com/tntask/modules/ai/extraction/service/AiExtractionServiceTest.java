@@ -420,6 +420,8 @@ class AiExtractionServiceTest {
 
 
         testProject.setId(projectId);
+        // Phiên 2: mọi đường tra project đi qua getAccessibleProject
+        lenient().when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
 
 
 
@@ -1621,4 +1623,50 @@ class AiExtractionServiceTest {
         assertEquals(List.of(user2Id), captor.getValue().getAssigneeIds(), "Phải ưu tiên người được @mention trong ChatMessage");
     }
 
+
+    // ===== Phiên 2 (#31): chặn project đã xóa =====
+
+    private AppException deletedProject() {
+        return new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", org.springframework.http.HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void extractActionItemsFromMessage_DeletedProject_NotFound() {
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenThrow(deletedProject());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.extractActionItemsFromMessage(messageId, userId));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void extractSignalsFromMeeting_DeletedProject_NotFound() {
+        UUID meetingId = UUID.randomUUID();
+        Meeting meeting = Meeting.builder().project(testProject).organizer(testUser).title("Họp").build();
+        meeting.setId(meetingId);
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenThrow(deletedProject());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.extractSignalsFromMeeting(meetingId, userId));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectSuggestion_DeletedProject_NotFound() {
+        UUID suggestionId = UUID.randomUUID();
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId).chatMessageId(messageId).title("x").status("PENDING").build();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenThrow(deletedProject());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.rejectSuggestion(suggestionId, userId));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
 }

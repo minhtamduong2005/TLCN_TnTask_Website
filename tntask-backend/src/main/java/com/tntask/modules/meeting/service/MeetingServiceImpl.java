@@ -24,7 +24,6 @@ import com.tntask.modules.meeting.repository.MeetingTranscriptRepository;
 import com.tntask.modules.notification.service.NotificationService;
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectRole;
-import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.workspace.entity.WorkspaceRole;
 import com.tntask.modules.workspace.service.WorkspaceSecurityService;
@@ -55,7 +54,6 @@ public class MeetingServiceImpl implements MeetingService {
     private final MeetingRepository meetingRepository;
     private final MeetingParticipantRepository meetingParticipantRepository;
     private final MeetingTranscriptRepository meetingTranscriptRepository;
-    private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final ProjectSecurityService projectSecurityService;
     private final WorkspaceSecurityService workspaceSecurityService;
@@ -67,8 +65,7 @@ public class MeetingServiceImpl implements MeetingService {
     @Override
     @Transactional
     public MeetingResponse createMeeting(UUID projectId, CreateMeetingRequest request, UUID currentUserId) {
-        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new AppException("Không tìm thấy dự án", HttpStatus.NOT_FOUND));
+        Project project = projectSecurityService.getAccessibleProject(projectId);
 
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -150,8 +147,7 @@ public class MeetingServiceImpl implements MeetingService {
     @Override
     @Transactional(readOnly = true)
     public List<MeetingResponse> getProjectMeetings(UUID projectId, MeetingStatus status, UUID currentUserId) {
-        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new AppException("Không tìm thấy dự án", HttpStatus.NOT_FOUND));
+        Project project = projectSecurityService.getAccessibleProject(projectId);
 
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -189,8 +185,7 @@ public class MeetingServiceImpl implements MeetingService {
     @Override
     @Transactional(readOnly = true)
     public MeetingDetailResponse getMeetingDetail(UUID meetingId, UUID currentUserId) {
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new AppException("Không tìm thấy cuộc họp", HttpStatus.NOT_FOUND));
+        Meeting meeting = getAccessibleMeeting(meetingId);
 
         projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);
 
@@ -228,8 +223,7 @@ public class MeetingServiceImpl implements MeetingService {
     @Override
     @Transactional
     public MeetingResponse updateMeeting(UUID meetingId, UpdateMeetingRequest request, UUID currentUserId) {
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new AppException("Không tìm thấy cuộc họp", HttpStatus.NOT_FOUND));
+        Meeting meeting = getAccessibleMeeting(meetingId);
 
         requireOrganizerOrManager(meeting, currentUserId);
 
@@ -273,8 +267,7 @@ public class MeetingServiceImpl implements MeetingService {
     @Override
     @Transactional
     public void cancelMeeting(UUID meetingId, UUID currentUserId) {
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new AppException("Không tìm thấy cuộc họp", HttpStatus.NOT_FOUND));
+        Meeting meeting = getAccessibleMeeting(meetingId);
 
         requireOrganizerOrManager(meeting, currentUserId);
 
@@ -307,8 +300,7 @@ public class MeetingServiceImpl implements MeetingService {
     @Override
     @Transactional
     public MeetingParticipantDto joinMeeting(UUID meetingId, UUID currentUserId) {
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new AppException("Không tìm thấy cuộc họp", HttpStatus.NOT_FOUND));
+        Meeting meeting = getAccessibleMeeting(meetingId);
 
         // BR-MEET-01: Chỉ thành viên được mời hoặc người tổ chức mới được tham gia cuộc họp
         boolean isOrganizer = meeting.getOrganizer().getId().equals(currentUserId);
@@ -356,8 +348,7 @@ public class MeetingServiceImpl implements MeetingService {
     @Override
     @Transactional
     public MeetingResponse endMeeting(UUID meetingId, UUID currentUserId) {
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new AppException("Không tìm thấy cuộc họp", HttpStatus.NOT_FOUND));
+        Meeting meeting = getAccessibleMeeting(meetingId);
 
         requireOrganizerOrManager(meeting, currentUserId);
 
@@ -397,8 +388,7 @@ public class MeetingServiceImpl implements MeetingService {
     @Override
     @Transactional
     public MeetingTranscriptDto submitTranscript(UUID meetingId, SubmitTranscriptRequest request, UUID currentUserId) {
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new AppException("Không tìm thấy cuộc họp", HttpStatus.NOT_FOUND));
+        Meeting meeting = getAccessibleMeeting(meetingId);
 
         requireOrganizerOrManager(meeting, currentUserId);
 
@@ -427,8 +417,7 @@ public class MeetingServiceImpl implements MeetingService {
     @Override
     @Transactional(readOnly = true)
     public MeetingTranscriptDto getTranscript(UUID meetingId, UUID currentUserId) {
-        Meeting meeting = meetingRepository.findById(meetingId)
-                .orElseThrow(() -> new AppException("Không tìm thấy cuộc họp", HttpStatus.NOT_FOUND));
+        Meeting meeting = getAccessibleMeeting(meetingId);
 
         projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);
 
@@ -515,5 +504,15 @@ public class MeetingServiceImpl implements MeetingService {
                 .processingStatus(t.getProcessingStatus().name())
                 .createdAt(t.getCreatedAt())
                 .build();
+    }
+
+    /**
+     * FR-PRJ-06 / BR-WS-04: Cuộc họp của project (hoặc workspace) đã xóa coi như không tồn tại.
+     */
+    private Meeting getAccessibleMeeting(UUID meetingId) {
+        Meeting meeting = meetingRepository.findById(meetingId)
+                .orElseThrow(() -> new AppException("Không tìm thấy cuộc họp", HttpStatus.NOT_FOUND));
+        projectSecurityService.getAccessibleProject(meeting.getProject().getId());
+        return meeting;
     }
 }

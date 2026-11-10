@@ -9,7 +9,6 @@ import com.tntask.modules.project.entity.ProjectMemberStatus;
 import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.entity.ProjectStatus;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
-import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.sprint.dto.CompleteSprintRequest;
 import com.tntask.modules.sprint.dto.CreateSprintRequest;
@@ -51,7 +50,6 @@ import java.util.UUID;
 public class SprintService {
 
     private final SprintRepository sprintRepository;
-    private final ProjectRepository projectRepository;
     private final TaskRepository taskRepository;
     private final ProjectSecurityService projectSecurityService;
     private final TaskAssigneeRepository taskAssigneeRepository;
@@ -415,13 +413,17 @@ public class SprintService {
     }
 
     private Project getValidProject(UUID projectId) {
-        return projectRepository.findByIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new AppException("Không tìm thấy Dự án yêu cầu", HttpStatus.NOT_FOUND));
+        return projectSecurityService.getAccessibleProject(projectId);
     }
 
+    /**
+     * FR-PRJ-06 / BR-WS-04: Sprint của project (hoặc workspace) đã xóa coi như không tồn tại.
+     */
     private Sprint getValidSprint(UUID sprintId) {
-        return sprintRepository.findById(sprintId)
+        Sprint sprint = sprintRepository.findById(sprintId)
                 .orElseThrow(() -> new AppException("Không tìm thấy Sprint yêu cầu", HttpStatus.NOT_FOUND));
+        projectSecurityService.getAccessibleProject(sprint.getProject().getId());
+        return sprint;
     }
 
     private void checkProjectActive(Project project) {

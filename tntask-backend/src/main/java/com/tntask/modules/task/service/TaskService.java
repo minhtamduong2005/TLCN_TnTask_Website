@@ -9,7 +9,6 @@ import com.tntask.modules.project.entity.ProjectMemberStatus;
 import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.entity.ProjectStatus;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
-import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.sprint.entity.Sprint;
 import com.tntask.modules.sprint.entity.SprintStatus;
@@ -70,7 +69,6 @@ public class TaskService {
     private final TaskAssigneeRepository taskAssigneeRepository;
     private final SubtaskRepository subtaskRepository;
     private final TaskDependencyRepository taskDependencyRepository;
-    private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final SprintRepository sprintRepository;
     private final UserRepository userRepository;
@@ -676,8 +674,7 @@ public class TaskService {
      */
     @Transactional
     public SubtaskResponse updateSubtask(UUID subtaskId, UUID currentUserId, UpdateSubtaskRequest request) {
-        Subtask subtask = subtaskRepository.findById(subtaskId)
-                .orElseThrow(() -> new AppException("Không tìm thấy công việc con", HttpStatus.NOT_FOUND));
+        Subtask subtask = getValidSubtask(subtaskId);
 
         Task task = subtask.getTask();
         Project project = getValidProject(task.getProjectId());
@@ -732,8 +729,7 @@ public class TaskService {
      */
     @Transactional
     public void deleteSubtask(UUID subtaskId, UUID currentUserId) {
-        Subtask subtask = subtaskRepository.findById(subtaskId)
-                .orElseThrow(() -> new AppException("Không tìm thấy công việc con", HttpStatus.NOT_FOUND));
+        Subtask subtask = getValidSubtask(subtaskId);
 
         Task task = subtask.getTask();
         Project project = getValidProject(task.getProjectId());
@@ -783,9 +779,20 @@ public class TaskService {
                 .orElseThrow(() -> new AppException("Không tìm thấy công việc yêu cầu", HttpStatus.NOT_FOUND));
     }
 
+    /**
+     * Subtask của task đã xóa mềm coi như không tồn tại.
+     */
+    private Subtask getValidSubtask(UUID subtaskId) {
+        Subtask subtask = subtaskRepository.findById(subtaskId)
+                .orElseThrow(() -> new AppException("Không tìm thấy công việc con", HttpStatus.NOT_FOUND));
+        if (subtask.getTask().getDeletedAt() != null) {
+            throw new AppException("Không tìm thấy công việc con", HttpStatus.NOT_FOUND);
+        }
+        return subtask;
+    }
+
     private Project getValidProject(UUID projectId) {
-        return projectRepository.findByIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new AppException("Không tìm thấy dự án yêu cầu", HttpStatus.NOT_FOUND));
+        return projectSecurityService.getAccessibleProject(projectId);
     }
 
     private void checkProjectActive(Project project) {

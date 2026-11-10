@@ -5,6 +5,7 @@ import com.tntask.modules.workspace.entity.MemberStatus;
 import com.tntask.modules.workspace.entity.WorkspaceMember;
 import com.tntask.modules.workspace.entity.WorkspaceRole;
 import com.tntask.modules.workspace.repository.WorkspaceMemberRepository;
+import com.tntask.modules.workspace.repository.WorkspaceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,11 +17,16 @@ import java.util.UUID;
 public class WorkspaceSecurityService {
 
     private final WorkspaceMemberRepository workspaceMemberRepository;
+    private final WorkspaceRepository workspaceRepository;
 
     /**
      * BR-ACL-02: Kiểm tra người dùng có phải là thành viên ACTIVE trong Workspace hay không.
+     * BR-WS-04: Workspace đã bị xóa thì trả 404 cho mọi thao tác cấp workspace.
      */
     public WorkspaceMember requireActiveMember(UUID workspaceId, UUID userId) {
+        if (!workspaceRepository.existsByIdAndDeletedAtIsNull(workspaceId)) {
+            throw new AppException("Không gian làm việc không tồn tại hoặc đã bị xóa", HttpStatus.NOT_FOUND);
+        }
         return workspaceMemberRepository.findByWorkspaceIdAndUserIdAndStatus(workspaceId, userId, MemberStatus.ACTIVE)
                 .orElseThrow(() -> new AppException("Bạn không phải là thành viên của Không gian làm việc này", HttpStatus.FORBIDDEN));
     }

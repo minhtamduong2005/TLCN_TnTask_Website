@@ -232,3 +232,125 @@ Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng help
 - [ ] **Step 2:** Trong `docs/KNOWN_BUGS.md`, chuyển các dòng #1, #4, #16, #25, #26, #35, #49 xuống mục "Đã sửa", kèm ngày và nhánh `fix/security`. Ở #16 bỏ ghi chú "lưu ý khi sửa"; ở mục "Nhóm lỗi cùng gốc" bỏ các số đã sửa.
 - [ ] **Step 3:** Cập nhật `auth/CLAUDE.md` (claim `type`, `?token=` chỉ dùng cho endpoint tải tệp), `chat/CLAUDE.md` (`fileUrl` được kiểm tra), `ai/CLAUDE.md` (quyền và trạng thái khi reject), `meeting/CLAUDE.md` (danh sách workspace đã lọc), `task/CLAUDE.md` (topic Kanban được bảo vệ, reconnect có backoff).
 - [ ] **Step 4:** Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên bảo mật"`, rồi merge `fix/security` vào `develop`.
+
+---
+
+# Phiên 2: Xóa mềm
+
+> Nhánh `fix/soft-delete` tách từ `bonus/cleanupprj` (cùng cây với `fix/security`), vì Phiên 1 chưa merge vào `develop`. Khi merge thì merge sau `fix/security`.
+
+## Review Focus
+
+- **Lazy loading ngoài transaction:** `WebSocketAuthInterceptor` không chạy trong transaction, còn `Project.workspace` là `LAZY`. Đọc `workspace.getDeletedAt()` trên proxy sẽ ném `LazyInitializationException`, nên điều kiện workspace phải nằm trong query (`JOIN FETCH`), không đọc trên entity. Test: `getAccessibleProject_UsesFetchQuery` (Task 1), kèm kiểm tra tay SUBSCRIBE ở Task 3.
+- **Mã lỗi:** project/workspace đã xóa trả **404**, không phải 403, để không tiết lộ ID còn tồn tại. Test: các test `*_NotFound` ở mọi task.
+- **Tệp đính kèm không tìm được project:** trước đây `getAttachment` bỏ qua kiểm tra quyền khi project là `null`; giờ phải trả 404. Test: `getAttachment_NoProject_NotFound` (Task 3).
+- **Admin vẫn quản lý được:** `AdminServiceImpl` giữ nguyên lời gọi repository, không đi qua helper mới. Không đổi test admin.
+- **Workspace đã xóa ở mọi endpoint cấp workspace** (danh sách project, thành viên, lời mời, họp workspace): chặn tập trung trong `WorkspaceSecurityService.requireActiveMember`, không sửa từng service. `getRole` giữ nguyên (không ném lỗi) vì nhiều nơi dùng nó như phép thử. Test: `requireActiveMember_DeletedWorkspace_NotFound` (Task 1).
+
+---
+
+### Task 1: Helper gốc (#3)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/project/repository/ProjectRepository.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/project/service/ProjectSecurityService.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/workspace/repository/WorkspaceRepository.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/workspace/service/WorkspaceSecurityService.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/project/service/ProjectService.java` (`getProjectOrThrow`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/dashboard/service/DashboardServiceImpl.java` (dòng ~190)
+- Create: `tntask-backend/src/test/java/com/tntask/modules/project/service/ProjectSecurityServiceTest.java`
+- Create: `tntask-backend/src/test/java/com/tntask/modules/workspace/service/WorkspaceSecurityServiceTest.java`
+- Modify: `tntask-backend/src/test/java/com/tntask/modules/dashboard/service/DashboardServiceTest.java`
+
+**Interfaces:**
+- `ProjectRepository`: `@Query("SELECT p FROM Project p JOIN FETCH p.workspace w WHERE p.id = :id AND p.deletedAt IS NULL AND w.deletedAt IS NULL") Optional<Project> findAccessibleById(@Param("id") UUID id)`.
+- `ProjectSecurityService` (inject thêm `ProjectRepository`): `public Project getAccessibleProject(UUID projectId)`; rỗng thì ném `AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", HttpStatus.NOT_FOUND)`. Chỉ tra cứu, không kiểm tra thành viên.
+- `WorkspaceRepository`: `boolean existsByIdAndDeletedAtIsNull(UUID id)`.
+- `WorkspaceSecurityService.requireActiveMember` (inject thêm `WorkspaceRepository`): kiểm tra workspace trước; nếu đã xóa thì ném `AppException("Không gian làm việc không tồn tại hoặc đã bị xóa", HttpStatus.NOT_FOUND)`; sau đó giữ hành vi cũ. `requireOwner` / `requireOwnerOrManager` tự hưởng vì gọi qua hàm này. Nhờ vậy `getWorkspaceProjects` chặn workspace đã xóa.
+- `ProjectService.getProjectOrThrow` và hàm tra project của `DashboardServiceImpl` (dòng ~190) gọi `projectSecurityService.getAccessibleProject`.
+
+- [ ] **Step 1: Viết test thất bại:**
+  - `ProjectSecurityServiceTest`: `getAccessibleProject_Found_ReturnsProject`; `getAccessibleProject_NotFound_Throws404` (`findAccessibleById` rỗng → `AppException` với `NOT_FOUND`); `getAccessibleProject_UsesFetchQuery` (`verify(projectRepository).findAccessibleById(id)` và `verify(projectRepository, never()).findByIdAndDeletedAtIsNull(any())`).
+  - `WorkspaceSecurityServiceTest`: `requireActiveMember_DeletedWorkspace_NotFound` (`existsByIdAndDeletedAtIsNull` trả `false` → 404, `workspaceMemberRepository` không được gọi); `requireActiveMember_ActiveMember_ReturnsMember`; `requireOwner_DeletedWorkspace_NotFound`.
+  - `DashboardServiceTest`: đổi stub `projectRepository.findByIdAndDeletedAtIsNull` sang `projectSecurityService.getAccessibleProject`; thêm một test `..._DeletedProject_NotFound` cho một endpoint dashboard theo project.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=ProjectSecurityServiceTest+WorkspaceSecurityServiceTest+DashboardServiceTest`. Kỳ vọng: lỗi biên dịch hoặc FAIL.
+- [ ] **Step 3: Cài đặt** theo Interfaces.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS (`WorkspaceServiceTest`, `WorkspaceMemberServiceTest` mock `WorkspaceSecurityService` nên không bị ảnh hưởng).
+- [ ] **Step 5: Commit** `git commit -m "fix(project): thêm getAccessibleProject, chặn workspace đã xóa ở requireActiveMember (#3)"`
+
+### Task 2: Task và Sprint (#10)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/service/TaskService.java` (`getValidProject` dòng ~786; `updateSubtask` / `deleteSubtask` dòng ~679, ~735)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/sprint/service/SprintService.java` (`getValidProject` dòng ~417, `getValidSprint` dòng ~422)
+- Create: `tntask-backend/src/test/java/com/tntask/modules/sprint/service/SprintServiceTest.java`
+- Create: `tntask-backend/src/test/java/com/tntask/modules/task/service/TaskServiceTest.java`
+
+**Interfaces:**
+- Consumes: `ProjectSecurityService.getAccessibleProject(UUID)` (Task 1).
+- `TaskService.getValidProject` và `SprintService.getValidProject` chỉ còn gọi `projectSecurityService.getAccessibleProject(projectId)`.
+- `SprintService.getValidSprint(UUID sprintId)`: sau khi tìm được sprint, gọi `getAccessibleProject(sprint.getProject().getId())` rồi trả sprint. Mọi endpoint theo `sprintId` (chi tiết, sửa, start, complete, xóa, gán/gỡ task) đi qua hàm này.
+- Subtask: nếu `subtask.getTask().getDeletedAt() != null` thì ném `AppException("Không tìm thấy công việc con", HttpStatus.NOT_FOUND)`.
+
+- [ ] **Step 1: Viết test thất bại** (Mockito, `@InjectMocks` service, mock mọi repository và `ProjectSecurityService`):
+  - `SprintServiceTest.getSprintDetail_DeletedProject_NotFound`: `sprintRepository.findById` trả sprint, `getAccessibleProject` ném 404 → kỳ vọng 404 và `verify(projectSecurityService, never()).requireProjectMember(any(), any())`.
+  - `SprintServiceTest.startSprint_DeletedProject_NotFound`: kỳ vọng 404 và `verify(sprintRepository, never()).save(any())`.
+  - `TaskServiceTest.getTaskDetail_DeletedWorkspace_NotFound`: `taskRepository.findByIdAndDeletedAtIsNull` trả task, `getAccessibleProject` ném 404.
+  - `TaskServiceTest.updateSubtask_ParentTaskDeleted_NotFound`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=SprintServiceTest+TaskServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt** theo Interfaces.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(sprint): chặn sprint/task của project hoặc workspace đã xóa (#10)"`
+
+### Task 3: Chat, AI và SUBSCRIBE WebSocket (#31)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/service/ChatServiceImpl.java` (mọi `projectRepository.findByIdAndDeletedAtIsNull`, `taskRepository.findById`, `getThreadReplies`, `getAttachment`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java` (`extractActionItemsFromMessage`, `getSuggestionsForMessage`, `extractSignalsFromMeeting`, `getSuggestionsForMeeting`, `resolveSourceProject`, khối tìm project trong `convertSuggestionToTask`)
+- Modify: `tntask-backend/src/main/java/com/tntask/config/WebSocketAuthInterceptor.java` (`validateProjectAccess`, `validateThreadAccess`, `validateTaskAccess`)
+- Modify: `tntask-backend/src/test/java/com/tntask/modules/chat/service/ChatServiceTest.java`, `.../modules/ai/extraction/service/AiExtractionServiceTest.java`, `.../config/WebSocketAuthInterceptorTest.java`
+
+**Interfaces:**
+- Consumes: `ProjectSecurityService.getAccessibleProject(UUID)` (Task 1).
+- Quy tắc chung: đường đi từ id con lấy `projectId` của con rồi gọi `getAccessibleProject(id)`; không dùng thẳng entity `message.getProject()` / `meeting.getProject()` để kiểm tra quyền.
+- Task tra bằng `taskRepository.findByIdAndDeletedAtIsNull` ở `ChatServiceImpl` (`sendMessage`, `getTaskMessages`) và `WebSocketAuthInterceptor.validateTaskAccess`.
+- `getAttachment`: không xác định được project (không có message lẫn task, hoặc project/task đã xóa) thì ném `AppException("Không tìm thấy tệp đính kèm", HttpStatus.NOT_FOUND)`. Không bao giờ bỏ qua `requireProjectMember`.
+- `WebSocketAuthInterceptor`: bỏ field `ProjectRepository` nếu không còn dùng.
+
+- [ ] **Step 1: Viết test thất bại:**
+  - `ChatServiceTest`: `getThreadReplies_DeletedProject_NotFound`, `getTaskMessages_DeletedTask_NotFound`, `getAttachment_TaskOfDeletedProject_NotFound`, `getAttachment_NoProject_NotFound`, `sendMessage_DeletedWorkspace_NotFound` (kỳ vọng `verify(chatMessageRepository, never()).save(any())`).
+  - `AiExtractionServiceTest`: `extractActionItemsFromMessage_DeletedProject_NotFound`, `extractSignalsFromMeeting_DeletedProject_NotFound`, `rejectSuggestion_DeletedProject_NotFound`.
+  - `WebSocketAuthInterceptorTest`: `testSubscribe_ThreadOfDeletedProject_NotFound`, `testSubscribe_DeletedTaskTopic_NotFound`.
+  - Đổi stub `projectRepository.findByIdAndDeletedAtIsNull` trong ba file test sang `projectSecurityService.getAccessibleProject`, và `taskRepository.findById` sang `findByIdAndDeletedAtIsNull`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=ChatServiceTest+AiExtractionServiceTest+WebSocketAuthInterceptorTest`. Kỳ vọng: các test mới FAIL.
+- [ ] **Step 3: Cài đặt** theo Interfaces.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS. Kiểm tra tay: `mvn spring-boot:run` (Hibernate kiểm JPQL `findAccessibleById` lúc khởi động), mở chat của một project, xác nhận log không có `LazyInitializationException` khi SUBSCRIBE.
+- [ ] **Step 5: Commit** `git commit -m "fix(chat): chat, AI và WebSocket chặn project/task đã xóa (#31)"`
+
+### Task 4: Meeting và Activity log (#38 phần xóa mềm, #43)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/meeting/service/MeetingServiceImpl.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/activitylog/service/ActivityLogServiceImpl.java` (`getProjectOrThrow` dòng ~123)
+- Modify: `tntask-backend/src/test/java/com/tntask/modules/meeting/service/MeetingServiceTest.java`, `.../modules/activitylog/service/ActivityLogServiceTest.java`
+
+**Interfaces:**
+- Consumes: `ProjectSecurityService.getAccessibleProject(UUID)` (Task 1).
+- `MeetingServiceImpl`: private mới `private Meeting getAccessibleMeeting(UUID meetingId)`: `findById` (rỗng → 404 như cũ), rồi `getAccessibleProject(meeting.getProject().getId())`. Thay `meetingRepository.findById(meetingId)` ở `getMeetingDetail`, `updateMeeting`, `cancelMeeting`, `joinMeeting`, `endMeeting`, `submitTranscript`, `getTranscript`. `createMeeting` và `getProjectMeetings` gọi `getAccessibleProject(projectId)`. Phần tạm khóa / `ARCHIVED` của #38 để Phiên 4.
+- `ActivityLogServiceImpl.getProjectOrThrow` gọi `projectSecurityService.getAccessibleProject(projectId)`.
+
+- [ ] **Step 1: Viết test thất bại:**
+  - `MeetingServiceTest`: `getMeetingDetail_DeletedProject_NotFound`, `joinMeeting_DeletedProject_NotFound` (không lưu participant), `endMeeting_DeletedWorkspace_NotFound`.
+  - `ActivityLogServiceTest`: một test `..._DeletedProject_NotFound` cho hàm public lấy nhật ký project.
+  - Đổi stub `projectRepository.findById` / `findByIdAndDeletedAtIsNull` trong hai file sang `projectSecurityService.getAccessibleProject`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=MeetingServiceTest+ActivityLogServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt** theo Interfaces.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS. Grep `projectRepository.findById\|projectRepository.findByIdAndDeletedAtIsNull` trong `modules/` và `config/`: chỉ còn ở `AdminServiceImpl` và `TaskDeadlineScheduler` (#19, Phiên 3).
+- [ ] **Step 5: Commit** `git commit -m "fix(meeting): meeting và activity log chặn project đã xóa (#38, #43)"`
+
+### Task 5: Đóng phiên 2
+
+- [ ] **Step 1:** Chạy `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công.
+- [ ] **Step 2:** `KNOWN_BUGS.md`: chuyển #3, #10, #31, #43 xuống "Đã sửa" (ngày, nhánh `fix/soft-delete`). #38 sửa một phần: giữ dòng, bỏ phần xóa mềm, chỉ còn phần tạm khóa/`ARCHIVED` (Phiên 4). Cập nhật "Nhóm lỗi cùng gốc".
+- [ ] **Step 3:** Cập nhật `CLAUDE.md` của `project` (`getAccessibleProject`; `Được dùng bởi:` thêm task, sprint, chat, ai, meeting, activitylog, dashboard, config), `workspace` (`requireActiveMember` chặn workspace đã xóa), và `task`, `sprint`, `chat`, `ai`, `meeting`, `activitylog`, `dashboard` (dòng `Phụ thuộc:` đổi sang `ProjectSecurityService.getAccessibleProject`, sửa mô tả tra cứu).
+- [ ] **Step 4:** Đánh dấu ✅ Phiên 2 trong bảng. Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên xóa mềm"`. Hỏi người dùng trước khi merge.

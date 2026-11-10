@@ -26,6 +26,7 @@ import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.workspace.entity.WorkspaceRole;
 import com.tntask.modules.workspace.service.WorkspaceSecurityService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -171,11 +172,13 @@ public class MeetingServiceImpl implements MeetingService {
     public List<MeetingResponse> getWorkspaceMeetings(UUID workspaceId, MeetingStatus status, UUID currentUserId) {
         workspaceSecurityService.requireActiveMember(workspaceId, currentUserId);
 
+        // #35: chỉ trả cuộc họp của project user được truy cập; owner workspace thấy tất cả (BR-ACL-04)
+        boolean isOwner = workspaceSecurityService.getRole(workspaceId, currentUserId) == WorkspaceRole.OWNER;
         List<Meeting> meetings;
         if (status != null) {
-            meetings = meetingRepository.findByWorkspaceIdAndStatusOrderByScheduledTimeDesc(workspaceId, status);
+            meetings = meetingRepository.findAccessibleByWorkspaceIdAndStatus(workspaceId, currentUserId, status, isOwner);
         } else {
-            meetings = meetingRepository.findByWorkspaceIdOrderByScheduledTimeDesc(workspaceId);
+            meetings = meetingRepository.findAccessibleByWorkspaceId(workspaceId, currentUserId, isOwner);
         }
 
         // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1

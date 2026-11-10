@@ -19,13 +19,52 @@ public interface MeetingRepository extends JpaRepository<Meeting, UUID> {
 
     List<Meeting> findByProjectIdAndStatusOrderByScheduledTimeDesc(UUID projectId, MeetingStatus status);
 
-    @Query("SELECT m FROM Meeting m WHERE m.project.workspace.id = :workspaceId ORDER BY m.scheduledTime DESC")
-    List<Meeting> findByWorkspaceIdOrderByScheduledTimeDesc(@Param("workspaceId") UUID workspaceId);
-
-    @Query("SELECT m FROM Meeting m WHERE m.project.workspace.id = :workspaceId AND m.status = :status ORDER BY m.scheduledTime DESC")
-    List<Meeting> findByWorkspaceIdAndStatusOrderByScheduledTimeDesc(
+    /**
+     * #35 / BR-PRJ-05, BR-ACL-04: cuộc họp trong workspace thuộc project chưa xóa mà user được truy cập
+     * (owner workspace thấy mọi project, người khác chỉ thấy project mình là thành viên ACTIVE).
+     */
+    @Query("""
+        SELECT m FROM Meeting m
+        WHERE m.project.workspace.id = :workspaceId
+          AND m.project.deletedAt IS NULL
+          AND (
+              :isWorkspaceOwner = true
+              OR EXISTS (
+                  SELECT 1 FROM ProjectMember pm
+                  WHERE pm.project = m.project
+                    AND pm.user.id = :userId
+                    AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE
+              )
+          )
+        ORDER BY m.scheduledTime DESC
+    """)
+    List<Meeting> findAccessibleByWorkspaceId(
             @Param("workspaceId") UUID workspaceId,
-            @Param("status") MeetingStatus status
+            @Param("userId") UUID userId,
+            @Param("isWorkspaceOwner") boolean isWorkspaceOwner
+    );
+
+    @Query("""
+        SELECT m FROM Meeting m
+        WHERE m.project.workspace.id = :workspaceId
+          AND m.project.deletedAt IS NULL
+          AND m.status = :status
+          AND (
+              :isWorkspaceOwner = true
+              OR EXISTS (
+                  SELECT 1 FROM ProjectMember pm
+                  WHERE pm.project = m.project
+                    AND pm.user.id = :userId
+                    AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE
+              )
+          )
+        ORDER BY m.scheduledTime DESC
+    """)
+    List<Meeting> findAccessibleByWorkspaceIdAndStatus(
+            @Param("workspaceId") UUID workspaceId,
+            @Param("userId") UUID userId,
+            @Param("status") MeetingStatus status,
+            @Param("isWorkspaceOwner") boolean isWorkspaceOwner
     );
 
     @Query("SELECT m FROM Meeting m JOIN m.participants p WHERE p.user.id = :userId AND m.status IN ('SCHEDULED', 'ONGOING') ORDER BY m.scheduledTime ASC")

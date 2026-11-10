@@ -221,7 +221,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-        Project project = message.getProject();
+        Project project = projectSecurityService.getAccessibleProject(message.getProject().getId());
 
 
 
@@ -373,7 +373,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-        projectSecurityService.requireProjectMember(message.getProject(), currentUserId);
+        projectSecurityService.requireProjectMember(projectSecurityService.getAccessibleProject(message.getProject().getId()), currentUserId);
 
 
 
@@ -444,7 +444,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-            project = message.getProject();
+            project = projectSecurityService.getAccessibleProject(message.getProject().getId());
 
 
 
@@ -465,7 +465,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-            project = transcript.getMeeting().getProject();
+            project = projectSecurityService.getAccessibleProject(transcript.getMeeting().getProject().getId());
 
 
 
@@ -627,7 +627,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);
+        projectSecurityService.requireProjectMember(projectSecurityService.getAccessibleProject(meeting.getProject().getId()), currentUserId);
 
 
 
@@ -751,7 +751,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);
+        projectSecurityService.requireProjectMember(projectSecurityService.getAccessibleProject(meeting.getProject().getId()), currentUserId);
 
 
 
@@ -1119,18 +1119,18 @@ public class AiExtractionServiceImpl implements AiExtractionService {
     }
 
     /**
-     * Tìm project nguồn của gợi ý: tin nhắn chat -> project của tin nhắn; biên bản họp -> project của cuộc họp.
+     * Tìm project nguồn của gợi ý: tin nhắn chat -> project của tin nhắn; biên bản họp -> project của cuộc họp. Project hoặc workspace đã xóa -> 404.
      */
     private Project resolveSourceProject(AiSuggestion s) {
         if (s.getChatMessageId() != null) {
-            return chatMessageRepository.findById(s.getChatMessageId())
+            return projectSecurityService.getAccessibleProject(chatMessageRepository.findById(s.getChatMessageId())
                     .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn gốc của gợi ý", HttpStatus.NOT_FOUND))
-                    .getProject();
+                    .getProject().getId());
         }
         if (s.getMeetingTranscriptId() != null) {
-            return meetingTranscriptRepository.findById(s.getMeetingTranscriptId())
+            return projectSecurityService.getAccessibleProject(meetingTranscriptRepository.findById(s.getMeetingTranscriptId())
                     .orElseThrow(() -> new AppException("Không tìm thấy biên bản cuộc họp gốc của gợi ý", HttpStatus.NOT_FOUND))
-                    .getMeeting().getProject();
+                    .getMeeting().getProject().getId());
         }
         throw new AppException("Gợi ý AI không có nguồn hợp lệ", HttpStatus.BAD_REQUEST);
     }

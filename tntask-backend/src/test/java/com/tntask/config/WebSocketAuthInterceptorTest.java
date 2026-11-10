@@ -8,7 +8,8 @@ import com.tntask.modules.auth.entity.SystemRole;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.entity.UserStatus;
 import com.tntask.modules.project.entity.Project;
-import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.chat.entity.ChatMessage;
+import com.tntask.modules.chat.repository.ChatMessageRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.task.entity.Task;
 import com.tntask.modules.task.repository.TaskRepository;
@@ -44,7 +45,7 @@ class WebSocketAuthInterceptorTest {
     private CustomUserDetailsService customUserDetailsService;
 
     @Mock
-    private ProjectRepository projectRepository;
+    private ChatMessageRepository chatMessageRepository;
 
     @Mock
     private ProjectSecurityService projectSecurityService;
@@ -147,7 +148,7 @@ class WebSocketAuthInterceptorTest {
         Project project = Project.builder().name("Test Project").build();
         project.setId(projectId);
 
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         doNothing().when(projectSecurityService).requireProjectMember(project, userId);
 
         Message<?> result = interceptor.preSend(message, messageChannel);
@@ -167,7 +168,7 @@ class WebSocketAuthInterceptorTest {
         Project project = Project.builder().name("Test Project").build();
         project.setId(projectId);
 
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         doThrow(new AppException("Bạn không có quyền truy cập vào Dự án này", HttpStatus.FORBIDDEN))
                 .when(projectSecurityService).requireProjectMember(project, userId);
 
@@ -190,8 +191,8 @@ class WebSocketAuthInterceptorTest {
         Project project = Project.builder().name("Test Project").build();
         project.setId(projectId);
 
-        when(taskRepository.findById(taskId)).thenReturn(Optional.of(task));
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(taskRepository.findByIdAndDeletedAtIsNull(taskId)).thenReturn(Optional.of(task));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         doNothing().when(projectSecurityService).requireProjectMember(project, userId);
 
         Message<?> result = interceptor.preSend(message, messageChannel);
@@ -212,7 +213,7 @@ class WebSocketAuthInterceptorTest {
         UUID projectId = UUID.randomUUID();
         Project project = Project.builder().name("P").build();
         project.setId(projectId);
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         doThrow(new AppException("Bạn không có quyền truy cập vào Dự án này", HttpStatus.FORBIDDEN))
                 .when(projectSecurityService).requireProjectMember(project, userId);
 
@@ -227,7 +228,7 @@ class WebSocketAuthInterceptorTest {
         UUID projectId = UUID.randomUUID();
         Project project = Project.builder().name("P").build();
         project.setId(projectId);
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
 
         assertNotNull(interceptor.preSend(subscribeMessage("/topic/projects/" + projectId + "/tasks"), messageChannel));
         verify(projectSecurityService).requireProjectMember(project, userId);
@@ -259,5 +260,34 @@ class WebSocketAuthInterceptorTest {
     @DisplayName("SUBSCRIBE: Hàng đợi riêng /user/queue/... -> giữ hành vi cũ (cho phép)")
     void testSubscribe_UserQueue_Allowed() {
         assertNotNull(interceptor.preSend(subscribeMessage("/user/queue/errors"), messageChannel));
+    }
+
+    // ===== Phiên 2 (#31): SUBSCRIBE vào topic của project/task đã xóa =====
+
+    @Test
+    void testSubscribe_ThreadOfDeletedProject_NotFound() {
+        UUID projectId = UUID.randomUUID();
+        UUID messageId = UUID.randomUUID();
+        Project project = Project.builder().name("P").build();
+        project.setId(projectId);
+        ChatMessage msg = ChatMessage.builder().id(messageId).project(project).content("x").build();
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(msg));
+        when(projectSecurityService.getAccessibleProject(projectId))
+                .thenThrow(new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", HttpStatus.NOT_FOUND));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> interceptor.preSend(subscribeMessage("/topic/message/" + messageId + "/replies"), messageChannel));
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(projectSecurityService, never()).requireProjectMember(any(), any());
+    }
+
+    @Test
+    void testSubscribe_DeletedTaskTopic_NotFound() {
+        UUID taskId = UUID.randomUUID();
+        when(taskRepository.findByIdAndDeletedAtIsNull(taskId)).thenReturn(Optional.empty());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> interceptor.preSend(subscribeMessage("/topic/task/" + taskId), messageChannel));
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
     }
 }

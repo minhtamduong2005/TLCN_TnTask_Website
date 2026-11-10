@@ -19,7 +19,6 @@ import com.tntask.modules.chat.repository.ChatMentionRepository;
 import com.tntask.modules.chat.repository.ChatMessageRepository;
 import com.tntask.modules.chat.repository.FileAttachmentRepository;
 import com.tntask.modules.project.entity.Project;
-import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.notification.service.NotificationService;
 import com.tntask.modules.task.entity.Task;
@@ -49,7 +48,6 @@ public class ChatServiceImpl implements ChatService {
     private final ChatMessageRepository chatMessageRepository;
     private final ChatMentionRepository chatMentionRepository;
     private final FileAttachmentRepository fileAttachmentRepository;
-    private final ProjectRepository projectRepository;
     private final ProjectSecurityService projectSecurityService;
     private final TaskRepository taskRepository;
     private final UserRepository userRepository;
@@ -64,8 +62,7 @@ public class ChatServiceImpl implements ChatService {
             throw new AppException("ID Dự án là bắt buộc khi gửi tin nhắn", HttpStatus.BAD_REQUEST);
         }
 
-        Project project = projectRepository.findByIdAndDeletedAtIsNull(request.getProjectId())
-                .orElseThrow(() -> new AppException("Không tìm thấy Dự án", HttpStatus.NOT_FOUND));
+        Project project = projectSecurityService.getAccessibleProject(request.getProjectId());
 
         projectSecurityService.requireProjectMember(project, senderId);
 
@@ -74,7 +71,7 @@ public class ChatServiceImpl implements ChatService {
 
         Task task = null;
         if (request.getTaskId() != null) {
-            task = taskRepository.findById(request.getTaskId())
+            task = taskRepository.findByIdAndDeletedAtIsNull(request.getTaskId())
                     .orElseThrow(() -> new AppException("Không tìm thấy Task", HttpStatus.NOT_FOUND));
             if (!task.getProjectId().equals(project.getId())) {
                 throw new AppException("Task không thuộc Dự án này", HttpStatus.BAD_REQUEST);
@@ -177,8 +174,7 @@ public class ChatServiceImpl implements ChatService {
     @Override
     @Transactional(readOnly = true)
     public ChatHistoryResponse getProjectMessages(UUID projectId, UUID currentUserId, Instant before, int size) {
-        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new AppException("Không tìm thấy Dự án", HttpStatus.NOT_FOUND));
+        Project project = projectSecurityService.getAccessibleProject(projectId);
 
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -209,11 +205,10 @@ public class ChatServiceImpl implements ChatService {
     @Override
     @Transactional(readOnly = true)
     public ChatHistoryResponse getTaskMessages(UUID taskId, UUID currentUserId, Instant before, int size) {
-        Task task = taskRepository.findById(taskId)
+        Task task = taskRepository.findByIdAndDeletedAtIsNull(taskId)
                 .orElseThrow(() -> new AppException("Không tìm thấy Task", HttpStatus.NOT_FOUND));
 
-        Project project = projectRepository.findByIdAndDeletedAtIsNull(task.getProjectId())
-                .orElseThrow(() -> new AppException("Không tìm thấy Dự án của Task", HttpStatus.NOT_FOUND));
+        Project project = projectSecurityService.getAccessibleProject(task.getProjectId());
 
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -247,7 +242,8 @@ public class ChatServiceImpl implements ChatService {
         ChatMessage parentMessage = chatMessageRepository.findById(parentMessageId)
                 .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn gốc", HttpStatus.NOT_FOUND));
 
-        projectSecurityService.requireProjectMember(parentMessage.getProject(), currentUserId);
+        Project project = projectSecurityService.getAccessibleProject(parentMessage.getProject().getId());
+        projectSecurityService.requireProjectMember(project, currentUserId);
 
         List<ChatMessage> replies = chatMessageRepository.findByParentMessageIdOrderBySentAtAsc(parentMessageId);
         return replies.stream().map(this::mapToChatMessageResponse).toList();
@@ -256,8 +252,7 @@ public class ChatServiceImpl implements ChatService {
     @Override
     @Transactional(readOnly = true)
     public List<ChatMessageResponse> searchMessages(UUID projectId, UUID currentUserId, String keyword, int limit) {
-        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new AppException("Không tìm thấy Dự án", HttpStatus.NOT_FOUND));
+        Project project = projectSecurityService.getAccessibleProject(projectId);
 
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -281,8 +276,7 @@ public class ChatServiceImpl implements ChatService {
             throw new AppException("Kích thước tệp không được vượt quá 25MB", HttpStatus.BAD_REQUEST);
         }
 
-        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new AppException("Không tìm thấy Dự án", HttpStatus.NOT_FOUND));
+        Project project = projectSecurityService.getAccessibleProject(projectId);
 
         projectSecurityService.requireProjectMember(project, userId);
 
@@ -306,16 +300,19 @@ public class ChatServiceImpl implements ChatService {
         FileAttachment attachment = fileAttachmentRepository.findById(attachmentId)
                 .orElseThrow(() -> new AppException("Không tìm thấy tệp đính kèm", HttpStatus.NOT_FOUND));
 
-        Project project = null;
+        // FR-PRJ-06 / BR-WS-04: luôn xác định được project còn truy cập được, nếu không thì coi như tệp không tồn tại
+        UUID projectId = null;
         if (attachment.getChatMessage() != null) {
-            project = attachment.getChatMessage().getProject();
-        } else if (attachment.getTask() != null) {
-            project = projectRepository.findByIdAndDeletedAtIsNull(attachment.getTask().getProjectId()).orElse(null);
+            projectId = attachment.getChatMessage().getProject().getId();
+        } else if (attachment.getTask() != null && attachment.getTask().getDeletedAt() == null) {
+            projectId = attachment.getTask().getProjectId();
+        }
+        if (projectId == null) {
+            throw new AppException("Không tìm thấy tệp đính kèm", HttpStatus.NOT_FOUND);
         }
 
-        if (project != null) {
-            projectSecurityService.requireProjectMember(project, currentUserId);
-        }
+        Project project = projectSecurityService.getAccessibleProject(projectId);
+        projectSecurityService.requireProjectMember(project, currentUserId);
 
         return attachment;
     }

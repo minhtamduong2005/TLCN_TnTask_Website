@@ -135,7 +135,7 @@ class ActivityLogServiceTest {
     @Test
     @DisplayName("getProjectLogs() - Lấy danh sách nhật ký phân trang thành công")
     void testGetProjectLogs_Success() {
-        when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         doNothing().when(projectSecurityService).requireProjectMember(project, userId);
 
         ActivityLog logItem = ActivityLog.builder()
@@ -171,7 +171,7 @@ class ActivityLogServiceTest {
     @Test
     @DisplayName("getProjectLogs() - Ném lỗi FORBIDDEN nếu không phải thành viên dự án")
     void testGetProjectLogs_NotMember_ThrowsException() {
-        when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         doThrow(new AppException("Bạn không có quyền truy cập dự án này", HttpStatus.FORBIDDEN))
                 .when(projectSecurityService).requireProjectMember(project, userId);
 
@@ -186,7 +186,7 @@ class ActivityLogServiceTest {
     @Test
     @DisplayName("getTaskLogs() - Lấy lịch sử thao tác của riêng một Task")
     void testGetTaskLogs_Success() {
-        when(projectRepository.findById(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         doNothing().when(projectSecurityService).requireProjectMember(project, userId);
 
         UUID taskId = UUID.randomUUID();
@@ -211,5 +211,17 @@ class ActivityLogServiceTest {
         assertThat(response.get(0).getResourceId()).isEqualTo(taskId);
         assertThat(response.get(0).getDescription()).isEqualTo("Cập nhật mô tả công việc");
     }
-}
 
+    @Test
+    @DisplayName("Phiên 2 (#43): getProjectLogs() - project đã xóa trả 404")
+    void getProjectLogs_DeletedProject_NotFound() {
+        when(projectSecurityService.getAccessibleProject(projectId))
+                .thenThrow(new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", HttpStatus.NOT_FOUND));
+
+        assertThatThrownBy(() -> activityLogService.getProjectLogs(
+                projectId, userId, null, null, null, null, null, PageRequest.of(0, 10)
+        )).isInstanceOf(AppException.class)
+                .hasMessageContaining("đã bị xóa");
+        verify(projectSecurityService, never()).requireProjectMember(any(), any());
+    }
+}

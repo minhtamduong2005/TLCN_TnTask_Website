@@ -69,6 +69,8 @@ public class MeetingServiceImpl implements MeetingService {
         Project project = projectSecurityService.getAccessibleProject(projectId);
 
         projectSecurityService.requireProjectMember(project, currentUserId);
+        // #8/#38: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không tạo cuộc họp
+        projectSecurityService.requireWritable(project);
 
         // #37: kiểm tra người được mời trước khi lưu bất cứ thứ gì
         if (request.getInvitedUserIds() != null) {
@@ -234,6 +236,7 @@ public class MeetingServiceImpl implements MeetingService {
         Meeting meeting = getAccessibleMeeting(meetingId);
 
         requireOrganizerOrManager(meeting, currentUserId);
+        projectSecurityService.requireWritable(meeting.getProject());
 
         // #9: Chỉ cho phép cập nhật khi cuộc họp còn ở trạng thái SCHEDULED (chưa bắt đầu)
         if (meeting.getStatus() != MeetingStatus.SCHEDULED) {
@@ -280,6 +283,8 @@ public class MeetingServiceImpl implements MeetingService {
         Meeting meeting = getAccessibleMeeting(meetingId);
 
         requireOrganizerOrManager(meeting, currentUserId);
+        // Hủy/kết thúc vẫn được trên dự án đã lưu trữ để dọn cuộc họp dở dang; chỉ chặn khi tạm đình chỉ
+        projectSecurityService.requireNotSuspended(meeting.getProject());
 
         // State machine guard: chỉ được hủy khi đang SCHEDULED
         if (meeting.getStatus() == MeetingStatus.ENDED) {
@@ -314,6 +319,7 @@ public class MeetingServiceImpl implements MeetingService {
 
         // #37: người đã bị loại khỏi project không vào được cuộc họp đã mời trước đó
         projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);
+        projectSecurityService.requireWritable(meeting.getProject());
 
         // BR-MEET-01: Chỉ thành viên được mời hoặc người tổ chức mới được tham gia cuộc họp
         boolean isOrganizer = meeting.getOrganizer().getId().equals(currentUserId);
@@ -364,6 +370,7 @@ public class MeetingServiceImpl implements MeetingService {
         Meeting meeting = getAccessibleMeeting(meetingId);
 
         requireOrganizerOrManager(meeting, currentUserId);
+        projectSecurityService.requireNotSuspended(meeting.getProject());
 
         // State machine guard: chỉ được kết thúc khi đang SCHEDULED hoặc ONGOING
         if (meeting.getStatus() == MeetingStatus.ENDED) {
@@ -404,6 +411,7 @@ public class MeetingServiceImpl implements MeetingService {
         Meeting meeting = getAccessibleMeeting(meetingId);
 
         requireOrganizerOrManager(meeting, currentUserId);
+        projectSecurityService.requireWritable(meeting.getProject());
 
         // FR-MEET-05: Transcript chỉ được nộp sau khi cuộc họp đã kết thúc
         if (meeting.getStatus() != MeetingStatus.ENDED) {

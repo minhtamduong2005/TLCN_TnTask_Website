@@ -7,7 +7,6 @@ import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectMember;
 import com.tntask.modules.project.entity.ProjectMemberStatus;
 import com.tntask.modules.project.entity.ProjectRole;
-import com.tntask.modules.project.entity.ProjectStatus;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.sprint.dto.CompleteSprintRequest;
@@ -63,7 +62,7 @@ public class SprintService {
     @Transactional
     public SprintDetailResponse createSprint(UUID projectId, UUID currentUserId, CreateSprintRequest request) {
         Project project = getValidProject(projectId);
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
         projectSecurityService.requireProjectManager(project, currentUserId);
 
         validateDates(request.getStartDate(), request.getEndDate());
@@ -130,7 +129,7 @@ public class SprintService {
     @Transactional
     public SprintSummaryResponse updateSprint(UUID sprintId, UUID currentUserId, UpdateSprintRequest request) {
         Sprint sprint = getValidSprint(sprintId);
-        checkProjectActive(sprint.getProject());
+        projectSecurityService.requireWritable(sprint.getProject());
         projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);
 
         if (sprint.getStatus() == SprintStatus.COMPLETED) {
@@ -155,7 +154,7 @@ public class SprintService {
     @Transactional
     public SprintSummaryResponse startSprint(UUID sprintId, UUID currentUserId) {
         Sprint sprint = getValidSprint(sprintId);
-        checkProjectActive(sprint.getProject());
+        projectSecurityService.requireWritable(sprint.getProject());
         projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);
 
         if (sprint.getStatus() != SprintStatus.PLANNED) {
@@ -188,7 +187,7 @@ public class SprintService {
     @Transactional
     public SprintSummaryResponse completeSprint(UUID sprintId, UUID currentUserId, CompleteSprintRequest request) {
         Sprint sprint = getValidSprint(sprintId);
-        checkProjectActive(sprint.getProject());
+        projectSecurityService.requireWritable(sprint.getProject());
         projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);
 
         if (sprint.getStatus() != SprintStatus.ACTIVE) {
@@ -229,7 +228,7 @@ public class SprintService {
     @Transactional
     public void deleteSprint(UUID sprintId, UUID currentUserId) {
         Sprint sprint = getValidSprint(sprintId);
-        checkProjectActive(sprint.getProject());
+        projectSecurityService.requireWritable(sprint.getProject());
         projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);
 
         if (sprint.getStatus() == SprintStatus.ACTIVE) {
@@ -295,7 +294,7 @@ public class SprintService {
     @Transactional
     public void assignTaskToSprint(UUID sprintId, UUID taskId, UUID currentUserId) {
         Sprint sprint = getValidSprint(sprintId);
-        checkProjectActive(sprint.getProject());
+        projectSecurityService.requireWritable(sprint.getProject());
         projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);
 
         Task task = taskRepository.findById(taskId)
@@ -314,7 +313,7 @@ public class SprintService {
     @Transactional
     public void removeTaskFromSprint(UUID sprintId, UUID taskId, UUID currentUserId) {
         Sprint sprint = getValidSprint(sprintId);
-        checkProjectActive(sprint.getProject());
+        projectSecurityService.requireWritable(sprint.getProject());
         projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);
 
         Task task = taskRepository.findById(taskId)
@@ -333,7 +332,7 @@ public class SprintService {
     @Transactional
     public SprintTaskResponse quickCreateTask(UUID projectId, UUID sprintId, UUID currentUserId, QuickCreateTaskRequest request) {
         Project project = getValidProject(projectId);
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
         projectSecurityService.requireProjectMember(project, currentUserId);
 
         if (sprintId != null) {
@@ -426,25 +425,6 @@ public class SprintService {
         return sprint;
     }
 
-    private void checkProjectActive(Project project) {
-        if (project.isSuspended()) {
-            throw new AppException(
-                "Dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
-                (project.getSuspensionReason() != null ? project.getSuspensionReason() : "Vi phạm quy định"),
-                HttpStatus.FORBIDDEN
-            );
-        }
-        if (project.getWorkspace() != null && project.getWorkspace().isSuspended()) {
-            throw new AppException(
-                "Không gian làm việc chứa dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
-                (project.getWorkspace().getSuspensionReason() != null ? project.getWorkspace().getSuspensionReason() : "Vi phạm quy định"),
-                HttpStatus.FORBIDDEN
-            );
-        }
-        if (project.getStatus() == ProjectStatus.ARCHIVED) {
-            throw new AppException("Không thể thao tác trên Dự án đã lưu trữ (Archived)", HttpStatus.BAD_REQUEST);
-        }
-    }
 
     private void validateDates(LocalDate startDate, LocalDate endDate) {
         if (!endDate.isAfter(startDate)) {

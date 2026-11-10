@@ -1669,4 +1669,67 @@ class AiExtractionServiceTest {
         assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
         verify(aiSuggestionRepository, never()).save(any());
     }
+
+    // ===== Phiên 4 (#8): tạm khóa / lưu trữ chặn thao tác ghi =====
+
+    private AppException notWritable() {
+        return new AppException("Dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: x", HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void extractActionItemsFromMessage_NotWritable_Rejected() {
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.extractActionItemsFromMessage(messageId, userId));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(geminiAiClient, never()).generate(any());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void extractSignalsFromMeeting_NotWritable_Rejected() {
+        UUID meetingId = UUID.randomUUID();
+        Meeting meeting = Meeting.builder().project(testProject).organizer(testUser).title("Họp").build();
+        meeting.setId(meetingId);
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> aiExtractionService.extractSignalsFromMeeting(meetingId, userId));
+
+        verify(geminiAiClient, never()).generate(any());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectSuggestion_NotWritable_Rejected() {
+        UUID suggestionId = UUID.randomUUID();
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId).chatMessageId(messageId).title("x").status("PENDING").build();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> aiExtractionService.rejectSuggestion(suggestionId, userId));
+
+        assertEquals("PENDING", suggestion.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void convertSuggestionToTask_NotWritable_Rejected() {
+        UUID suggestionId = UUID.randomUUID();
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId).chatMessageId(messageId).title("x").status("PENDING").build();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> aiExtractionService.convertSuggestionToTask(suggestionId, userId));
+
+        verify(taskService, never()).createTask(any(), any(), any());
+        assertEquals("PENDING", suggestion.getStatus());
+    }
 }

@@ -24,7 +24,8 @@ Only `MeetingService` + `MeetingServiceImpl`. Meeting Intelligence (extract / li
 | update, cancel, end, submit transcript | organizer, project `PROJECT_MANAGER`, or workspace OWNER (`requireOrganizerOrManager`; the organizer counts only while still a project member, #37) |
 | join | project member (`requireProjectMember`, #37), and organizer or anyone with a participant row (BR-MEET-01) |
 
-- Every meeting-id operation goes through `getAccessibleMeeting` (`findById`, then `ProjectSecurityService.getAccessibleProject`), and create / project list call `getAccessibleProject(projectId)`: 404 when the project or its workspace is deleted. Archive and suspension are still not checked.
+- Every meeting-id operation goes through `getAccessibleMeeting` (`findById`, then `ProjectSecurityService.getAccessibleProject`), and create / project list call `getAccessibleProject(projectId)`: 404 when the project or its workspace is deleted.
+- Suspension / archive (#8, #38), checked after the permission check: create, update, join and submit transcript call `ProjectSecurityService.requireWritable` (suspended → 403, `ARCHIVED` → 400). End and cancel call only `requireNotSuspended`, so a meeting left open when the project was archived can still be closed. Reads are not blocked.
 - Invitees (`invitedUserIds` on create/update) must be project members or the workspace OWNER (`requireInviteesInProject`, checked before anything is saved): otherwise 400 "Người được mời phải là thành viên của dự án" (#37). Unknown user ids are still skipped silently. Update can add invitees but not remove them.
 
 ## Side effects
@@ -46,6 +47,6 @@ Only `MeetingService` + `MeetingServiceImpl`. Meeting Intelligence (extract / li
 - The feature does not use i18n: every string is hard-coded Vietnamese.
 - `BentoPulseDashboard` (HomePage) takes `getWorkspaceMeetings(workspaceId)[0]` — the meeting with the latest `scheduledTime` in the whole workspace — and shows its AI suggestions; a 403/empty result is swallowed.
 
-Phụ thuộc: project: `ProjectSecurityService.getAccessibleProject / requireProjectMember / getCurrentUserRole / isWorkspaceOwner`; workspace: `WorkspaceSecurityService.requireActiveMember / getRole`, `WorkspaceRole`; auth: `UserRepository.findById`; notification: `NotificationService.createNotification` (`MEETING_INVITATION`); ai: `AiSuggestionRepository.countByMeetingTranscriptId`; config: `JaaSProperties`; WebSocket `SimpMessagingTemplate`.
+Phụ thuộc: project: `ProjectSecurityService.getAccessibleProject / requireProjectMember / getCurrentUserRole / isWorkspaceOwner / requireWritable / requireNotSuspended`; workspace: `WorkspaceSecurityService.requireActiveMember / getRole`, `WorkspaceRole`; auth: `UserRepository.findById`; notification: `NotificationService.createNotification` (`MEETING_INVITATION`); ai: `AiSuggestionRepository.countByMeetingTranscriptId`; config: `JaaSProperties`; WebSocket `SimpMessagingTemplate`.
 
 Được dùng bởi: ai: `MeetingRepository.findById`, `MeetingTranscriptRepository.findByMeetingId / findById` (`AiExtractionServiceImpl.extractSignalsFromMeeting / getSuggestionsForMeeting / convertSuggestionToTask`); config: `WebSocketAuthInterceptor` (`PROJECT_TOPIC_PATTERN` guards the meetings topic); frontend workspace: `HomePage` → `WorkspaceMeetingHub`, `bento/BentoPulseDashboard` → `meetingApi.getWorkspaceMeetings / getSuggestions / convertSuggestionToTask`, `bento/AiSignalsRadarWidget` (types); frontend project: `ProjectDetailPage` → `ProjectMeetingTab`.

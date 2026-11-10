@@ -16,7 +16,7 @@
 Checks go through `ProjectSecurityService` (see `modules/project/CLAUDE.md`).
 - Project manager (or workspace OWNER): create, update, start, complete, delete, assign a task to a sprint, remove a task from a sprint.
 - Project member: list sprints, sprint detail, progress, Backlog, and quick-create task.
-- Every write first calls `checkProjectActive`, which rejects a suspended project, a suspended workspace and an `ARCHIVED` project (BR-PRJ-04). Reads skip this check.
+- Every write first calls `ProjectSecurityService.requireWritable`, which rejects a suspended project, a suspended workspace and an `ARCHIVED` project (BR-PRJ-04, #8). Reads skip this check.
 - `getValidSprint` loads by id, then calls `ProjectSecurityService.getAccessibleProject(sprint.getProject().getId())`, so every sprint-id endpoint returns 404 when the project or its workspace is deleted.
 
 ## Quick-create task
@@ -38,6 +38,6 @@ Activity log: `SPRINT_CREATED`, `SPRINT_STARTED`, `SPRINT_COMPLETED`, `SPRINT_DE
 - `SprintManagementView` is the `sprints` tab of `ProjectDetailPage`. It loads sprints and the Backlog together, and supports start, delete, quick-create into the Backlog and moving a task into a sprint. `SprintCard` loads its own sprint detail, quick-creates into the sprint and removes tasks. `CompleteSprintModal` lets the user choose a target sprint or the Backlog.
 - `SprintProgressCard` fetches progress once on mount. It does not subscribe to WebSocket updates.
 
-Phụ thuộc: project: `ProjectSecurityService.getAccessibleProject / requireProjectMember / requireProjectManager / getCurrentUserRole / isWorkspaceOwner`, `ProjectMemberRepository` (`resolveActiveProjectUser`); task: `TaskRepository` (bulk moves, `findBySprintId… / findByProjectIdAndSprintIdIsNull…`, `countBySprintId…`, `findById`, `save`), `TaskAssigneeRepository.findByTaskIdWithUser / save`, `TaskAssigneeResponse`; auth: `UserRepository`; activitylog: `ActivityLogService.log`; frontend: `features/task` (`taskApi`, `TaskDetailModal`, types), `features/project` (`projectApi`).
+Phụ thuộc: project: `ProjectSecurityService.getAccessibleProject / requireWritable / requireProjectMember / requireProjectManager / getCurrentUserRole / isWorkspaceOwner`, `ProjectMemberRepository` (`resolveActiveProjectUser`); task: `TaskRepository` (bulk moves, `findBySprintId… / findByProjectIdAndSprintIdIsNull…`, `countBySprintId…`, `findById`, `save`), `TaskAssigneeRepository.findByTaskIdWithUser / save`, `TaskAssigneeResponse`; auth: `UserRepository`; activitylog: `ActivityLogService.log`; frontend: `features/task` (`taskApi`, `TaskDetailModal`, types), `features/project` (`projectApi`).
 
 Được dùng bởi: task: `SprintRepository.findById / findByIdAndProjectId`, `SprintStatus` (`TaskService.createTask / updateTask`); project: `SprintRepository.countByProjectIdAndStatus` (`ProjectService` summary); dashboard: `SprintRepository.countByProjectIdAndStatus / findByIdAndProjectId / findByProjectIdOrderByStartDateAscCreatedAtDesc`, `Sprint`, `SprintStatus`; frontend: `features/project/ProjectDetailPage` (`SprintManagementView`), `features/task` (`KanbanBoardView`, `TaskManagementView`, `WorkspaceQuickCreateTaskModal`: `sprintApi` + types), `features/dashboard/ProjectDashboardView` (`sprintApi`), `features/workspace/bento` (`BentoPulseDashboard`, `SprintPulseWidget`).

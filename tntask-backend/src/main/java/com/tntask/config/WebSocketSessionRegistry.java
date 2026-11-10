@@ -10,21 +10,34 @@ import org.springframework.web.socket.WebSocketSession;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 /**
- * #50: Theo dõi phiên WebSocket và các project mà phiên đó đã SUBSCRIBE, để đóng phiên
+ * #50: Theo dõi phiên WebSocket và các project mà phiên đó đang SUBSCRIBE, để đóng phiên
  * của người bị loại khỏi project/workspace (quyền chỉ được kiểm tra lúc SUBSCRIBE).
+ * #57: subscription lưu theo STOMP subscription id, UNSUBSCRIBE thì gỡ.
  * Trạng thái nằm trong bộ nhớ của một instance.
  */
 @Slf4j
 @Component
 public class WebSocketSessionRegistry {
 
-    /** Subscription của một phiên: chủ phiên và map projectId → workspaceId. */
-    private record SessionSubscriptions(UUID userId, Map<UUID, UUID> projectWorkspaces) {}
+    /** Project mà một subscription đang nghe; workspaceId có thể null khi dữ liệu thiếu. */
+    private record ProjectRef(UUID projectId, UUID workspaceId) {}
+
+    /** Subscription của một phiên: chủ phiên và map subscriptionId → project. */
+    private record SessionSubscriptions(UUID userId, Map<String, ProjectRef> bySubscription) {
+        boolean listensToProject(UUID projectId) {
+            return bySubscription.values().stream().anyMatch(ref -> ref.projectId().equals(projectId));
+        }
+
+        boolean listensToWorkspace(UUID workspaceId) {
+            return bySubscription.values().stream().anyMatch(ref -> Objects.equals(ref.workspaceId(), workspaceId));
+        }
+    }
 
     private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
     private final Map<String, SessionSubscriptions> subscriptions = new ConcurrentHashMap<>();
@@ -34,32 +47,71 @@ public class WebSocketSessionRegistry {
     }
 
     public void unregister(String sessionId) {
-        sessions.remove(sessionId);
+        // Gỡ trong khóa của khóa sessionId để không chen với recordSubscription đang chạy
+        sessions.computeIfPresent(sessionId, (id, s) -> {
+            subscriptions.remove(id);
+            return null;
+        });
         subscriptions.remove(sessionId);
     }
 
-    public void recordSubscription(String sessionId, UUID userId, UUID projectId, UUID workspaceId) {
-        if (sessionId == null || userId == null || projectId == null) {
+    /**
+     * Ghi subscription. Bỏ qua nếu phiên chưa đăng ký hoặc đã đóng (SUBSCRIBE xử lý trễ) để không để lại entry rác.
+     * Subscription id đã có trong phiên thì giữ bản ghi cũ (broker của Spring cũng giữ subscription đầu tiên),
+     * để client không xóa được dấu vết của topic đang nghe bằng cách SUBSCRIBE lại cùng id.
+     *
+     * @return true nếu đã ghi mới; false nếu bỏ qua (phiên không còn, tham số thiếu, hoặc id trùng)
+     */
+    public boolean recordSubscription(String sessionId, String subscriptionId, UUID userId, UUID projectId, UUID workspaceId) {
+        if (sessionId == null || subscriptionId == null || userId == null || projectId == null) {
+            return false;
+        }
+        boolean[] inserted = {false};
+        sessions.computeIfPresent(sessionId, (id, session) -> {
+            // Ghi trong khóa của subscriptions để không chen với removeSubscription đang dọn entry rỗng
+            subscriptions.compute(id, (k, subs) -> {
+                SessionSubscriptions holder = subs != null ? subs : new SessionSubscriptions(userId, new ConcurrentHashMap<>());
+                inserted[0] = holder.bySubscription().putIfAbsent(subscriptionId, new ProjectRef(projectId, workspaceId)) == null;
+                return holder;
+            });
+            return session;
+        });
+        return inserted[0];
+    }
+
+    /** #57: UNSUBSCRIBE (hoặc SUBSCRIBE bị từ chối) thì gỡ subscription đó. */
+    public void removeSubscription(String sessionId, String subscriptionId) {
+        if (sessionId == null || subscriptionId == null) {
             return;
         }
-        SessionSubscriptions subs = subscriptions.computeIfAbsent(sessionId,
-                id -> new SessionSubscriptions(userId, new ConcurrentHashMap<>()));
-        // workspaceId có thể null trong dữ liệu thiếu; ConcurrentHashMap không nhận null nên dùng chính projectId làm giá trị giữ chỗ
-        subs.projectWorkspaces().put(projectId, workspaceId != null ? workspaceId : projectId);
+        subscriptions.computeIfPresent(sessionId, (id, subs) -> {
+            subs.bySubscription().remove(subscriptionId);
+            return subs.bySubscription().isEmpty() ? null : subs;
+        });
     }
 
-    /** Đóng mọi phiên của user đã nghe topic thuộc project này. */
+    /** Đóng mọi phiên của user đang nghe topic thuộc project này. */
     public void closeUserProjectSessions(UUID userId, UUID projectId) {
-        closeAfterCommit(userId, subs -> subs.projectWorkspaces().containsKey(projectId));
+        closeAfterCommit(subs -> subs.userId().equals(userId) && subs.listensToProject(projectId));
     }
 
-    /** Đóng mọi phiên của user đã nghe topic thuộc bất kỳ project nào của workspace này. */
+    /** Đóng mọi phiên của user đang nghe topic thuộc bất kỳ project nào của workspace này. */
     public void closeUserWorkspaceSessions(UUID userId, UUID workspaceId) {
-        closeAfterCommit(userId, subs -> subs.projectWorkspaces().containsValue(workspaceId));
+        closeAfterCommit(subs -> subs.userId().equals(userId) && subs.listensToWorkspace(workspaceId));
     }
 
-    private void closeAfterCommit(UUID userId, Predicate<SessionSubscriptions> matches) {
-        Runnable action = () -> closeMatching(userId, matches);
+    /** #50: Project bị xóa — đóng phiên của mọi user đang nghe topic của project này. */
+    public void closeProjectSessions(UUID projectId) {
+        closeAfterCommit(subs -> subs.listensToProject(projectId));
+    }
+
+    /** #50: Workspace bị xóa — đóng phiên của mọi user đang nghe topic của bất kỳ project nào trong workspace. */
+    public void closeWorkspaceSessions(UUID workspaceId) {
+        closeAfterCommit(subs -> subs.listensToWorkspace(workspaceId));
+    }
+
+    private void closeAfterCommit(Predicate<SessionSubscriptions> matches) {
+        Runnable action = () -> closeMatching(matches);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             // Đóng sau commit: rollback thì không ngắt oan, và client kết nối lại sẽ thấy quyền đã mất
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -73,9 +125,9 @@ public class WebSocketSessionRegistry {
         }
     }
 
-    private void closeMatching(UUID userId, Predicate<SessionSubscriptions> matches) {
+    private void closeMatching(Predicate<SessionSubscriptions> matches) {
         List<String> sessionIds = subscriptions.entrySet().stream()
-                .filter(e -> e.getValue().userId().equals(userId) && matches.test(e.getValue()))
+                .filter(e -> matches.test(e.getValue()))
                 .map(Map.Entry::getKey)
                 .toList();
         for (String sessionId : sessionIds) {
@@ -86,7 +138,7 @@ public class WebSocketSessionRegistry {
             }
             try {
                 session.close(CloseStatus.POLICY_VIOLATION);
-                log.info("[#50] Đã đóng phiên WebSocket {} của user {} do mất quyền", sessionId, userId);
+                log.info("[#50] Đã đóng phiên WebSocket {} do mất quyền", sessionId);
             } catch (IOException | RuntimeException e) {
                 // Không để lỗi đóng socket thoát khỏi afterCommit (giao dịch đã commit, không được trả 500)
                 log.warn("[#50] Không đóng được phiên WebSocket {}: {}", sessionId, e.getMessage());

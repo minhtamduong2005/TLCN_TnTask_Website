@@ -25,6 +25,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -37,6 +38,7 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class WebSocketAuthInterceptor implements ChannelInterceptor {
 
+    private static final String APP_DESTINATION_PREFIX = "/app/";
     private static final Pattern PROJECT_TOPIC_PATTERN = Pattern.compile("^/topic/project/([a-fA-F0-9\\-]+)(/.*)?$");
     private static final Pattern TASK_TOPIC_PATTERN = Pattern.compile("^/topic/task/([a-fA-F0-9\\-]+)(/.*)?$");
     private static final Pattern THREAD_TOPIC_PATTERN = Pattern.compile("^/topic/message/([a-fA-F0-9\\-]+)/replies$");
@@ -62,7 +64,21 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         if (StompCommand.CONNECT.equals(command)) {
             handleConnect(accessor);
         } else if (StompCommand.SUBSCRIBE.equals(command)) {
-            handleSubscribe(accessor);
+            // #57: SUBSCRIBE bị từ chối thì bỏ frame (trả null) thay vì ném lỗi. Ném lỗi khiến Spring gửi frame ERROR
+            // và đóng kết nối, làm tab mất mọi realtime khác (thông báo) và client lặp kết nối lại.
+            if (!handleSubscribe(accessor)) {
+                return null;
+            }
+        } else if (StompCommand.SEND.equals(command)) {
+            // Client chỉ được SEND tới @MessageMapping (/app/**). SEND thẳng vào /topic, /queue, /user sẽ được
+            // broker phát lại cho mọi subscriber mà không qua kiểm tra quyền nào (giả tin chat, giả thông báo).
+            String destination = accessor.getDestination();
+            if (destination == null || !destination.startsWith(APP_DESTINATION_PREFIX)) {
+                log.warn("WebSocket SEND rejected: destination {} không thuộc {}", destination, APP_DESTINATION_PREFIX);
+                return null;
+            }
+        } else if (StompCommand.UNSUBSCRIBE.equals(command)) {
+            webSocketSessionRegistry.removeSubscription(accessor.getSessionId(), accessor.getSubscriptionId());
         }
 
         return message;
@@ -95,10 +111,13 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         log.info("WebSocket user connected: userId={}, email={}", userId, userDetails.getUsername());
     }
 
-    private void handleSubscribe(StompHeaderAccessor accessor) {
+    /**
+     * @return true nếu cho phép SUBSCRIBE, false nếu từ chối (frame bị bỏ).
+     */
+    private boolean handleSubscribe(StompHeaderAccessor accessor) {
         String destination = accessor.getDestination();
         if (destination == null) {
-            return;
+            return true;
         }
 
         UUID currentUserId = extractUserId(accessor);
@@ -106,30 +125,28 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         Matcher projectMatcher = PROJECT_TOPIC_PATTERN.matcher(destination);
         if (projectMatcher.matches()) {
             UUID projectId = UUID.fromString(projectMatcher.group(1));
-            recordSubscription(accessor, currentUserId, validateProjectAccess(projectId, currentUserId));
-            return;
+            return authorizeProjectTopic(accessor, currentUserId, destination,
+                    () -> projectSecurityService.getAccessibleProject(projectId));
         }
 
         Matcher taskMatcher = TASK_TOPIC_PATTERN.matcher(destination);
         if (taskMatcher.matches()) {
             UUID taskId = UUID.fromString(taskMatcher.group(1));
-            recordSubscription(accessor, currentUserId, validateTaskAccess(taskId, currentUserId));
-            return;
+            return authorizeProjectTopic(accessor, currentUserId, destination, () -> resolveTaskProject(taskId));
         }
 
         Matcher threadMatcher = THREAD_TOPIC_PATTERN.matcher(destination);
         if (threadMatcher.matches()) {
             UUID messageId = UUID.fromString(threadMatcher.group(1));
-            recordSubscription(accessor, currentUserId, validateThreadAccess(messageId, currentUserId));
-            return;
+            return authorizeProjectTopic(accessor, currentUserId, destination, () -> resolveThreadProject(messageId));
         }
 
         // Topic Kanban /topic/projects/{id}/tasks (số nhiều) — BR-PRJ-05 (#16)
         Matcher projectTasksMatcher = PROJECT_TASKS_TOPIC_PATTERN.matcher(destination);
         if (projectTasksMatcher.matches()) {
             UUID projectId = UUID.fromString(projectTasksMatcher.group(1));
-            recordSubscription(accessor, currentUserId, validateProjectAccess(projectId, currentUserId));
-            return;
+            return authorizeProjectTopic(accessor, currentUserId, destination,
+                    () -> projectSecurityService.getAccessibleProject(projectId));
         }
 
         // Thông báo cá nhân: chỉ được nghe topic của chính mình (#16)
@@ -137,51 +154,56 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         if (notificationMatcher.matches()) {
             UUID topicUserId = UUID.fromString(notificationMatcher.group(1));
             if (!topicUserId.equals(currentUserId)) {
-                throw new AppException("Không được nghe thông báo của người khác", HttpStatus.FORBIDDEN);
+                log.warn("WebSocket SUBSCRIBE rejected: user {} nghe thông báo của người khác {}", currentUserId, destination);
+                return false;
             }
-            return;
+            return true;
         }
 
         // Mặc định từ chối mọi /topic/** không khớp pattern nào, để topic thêm sau không bị lộ
         if (destination.startsWith("/topic/")) {
             log.warn("WebSocket SUBSCRIBE rejected: unknown topic {}", destination);
-            throw new AppException("Topic không được phép", HttpStatus.FORBIDDEN);
+            return false;
         }
+        return true;
     }
 
     /**
-     * #50: Ghi lại (phiên, project) để đóng phiên khi user bị loại khỏi project/workspace.
+     * #50/#57: (1) tra project, (2) ghi subscription, (3) kiểm tra thành viên; lỗi thì gỡ subscription.
+     * Ghi trước khi kiểm quyền: lệnh đóng phiên chạy sau commit nên hoặc thấy subscription này,
+     * hoặc bước (3) đã thấy dữ liệu loại thành viên đã commit.
      */
-    private void recordSubscription(StompHeaderAccessor accessor, UUID userId, Project project) {
-        UUID workspaceId = project.getWorkspace() != null ? project.getWorkspace().getId() : null;
-        webSocketSessionRegistry.recordSubscription(accessor.getSessionId(), userId, project.getId(), workspaceId);
+    private boolean authorizeProjectTopic(StompHeaderAccessor accessor, UUID userId, String destination,
+                                          Supplier<Project> projectResolver) {
+        String sessionId = accessor.getSessionId();
+        String subscriptionId = accessor.getSubscriptionId();
+        boolean recorded = false;
+        try {
+            Project project = projectResolver.get();
+            UUID workspaceId = project.getWorkspace() != null ? project.getWorkspace().getId() : null;
+            // Chỉ gỡ khi chính lần này đã ghi: id trùng thì bản ghi cũ (topic đang nghe thật) phải được giữ
+            recorded = webSocketSessionRegistry.recordSubscription(sessionId, subscriptionId, userId, project.getId(), workspaceId);
+            projectSecurityService.requireProjectMember(project, userId);
+            return true;
+        } catch (AppException e) {
+            if (recorded) {
+                webSocketSessionRegistry.removeSubscription(sessionId, subscriptionId);
+            }
+            log.warn("WebSocket SUBSCRIBE rejected: user {} topic {}: {}", userId, destination, e.getMessage());
+            return false;
+        }
     }
 
-    private Project validateProjectAccess(UUID projectId, UUID userId) {
-        Project project = projectSecurityService.getAccessibleProject(projectId);
-
-        projectSecurityService.requireProjectMember(project, userId);
-        return project;
-    }
-
-    private Project validateThreadAccess(UUID messageId, UUID userId) {
+    private Project resolveThreadProject(UUID messageId) {
         ChatMessage message = chatMessageRepository.findById(messageId)
                 .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn", HttpStatus.NOT_FOUND));
-
-        Project project = projectSecurityService.getAccessibleProject(message.getProject().getId());
-
-        projectSecurityService.requireProjectMember(project, userId);
-        return project;
+        return projectSecurityService.getAccessibleProject(message.getProject().getId());
     }
 
-    private Project validateTaskAccess(UUID taskId, UUID userId) {
+    private Project resolveTaskProject(UUID taskId) {
         Task task = taskRepository.findByIdAndDeletedAtIsNull(taskId)
                 .orElseThrow(() -> new AppException("Không tìm thấy Task", HttpStatus.NOT_FOUND));
-
-        Project project = projectSecurityService.getAccessibleProject(task.getProjectId());
-
-        projectSecurityService.requireProjectMember(project, userId);
-        return project;
+        return projectSecurityService.getAccessibleProject(task.getProjectId());
     }
 
     private UUID extractUserId(StompHeaderAccessor accessor) {

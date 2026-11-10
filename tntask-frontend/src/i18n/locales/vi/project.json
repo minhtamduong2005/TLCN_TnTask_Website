@@ -90,5 +90,9 @@
   "blockedBadge": "nghẽn",
   "memberCount": "{{count}} thành viên",
   "loadingWorkspaceMembers": "Đang tải danh sách thành viên Không gian làm việc...",
-  "checkSearchOrFilter": "Vui lòng kiểm tra lại từ khóa tìm kiếm hoặc đổi bộ lọc trạng thái."
+  "checkSearchOrFilter": "Vui lòng kiểm tra lại từ khóa tìm kiếm hoặc đổi bộ lọc trạng thái.",
+  "suspension": {
+    "banner": "Dự án đang bị Quản trị viên hệ thống tạm đình chỉ. Bạn chỉ có thể xem dữ liệu.",
+    "reason": "Lý do: {{reason}}"
+  }
 }

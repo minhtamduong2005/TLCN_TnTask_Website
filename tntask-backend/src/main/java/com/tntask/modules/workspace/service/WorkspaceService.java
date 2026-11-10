@@ -1,6 +1,8 @@
 package com.tntask.modules.workspace.service;
 
+import com.tntask.config.WebSocketSessionRegistry;
 import com.tntask.common.exception.AppException;
+import org.springframework.http.HttpStatus;
 import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
@@ -30,6 +32,7 @@ public class WorkspaceService {
     private final WorkspaceMemberRepository workspaceMemberRepository;
     private final UserRepository userRepository;
     private final WorkspaceSecurityService workspaceSecurityService;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
 
     /**
      * FR-WS-01: Tạo Workspace mới (Người tạo tự động là OWNER).
@@ -161,7 +164,18 @@ public class WorkspaceService {
         Workspace workspace = workspaceRepository.findByIdAndDeletedAtIsNull(workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy không gian làm việc"));
 
+        // #8: workspace bị tạm đình chỉ là chỉ đọc; xóa nó sẽ xóa luôn các dự án mà deleteProject đang chặn
+        if (workspace.isSuspended()) {
+            throw new AppException(
+                    "Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: " +
+                    (workspace.getSuspensionReason() != null ? workspace.getSuspensionReason() : "Vi phạm quy định"),
+                    HttpStatus.FORBIDDEN
+            );
+        }
+
         workspace.setDeletedAt(Instant.now());
         workspaceRepository.save(workspace);
+        // #50: phiên đang nghe topic của các project trong workspace bị đóng sau commit; SUBSCRIBE lại sẽ bị từ chối
+        webSocketSessionRegistry.closeWorkspaceSessions(workspaceId);
     }
 }

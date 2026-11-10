@@ -7,7 +7,6 @@ import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectMember;
 import com.tntask.modules.project.entity.ProjectMemberStatus;
 import com.tntask.modules.project.entity.ProjectRole;
-import com.tntask.modules.project.entity.ProjectStatus;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.sprint.entity.Sprint;
@@ -88,7 +87,7 @@ public class TaskService {
     @Transactional
     public TaskDetailResponse createTask(UUID projectId, UUID currentUserId, CreateTaskRequest request) {
         Project project = getValidProject(projectId);
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
         projectSecurityService.requireProjectMember(project, currentUserId);
 
         UUID sprintId = null;
@@ -274,7 +273,7 @@ public class TaskService {
     public TaskDetailResponse updateTask(UUID taskId, UUID currentUserId, UpdateTaskRequest request) {
         Task task = getValidTask(taskId);
         Project project = getValidProject(task.getProjectId());
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
         // #17: dòng assignee còn sót (task DONE) không mở quyền cho người đã bị loại khỏi project
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -353,7 +352,7 @@ public class TaskService {
     public TaskDetailResponse updateTaskStatus(UUID taskId, UUID currentUserId, UpdateTaskStatusRequest request) {
         Task task = getValidTask(taskId);
         Project project = getValidProject(task.getProjectId());
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
         // #17: dòng assignee còn sót (task DONE) không mở quyền cho người đã bị loại khỏi project
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -445,7 +444,7 @@ public class TaskService {
     public TaskDetailResponse updateTaskAssignees(UUID taskId, UUID currentUserId, AssignTaskRequest request) {
         Task task = getValidTask(taskId);
         Project project = getValidProject(task.getProjectId());
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
 
         // BR-TASK-02: Chỉ PM có quyền gán/thay đổi Assignee
         projectSecurityService.requireProjectManager(project, currentUserId);
@@ -527,7 +526,7 @@ public class TaskService {
     public void deleteTask(UUID taskId, UUID currentUserId) {
         Task task = getValidTask(taskId);
         Project project = getValidProject(task.getProjectId());
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
 
         // Chỉ PM hoặc Workspace Owner được xóa Task
         projectSecurityService.requireProjectManager(project, currentUserId);
@@ -580,7 +579,7 @@ public class TaskService {
         }
 
         Project project = getValidProject(task.getProjectId());
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
 
         // BR-TASK-02: Chỉ PM có quyền thiết lập Dependency
         projectSecurityService.requireProjectManager(project, currentUserId);
@@ -607,7 +606,7 @@ public class TaskService {
     public void removeDependency(UUID taskId, UUID dependsOnTaskId, UUID currentUserId) {
         Task task = getValidTask(taskId);
         Project project = getValidProject(task.getProjectId());
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
 
         projectSecurityService.requireProjectManager(project, currentUserId);
 
@@ -625,7 +624,7 @@ public class TaskService {
     public SubtaskResponse createSubtask(UUID taskId, UUID currentUserId, CreateSubtaskRequest request) {
         Task task = getValidTask(taskId);
         Project project = getValidProject(task.getProjectId());
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
         // #17: dòng assignee còn sót (task DONE) không mở quyền cho người đã bị loại khỏi project
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -684,7 +683,7 @@ public class TaskService {
 
         Task task = subtask.getTask();
         Project project = getValidProject(task.getProjectId());
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
         // #17: dòng assignee còn sót (task DONE) không mở quyền cho người đã bị loại khỏi project
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -741,7 +740,7 @@ public class TaskService {
 
         Task task = subtask.getTask();
         Project project = getValidProject(task.getProjectId());
-        checkProjectActive(project);
+        projectSecurityService.requireWritable(project);
         // #17: dòng assignee còn sót (task DONE) không mở quyền cho người đã bị loại khỏi project
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -805,25 +804,6 @@ public class TaskService {
         return projectSecurityService.getAccessibleProject(projectId);
     }
 
-    private void checkProjectActive(Project project) {
-        if (project.isSuspended()) {
-            throw new AppException(
-                "Dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
-                (project.getSuspensionReason() != null ? project.getSuspensionReason() : "Vi phạm quy định"),
-                HttpStatus.FORBIDDEN
-            );
-        }
-        if (project.getWorkspace() != null && project.getWorkspace().isSuspended()) {
-            throw new AppException(
-                "Không gian làm việc chứa dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
-                (project.getWorkspace().getSuspensionReason() != null ? project.getWorkspace().getSuspensionReason() : "Vi phạm quy định"),
-                HttpStatus.FORBIDDEN
-            );
-        }
-        if (project.getStatus() == ProjectStatus.ARCHIVED) {
-            throw new AppException("Không thể thao tác trên Dự án đã lưu trữ (Archived)", HttpStatus.BAD_REQUEST);
-        }
-    }
 
     private boolean isProjectManagerOrOwner(Project project, UUID userId) {
         ProjectRole role = projectSecurityService.getCurrentUserRole(project, userId);

@@ -47,6 +47,9 @@ class WorkspaceServiceTest {
     @Mock
     private WorkspaceSecurityService workspaceSecurityService;
 
+    @Mock
+    private com.tntask.config.WebSocketSessionRegistry webSocketSessionRegistry;
+
     @InjectMocks
     private WorkspaceService workspaceService;
 
@@ -176,5 +179,43 @@ class WorkspaceServiceTest {
 
         assertThrows(AppException.class, () -> workspaceService.deleteWorkspace(sampleWorkspaceId, sampleUserId));
         verify(workspaceRepository, never()).save(any(Workspace.class));
+    }
+
+    // ===== Phiên 4 (#50): xóa workspace thì đóng phiên WebSocket đang nghe =====
+
+    @Test
+    void deleteWorkspace_ClosesWorkspaceSessions() {
+        when(workspaceSecurityService.requireOwner(sampleWorkspaceId, sampleUserId)).thenReturn(sampleOwnerMember);
+        when(workspaceRepository.findByIdAndDeletedAtIsNull(sampleWorkspaceId)).thenReturn(Optional.of(sampleWorkspace));
+
+        workspaceService.deleteWorkspace(sampleWorkspaceId, sampleUserId);
+
+        verify(webSocketSessionRegistry).closeWorkspaceSessions(sampleWorkspaceId);
+    }
+
+    @Test
+    void deleteWorkspace_NotOwner_DoesNotCloseSessions() {
+        doThrow(new AppException("Chỉ Chủ sở hữu (Owner) mới có quyền thực hiện thao tác này", HttpStatus.FORBIDDEN))
+                .when(workspaceSecurityService).requireOwner(sampleWorkspaceId, sampleUserId);
+
+        assertThrows(AppException.class, () -> workspaceService.deleteWorkspace(sampleWorkspaceId, sampleUserId));
+
+        verify(webSocketSessionRegistry, never()).closeWorkspaceSessions(any());
+    }
+
+    // ===== Review Phiên 4 (#8): workspace bị tạm đình chỉ không xóa được =====
+
+    @Test
+    void deleteWorkspace_Suspended_Forbidden() {
+        sampleWorkspace.setSuspendedAt(java.time.Instant.now());
+        when(workspaceSecurityService.requireOwner(sampleWorkspaceId, sampleUserId)).thenReturn(sampleOwnerMember);
+        when(workspaceRepository.findByIdAndDeletedAtIsNull(sampleWorkspaceId)).thenReturn(Optional.of(sampleWorkspace));
+
+        AppException ex = assertThrows(AppException.class, () -> workspaceService.deleteWorkspace(sampleWorkspaceId, sampleUserId));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertNull(sampleWorkspace.getDeletedAt());
+        verify(workspaceRepository, never()).save(any(Workspace.class));
+        verify(webSocketSessionRegistry, never()).closeWorkspaceSessions(any());
     }
 }

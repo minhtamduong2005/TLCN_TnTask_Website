@@ -392,4 +392,80 @@ class MeetingServiceTest {
         assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatus());
         verify(meetingRepository, never()).save(any());
     }
+
+    // ===== Phiên 4 (#8, #38): tạm khóa / lưu trữ =====
+
+    private AppException notWritable() {
+        return new AppException("Dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: x", org.springframework.http.HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void createMeeting_NotWritable_Rejected() {
+        CreateMeetingRequest request = CreateMeetingRequest.builder()
+                .title("Họp").scheduledTime(Instant.now().plusSeconds(1800)).build();
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> meetingService.createMeeting(testProject.getId(), request, testUser.getId()));
+
+        verify(meetingRepository, never()).save(any());
+        verify(meetingParticipantRepository, never()).save(any());
+    }
+
+    @Test
+    void joinMeeting_NotWritable_Rejected() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> meetingService.joinMeeting(testMeeting.getId(), testUser.getId()));
+
+        verify(meetingParticipantRepository, never()).save(any());
+        verify(meetingRepository, never()).save(any());
+        assertEquals(MeetingStatus.SCHEDULED, testMeeting.getStatus());
+    }
+
+    @Test
+    void submitTranscript_NotWritable_Rejected() {
+        testMeeting.setStatus(MeetingStatus.ENDED);
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> meetingService.submitTranscript(testMeeting.getId(),
+                SubmitTranscriptRequest.builder().content("[00:01] PM: chào").build(), testUser.getId()));
+
+        verify(meetingTranscriptRepository, never()).save(any());
+    }
+
+    @Test
+    void endMeeting_ArchivedProject_Allowed() {
+        testProject.setStatus(ProjectStatus.ARCHIVED);
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MeetingResponse response = meetingService.endMeeting(testMeeting.getId(), testUser.getId());
+
+        assertEquals("ENDED", response.getStatus());
+        verify(projectSecurityService).requireNotSuspended(testProject);
+        verify(projectSecurityService, never()).requireWritable(any());
+    }
+
+    @Test
+    void endMeeting_Suspended_Forbidden() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        doThrow(notWritable()).when(projectSecurityService).requireNotSuspended(testProject);
+
+        assertThrows(AppException.class, () -> meetingService.endMeeting(testMeeting.getId(), testUser.getId()));
+
+        verify(meetingRepository, never()).save(any());
+        assertEquals(MeetingStatus.SCHEDULED, testMeeting.getStatus());
+    }
+
+    @Test
+    void cancelMeeting_Suspended_Forbidden() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        doThrow(notWritable()).when(projectSecurityService).requireNotSuspended(testProject);
+
+        assertThrows(AppException.class, () -> meetingService.cancelMeeting(testMeeting.getId(), testUser.getId()));
+
+        verify(meetingRepository, never()).save(any());
+    }
 }

@@ -5,6 +5,8 @@ import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectMember;
 import com.tntask.modules.project.entity.ProjectMemberStatus;
 import com.tntask.modules.project.entity.ProjectRole;
+import com.tntask.modules.project.entity.ProjectStatus;
+import com.tntask.modules.workspace.entity.Workspace;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.workspace.entity.WorkspaceRole;
@@ -23,6 +25,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ProjectSecurityService {
 
+    private static final String DEFAULT_SUSPENSION_REASON = "Vi phạm quy định";
+
     private final ProjectMemberRepository projectMemberRepository;
     private final WorkspaceSecurityService workspaceSecurityService;
     private final ProjectRepository projectRepository;
@@ -35,6 +39,45 @@ public class ProjectSecurityService {
     public Project getAccessibleProject(UUID projectId) {
         return projectRepository.findAccessibleById(projectId)
                 .orElseThrow(() -> new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", HttpStatus.NOT_FOUND));
+    }
+
+    /**
+     * #8: Chặn thao tác ghi khi Workspace bị Quản trị viên hệ thống tạm đình chỉ.
+     */
+    public void requireWorkspaceNotSuspended(Workspace workspace) {
+        if (workspace != null && workspace.isSuspended()) {
+            throw new AppException(
+                    "Không gian làm việc chứa dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
+                    (workspace.getSuspensionReason() != null ? workspace.getSuspensionReason() : DEFAULT_SUSPENSION_REASON),
+                    HttpStatus.FORBIDDEN
+            );
+        }
+    }
+
+    /**
+     * #8: Chặn thao tác ghi khi Project hoặc Workspace chứa nó bị tạm đình chỉ.
+     * Dùng cho thao tác vẫn được phép trên dự án đã lưu trữ (khôi phục, xóa, kết thúc họp...).
+     */
+    public void requireNotSuspended(Project project) {
+        if (project.isSuspended()) {
+            throw new AppException(
+                    "Dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
+                    (project.getSuspensionReason() != null ? project.getSuspensionReason() : DEFAULT_SUSPENSION_REASON),
+                    HttpStatus.FORBIDDEN
+            );
+        }
+        requireWorkspaceNotSuspended(project.getWorkspace());
+    }
+
+    /**
+     * #8 / BR-PRJ-04: Mọi thao tác ghi trên Project — chặn khi bị tạm đình chỉ hoặc đã lưu trữ (Archived).
+     * Tạm đình chỉ = chỉ đọc: thao tác đọc không gọi hàm này.
+     */
+    public void requireWritable(Project project) {
+        requireNotSuspended(project);
+        if (project.getStatus() == ProjectStatus.ARCHIVED) {
+            throw new AppException("Không thể thao tác trên Dự án đã lưu trữ (Archived)", HttpStatus.BAD_REQUEST);
+        }
     }
 
     /**

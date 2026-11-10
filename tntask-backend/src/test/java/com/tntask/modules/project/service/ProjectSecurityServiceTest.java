@@ -2,6 +2,8 @@ package com.tntask.modules.project.service;
 
 import com.tntask.common.exception.AppException;
 import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.entity.ProjectStatus;
+import com.tntask.modules.workspace.entity.Workspace;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.workspace.service.WorkspaceSecurityService;
@@ -12,6 +14,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -61,5 +64,67 @@ class ProjectSecurityServiceTest {
 
         verify(projectRepository).findAccessibleById(id);
         verify(projectRepository, never()).findByIdAndDeletedAtIsNull(any());
+    }
+
+    // ===== #8: requireWritable / requireNotSuspended =====
+
+    private Project project(ProjectStatus status, Instant projectSuspendedAt, String projectReason,
+                            Instant wsSuspendedAt, String wsReason) {
+        Workspace ws = Workspace.builder().name("W").suspendedAt(wsSuspendedAt).suspensionReason(wsReason).build();
+        return Project.builder().name("P").workspace(ws).status(status)
+                .suspendedAt(projectSuspendedAt).suspensionReason(projectReason).build();
+    }
+
+    @Test
+    void requireWritable_SuspendedProject_Forbidden() {
+        Project p = project(ProjectStatus.ACTIVE, Instant.now(), "Spam", null, null);
+
+        AppException ex = assertThrows(AppException.class, () -> projectSecurityService.requireWritable(p));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertTrue(ex.getMessage().contains("Spam"));
+    }
+
+    @Test
+    void requireWritable_SuspendedWorkspace_Forbidden() {
+        Project p = project(ProjectStatus.ACTIVE, null, null, Instant.now(), "Nợ phí");
+
+        AppException ex = assertThrows(AppException.class, () -> projectSecurityService.requireWritable(p));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertTrue(ex.getMessage().startsWith("Không gian làm việc"));
+        assertTrue(ex.getMessage().contains("Nợ phí"));
+    }
+
+    @Test
+    void requireWritable_Archived_BadRequest() {
+        Project p = project(ProjectStatus.ARCHIVED, null, null, null, null);
+
+        AppException ex = assertThrows(AppException.class, () -> projectSecurityService.requireWritable(p));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+    }
+
+    @Test
+    void requireWritable_Active_Passes() {
+        assertDoesNotThrow(() -> projectSecurityService.requireWritable(project(ProjectStatus.ACTIVE, null, null, null, null)));
+    }
+
+    @Test
+    void requireNotSuspended_Archived_Passes() {
+        assertDoesNotThrow(() -> projectSecurityService.requireNotSuspended(project(ProjectStatus.ARCHIVED, null, null, null, null)));
+    }
+
+    @Test
+    void requireNotSuspended_NullReason_UsesDefault() {
+        Project p = project(ProjectStatus.ACTIVE, Instant.now(), null, null, null);
+
+        AppException ex = assertThrows(AppException.class, () -> projectSecurityService.requireNotSuspended(p));
+        assertTrue(ex.getMessage().endsWith("Vi phạm quy định"));
+    }
+
+    @Test
+    void requireWorkspaceNotSuspended_Suspended_Forbidden() {
+        Workspace ws = Workspace.builder().name("W").suspendedAt(Instant.now()).build();
+
+        AppException ex = assertThrows(AppException.class, () -> projectSecurityService.requireWorkspaceNotSuspended(ws));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
     }
 }

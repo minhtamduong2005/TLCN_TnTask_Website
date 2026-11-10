@@ -28,9 +28,9 @@ class WebSocketSessionRegistryTest {
         s1 = session("s1");
         s2 = session("s2");
         s3 = session("s3");
-        registry.recordSubscription("s1", userA, projectP, workspaceW);
-        registry.recordSubscription("s2", userA, projectQ, workspaceW);
-        registry.recordSubscription("s3", userB, projectP, workspaceW);
+        registry.recordSubscription("s1", "sub-0", userA, projectP, workspaceW);
+        registry.recordSubscription("s2", "sub-0", userA, projectQ, workspaceW);
+        registry.recordSubscription("s3", "sub-0", userB, projectP, workspaceW);
     }
 
     private WebSocketSession session(String id) {
@@ -88,5 +88,107 @@ class WebSocketSessionRegistryTest {
         registry.closeUserProjectSessions(userA, projectP);
 
         verify(s1, never()).close(any());
+    }
+
+    // ===== Phiên 4 (#57): theo dõi UNSUBSCRIBE, bỏ entry rác =====
+
+    @Test
+    void removeSubscription_ThenClose_DoesNotCloseSession() throws Exception {
+        registry.removeSubscription("s1", "sub-0");
+
+        registry.closeUserProjectSessions(userA, projectP);
+
+        verify(s1, never()).close(any());
+    }
+
+    @Test
+    void removeSubscription_OtherSubStillMatches_Closes() throws Exception {
+        registry.recordSubscription("s1", "sub-1", userA, projectP, workspaceW);
+        registry.removeSubscription("s1", "sub-0");
+
+        registry.closeUserProjectSessions(userA, projectP);
+
+        verify(s1).close(CloseStatus.POLICY_VIOLATION);
+    }
+
+    @Test
+    void recordSubscription_UnknownSession_Ignored() throws Exception {
+        registry.unregister("s1");
+        // SUBSCRIBE xử lý trễ sau khi phiên đã đóng
+        registry.recordSubscription("s1", "sub-1", userA, projectP, workspaceW);
+        registry.recordSubscription("ghost", "sub-0", userA, projectP, workspaceW);
+
+        WebSocketSession again = session("s1");
+        registry.closeUserProjectSessions(userA, projectP);
+
+        verify(again, never()).close(any());
+        verify(s1, never()).close(any());
+    }
+
+    @Test
+    void closeUserWorkspaceSessions_NullWorkspaceId_NotMatched() throws Exception {
+        WebSocketSession s4 = session("s4");
+        registry.recordSubscription("s4", "sub-0", userA, UUID.randomUUID(), null);
+
+        registry.closeUserWorkspaceSessions(userA, workspaceW);
+
+        verify(s4, never()).close(any());
+    }
+
+    // ===== Phiên 4 (#50): xóa project/workspace đóng phiên của mọi user =====
+
+    @Test
+    void closeProjectSessions_ClosesAllUsersOfProject() throws Exception {
+        registry.closeProjectSessions(projectP);
+
+        verify(s1).close(CloseStatus.POLICY_VIOLATION);
+        verify(s3).close(CloseStatus.POLICY_VIOLATION);
+        verify(s2, never()).close(any());
+    }
+
+    @Test
+    void closeWorkspaceSessions_ClosesAllUsersOfWorkspace() throws Exception {
+        WebSocketSession s4 = session("s4");
+        registry.recordSubscription("s4", "sub-0", userB, UUID.randomUUID(), UUID.randomUUID());
+
+        registry.closeWorkspaceSessions(workspaceW);
+
+        verify(s1).close(CloseStatus.POLICY_VIOLATION);
+        verify(s2).close(CloseStatus.POLICY_VIOLATION);
+        verify(s3).close(CloseStatus.POLICY_VIOLATION);
+        verify(s4, never()).close(any());
+    }
+
+    @Test
+    void closeProjectSessions_InsideTransaction_DefersUntilAfterCommit() throws Exception {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            registry.closeProjectSessions(projectP);
+            verify(s1, never()).close(any());
+            verify(s3, never()).close(any());
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+            verify(s1).close(CloseStatus.POLICY_VIOLATION);
+            verify(s3).close(CloseStatus.POLICY_VIOLATION);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    // ===== Review Phiên 4: subscription id trùng không ghi đè =====
+
+    @Test
+    void recordSubscription_DuplicateId_KeepsFirstAndReturnsFalse() throws Exception {
+        boolean inserted = registry.recordSubscription("s1", "sub-0", userA, projectQ, workspaceW);
+
+        org.junit.jupiter.api.Assertions.assertFalse(inserted);
+        registry.closeUserProjectSessions(userA, projectP);
+        verify(s1).close(CloseStatus.POLICY_VIOLATION);
+    }
+
+    @Test
+    void recordSubscription_NewId_ReturnsTrue() {
+        org.junit.jupiter.api.Assertions.assertTrue(
+                registry.recordSubscription("s1", "sub-1", userA, projectQ, workspaceW));
     }
 }

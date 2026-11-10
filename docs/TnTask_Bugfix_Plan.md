@@ -47,12 +47,12 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 1. Bảo mật | `fix/security` | #1, #4, #16, #25, #26, #35, #49 | Lỗi mức Cao, mỗi lỗi sửa gọn trong một chỗ. **Đã có chi tiết ở dưới.** | — | ✅ 2026-11-10 |
 | 2. Xóa mềm | `fix/soft-delete` | #3, #10, #31, #38, #43 | Thêm `ProjectSecurityService.getAccessibleProject(UUID projectId)` để tra project, chặn khi project **hoặc workspace** đã xóa. Mọi đường tra project từ id con (sprint, task, message, attachment, meeting, activity log, SUBSCRIBE WebSocket) đều đi qua hàm này. `getWorkspaceProjects` chặn workspace đã xóa. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-10 |
 | 3. Loại thành viên | `fix/membership` | #2, #17, #19, #37, #50, #52 | (a) Loại hoặc rời workspace thì đặt mọi `project_member` của workspace đó thành `REMOVED`; nhận lời mời lại thì không khôi phục các dòng này. (b) Quyền assignee/participant/organizer kiểm tra thêm còn là thành viên ACTIVE. (c) #50: lưu subscription theo `(sessionId, projectId)` và đóng phiên WebSocket của user khi họ bị loại. (d) `changeMemberRole` chỉ áp dụng cho dòng `ACTIVE`. | 2 | ✅ 2026-11-10 |
-| 4. Tạm khóa và lưu trữ | `fix/suspension` | #8, #50 (phần còn lại), #57 | Chuyển `checkProjectActive` của Task/Sprint thành `ProjectSecurityService.requireWritable(Project)`, rồi gọi ở mọi thao tác ghi của Project, Chat, AI extract và Meeting. #50: xóa/tạm khóa project thì đóng phiên WebSocket đang nghe project đó (thêm hàm đóng theo project cho mọi user trong `WebSocketSessionRegistry`). #57: kẽ hở của registry. | 3 | ⏳ |
+| 4. Tạm khóa và lưu trữ | `fix/suspension` | #8, #38 (tạm khóa), #50 (phần còn lại), #57 | Chuyển `checkProjectActive` của Task/Sprint thành `ProjectSecurityService.requireWritable(Project)`, rồi gọi ở mọi thao tác ghi của Project, Chat, AI extract và Meeting. #50: xóa/tạm khóa project thì đóng phiên WebSocket đang nghe project đó (thêm hàm đóng theo project cho mọi user trong `WebSocketSessionRegistry`). #57: kẽ hở của registry. **Đã có chi tiết ở dưới.** | 3 | ✅ 2026-11-10 |
 | 5. Quy tắc Sprint và Task | `fix/task-rules` | #9, #11, #12, #13, #18, #20, #21, #22, #24 (chuyển trạng thái) | Mọi đường đặt `sprintId` đi qua `TaskService.validateTargetSprint(UUID projectId, UUID sprintId)`; quick-create gọi `createTask`. **#18 dùng `JsonNullable`** (đã chốt): thêm dependency `org.openapitools:jackson-databind-nullable`, đăng ký bean `JsonNullableModule`, đổi các trường xóa được của `UpdateTaskRequest` (`sprintId`, `deadline`, `label`, `description`) sang `JsonNullable<T>`: `undefined` = giữ nguyên, `present(null)` = xóa. Frontend `TaskDetailModal` phải gửi `null` tường minh. Máy trạng thái task theo SRS 3.5.4. #13 cần migration partial unique index (`V8__...`, vì `V7` thuộc Phiên 3). Phát hiện vòng phụ thuộc bằng DFS. | 1 | ⏳ |
 | 6. Quy tắc AI và Chat | `fix/ai-chat-rules` | #27, #28, #29, #30, #33 | BR-AI-02 (gợi ý chat cũng cần PM, sửa trong `requireReviewPermission` của Phiên 1), BR-AI-05 (chặn `REJECTED`, không xóa cứng khi trích xuất lại, chống chuyển đổi đồng thời), guardrail meeting lưu đúng `workRelatedSignals`, chuẩn hóa output Gemini, mention phải là thành viên ACTIVE, giới hạn thread 1 cấp. | 1 | ⏳ |
 | 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55, #56 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log (kể cả #56: query lọc trả 500 khi không có tham số), loại id trùng khi mời họp. | 1 | ⏳ |
 | 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ⏳ |
-| 9. Bổ sung SRS, hiệu năng, i18n | `fix/srs-gaps` | #15, #24 (N+1), #34, #40, #41, #44, #45, #47, #48, #58 | Không chặn demo; có thể tách tiếp hoặc ghi vào "Hạn chế" của KLTN. Gồm N+1, log và thông báo còn thiếu, i18n cho meeting/notification/activitylog, trích xuất AI chạy async, audit log cho admin, sửa số liệu admin. | 2, 3 | ⏳ |
+| 9. Bổ sung SRS, hiệu năng, i18n | `fix/srs-gaps` | #15, #24 (N+1), #34, #40, #41, #44, #45, #47, #48, #58, #60, #61, #62 | Không chặn demo; có thể tách tiếp hoặc ghi vào "Hạn chế" của KLTN. Gồm N+1, log và thông báo còn thiếu, i18n cho meeting/notification/activitylog, trích xuất AI chạy async, audit log cho admin, sửa số liệu admin. | 2, 3 | ⏳ |
 
 Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng helper của phiên trước. Phiên 5, 6, 7 chỉ cần Phiên 1 xong.
 
@@ -510,3 +510,165 @@ Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng help
   - `meeting`: bảng quyền (invitee/join/organizer phải là thành viên).
   - `chat`: mục realtime ghi phiên bị đóng khi mất quyền.
 - [ ] **Step 4:** Đánh dấu ✅ Phiên 3 kèm ngày. Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên loại thành viên"`. Gộp các commit của `fix/membership` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 4: Tạm khóa và lưu trữ
+
+> Nhánh `fix/suspension` tách từ `bonus/cleanupprj` (đã có Phiên 1–3). Không có migration. Gồm cả phần meeting của #38 (tạm khóa/`ARCHIVED`).
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Tạm khóa = chỉ đọc**, giống `ARCHIVED` nhưng chặn cả lưu trữ/khôi phục/xóa. SRS không đặc tả tạm khóa (chỉ có V6 cho admin), nên giữ hành vi hiện có của Task/Sprint: mọi thao tác **đọc** vẫn được (kể cả activitylog, dashboard, notification, SUBSCRIBE WebSocket). Chỉ thao tác **ghi** bị chặn.
+- **#50: tạm khóa không đóng phiên WebSocket.** Vì đọc và SUBSCRIBE vẫn được, đóng phiên chỉ khiến client kết nối lại và nghe lại ngay; còn mọi đường phát sự kiện (chat, task, meeting, AI) đều là thao tác ghi đã bị chặn. Chỉ **xóa** project/workspace mới đóng phiên (của mọi user), vì SUBSCRIBE lại sẽ bị từ chối.
+- **#57(c): SUBSCRIBE bị từ chối thì bỏ frame âm thầm** (`preSend` trả `null`, log warn) thay vì ném lỗi. Không có frame `ERROR` nên kết nối không bị đóng, các topic khác (thông báo) vẫn chạy, và không còn vòng reconnect. CONNECT sai token vẫn ném lỗi như cũ.
+
+## Review Focus
+
+- **Dọn dẹp khi bị lưu trữ:** họp đang `IN_PROGRESS` lúc project bị lưu trữ phải vẫn kết thúc/hủy được, nên `endMeeting` / `cancelMeeting` chỉ gọi `requireNotSuspended`, không gọi `requireWritable`. Test: `endMeeting_ArchivedProject_Allowed` (Task 3).
+- **Khôi phục project đã lưu trữ:** `unarchiveProject` chạy trên project `ARCHIVED`, nên không được gọi `requireWritable`. Test: `unarchiveProject_ArchivedProject_Allowed`, `unarchiveProject_Suspended_Forbidden` (Task 2).
+- **Thứ tự kiểm tra:** ở các chỗ gọi mới (Project, Chat, AI, Meeting), kiểm tra tạm khóa/lưu trữ đặt **sau** kiểm tra quyền, để người ngoài không đọc được lý do tạm khóa. Task/Sprint chỉ đổi tên hàm, giữ nguyên vị trí.
+- **Chen ngang giữa kiểm quyền và ghi subscription (#57b):** ghi subscription **trước**, kiểm quyền **sau**, lỗi thì gỡ. Vì lệnh đóng chạy ở `afterCommit`, hoặc lệnh đóng thấy subscription, hoặc kiểm quyền thấy dữ liệu đã commit. Test: `testSubscribe_PermissionDenied_RemovesRecordedSubscription` (Task 4).
+- **Entry rác:** SUBSCRIBE tới sau khi phiên đã `unregister` không được để lại subscription. Test: `recordSubscription_UnknownSession_Ignored` (Task 4).
+
+---
+
+### Task 1: `requireWritable` dùng chung, thay `checkProjectActive` của Task/Sprint (#8)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/project/service/ProjectSecurityService.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/service/TaskService.java` (10 chỗ gọi `checkProjectActive`, xóa hàm private ~808)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/sprint/service/SprintService.java` (8 chỗ gọi, xóa hàm private ~429)
+- Modify: `tntask-backend/src/test/java/com/tntask/modules/project/service/ProjectSecurityServiceTest.java`, `.../task/service/TaskServiceTest.java`, `.../sprint/service/SprintServiceTest.java`
+
+**Interfaces (Produces trên `ProjectSecurityService`):**
+- `void requireWorkspaceNotSuspended(Workspace workspace)`: `workspace.isSuspended()` → `AppException("Không gian làm việc chứa dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " + (lý do, hoặc "Vi phạm quy định" nếu null), FORBIDDEN)` (giữ đúng câu hiện có).
+- `void requireNotSuspended(Project project)`: project tạm khóa → `"Dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " + (lý do, hoặc "Vi phạm quy định")`, 403; rồi gọi `requireWorkspaceNotSuspended(project.getWorkspace())` nếu workspace khác null.
+- `void requireWritable(Project project)`: `requireNotSuspended(project)`, rồi `ARCHIVED` → `AppException("Không thể thao tác trên Dự án đã lưu trữ (Archived)", BAD_REQUEST)`.
+- Task/Sprint: thay `checkProjectActive(x)` bằng `projectSecurityService.requireWritable(x)`, xóa hàm private.
+
+- [ ] **Step 1: Viết test thất bại**
+  - `ProjectSecurityServiceTest`: `requireWritable_SuspendedProject_Forbidden` (message chứa lý do), `requireWritable_SuspendedWorkspace_Forbidden`, `requireWritable_Archived_BadRequest`, `requireWritable_Active_Passes`, `requireNotSuspended_Archived_Passes`, `requireNotSuspended_NullReason_UsesDefault` (message kết thúc bằng "Vi phạm quy định").
+  - `TaskServiceTest`: `updateTaskStatus_NotWritable_RejectedBeforeSave`: `doThrow(new AppException("x", FORBIDDEN)).when(projectSecurityService).requireWritable(project)` → ném, `verify(taskRepository, never()).save(any())`.
+  - `SprintServiceTest`: `startSprint_NotWritable_RejectedBeforeSave` (cùng mẫu, `verify(sprintRepository, never()).save(any())`).
+- [ ] **Step 2: Chạy** `mvn test -Dtest=ProjectSecurityServiceTest+TaskServiceTest+SprintServiceTest`. Kỳ vọng: lỗi biên dịch.
+- [ ] **Step 3: Cài đặt** theo Interfaces.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "refactor(project): gom kiểm tra tạm khóa/lưu trữ vào ProjectSecurityService.requireWritable (#8)"`
+
+### Task 2: Chặn ghi ở Project, Chat, AI khi tạm khóa/lưu trữ (#8)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/project/service/ProjectService.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/service/ChatServiceImpl.java` (`sendMessage`, `uploadChatAttachment`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java` (`extractActionItemsFromMessage`, `extractSignalsFromMeeting`, `convertSuggestionToTask`, `rejectSuggestion`)
+- Modify: `.../project/service/ProjectServiceTest.java`, `.../chat/service/ChatServiceTest.java`, `.../ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces (Consumes Task 1):**
+
+| Hàm | Gọi | Vị trí |
+|---|---|---|
+| `ProjectService.createProject` | `requireWorkspaceNotSuspended(workspace)` | ngay sau khi tải workspace |
+| `updateProject`, `addMember`, `updateMemberRole` | `requireWritable(project)` | sau `requireProjectManager` |
+| `archiveProject`, `unarchiveProject`, `deleteProject`, `removeMember` | `requireNotSuspended(project)` | sau `requireProjectManager` |
+| `ChatServiceImpl.sendMessage`, `uploadChatAttachment` | `requireWritable(project)` | sau `requireProjectMember`, trước khi lưu/tải tệp lên |
+| `AiExtractionServiceImpl.extractActionItemsFromMessage`, `extractSignalsFromMeeting` | `requireWritable(project)` | sau `requireProjectMember`, trước khi gọi Gemini |
+| `convertSuggestionToTask`, `rejectSuggestion` | `requireWritable(project)` | sau `requireReviewPermission` |
+
+`removeMember` dùng `requireNotSuspended` để PM vẫn gỡ được người khỏi project đã lưu trữ.
+
+- [ ] **Step 1: Viết test thất bại** (stub `doThrow(...).when(projectSecurityService).requireWritable/requireNotSuspended/requireWorkspaceNotSuspended(...)`):
+  - `ProjectServiceTest`: `createProject_WorkspaceSuspended_Forbidden` (`verify(projectRepository, never()).save(any())`), `updateProject_NotWritable_Rejected`, `addMember_NotWritable_Rejected`, `unarchiveProject_ArchivedProject_Allowed` (project `ARCHIVED`, không stub ném → status thành `ACTIVE`, `verify(projectSecurityService, never()).requireWritable(any())`), `unarchiveProject_Suspended_Forbidden`, `deleteProject_Suspended_Forbidden` (`deletedAt` vẫn null).
+  - `ChatServiceTest`: `sendMessage_NotWritable_Rejected` (`verify(chatMessageRepository, never()).save(any())`, không `convertAndSend`), `uploadChatAttachment_NotWritable_Rejected` (không tải tệp lên/lưu tệp).
+  - `AiExtractionServiceTest`: `extractActionItemsFromMessage_NotWritable_Rejected` (`verify(geminiAiClient, never()).generate(any())`, không lưu suggestion), `extractSignalsFromMeeting_NotWritable_Rejected`, `rejectSuggestion_NotWritable_Rejected` (status vẫn `PENDING`), `convertSuggestionToTask_NotWritable_Rejected` (`verify(taskService, never()).createTask(...)`).
+- [ ] **Step 2: Chạy** `mvn test -Dtest=ProjectServiceTest+ChatServiceTest+AiExtractionServiceTest`. Kỳ vọng: các test mới FAIL.
+- [ ] **Step 3: Cài đặt** theo bảng.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(project,chat,ai): chặn thao tác ghi khi dự án/workspace bị tạm khóa hoặc lưu trữ (#8)"`
+
+### Task 3: Meeting và hiển thị trạng thái tạm khóa (#8, #38)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/meeting/service/MeetingServiceImpl.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/project/dto/ProjectDetailResponse.java`, `ProjectService.toDetailResponse`
+- Modify: `tntask-backend/src/test/java/com/tntask/modules/meeting/service/MeetingServiceTest.java`, `.../project/service/ProjectServiceTest.java`
+- Modify: `tntask-frontend/src/features/project/types/index.ts`, `tntask-frontend/src/features/project/components/ProjectDetailPage.tsx`, `tntask-frontend/src/i18n/locales/{vi,en}/project.json`
+
+**Interfaces:**
+- Meeting: `createMeeting`, `updateMeeting`, `joinMeeting`, `submitTranscript` gọi `requireWritable(project)`; `endMeeting`, `cancelMeeting` gọi `requireNotSuspended(project)`. Đặt sau kiểm tra quyền (`requireProjectMember` / `requireOrganizerOrManager`).
+- `ProjectDetailResponse` thêm 2 trường cuối: `boolean suspended` (project **hoặc** workspace bị tạm khóa) và `String suspensionReason` (lý do của project nếu project bị khóa, ngược lại của workspace; null nếu không khóa).
+- Frontend: `ProjectDetail` thêm `suspended?: boolean; suspensionReason?: string | null`. `ProjectDetailPage`: `const isReadOnly = isArchived || !!project.suspended`; truyền `isReadOnly` vào 3 prop `isArchived` của view con (~487, ~498, ~509). Khi `suspended`, hiện banner trên đầu trang với `t('project:suspension.banner', 'Dự án đang bị Quản trị viên hệ thống tạm đình chỉ. Bạn chỉ có thể xem dữ liệu.')` và `t('project:suspension.reason', 'Lý do: {{reason}}', { reason })` khi có lý do. Key có ở cả `vi/` và `en/`.
+
+- [ ] **Step 1: Viết test thất bại:**
+  - `MeetingServiceTest`: `createMeeting_NotWritable_Rejected` (`verify(meetingRepository, never()).save(any())`), `joinMeeting_NotWritable_Rejected`, `submitTranscript_NotWritable_Rejected`, `endMeeting_ArchivedProject_Allowed` (`verify(projectSecurityService, never()).requireWritable(any())`, meeting thành `ENDED`), `endMeeting_Suspended_Forbidden`.
+  - `ProjectServiceTest`: `getProjectDetail_WorkspaceSuspended_ReturnsSuspendedWithWorkspaceReason`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=MeetingServiceTest+ProjectServiceTest`. Kỳ vọng: FAIL / lỗi biên dịch.
+- [ ] **Step 3: Cài đặt** backend theo Interfaces.
+- [ ] **Step 4: Sửa frontend**, chạy `npm run build` trong `tntask-frontend/`. Kỳ vọng: build thành công.
+- [ ] **Step 5: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 6: Commit** `git commit -m "fix(meeting,project): chặn ghi meeting khi tạm khóa/lưu trữ, hiển thị banner tạm khóa (#8, #38)"`
+
+### Task 4: Registry theo subscription id, bỏ SUBSCRIBE bị từ chối âm thầm (#57)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/config/WebSocketSessionRegistry.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/config/WebSocketAuthInterceptor.java`
+- Modify: `tntask-backend/src/test/java/com/tntask/config/WebSocketSessionRegistryTest.java`, `.../config/WebSocketAuthInterceptorTest.java`
+- Modify: `tntask-frontend/src/shared/lib/websocket-client.ts` (chỉ comment của `onStompError`: ERROR giờ chỉ còn từ CONNECT)
+
+**Interfaces:**
+- Registry lưu `Map<String sessionId, SessionSubscriptions(UUID userId, Map<String subscriptionId, ProjectRef(UUID projectId, UUID workspaceId)>)>`; `workspaceId` được null (bỏ mẹo giữ chỗ bằng `projectId`).
+- `void recordSubscription(String sessionId, String subscriptionId, UUID userId, UUID projectId, UUID workspaceId)` (thêm tham số `subscriptionId`): chỉ ghi khi phiên đã `register`; ghi bên trong `sessions.computeIfPresent(sessionId, ...)` để không chen với `unregister`.
+- `void removeSubscription(String sessionId, String subscriptionId)`: gỡ một subscription; phiên hết subscription thì xóa entry.
+- `closeUserProjectSessions` / `closeUserWorkspaceSessions` giữ chữ ký, so khớp trên các `ProjectRef` còn lại.
+- `WebSocketAuthInterceptor.preSend`: `UNSUBSCRIBE` → `removeSubscription(accessor.getSessionId(), accessor.getSubscriptionId())`. `handleSubscribe` trả `boolean` (cho qua hay không); `preSend` trả `null` khi không cho qua.
+- `handleSubscribe` cho topic project/task/thread/Kanban: (1) tra project (`getAccessibleProject`, task/message như cũ); (2) `recordSubscription(...)`; (3) `requireProjectMember`. Bước 1 hoặc 3 ném `AppException` → `removeSubscription` (nếu đã ghi), `log.warn`, trả `false`. Topic thông báo của người khác và topic lạ cũng trả `false` thay vì ném. `extractUserId` vẫn ném 401.
+
+- [ ] **Step 1: Viết test thất bại:**
+  - `WebSocketSessionRegistryTest` (cập nhật các test cũ sang chữ ký mới, `register` session trước khi ghi):
+    - `removeSubscription_ThenClose_DoesNotCloseSession`: s1 nghe P qua sub "sub-0", gỡ "sub-0" → `closeUserProjectSessions(A, P)` không đóng s1.
+    - `removeSubscription_OtherSubStillMatches_Closes`: s1 nghe P qua "sub-0" và "sub-1", gỡ "sub-0" → vẫn đóng.
+    - `recordSubscription_UnknownSession_Ignored`: chưa `register` (hoặc đã `unregister`) → close không gọi tới session đó, và `register` lại cùng id sau đó không mang subscription cũ.
+    - `closeUserWorkspaceSessions_NullWorkspaceId_NotMatched`.
+  - `WebSocketAuthInterceptorTest`: đổi các `assertThrows` của SUBSCRIBE bị từ chối (topic người khác, topic lạ, không phải thành viên, project/task/message không tồn tại) sang `assertNull(interceptor.preSend(...))`; thêm:
+    - `testSubscribe_PermissionDenied_RemovesRecordedSubscription`: `InOrder` → `recordSubscription(...)` rồi `requireProjectMember` ném → `removeSubscription("sess-1", "sub-0")`.
+    - `testSubscribe_ProjectNotFound_DoesNotRecord`.
+    - `testUnsubscribe_RemovesSubscription`.
+    - Test CONNECT sai token vẫn `assertThrows`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=WebSocketSessionRegistryTest+WebSocketAuthInterceptorTest`. Kỳ vọng: lỗi biên dịch / FAIL.
+- [ ] **Step 3: Cài đặt** theo Interfaces; sửa comment `onStompError` và chạy `npm run build`.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS. Kiểm tra tay: B mở chat project P rồi sang trang khác (UNSUBSCRIBE); A loại B khỏi P → kết nối của B **không** bị ngắt. B (không phải thành viên) mở URL project Q → Console không có frame `ERROR`, thông báo vẫn tới.
+- [ ] **Step 5: Commit** `git commit -m "fix(websocket): theo dõi UNSUBSCRIBE, ghi subscription trước khi kiểm quyền, bỏ SUBSCRIBE bị từ chối không đóng kết nối (#57)"`
+
+### Task 5: Đóng phiên WebSocket khi xóa project/workspace (#50)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/config/WebSocketSessionRegistry.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/project/service/ProjectService.java` (`deleteProject`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/workspace/service/WorkspaceService.java` (`deleteWorkspace`)
+- Modify: `.../config/WebSocketSessionRegistryTest.java`, `.../project/service/ProjectServiceTest.java`, `.../workspace/service/WorkspaceServiceTest.java` (thêm `@Mock WebSocketSessionRegistry`)
+
+**Interfaces (Consumes Task 4):**
+- `void closeProjectSessions(UUID projectId)` và `void closeWorkspaceSessions(UUID workspaceId)`: đóng phiên của **mọi** user có subscription khớp, cùng cơ chế `afterCommit` với hàm theo user (gom về một `closeAfterCommit(Predicate<SessionSubscriptions>)`).
+- `deleteProject` gọi `closeProjectSessions(projectId)` sau khi lưu `deletedAt`; `deleteWorkspace` gọi `closeWorkspaceSessions(workspaceId)`.
+
+- [ ] **Step 1: Viết test thất bại:**
+  - `WebSocketSessionRegistryTest`: `closeProjectSessions_ClosesAllUsersOfProject` (s1 A/P, s3 B/P đóng; s2 A/Q không), `closeWorkspaceSessions_ClosesAllUsersOfWorkspace`, `closeProjectSessions_InsideTransaction_DefersUntilAfterCommit`.
+  - `ProjectServiceTest`: `deleteProject_ClosesProjectSessions`, `deleteProject_Suspended_DoesNotCloseSessions`.
+  - `WorkspaceServiceTest`: `deleteWorkspace_ClosesWorkspaceSessions`, `deleteWorkspace_NotOwner_DoesNotCloseSessions`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=WebSocketSessionRegistryTest+ProjectServiceTest+WorkspaceServiceTest`. Kỳ vọng: lỗi biên dịch.
+- [ ] **Step 3: Cài đặt** theo Interfaces.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS. Kiểm tra tay: B mở chat project P; A xóa P → B mất kết nối, kết nối lại, SUBSCRIBE P bị bỏ (Task 4), thông báo vẫn tới.
+- [ ] **Step 5: Commit** `git commit -m "fix(websocket): xóa project/workspace thì đóng phiên WebSocket đang nghe (#50)"`
+
+### Task 6: Đóng phiên 4
+
+- [ ] **Step 1:** Chạy `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/suspension` so với `bonus/cleanupprj`; sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #8, #38, #50, #57 xuống "Đã sửa" (ngày, nhánh `fix/suspension`); ghi rõ quyết định "tạm khóa = chỉ đọc, không đóng phiên WebSocket". Cập nhật "Nhóm lỗi cùng gốc" (bỏ nhóm tạm khóa; nhóm WebSocket chỉ còn #46).
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`:
+  - `project`: `ProjectSecurityService.requireWritable / requireNotSuspended / requireWorkspaceNotSuspended`, bảng chặn ở `ProjectService`, `ProjectDetailResponse.suspended/suspensionReason`, banner; `Được dùng bởi:` thêm task, sprint, chat, ai, meeting; `Phụ thuộc:` thêm `WebSocketSessionRegistry.closeProjectSessions`.
+  - `task`, `sprint`: "Every write calls `requireWritable`" thay cho `checkProjectActive`; sửa `Phụ thuộc:`.
+  - `chat`, `ai`, `meeting`: thao tác nào bị chặn khi tạm khóa/lưu trữ; `Phụ thuộc:` thêm hàm mới. `chat`: SUBSCRIBE bị từ chối giờ bị bỏ âm thầm, không còn frame `ERROR`.
+  - `workspace`: `deleteWorkspace` đóng phiên WebSocket; `Phụ thuộc:` thêm `WebSocketSessionRegistry.closeWorkspaceSessions`.
+  - `admin`: tạm khóa = chỉ đọc, không đóng phiên WebSocket.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 4 kèm ngày. Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên tạm khóa"`. Gộp các commit của `fix/suspension` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

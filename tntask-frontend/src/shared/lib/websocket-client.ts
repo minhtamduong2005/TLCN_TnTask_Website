@@ -18,7 +18,8 @@ class WebSocketManager {
   private activeStompSubs: Map<string, StompSubscription> = new Map();
   private statusListeners: Set<StatusListener> = new Set();
   private isExplicitlyClosed = false;
-  // Server gửi frame ERROR (ví dụ SUBSCRIBE topic đã mất quyền): dừng tự kết nối lại để không lặp vô hạn
+  // Server gửi frame ERROR (giờ chỉ còn khi CONNECT bị từ chối: token sai/hết hạn, tài khoản bị khóa;
+  // SUBSCRIBE bị từ chối được server bỏ qua âm thầm, #57): dừng tự kết nối lại để không lặp vô hạn
   private stoppedByError = false;
 
   public getStatus(): WebSocketStatus {

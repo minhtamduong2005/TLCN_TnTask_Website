@@ -49,7 +49,7 @@ class SprintServiceTest {
         sprint.setId(sprintId);
 
         when(sprintRepository.findById(sprintId)).thenReturn(Optional.of(sprint));
-        when(projectSecurityService.getAccessibleProject(projectId))
+        lenient().when(projectSecurityService.getAccessibleProject(projectId))
                 .thenThrow(new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", HttpStatus.NOT_FOUND));
     }
 
@@ -66,6 +66,18 @@ class SprintServiceTest {
         AppException ex = assertThrows(AppException.class, () -> sprintService.startSprint(sprintId, userId));
 
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(sprintRepository, never()).save(any());
+    }
+
+    // #8: tạm khóa / lưu trữ chặn trước khi lưu
+    @Test
+    void startSprint_NotWritable_RejectedBeforeSave() {
+        doReturn(null).when(projectSecurityService).getAccessibleProject(projectId);
+        doThrow(new AppException("x", HttpStatus.FORBIDDEN)).when(projectSecurityService).requireWritable(any());
+
+        AppException ex = assertThrows(AppException.class, () -> sprintService.startSprint(sprintId, userId));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
         verify(sprintRepository, never()).save(any());
     }
 }

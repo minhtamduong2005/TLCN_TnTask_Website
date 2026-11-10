@@ -78,6 +78,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 
 import static org.mockito.Mockito.*;
 
@@ -653,5 +654,35 @@ class ChatServiceTest {
         AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
         assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
         verify(chatMessageRepository, never()).save(any());
+    }
+
+    // ===== Phiên 4 (#8): tạm khóa / lưu trữ chặn thao tác ghi =====
+
+    @Test
+    void sendMessage_NotWritable_Rejected() {
+        SendMessageRequest request = SendMessageRequest.builder().projectId(projectId).content("Xin chào").build();
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        doThrow(new AppException("tạm đình chỉ", org.springframework.http.HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireWritable(testProject);
+
+        AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
+
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(chatMessageRepository, never()).save(any());
+        verify(messagingTemplate, never()).convertAndSend(anyString(), any(Object.class));
+    }
+
+    @Test
+    void uploadChatAttachment_NotWritable_Rejected() {
+        org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile(
+                "file", "a.txt", "text/plain", "abc".getBytes());
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        doThrow(new AppException("lưu trữ", org.springframework.http.HttpStatus.BAD_REQUEST))
+                .when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> chatService.uploadChatAttachment(projectId, userId, file));
+
+        verifyNoInteractions(cloudinaryService);
+        verify(fileAttachmentRepository, never()).save(any());
     }
 }

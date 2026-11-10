@@ -226,6 +226,8 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
         projectSecurityService.requireProjectMember(project, currentUserId);
+        // #8: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không trích xuất gợi ý mới
+        projectSecurityService.requireWritable(project);
 
 
 
@@ -491,6 +493,8 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
         // BR-AI-02: quyền duyệt dùng chung cho convert và reject
         requireReviewPermission(suggestion, project, currentUserId);
+        // #8: chặn trước khi tạo task / đổi trạng thái gợi ý
+        projectSecurityService.requireWritable(project);
 
 
 
@@ -627,7 +631,10 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-        projectSecurityService.requireProjectMember(projectSecurityService.getAccessibleProject(meeting.getProject().getId()), currentUserId);
+        Project meetingProject = projectSecurityService.getAccessibleProject(meeting.getProject().getId());
+        projectSecurityService.requireProjectMember(meetingProject, currentUserId);
+        // #8: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không trích xuất gợi ý mới
+        projectSecurityService.requireWritable(meetingProject);
 
 
 
@@ -1112,6 +1119,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
         // BR-AI-02: cùng quyền với chuyển đổi thành task (#26)
         Project project = resolveSourceProject(suggestion);
         requireReviewPermission(suggestion, project, currentUserId);
+        projectSecurityService.requireWritable(project);
 
         suggestion.setStatus("REJECTED");
         AiSuggestion saved = aiSuggestionRepository.save(suggestion);

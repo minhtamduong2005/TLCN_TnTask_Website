@@ -127,6 +127,26 @@ class TaskServiceTest {
         verify(taskRepository, never()).save(any());
     }
 
+    // ===== #8: tạm khóa / lưu trữ =====
+
+    @Test
+    void updateTaskStatus_NotWritable_RejectedBeforeSave() {
+        UUID projectId = UUID.randomUUID();
+        Project project = Project.builder().name("P").build();
+        project.setId(projectId);
+        Task task = Task.builder().id(UUID.randomUUID()).projectId(projectId).title("T").status("TODO").build();
+        when(taskRepository.findByIdAndDeletedAtIsNull(task.getId())).thenReturn(Optional.of(task));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
+        doThrow(new AppException("x", HttpStatus.FORBIDDEN)).when(projectSecurityService).requireWritable(project);
+        UpdateTaskStatusRequest req = new UpdateTaskStatusRequest();
+        req.setStatus("DONE");
+
+        AppException ex = assertThrows(AppException.class, () -> taskService.updateTaskStatus(task.getId(), userId, req));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(taskRepository, never()).save(any());
+    }
+
     @Test
     void createSubtask_RemovedAssignee_Forbidden() {
         Task task = stubTaskOfRemovedAssignee("DONE");

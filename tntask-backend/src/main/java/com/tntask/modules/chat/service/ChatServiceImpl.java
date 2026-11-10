@@ -65,6 +65,8 @@ public class ChatServiceImpl implements ChatService {
         Project project = projectSecurityService.getAccessibleProject(request.getProjectId());
 
         projectSecurityService.requireProjectMember(project, senderId);
+        // #8: dự án/workspace bị tạm đình chỉ hoặc đã lưu trữ thì không gửi tin nhắn
+        projectSecurityService.requireWritable(project);
 
         User sender = userRepository.findById(senderId)
                 .orElseThrow(() -> new AppException("Không tìm thấy người gửi", HttpStatus.NOT_FOUND));
@@ -279,6 +281,7 @@ public class ChatServiceImpl implements ChatService {
         Project project = projectSecurityService.getAccessibleProject(projectId);
 
         projectSecurityService.requireProjectMember(project, userId);
+        projectSecurityService.requireWritable(project);
 
         String originalFilename = StringUtils.cleanPath(
                 file.getOriginalFilename() != null ? file.getOriginalFilename() : "attachment"

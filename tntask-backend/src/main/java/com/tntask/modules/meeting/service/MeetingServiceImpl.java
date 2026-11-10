@@ -37,6 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -68,6 +69,13 @@ public class MeetingServiceImpl implements MeetingService {
         Project project = projectSecurityService.getAccessibleProject(projectId);
 
         projectSecurityService.requireProjectMember(project, currentUserId);
+
+        // #37: kiểm tra người được mời trước khi lưu bất cứ thứ gì
+        if (request.getInvitedUserIds() != null) {
+            requireInviteesInProject(project, request.getInvitedUserIds().stream()
+                    .filter(id -> !id.equals(currentUserId))
+                    .toList());
+        }
 
         User organizer = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException("Không tìm thấy thông tin người dùng", HttpStatus.NOT_FOUND));
@@ -243,6 +251,8 @@ public class MeetingServiceImpl implements MeetingService {
         }
 
         if (request.getInvitedUserIds() != null) {
+            // #37: người được mời thêm phải là thành viên project
+            requireInviteesInProject(meeting.getProject(), request.getInvitedUserIds());
             for (UUID userId : request.getInvitedUserIds()) {
                 if (!meetingParticipantRepository.existsByMeetingIdAndUserId(meetingId, userId)) {
                     Optional<User> userOpt = userRepository.findById(userId);
@@ -301,6 +311,9 @@ public class MeetingServiceImpl implements MeetingService {
     @Transactional
     public MeetingParticipantDto joinMeeting(UUID meetingId, UUID currentUserId) {
         Meeting meeting = getAccessibleMeeting(meetingId);
+
+        // #37: người đã bị loại khỏi project không vào được cuộc họp đã mời trước đó
+        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);
 
         // BR-MEET-01: Chỉ thành viên được mời hoặc người tổ chức mới được tham gia cuộc họp
         boolean isOrganizer = meeting.getOrganizer().getId().equals(currentUserId);
@@ -428,12 +441,25 @@ public class MeetingServiceImpl implements MeetingService {
     }
 
     private void requireOrganizerOrManager(Meeting meeting, UUID currentUserId) {
-        boolean isOrganizer = meeting.getOrganizer().getId().equals(currentUserId);
-        boolean isPM = projectSecurityService.getCurrentUserRole(meeting.getProject(), currentUserId) == ProjectRole.PROJECT_MANAGER;
+        ProjectRole role = projectSecurityService.getCurrentUserRole(meeting.getProject(), currentUserId);
+        // #37: người tổ chức chỉ còn quyền khi vẫn là thành viên project
+        boolean isOrganizer = meeting.getOrganizer().getId().equals(currentUserId) && role != null;
+        boolean isPM = role == ProjectRole.PROJECT_MANAGER;
         boolean isOwner = projectSecurityService.isWorkspaceOwner(meeting.getProject(), currentUserId);
 
         if (!isOrganizer && !isPM && !isOwner) {
             throw new AppException("Chỉ người tổ chức cuộc họp hoặc Trưởng dự án mới có quyền thực hiện thao tác này", HttpStatus.FORBIDDEN);
+        }
+    }
+
+    /**
+     * #37: Mọi người được mời phải là thành viên ACTIVE của project (Workspace OWNER được tính, BR-ACL-04).
+     */
+    private void requireInviteesInProject(Project project, Collection<UUID> userIds) {
+        for (UUID userId : userIds) {
+            if (projectSecurityService.getCurrentUserRole(project, userId) == null) {
+                throw new AppException("Người được mời phải là thành viên của dự án", HttpStatus.BAD_REQUEST);
+            }
         }
     }
 

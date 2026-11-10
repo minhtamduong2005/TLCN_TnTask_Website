@@ -139,8 +139,20 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
     /**
      * FR-NOTI-01: Tìm các Task chưa hoàn thành có hạn chót trong khoảng startDate đến endDate.
+     * #19: bỏ task của project/workspace đã xóa, project đã lưu trữ hoặc đang bị tạm khóa.
      */
-    @Query("SELECT t FROM Task t WHERE t.deletedAt IS NULL AND t.status != 'DONE' AND t.deadline IS NOT NULL AND t.deadline >= :startDate AND t.deadline <= :endDate")
+    @Query("""
+        SELECT t FROM Task t
+        WHERE t.deletedAt IS NULL AND t.status != 'DONE'
+          AND t.deadline IS NOT NULL AND t.deadline >= :startDate AND t.deadline <= :endDate
+          AND EXISTS (
+              SELECT 1 FROM Project p JOIN p.workspace w
+              WHERE p.id = t.projectId
+                AND p.deletedAt IS NULL AND w.deletedAt IS NULL
+                AND p.status = com.tntask.modules.project.entity.ProjectStatus.ACTIVE
+                AND p.suspendedAt IS NULL AND w.suspendedAt IS NULL
+          )
+    """)
     List<Task> findTasksApproachingDeadline(
             @Param("startDate") LocalDate startDate,
             @Param("endDate") LocalDate endDate

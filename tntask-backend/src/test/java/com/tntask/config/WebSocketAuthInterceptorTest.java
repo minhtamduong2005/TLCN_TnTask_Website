@@ -56,6 +56,9 @@ class WebSocketAuthInterceptorTest {
     @Mock
     private MessageChannel messageChannel;
 
+    @Mock
+    private WebSocketSessionRegistry webSocketSessionRegistry;
+
     @InjectMocks
     private WebSocketAuthInterceptor interceptor;
 
@@ -289,5 +292,51 @@ class WebSocketAuthInterceptorTest {
         AppException ex = assertThrows(AppException.class,
                 () -> interceptor.preSend(subscribeMessage("/topic/task/" + taskId), messageChannel));
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    // ===== Phiên 3 (#50): ghi subscription để đóng phiên khi mất quyền =====
+
+    private Message<byte[]> subscribeMessageWithSession(String destination, String sessionId) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination(destination);
+        accessor.setUser(authentication);
+        accessor.setSessionId(sessionId);
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+    }
+
+    @Test
+    void testSubscribe_ProjectTopic_RecordsSubscription() {
+        UUID projectId = UUID.randomUUID();
+        com.tntask.modules.workspace.entity.Workspace ws = com.tntask.modules.workspace.entity.Workspace.builder().name("W").build();
+        ws.setId(UUID.randomUUID());
+        Project project = Project.builder().name("P").workspace(ws).build();
+        project.setId(projectId);
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
+
+        interceptor.preSend(subscribeMessageWithSession("/topic/project/" + projectId, "sess-1"), messageChannel);
+
+        verify(webSocketSessionRegistry).recordSubscription("sess-1", userId, projectId, ws.getId());
+    }
+
+    @Test
+    void testSubscribe_ForbiddenTopic_DoesNotRecord() {
+        UUID projectId = UUID.randomUUID();
+        Project project = Project.builder().name("P").build();
+        project.setId(projectId);
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
+        doThrow(new AppException("Bạn không có quyền truy cập vào Dự án này", HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireProjectMember(project, userId);
+
+        assertThrows(AppException.class, () -> interceptor.preSend(
+                subscribeMessageWithSession("/topic/project/" + projectId, "sess-1"), messageChannel));
+
+        verify(webSocketSessionRegistry, never()).recordSubscription(any(), any(), any(), any());
+    }
+
+    @Test
+    void testSubscribe_NotificationTopic_DoesNotRecord() {
+        interceptor.preSend(subscribeMessageWithSession("/topic/user/" + userId + "/notifications", "sess-1"), messageChannel);
+
+        verify(webSocketSessionRegistry, never()).recordSubscription(any(), any(), any(), any());
     }
 }

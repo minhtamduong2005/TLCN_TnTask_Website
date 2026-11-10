@@ -18,6 +18,8 @@ class WebSocketManager {
   private activeStompSubs: Map<string, StompSubscription> = new Map();
   private statusListeners: Set<StatusListener> = new Set();
   private isExplicitlyClosed = false;
+  // Server gửi frame ERROR (ví dụ SUBSCRIBE topic đã mất quyền): dừng tự kết nối lại để không lặp vô hạn
+  private stoppedByError = false;
 
   public getStatus(): WebSocketStatus {
     return this.status;
@@ -45,6 +47,7 @@ class WebSocketManager {
     }
 
     this.isExplicitlyClosed = false;
+    this.stoppedByError = false;
     this.setStatus('CONNECTING');
 
     const brokerURL = getBrokerURL();
@@ -74,15 +77,21 @@ class WebSocketManager {
       },
 
       onConnect: () => {
+        // Bỏ qua callback trễ của client cũ đã bị thay bằng client mới
+        if (this.client !== stompClient) return;
         console.log('[WebSocket] ✅ Kết nối STOMP thành công');
         this.setStatus('CONNECTED');
         this.resubscribeAll();
       },
 
       onDisconnect: () => {
+        // Bỏ qua callback trễ của client cũ đã bị thay bằng client mới
+        if (this.client !== stompClient) return;
         console.warn('[WebSocket] STOMP ngắt kết nối');
         this.activeStompSubs.clear();
-        if (!this.isExplicitlyClosed) {
+        if (this.stoppedByError) {
+          this.setStatus('ERROR');
+        } else if (!this.isExplicitlyClosed) {
           this.setStatus('CONNECTING');
         } else {
           this.setStatus('DISCONNECTED');
@@ -90,19 +99,30 @@ class WebSocketManager {
       },
 
       onStompError: (frame: IFrame) => {
+        // Bỏ qua callback trễ của client cũ đã bị thay bằng client mới
+        if (this.client !== stompClient) return;
         console.error('[WebSocket] ❌ Lỗi STOMP frame:', frame.headers?.['message'], frame.body);
+        // Tắt auto-reconnect của lần kết nối này; useWebSocket sẽ kết nối lại ở lần mount sau (status ERROR)
+        this.stoppedByError = true;
+        stompClient.deactivate().catch((err) => console.warn('[WebSocket] Lỗi khi deactivate:', err));
         this.setStatus('ERROR');
       },
 
       onWebSocketError: (event: any) => {
+        // Bỏ qua callback trễ của client cũ đã bị thay bằng client mới
+        if (this.client !== stompClient) return;
         console.error('[WebSocket] ❌ Lỗi WebSocket transport:', event);
         this.setStatus('ERROR');
       },
 
       onWebSocketClose: (event: any) => {
+        // Bỏ qua callback trễ của client cũ đã bị thay bằng client mới
+        if (this.client !== stompClient) return;
         console.warn('[WebSocket] Đóng WebSocket connection:', event);
         this.activeStompSubs.clear();
-        if (!this.isExplicitlyClosed) {
+        if (this.stoppedByError) {
+          this.setStatus('ERROR');
+        } else if (!this.isExplicitlyClosed) {
           this.setStatus('CONNECTING');
         } else {
           this.setStatus('DISCONNECTED');

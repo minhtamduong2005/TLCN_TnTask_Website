@@ -26,7 +26,7 @@ Every operation calls `ProjectSecurityService.requireProjectMember` on the messa
 - No activity log is written for chat.
 
 ## Realtime
-`broadcastMessage` sends the `ChatMessageResponse` to `/topic/project/{projectId}` (always, including task and thread messages), `/topic/task/{taskId}` when a task is set, and `/topic/message/{parentId}/replies` for replies. `WebSocketAuthInterceptor` checks membership on SUBSCRIBE for all three patterns. STOMP send errors are not reported back to the client (no `@MessageExceptionHandler`, no user queue).
+`broadcastMessage` sends the `ChatMessageResponse` to `/topic/project/{projectId}` (always, including task and thread messages), `/topic/task/{taskId}` when a task is set, and `/topic/message/{parentId}/replies` for replies. `WebSocketAuthInterceptor` checks membership on SUBSCRIBE for all three patterns and records (session, project) in `WebSocketSessionRegistry`; when the user is removed from the project or workspace, those sessions are closed after commit (#50). The shared `websocket-client.ts` stops auto-reconnect after a STOMP `ERROR` frame and reconnects on the next `subscribe`/mount. STOMP send errors are not reported back to the client (no `@MessageExceptionHandler`, no user queue).
 
 ## Frontend
 - `api/chatApi.ts`: the REST endpoints above plus the AI calls for chat (`extractTasksFromMessage`, `getSuggestionsForMessage`, `convertSuggestionToTask`, `rejectSuggestion`; see `modules/ai/CLAUDE.md`). There is no `features/ai`.

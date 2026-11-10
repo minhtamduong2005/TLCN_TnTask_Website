@@ -4,6 +4,7 @@ import com.tntask.modules.project.entity.ProjectMember;
 import com.tntask.modules.project.entity.ProjectMemberStatus;
 import com.tntask.modules.project.entity.ProjectRole;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -49,4 +50,19 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
         ORDER BY pm.createdAt DESC
     """)
     List<ProjectMember> findAllByUserIdWithProject(@Param("userId") UUID userId);
+
+    /**
+     * BR-WS-03 (#2): Thành viên bị loại hoặc rời workspace thì mọi dòng project_member ACTIVE
+     * của họ trong các project thuộc workspace đó (kể cả project đã xóa mềm) chuyển sang REMOVED.
+     */
+    @Modifying
+    @Query("""
+        UPDATE ProjectMember pm
+        SET pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.REMOVED,
+            pm.updatedAt = CURRENT_TIMESTAMP
+        WHERE pm.user.id = :userId
+          AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE
+          AND pm.project.id IN (SELECT p.id FROM Project p WHERE p.workspace.id = :workspaceId)
+    """)
+    int removeAllActiveByUserIdAndWorkspaceId(@Param("userId") UUID userId, @Param("workspaceId") UUID workspaceId);
 }

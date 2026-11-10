@@ -21,11 +21,11 @@ Only `MeetingService` + `MeetingServiceImpl`. Meeting Intelligence (extract / li
 | list by project | project member |
 | list by workspace | any ACTIVE workspace member; returns only meetings of non-deleted projects the user can access: the workspace OWNER sees every project, everyone else only projects where they are an ACTIVE `project_member` (`MeetingRepository.findAccessibleByWorkspaceId[AndStatus]`, BR-PRJ-05 / BR-ACL-04) |
 | detail, get transcript | project member |
-| update, cancel, end, submit transcript | organizer, project `PROJECT_MANAGER`, or workspace OWNER (`requireOrganizerOrManager`; organizer is not re-checked as a member) |
-| join | organizer or anyone with a participant row (BR-MEET-01); project membership is not checked |
+| update, cancel, end, submit transcript | organizer, project `PROJECT_MANAGER`, or workspace OWNER (`requireOrganizerOrManager`; the organizer counts only while still a project member, #37) |
+| join | project member (`requireProjectMember`, #37), and organizer or anyone with a participant row (BR-MEET-01) |
 
 - Every meeting-id operation goes through `getAccessibleMeeting` (`findById`, then `ProjectSecurityService.getAccessibleProject`), and create / project list call `getAccessibleProject(projectId)`: 404 when the project or its workspace is deleted. Archive and suspension are still not checked.
-- Invitees (`invitedUserIds` on create/update) are only checked to exist as users, not as project members. Update can add invitees but not remove them.
+- Invitees (`invitedUserIds` on create/update) must be project members or the workspace OWNER (`requireInviteesInProject`, checked before anything is saved): otherwise 400 "Người được mời phải là thành viên của dự án" (#37). Unknown user ids are still skipped silently. Update can add invitees but not remove them.
 
 ## Side effects
 - Create: `notificationService.createNotification(invitee, "MEETING_INVITATION", ..., "MEETING", meetingId)` for each invitee (best-effort, try/catch). Update (new invitees), cancel and end send no notifications.

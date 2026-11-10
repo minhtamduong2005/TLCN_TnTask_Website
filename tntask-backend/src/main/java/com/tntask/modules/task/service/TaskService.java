@@ -275,6 +275,8 @@ public class TaskService {
         Task task = getValidTask(taskId);
         Project project = getValidProject(task.getProjectId());
         checkProjectActive(project);
+        // #17: dòng assignee còn sót (task DONE) không mở quyền cho người đã bị loại khỏi project
+        projectSecurityService.requireProjectMember(project, currentUserId);
 
         boolean isPM = isProjectManagerOrOwner(project, currentUserId);
         boolean isAssignee = taskAssigneeRepository.existsByTaskIdAndUserId(taskId, currentUserId);
@@ -352,6 +354,8 @@ public class TaskService {
         Task task = getValidTask(taskId);
         Project project = getValidProject(task.getProjectId());
         checkProjectActive(project);
+        // #17: dòng assignee còn sót (task DONE) không mở quyền cho người đã bị loại khỏi project
+        projectSecurityService.requireProjectMember(project, currentUserId);
 
         boolean isPM = isProjectManagerOrOwner(project, currentUserId);
         boolean isAssignee = taskAssigneeRepository.existsByTaskIdAndUserId(taskId, currentUserId);
@@ -622,6 +626,8 @@ public class TaskService {
         Task task = getValidTask(taskId);
         Project project = getValidProject(task.getProjectId());
         checkProjectActive(project);
+        // #17: dòng assignee còn sót (task DONE) không mở quyền cho người đã bị loại khỏi project
+        projectSecurityService.requireProjectMember(project, currentUserId);
 
         boolean isPM = isProjectManagerOrOwner(project, currentUserId);
         boolean isAssignee = taskAssigneeRepository.existsByTaskIdAndUserId(taskId, currentUserId);
@@ -679,6 +685,8 @@ public class TaskService {
         Task task = subtask.getTask();
         Project project = getValidProject(task.getProjectId());
         checkProjectActive(project);
+        // #17: dòng assignee còn sót (task DONE) không mở quyền cho người đã bị loại khỏi project
+        projectSecurityService.requireProjectMember(project, currentUserId);
 
         boolean isPM = isProjectManagerOrOwner(project, currentUserId);
         boolean isTaskAssignee = taskAssigneeRepository.existsByTaskIdAndUserId(task.getId(), currentUserId);
@@ -734,6 +742,8 @@ public class TaskService {
         Task task = subtask.getTask();
         Project project = getValidProject(task.getProjectId());
         checkProjectActive(project);
+        // #17: dòng assignee còn sót (task DONE) không mở quyền cho người đã bị loại khỏi project
+        projectSecurityService.requireProjectMember(project, currentUserId);
 
         boolean isPM = isProjectManagerOrOwner(project, currentUserId);
         boolean isTaskAssignee = taskAssigneeRepository.existsByTaskIdAndUserId(task.getId(), currentUserId);

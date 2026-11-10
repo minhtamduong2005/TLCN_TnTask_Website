@@ -48,6 +48,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
     private final ProjectSecurityService projectSecurityService;
     private final TaskRepository taskRepository;
     private final ChatMessageRepository chatMessageRepository;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
@@ -105,21 +106,21 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         Matcher projectMatcher = PROJECT_TOPIC_PATTERN.matcher(destination);
         if (projectMatcher.matches()) {
             UUID projectId = UUID.fromString(projectMatcher.group(1));
-            validateProjectAccess(projectId, currentUserId);
+            recordSubscription(accessor, currentUserId, validateProjectAccess(projectId, currentUserId));
             return;
         }
 
         Matcher taskMatcher = TASK_TOPIC_PATTERN.matcher(destination);
         if (taskMatcher.matches()) {
             UUID taskId = UUID.fromString(taskMatcher.group(1));
-            validateTaskAccess(taskId, currentUserId);
+            recordSubscription(accessor, currentUserId, validateTaskAccess(taskId, currentUserId));
             return;
         }
 
         Matcher threadMatcher = THREAD_TOPIC_PATTERN.matcher(destination);
         if (threadMatcher.matches()) {
             UUID messageId = UUID.fromString(threadMatcher.group(1));
-            validateThreadAccess(messageId, currentUserId);
+            recordSubscription(accessor, currentUserId, validateThreadAccess(messageId, currentUserId));
             return;
         }
 
@@ -127,7 +128,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         Matcher projectTasksMatcher = PROJECT_TASKS_TOPIC_PATTERN.matcher(destination);
         if (projectTasksMatcher.matches()) {
             UUID projectId = UUID.fromString(projectTasksMatcher.group(1));
-            validateProjectAccess(projectId, currentUserId);
+            recordSubscription(accessor, currentUserId, validateProjectAccess(projectId, currentUserId));
             return;
         }
 
@@ -148,28 +149,39 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         }
     }
 
-    private void validateProjectAccess(UUID projectId, UUID userId) {
+    /**
+     * #50: Ghi lại (phiên, project) để đóng phiên khi user bị loại khỏi project/workspace.
+     */
+    private void recordSubscription(StompHeaderAccessor accessor, UUID userId, Project project) {
+        UUID workspaceId = project.getWorkspace() != null ? project.getWorkspace().getId() : null;
+        webSocketSessionRegistry.recordSubscription(accessor.getSessionId(), userId, project.getId(), workspaceId);
+    }
+
+    private Project validateProjectAccess(UUID projectId, UUID userId) {
         Project project = projectSecurityService.getAccessibleProject(projectId);
 
         projectSecurityService.requireProjectMember(project, userId);
+        return project;
     }
 
-    private void validateThreadAccess(UUID messageId, UUID userId) {
+    private Project validateThreadAccess(UUID messageId, UUID userId) {
         ChatMessage message = chatMessageRepository.findById(messageId)
                 .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn", HttpStatus.NOT_FOUND));
 
         Project project = projectSecurityService.getAccessibleProject(message.getProject().getId());
 
         projectSecurityService.requireProjectMember(project, userId);
+        return project;
     }
 
-    private void validateTaskAccess(UUID taskId, UUID userId) {
+    private Project validateTaskAccess(UUID taskId, UUID userId) {
         Task task = taskRepository.findByIdAndDeletedAtIsNull(taskId)
                 .orElseThrow(() -> new AppException("Không tìm thấy Task", HttpStatus.NOT_FOUND));
 
         Project project = projectSecurityService.getAccessibleProject(task.getProjectId());
 
         projectSecurityService.requireProjectMember(project, userId);
+        return project;
     }
 
     private UUID extractUserId(StompHeaderAccessor accessor) {

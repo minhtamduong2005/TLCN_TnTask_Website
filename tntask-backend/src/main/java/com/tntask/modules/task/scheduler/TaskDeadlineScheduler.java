@@ -6,6 +6,7 @@ import com.tntask.modules.notification.repository.NotificationRepository;
 import com.tntask.modules.notification.service.NotificationService;
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.task.entity.Task;
 import com.tntask.modules.task.entity.TaskAssignee;
 import com.tntask.modules.task.repository.TaskAssigneeRepository;
@@ -34,6 +35,7 @@ public class TaskDeadlineScheduler {
     private final TaskRepository taskRepository;
     private final TaskAssigneeRepository taskAssigneeRepository;
     private final ProjectRepository projectRepository;
+    private final ProjectSecurityService projectSecurityService;
     private final NotificationService notificationService;
     private final NotificationRepository notificationRepository;
     private final EmailService emailService;
@@ -78,13 +80,17 @@ public class TaskDeadlineScheduler {
             Instant cooldownThreshold = Instant.now().minus(cooldownHours, ChronoUnit.HOURS);
 
             for (Task task : urgentTasks) {
-                Project project = projectRepository.findById(task.getProjectId()).orElse(null);
-                String projectName = project != null ? project.getName() : "Dự án";
+                // #19: project (hoặc workspace) đã xóa thì bỏ qua
+                Project project = projectRepository.findAccessibleById(task.getProjectId()).orElse(null);
+                if (project == null) continue;
+                String projectName = project.getName();
 
                 List<TaskAssignee> assignees = taskAssigneeRepository.findByTaskIdWithUser(task.getId());
                 for (TaskAssignee ta : assignees) {
                     User user = ta.getUser();
                     if (user == null || user.getId() == null) continue;
+                    // #19: không nhắc người không còn là thành viên project (Workspace OWNER vẫn được tính)
+                    if (projectSecurityService.getCurrentUserRole(project, user.getId()) == null) continue;
 
                     // Kiểm tra xem đã gửi thông báo loại TASK_DEADLINE_APPROACHING cho user đối với task này trong 24h qua chưa
                     boolean alreadyNotified = notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(

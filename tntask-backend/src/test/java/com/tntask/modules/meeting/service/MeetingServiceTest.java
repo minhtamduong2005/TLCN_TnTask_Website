@@ -126,6 +126,8 @@ class MeetingServiceTest {
 
         // Phiên 2: mọi đường tra project đi qua getAccessibleProject
         lenient().when(projectSecurityService.getAccessibleProject(testProject.getId())).thenReturn(testProject);
+        // Phiên 3 (#37): người tổ chức phải còn là thành viên project
+        lenient().when(projectSecurityService.getCurrentUserRole(testProject, testUser.getId())).thenReturn(ProjectRole.PROJECT_MEMBER);
     }
 
     @Test
@@ -149,6 +151,7 @@ class MeetingServiceTest {
         when(projectSecurityService.getAccessibleProject(testProject.getId())).thenReturn(testProject);
         when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
         when(userRepository.findById(invitedUserId)).thenReturn(Optional.of(invitedUser));
+        when(projectSecurityService.getCurrentUserRole(testProject, invitedUserId)).thenReturn(ProjectRole.PROJECT_MEMBER);
         when(meetingRepository.save(any(Meeting.class))).thenAnswer(invocation -> {
             Meeting m = invocation.getArgument(0);
             m.setId(UUID.randomUUID());
@@ -298,6 +301,95 @@ class MeetingServiceTest {
         AppException ex = assertThrows(AppException.class,
                 () -> meetingService.endMeeting(testMeeting.getId(), testUser.getId()));
         assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(meetingRepository, never()).save(any());
+    }
+
+    // ===== Phiên 3 (#37): người được mời / tham gia / tổ chức phải là thành viên project =====
+
+    private CreateMeetingRequest createRequestInviting(UUID invitedUserId) {
+        return CreateMeetingRequest.builder()
+                .title("Họp")
+                .scheduledTime(Instant.now().plusSeconds(1800))
+                .invitedUserIds(List.of(invitedUserId))
+                .build();
+    }
+
+    @Test
+    void createMeeting_InviteeNotProjectMember_BadRequest() {
+        UUID outsiderId = UUID.randomUUID();
+        lenient().when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(projectSecurityService.getCurrentUserRole(testProject, outsiderId)).thenReturn(null);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.createMeeting(testProject.getId(), createRequestInviting(outsiderId), testUser.getId()));
+
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(meetingRepository, never()).save(any());
+        verify(meetingParticipantRepository, never()).save(any());
+        verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void createMeeting_InviteeIsWorkspaceOwner_Allowed() {
+        UUID ownerId = UUID.randomUUID();
+        User owner = User.builder().email("owner@tntask.com").fullName("Owner").build();
+        owner.setId(ownerId);
+        when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(userRepository.findById(ownerId)).thenReturn(Optional.of(owner));
+        when(projectSecurityService.getCurrentUserRole(testProject, ownerId)).thenReturn(ProjectRole.PROJECT_MANAGER);
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> {
+            Meeting m = inv.getArgument(0);
+            m.setId(UUID.randomUUID());
+            return m;
+        });
+
+        meetingService.createMeeting(testProject.getId(), createRequestInviting(ownerId), testUser.getId());
+
+        verify(meetingParticipantRepository, times(2)).save(any(MeetingParticipant.class));
+    }
+
+    @Test
+    void updateMeeting_InviteeNotProjectMember_BadRequest() {
+        UUID outsiderId = UUID.randomUUID();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(projectSecurityService.getCurrentUserRole(testProject, outsiderId)).thenReturn(null);
+        lenient().when(userRepository.findById(outsiderId)).thenReturn(Optional.of(User.builder().build()));
+        com.tntask.modules.meeting.dto.UpdateMeetingRequest req = com.tntask.modules.meeting.dto.UpdateMeetingRequest.builder()
+                .invitedUserIds(List.of(outsiderId)).build();
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.updateMeeting(testMeeting.getId(), req, testUser.getId()));
+
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(meetingParticipantRepository, never()).save(any());
+    }
+
+    @Test
+    void joinMeeting_InvitedButRemovedFromProject_Forbidden() {
+        UUID removedId = UUID.randomUUID();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        lenient().when(meetingParticipantRepository.existsByMeetingIdAndUserId(testMeeting.getId(), removedId)).thenReturn(true);
+        doThrow(new AppException("Bạn không có quyền truy cập vào Dự án này", org.springframework.http.HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireProjectMember(testProject, removedId);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.joinMeeting(testMeeting.getId(), removedId));
+
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(meetingParticipantRepository, never()).save(any());
+        verify(meetingRepository, never()).save(any());
+    }
+
+    @Test
+    void endMeeting_RemovedOrganizer_Forbidden() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(projectSecurityService.getCurrentUserRole(testProject, testUser.getId())).thenReturn(null);
+        lenient().when(projectSecurityService.isWorkspaceOwner(testProject, testUser.getId())).thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.endMeeting(testMeeting.getId(), testUser.getId()));
+
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatus());
         verify(meetingRepository, never()).save(any());
     }
 }

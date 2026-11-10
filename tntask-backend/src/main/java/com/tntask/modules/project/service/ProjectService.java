@@ -1,5 +1,6 @@
 package com.tntask.modules.project.service;
 
+import com.tntask.config.WebSocketSessionRegistry;
 import com.tntask.common.exception.AppException;
 import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.modules.auth.entity.User;
@@ -65,6 +66,7 @@ public class ProjectService {
     private final ProjectSecurityService projectSecurityService;
     private final NotificationService notificationService;
     private final ActivityLogService activityLogService;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
 
     /**
      * FR-PRJ-01: Tạo Project mới trong phạm vi Workspace.
@@ -364,6 +366,8 @@ public class ProjectService {
         int markedCount = taskRepository.markNeedsReassignmentByUserInProject(removedUserId, projectId);
         taskAssigneeRepository.deleteUncompletedByUserIdAndProjectId(removedUserId, projectId);
         subtaskRepository.unassignUncompletedByUserIdAndProjectId(removedUserId, projectId);
+        // #50: đóng phiên WebSocket đang nghe topic của project (chạy sau commit)
+        webSocketSessionRegistry.closeUserProjectSessions(removedUserId, projectId);
         if (markedCount > 0) {
             log.info("[BR-PRJ-03] Đã đánh dấu {} Task trong Project {} cần phân công lại và gỡ gán thành viên bị loại {}",
                     markedCount, projectId, removedUserId);

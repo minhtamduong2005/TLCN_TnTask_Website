@@ -187,15 +187,69 @@ public class CloudinaryServiceImpl implements CloudinaryService {
     }
 
     @Override
-    public byte[] downloadFile(String fileUrl) {
+    public boolean isTrustedFileUrl(String fileUrl) {
         if (fileUrl == null || fileUrl.isBlank()) {
+            return false;
+        }
+        if (isLocalUploadUrl(fileUrl)) {
+            return resolveLocalUploadPath(fileUrl) != null;
+        }
+        return isOwnCloudinaryUrl(fileUrl);
+    }
+
+    private boolean isLocalUploadUrl(String fileUrl) {
+        return fileUrl.startsWith("/api/v1/uploads/") || fileUrl.startsWith("/uploads/");
+    }
+
+    /**
+     * Đổi URL /uploads/... thành đường dẫn tuyệt đối; trả null nếu đường dẫn thoát khỏi uploadDir (#25).
+     */
+    private Path resolveLocalUploadPath(String fileUrl) {
+        try {
+            Path base = Paths.get(uploadDir).toAbsolutePath().normalize();
+            String relativePath = fileUrl.replaceFirst("^(/api/v1)?/uploads/", "");
+            Path target = base.resolve(relativePath).toAbsolutePath().normalize();
+            if (!target.startsWith(base) || target.equals(base)) {
+                return null;
+            }
+            return target;
+        } catch (RuntimeException e) {
+            // InvalidPathException...
+            return null;
+        }
+    }
+
+    /** Chỉ chấp nhận https://res.cloudinary.com/{cloudName}/... của chính tài khoản đang cấu hình. */
+    private boolean isOwnCloudinaryUrl(String fileUrl) {
+        if (cloudName == null || cloudName.isBlank()) {
+            return false;
+        }
+        if (!fileUrl.startsWith("https://res.cloudinary.com/" + cloudName + "/")) {
+            return false;
+        }
+        try {
+            URI uri = new URI(fileUrl).normalize();
+            return "https".equals(uri.getScheme())
+                    && "res.cloudinary.com".equalsIgnoreCase(uri.getHost())
+                    && uri.getUserInfo() == null
+                    && uri.getPort() == -1
+                    && uri.getPath() != null
+                    && uri.getPath().startsWith("/" + cloudName + "/");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Override
+    public byte[] downloadFile(String fileUrl) {
+        // Chỉ đọc tệp trong uploadDir hoặc trên Cloudinary của hệ thống: chặn path traversal và SSRF (#25)
+        if (!isTrustedFileUrl(fileUrl)) {
             throw new AppException("Đường dẫn tệp không hợp lệ", HttpStatus.BAD_REQUEST);
         }
 
         // 1. Tệp lưu cục bộ trên máy chủ (bắt đầu bằng /api/v1/uploads hoặc /uploads)
-        if (fileUrl.startsWith("/api/v1/uploads/") || fileUrl.startsWith("/uploads/")) {
-            String relativePath = fileUrl.replaceFirst("^(/api/v1)?/uploads/", "");
-            Path targetFile = Paths.get(uploadDir, relativePath).toAbsolutePath().normalize();
+        if (isLocalUploadUrl(fileUrl)) {
+            Path targetFile = resolveLocalUploadPath(fileUrl);
             try {
                 if (!Files.exists(targetFile)) {
                     throw new AppException("Tệp không tồn tại trên hệ thống", HttpStatus.NOT_FOUND);
@@ -207,8 +261,8 @@ public class CloudinaryServiceImpl implements CloudinaryService {
             }
         }
 
-        // 2. Tệp lưu trên Cloudinary
-        if (fileUrl.contains("cloudinary.com") && isConfigured()) {
+        // 2. Tệp lưu trên Cloudinary (isTrustedFileUrl đã bảo đảm đúng tài khoản cloudName)
+        if (isConfigured()) {
             try {
                 String publicId = extractPublicId(fileUrl);
                 if (publicId != null) {
@@ -223,7 +277,7 @@ public class CloudinaryServiceImpl implements CloudinaryService {
             }
         }
 
-        // 3. Fallback: Tải trực tiếp qua HTTP GET từ fileUrl
+        // 3. Fallback: Tải trực tiếp qua HTTPS từ URL Cloudinary của hệ thống (chỉ còn trường hợp này)
         try {
             return new URI(fileUrl).toURL().openStream().readAllBytes();
         } catch (Exception e) {

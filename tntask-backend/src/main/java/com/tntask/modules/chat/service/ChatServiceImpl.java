@@ -96,6 +96,15 @@ public class ChatServiceImpl implements ChatService {
             throw new AppException("Nội dung tin nhắn hoặc tệp đính kèm không được để trống", HttpStatus.BAD_REQUEST);
         }
 
+        // fileUrl do client gửi lên: chỉ nhận tệp trong uploadDir hoặc Cloudinary của hệ thống (#25)
+        if (hasAttachments) {
+            for (FileAttachmentRequest attReq : request.getAttachments()) {
+                if (attReq == null || !cloudinaryService.isTrustedFileUrl(attReq.getFileUrl())) {
+                    throw new AppException("Tệp đính kèm không hợp lệ", HttpStatus.BAD_REQUEST);
+                }
+            }
+        }
+
         String finalContent = hasContent ? request.getContent().trim() : "";
 
         ChatMessage message = ChatMessage.builder()

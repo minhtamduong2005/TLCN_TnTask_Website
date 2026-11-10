@@ -76,3 +76,6 @@ logs/
 scratch/
 tmp/
 temp/
+
+# CodeGraph index
+.codegraph/

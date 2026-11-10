@@ -1,0 +1,75 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+TnTask — a team project/task management platform with an AI assistant that turns chat messages and meeting transcripts into task suggestions. It is a graduation thesis (KLTN). The requirements source of truth is `docs/SRS.md`; module numbers in code comments (e.g. "SRS 3.9", "FR-AI-06", "BR-AI-02") refer to it. Code comments, API error messages and commit messages are in Vietnamese.
+
+Repo layout: `tntask-backend/` (Spring Boot), `tntask-frontend/` (React), `docs/` (SRS + per-feature plans), `stitch_tntask_project_workspace_platform/` (static UI mockups, not app code).
+
+## Commands
+
+Infrastructure (Postgres on host port **5433**, Redis on **6380**):
+```
+docker compose up -d
+```
+
+Backend (`tntask-backend/`, Java 21; no Maven wrapper — use a global `mvn`). Config comes from `tntask-backend/.env`, loaded automatically by `springboot3-dotenv`.
+```
+mvn spring-boot:run                                   # API at http://localhost:8080/api/v1, Swagger at /api/v1/swagger-ui.html
+mvn test                                              # all tests (Mockito unit tests, no DB needed)
+mvn test -Dtest=TaskDeadlineSchedulerTest             # one test class
+mvn test -Dtest=AiExtractionServiceTest#testRejectSuggestion_Success   # one test method
+```
+
+Frontend (`tntask-frontend/`):
+```
+npm run dev      # http://localhost:3000, proxies /api, /ws, /uploads to localhost:8080
+npm run build    # tsc -b && vite build — this is the only type check/lint; no ESLint or test runner is configured
+```
+
+## Backend architecture
+
+Modular monolith, package-by-feature: `com.tntask.modules.<module>/{controller,service,repository,entity,dto}`, one module per SRS section 3.x. The `kanban` and `search` modules are empty placeholders: Kanban logic lives in `modules/task`, and search isn't implemented. Cross-cutting code lives in `common/` (base classes, exceptions, JWT security) and `config/`. `integration/` is empty; the Gemini client is `modules/ai/client/GeminiAiClient`.
+
+Conventions that span every module:
+- **Schema changes need a Flyway migration.** `ddl-auto` is `validate`, so add `src/main/resources/db/migration/V{n}__description.sql` (currently up to V6). `V3__sample_seed_data.sql` holds demo data.
+- Entities extend `BaseEntity` (UUID id, JPA-audited `createdAt`/`updatedAt`). Enum statuses and roles are Java enums stored as strings.
+- Controllers return `ResponseEntity<BaseResponse<T>>` (`BaseResponse.ok(data)`). Throw `AppException(message, HttpStatus)` for business errors; `GlobalExceptionHandler` converts exceptions into `BaseResponse` with `success=false`.
+- The current user is injected with `@AuthenticationPrincipal UserPrincipal`. Services take `currentUserId` explicitly.
+
+**Two-tier authorization.** Spring Security only checks that the JWT is valid. Permissions inside a workspace or project are checked in code by calling the security services at the start of service methods:
+- System level: `SystemRole` = `SYSTEM_ADMIN | USER`. Only `AdminController` uses `@PreAuthorize("hasRole('SYSTEM_ADMIN')")`.
+- Workspace level: `WorkspaceRole` = `OWNER | PROJECT_MANAGER | PROJECT_MEMBER`, checked through `WorkspaceSecurityService`. Admins can suspend a workspace (V6).
+- Project level: `ProjectRole` = `PROJECT_MANAGER | PROJECT_MEMBER`, checked through `ProjectSecurityService.requireProjectMember / requireProjectManager`. The workspace owner is treated as having manager rights.
+
+**Side effects are explicit calls, not events.** After mutating state, services call:
+- `activityLogService.log(userId, projectId, ActivityAction.X, entityType, entityId, entityName, detail)`. This is `@Async`, so add new actions to the `ActivityAction` enum.
+- `notificationService.createNotification(...)`. This persists the notification and pushes it to `/topic/user/{userId}/notifications`.
+- `SimpMessagingTemplate.convertAndSend(...)` for realtime updates.
+
+**Realtime.** STOMP over WebSocket at `/ws` (SockJS and raw), plus `/ws-raw`. `WebSocketAuthInterceptor` authenticates CONNECT using the JWT. Topics in use:
+- `/topic/projects/{projectId}/tasks`: Kanban/task events
+- `/topic/project/{projectId}` and `/topic/task/{taskId}`: chat
+- `/topic/project/{projectId}/meetings`: meeting events
+- `/topic/user/{userId}/notifications`: notifications
+
+**AI flow (module `ai`).** `AiSuggestionController` calls `AiExtractionService`, which is the only interface-plus-Impl service. It extracts suggestions from a chat message or a meeting transcript. If `GeminiAiClient.generate()` returns null (no API key, or an error), the service falls back to rule-based Vietnamese keyword parsing (`parseDeadlineToDate`, `detectPriority`), and the `isWorkRelatedActionItem` guardrail drops non-work content. Suggestions are stored as `AiSuggestion` (`PENDING`). Human-in-the-loop: `convert-to-task` creates the task through `TaskService.createTask`, marks the suggestion `ACCEPTED` and writes an `AiTraceLink`. Suggestions from meetings can be approved only by a project manager (BR-AI-02).
+
+Other: meetings use Jitsi JaaS. File uploads go to Cloudinary, with local files under `uploads/` served at `/uploads/**`. `TaskDeadlineScheduler` sends deadline reminders on a cron from `DEADLINE_REMINDER_*`. If `SPRING_MAIL_USERNAME` is empty, emails such as password-reset links are printed to the console.
+
+## Frontend architecture
+
+- `src/features/<feature>/{api,components,hooks,types}` mirrors the backend modules. Routes are in `src/app/router.tsx`. The `@/` alias maps to `src/`.
+- All HTTP calls go through `src/shared/lib/api-client.ts`: an axios instance with base `/api/v1`, a Bearer token read from `localStorage`/`sessionStorage` (`tntask_access_token`), and unwrapping of the backend `message` on errors. A 401 clears storage and redirects to `/login`; there is no refresh-token flow. Responses use the `BaseResponse` shape, so the payload is in `.data.data`.
+- Server state uses TanStack React Query. Realtime uses `shared/lib/websocket-client.ts` and `shared/hooks/useWebSocket.ts` (STOMP), with per-feature hooks such as `features/task/hooks/useTaskWebSocket.ts`.
+- `vite.config.ts` defines `global: 'window'`, which `sockjs-client` needs. Keep it.
+
+**i18n is mandatory for UI text** (`docs/TnTask_i18n_Guide.md`). Never hard-code display strings. Use `const { t } = useTranslation(['task', 'common'])` with `t('ns:key.path', 'Vietnamese fallback')`. Every key must exist in both `src/i18n/locales/vi/<ns>.json` and `en/<ns>.json`. Keys are lowercase and dot-separated (`feature.section.action`). Fixed enum labels go through a central mapper such as `shared/utils/taskStatusLabel.ts`.
+
+UI styling follows the "warm minimal brown" mockups in `stitch_tntask_project_workspace_platform/`. Repo-local design skills are in `.agents/skills/`.
+
+## Git
+
+Feature branches (`feat/*`) are merged into `develop`; `main` is the release branch.

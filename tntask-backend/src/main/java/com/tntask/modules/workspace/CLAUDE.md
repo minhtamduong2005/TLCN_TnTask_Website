@@ -6,7 +6,7 @@
 - `WorkspaceInvitation`: `email`, `role`, `token` (random UUID), `status` (`PENDING | ACCEPTED | REJECTED | EXPIRED`), `expiresAt` (7 days), `invitedBy`.
 
 ## Permissions (`WorkspaceSecurityService`)
-`requireActiveMember` / `requireOwnerOrManager` / `requireOwner` throw 403; `getRole` returns null for non-members. These checks look only at the membership row. They do **not** look at `workspace.deletedAt` or `suspendedAt`.
+`requireActiveMember` / `requireOwnerOrManager` / `requireOwner` throw 403; `getRole` returns null for non-members. `requireActiveMember` (and so `requireOwnerOrManager` / `requireOwner`) first checks `WorkspaceRepository.existsByIdAndDeletedAtIsNull` and throws 404 "Không gian làm việc không tồn tại hoặc đã bị xóa" for a deleted workspace (BR-WS-04), so every workspace-level endpoint (project list, members, invitations, workspace meetings) is blocked. `getRole` does not check `deletedAt`. None of them look at `suspendedAt`.
 
 | Action | Who |
 |---|---|
@@ -30,7 +30,7 @@ The workspace role also matters at project level: an OWNER is treated as `PROJEC
   - The invitee sees pending invites in the app (`GET /workspaces/invitations/me`, `PendingInvitationsBanner`) or opens the email link `/workspace/invitations/:token/accept`.
 - Remove/leave flips only the workspace row: `project_member` rows stay `ACTIVE`, and `ProjectSecurityService` never checks workspace membership.
 - Update: `description` null clears it, but `avatarUrl` null keeps the old value.
-- Delete is a soft delete of the workspace row only (owner only).
+- Delete is a soft delete of the workspace row only (owner only). Its projects and their data become unreachable (BR-WS-04): `requireActiveMember` returns 404 and `ProjectSecurityService.getAccessibleProject` rejects projects of a deleted workspace.
 - Suspension is enforced only on write paths in `TaskService` / `SprintService` (they check `project.isSuspended()` and `project.getWorkspace().isSuspended()`). Read paths ignore it.
 - This module writes no activity log, sends no notifications and pushes no WebSocket messages.
 

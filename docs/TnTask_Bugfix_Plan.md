@@ -6,7 +6,7 @@
 
 **Architecture:** Mỗi phiên là một nhánh `fix/<tên>` tách từ `develop`, merge lại `develop` khi `mvn test` và `npm run build` đều qua. Sửa ở gốc trước (helper dùng chung trong `ProjectSecurityService` / `TokenProvider`), rồi mới tới các lỗi con.
 
-**Tech Stack:** Spring Boot 3 / Java 21, JUnit 5 + Mockito (unit test, không cần DB), JJWT, React + Vite (không có test runner, chỉ `npm run build` để type-check).
+**Tech Stack:** Spring Boot 3 / Java 21, JUnit 5 + Mockito (un  it test, không cần DB), JJWT, React + Vite (không có test runner, chỉ `npm run build` để type-check).
 
 **Spec:** `docs/KNOWN_BUGS.md` (mô tả lỗi), `docs/SRS.md` (quy tắc BR-*/FR-*), `modules/<module>/CLAUDE.md` (nghiệp vụ hiện tại).
 
@@ -25,7 +25,7 @@
 Người dùng gõ `sửa phiên N` trong một session mới (sau `/clear`). Claude làm theo các bước:
 
 1. Đọc file này (Global Constraints, dòng của phiên N trong bảng, và mục chi tiết `# Phiên N` nếu có), các dòng lỗi tương ứng trong `docs/KNOWN_BUGS.md`, và `CLAUDE.md` của các module bị đụng tới. Kiểm tra các phiên ghi ở cột "Làm sau" đã ✅.
-2. Tạo nhánh `fix/<tên>` từ `develop`.
+2. Tạo nhánh `fix/<tên>` từ `bonus/cleanupprj`.
 3. Nếu phiên N chưa có mục chi tiết: dùng skill `superpowers:writing-plans` viết mục `# Phiên N` vào cuối file này, theo đúng dạng của Phiên 1 (Review Focus, các Task với Files / Interfaces / bước TDD / commit). Dừng lại cho người dùng duyệt trước khi code.
 4. Làm từng task theo TDD: viết test thất bại → chạy thấy FAIL → cài đặt → chạy `mvn test` thấy PASS → commit. Frontend thì kiểm bằng `npm run build`.
 5. Đóng phiên:
@@ -34,7 +34,6 @@ Người dùng gõ `sửa phiên N` trong một session mới (sau `/clear`). Cl
    - Cập nhật `CLAUDE.md` của các module bị đổi hành vi, kể cả dòng `Phụ thuộc` / `Được dùng bởi`.
    - Đánh dấu ✅ cho phiên trong bảng dưới, kèm ngày.
    - Ghi lỗi mới phát hiện vào `KNOWN_BUGS.md`; nếu thuộc một phiên chưa làm thì thêm số lỗi vào cột "Lỗi" của phiên đó.
-   - Hỏi người dùng trước khi merge vào `develop`.
 
 Nếu một phiên quá lớn, chẳng hạn không làm xong trong một session, thì tách phần còn lại thành phiên `Na` ngay trong bảng.
 
@@ -43,12 +42,12 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | Phiên | Nhánh | Lỗi | Ý chính | Làm sau | Trạng thái |
 |---|---|---|---|---|---|
 | 1. Bảo mật | `fix/security` | #1, #4, #16, #25, #26, #35, #49 | Lỗi mức Cao, mỗi lỗi sửa gọn trong một chỗ. **Đã có chi tiết ở dưới.** | — | ✅ 2026-11-10 |
-| 2. Xóa mềm | `fix/soft-delete` | #3, #10, #31, #38, #43 | Thêm `ProjectSecurityService.getAccessibleProject(UUID projectId)` để tra project, chặn khi project **hoặc workspace** đã xóa. Mọi đường tra project từ id con (sprint, task, message, attachment, meeting, activity log, SUBSCRIBE WebSocket) đều đi qua hàm này. `getWorkspaceProjects` chặn workspace đã xóa. | 1 | ⏳ |
+| 2. Xóa mềm | `fix/soft-delete` | #3, #10, #31, #38, #43 | Thêm `ProjectSecurityService.getAccessibleProject(UUID projectId)` để tra project, chặn khi project **hoặc workspace** đã xóa. Mọi đường tra project từ id con (sprint, task, message, attachment, meeting, activity log, SUBSCRIBE WebSocket) đều đi qua hàm này. `getWorkspaceProjects` chặn workspace đã xóa. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-10 |
 | 3. Loại thành viên | `fix/membership` | #2, #17, #19, #37, #50, #52 | (a) Loại hoặc rời workspace thì đặt mọi `project_member` của workspace đó thành `REMOVED`; nhận lời mời lại thì không khôi phục các dòng này. (b) Quyền assignee/participant/organizer kiểm tra thêm còn là thành viên ACTIVE. (c) #50: lưu subscription theo `(sessionId, projectId)` và đóng phiên WebSocket của user khi họ bị loại. (d) `changeMemberRole` chỉ áp dụng cho dòng `ACTIVE`. | 2 | ⏳ |
 | 4. Tạm khóa và lưu trữ | `fix/suspension` | #8 | Chuyển `checkProjectActive` của Task/Sprint thành `ProjectSecurityService.requireWritable(Project)`, rồi gọi ở mọi thao tác ghi của Project, Chat, AI extract và Meeting. | 2 | ⏳ |
 | 5. Quy tắc Sprint và Task | `fix/task-rules` | #9, #11, #12, #13, #18, #20, #21, #22, #24 (chuyển trạng thái) | Mọi đường đặt `sprintId` đi qua `TaskService.validateTargetSprint(UUID projectId, UUID sprintId)`; quick-create gọi `createTask`. **#18 dùng `JsonNullable`** (đã chốt): thêm dependency `org.openapitools:jackson-databind-nullable`, đăng ký bean `JsonNullableModule`, đổi các trường xóa được của `UpdateTaskRequest` (`sprintId`, `deadline`, `label`, `description`) sang `JsonNullable<T>`: `undefined` = giữ nguyên, `present(null)` = xóa. Frontend `TaskDetailModal` phải gửi `null` tường minh. Máy trạng thái task theo SRS 3.5.4. #13 cần migration partial unique index (`V7__...`). Phát hiện vòng phụ thuộc bằng DFS. | 1 | ⏳ |
 | 6. Quy tắc AI và Chat | `fix/ai-chat-rules` | #27, #28, #29, #30, #33 | BR-AI-02 (gợi ý chat cũng cần PM, sửa trong `requireReviewPermission` của Phiên 1), BR-AI-05 (chặn `REJECTED`, không xóa cứng khi trích xuất lại, chống chuyển đổi đồng thời), guardrail meeting lưu đúng `workRelatedSignals`, chuẩn hóa output Gemini, mention phải là thành viên ACTIVE, giới hạn thread 1 cấp. | 1 | ⏳ |
-| 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log, loại id trùng khi mời họp. | 1 | ⏳ |
+| 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55, #56 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log (kể cả #56: query lọc trả 500 khi không có tham số), loại id trùng khi mời họp. | 1 | ⏳ |
 | 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ⏳ |
 | 9. Bổ sung SRS, hiệu năng, i18n | `fix/srs-gaps` | #15, #24 (N+1), #34, #40, #41, #44, #45, #47, #48 | Không chặn demo; có thể tách tiếp hoặc ghi vào "Hạn chế" của KLTN. Gồm N+1, log và thông báo còn thiếu, i18n cho meeting/notification/activitylog, trích xuất AI chạy async, audit log cho admin, sửa số liệu admin. | 2, 3 | ⏳ |
 

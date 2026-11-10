@@ -12,7 +12,7 @@ All logic is in `ChatServiceImpl` (behind the `ChatService` interface). There is
 - `FileAttachment`: belongs to a `chatMessage` or (column exists, unused by chat code) a `task`. Stores only metadata + `fileUrl`; the file itself was uploaded beforehand.
 
 ## Permissions (BR-CHAT-02)
-Every operation calls `ProjectSecurityService.requireProjectMember` on the message's project; PM and member have the same rights. Project lookups use `findByIdAndDeletedAtIsNull` only when the request carries a `projectId`; paths that start from a message, task or attachment id use plain `findById`. No check for suspended or archived projects.
+Every operation calls `ProjectSecurityService.requireProjectMember` on the message's project; PM and member have the same rights. Every path resolves the project with `ProjectSecurityService.getAccessibleProject` (404 if the project or its workspace is deleted), including paths that start from a message, task or attachment id; tasks are loaded with `findByIdAndDeletedAtIsNull`. `getAttachment` returns 404 "Không tìm thấy tệp đính kèm" when no live project can be found (no message and no live task). No check for suspended or archived projects.
 
 ## Behaviors
 - **Send** (REST `POST /projects/{id}/messages` or STOMP `/app/chat.send`, same `sendMessage`): content or at least one attachment required; content is trimmed. `taskId` must belong to the project; `parentMessageId` must belong to the project (any depth, no task match). Mentions: every id that exists as a `User` is saved and gets a `CHAT_MENTION` notification (except the sender), without checking project membership. Attachments are saved from the client-supplied metadata as-is.
@@ -37,6 +37,6 @@ Every operation calls `ProjectSecurityService.requireProjectMember` on the messa
 ## Endpoints
 `POST/GET /projects/{projectId}/messages`, `GET /projects/{projectId}/messages/search?keyword=&limit=`, `GET /tasks/{taskId}/messages`, `GET /messages/{messageId}/thread`, `POST /projects/{projectId}/attachments`, `GET /chat/attachments/{attachmentId}/download`. STOMP: `/app/chat.send`.
 
-Phụ thuộc: project: `ProjectSecurityService.requireProjectMember`, `ProjectRepository.findByIdAndDeletedAtIsNull`; task: `TaskRepository.findById`, `Task` (JPA relation); auth: `UserRepository`, `CloudinaryService.uploadFile / downloadFile / isTrustedFileUrl`; notification: `NotificationService.createNotification` (`CHAT_MENTION`); frontend: `features/auth` (`authApi`), `features/project` (`projectApi`, types).
+Phụ thuộc: project: `ProjectSecurityService.getAccessibleProject / requireProjectMember`; task: `TaskRepository.findByIdAndDeletedAtIsNull`, `Task` (JPA relation); auth: `UserRepository`, `CloudinaryService.uploadFile / downloadFile / isTrustedFileUrl`; notification: `NotificationService.createNotification` (`CHAT_MENTION`); frontend: `features/auth` (`authApi`), `features/project` (`projectApi`, types).
 
 Được dùng bởi: ai: `ChatMessageRepository.findById`, `ChatMessage`, `ChatMention` (extract/convert); config: `WebSocketAuthInterceptor` (`ChatMessageRepository.findById` for `/topic/message/*/replies`); frontend: `features/project/ProjectDetailPage` (`ProjectChatView`), `features/task/TaskDetailModal` (`TaskDiscussionTab`), `features/workspace/HomePage` (`WorkspaceChatHub`, `QuickChatFloatingWidget`).

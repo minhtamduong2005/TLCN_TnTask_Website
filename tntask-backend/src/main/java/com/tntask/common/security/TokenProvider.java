@@ -8,7 +8,14 @@ public interface TokenProvider {
 
     String generateRefreshToken(UUID userId);
 
+    /** Chỉ kiểm tra chữ ký và hạn; nơi gọi ngoài JwtTokenProvider phải dùng validateAccessToken/validateRefreshToken. */
     boolean validateToken(String token);
+
+    /** Token hợp lệ và claim type là null (token cũ) hoặc "ACCESS". */
+    boolean validateAccessToken(String token);
+
+    /** Token hợp lệ và claim type là "REFRESH". */
+    boolean validateRefreshToken(String token);
 
     UUID extractUserId(String token);
 

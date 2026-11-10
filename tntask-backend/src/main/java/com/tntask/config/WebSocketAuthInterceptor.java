@@ -41,6 +41,8 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
     private static final Pattern PROJECT_TOPIC_PATTERN = Pattern.compile("^/topic/project/([a-fA-F0-9\\-]+)(/.*)?$");
     private static final Pattern TASK_TOPIC_PATTERN = Pattern.compile("^/topic/task/([a-fA-F0-9\\-]+)(/.*)?$");
     private static final Pattern THREAD_TOPIC_PATTERN = Pattern.compile("^/topic/message/([a-fA-F0-9\\-]+)/replies$");
+    private static final Pattern PROJECT_TASKS_TOPIC_PATTERN = Pattern.compile("^/topic/projects/([a-fA-F0-9\\-]+)/tasks$");
+    private static final Pattern USER_NOTIFICATION_TOPIC_PATTERN = Pattern.compile("^/topic/user/([a-fA-F0-9\\-]+)/notifications$");
 
     private final JwtTokenProvider jwtTokenProvider;
     private final CustomUserDetailsService customUserDetailsService;
@@ -75,7 +77,7 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         }
 
         String token = authHeader.substring(7);
-        if (!jwtTokenProvider.validateToken(token)) {
+        if (!jwtTokenProvider.validateAccessToken(token)) {
             log.warn("WebSocket CONNECT rejected: Token is expired or invalid");
             throw new AppException("Token JWT không hợp lệ hoặc đã hết hạn", HttpStatus.UNAUTHORIZED);
         }
@@ -120,6 +122,31 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         if (threadMatcher.matches()) {
             UUID messageId = UUID.fromString(threadMatcher.group(1));
             validateThreadAccess(messageId, currentUserId);
+            return;
+        }
+
+        // Topic Kanban /topic/projects/{id}/tasks (số nhiều) — BR-PRJ-05 (#16)
+        Matcher projectTasksMatcher = PROJECT_TASKS_TOPIC_PATTERN.matcher(destination);
+        if (projectTasksMatcher.matches()) {
+            UUID projectId = UUID.fromString(projectTasksMatcher.group(1));
+            validateProjectAccess(projectId, currentUserId);
+            return;
+        }
+
+        // Thông báo cá nhân: chỉ được nghe topic của chính mình (#16)
+        Matcher notificationMatcher = USER_NOTIFICATION_TOPIC_PATTERN.matcher(destination);
+        if (notificationMatcher.matches()) {
+            UUID topicUserId = UUID.fromString(notificationMatcher.group(1));
+            if (!topicUserId.equals(currentUserId)) {
+                throw new AppException("Không được nghe thông báo của người khác", HttpStatus.FORBIDDEN);
+            }
+            return;
+        }
+
+        // Mặc định từ chối mọi /topic/** không khớp pattern nào, để topic thêm sau không bị lộ
+        if (destination.startsWith("/topic/")) {
+            log.warn("WebSocket SUBSCRIBE rejected: unknown topic {}", destination);
+            throw new AppException("Topic không được phép", HttpStatus.FORBIDDEN);
         }
     }
 

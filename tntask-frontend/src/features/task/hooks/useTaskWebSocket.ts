@@ -31,6 +31,17 @@ export function useTaskWebSocket(
     let socket: WebSocket | null = null;
     let reconnectTimer: any = null;
     let heartbeatTimer: any = null;
+    // Server gửi frame ERROR (vd. không có quyền nghe topic) -> dừng hẳn, không reconnect vô hạn
+    let stopped = false;
+    let attempt = 0;
+
+    const scheduleReconnect = () => {
+      if (!isMounted || stopped) return;
+      // Backoff lũy thừa: 3,5s, 7s, 14s... tối đa 60s
+      const delay = Math.min(3500 * 2 ** attempt, 60000);
+      attempt += 1;
+      reconnectTimer = setTimeout(connect, delay);
+    };
 
     const connect = () => {
       try {
@@ -83,7 +94,11 @@ export function useTaskWebSocket(
             const lines = headerPart.split(/\r?\n/);
             const command = lines[0].trim();
 
-            if (command === 'CONNECTED') {
+            if (command === 'ERROR') {
+              stopped = true;
+              console.warn('[WebSocket] Server rejected Kanban subscription:', trimmed);
+            } else if (command === 'CONNECTED') {
+              attempt = 0;
               // Successfully connected to STOMP broker -> subscribe to project tasks topic
               const subFrame = `SUBSCRIBE\nid:sub-${projectId}\ndestination:/topic/projects/${projectId}/tasks\n\n\0`;
               if (socket && socket.readyState === WebSocket.OPEN) {
@@ -119,15 +134,10 @@ export function useTaskWebSocket(
             clearInterval(heartbeatTimer);
             heartbeatTimer = null;
           }
-          if (isMounted) {
-            // Auto reconnect after 3.5s
-            reconnectTimer = setTimeout(connect, 3500);
-          }
+          scheduleReconnect();
         };
       } catch (err) {
-        if (isMounted) {
-          reconnectTimer = setTimeout(connect, 3500);
-        }
+        scheduleReconnect();
       }
     };
 

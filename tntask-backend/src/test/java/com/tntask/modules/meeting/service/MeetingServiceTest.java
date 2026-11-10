@@ -28,6 +28,7 @@ import com.tntask.modules.project.entity.ProjectStatus;
 import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.workspace.entity.Workspace;
+import com.tntask.modules.workspace.entity.WorkspaceRole;
 import com.tntask.modules.workspace.service.WorkspaceSecurityService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -215,5 +216,48 @@ class MeetingServiceTest {
         assertNotNull(result);
         assertTrue(result.getContent().contains("Dev: Sẽ hoàn thành API Chat"));
         assertEquals("COMPLETED", result.getProcessingStatus());
+    }
+
+    @Test
+    @DisplayName("#35: Thành viên thường -> chỉ lấy cuộc họp của project mình thuộc về")
+    void getWorkspaceMeetings_Member_UsesAccessibleQueryWithOwnerFalse() {
+        UUID wsId = testWorkspace.getId();
+        UUID userId = testUser.getId();
+        when(workspaceSecurityService.getRole(wsId, userId)).thenReturn(WorkspaceRole.PROJECT_MEMBER);
+        when(meetingRepository.findAccessibleByWorkspaceId(wsId, userId, false)).thenReturn(List.of(testMeeting));
+
+        List<MeetingResponse> result = meetingService.getWorkspaceMeetings(wsId, null, userId);
+
+        assertEquals(1, result.size());
+        verify(workspaceSecurityService).requireActiveMember(wsId, userId);
+        verify(meetingRepository).findAccessibleByWorkspaceId(wsId, userId, false);
+    }
+
+    @Test
+    @DisplayName("#35: Owner workspace -> thấy cuộc họp của mọi project (BR-ACL-04)")
+    void getWorkspaceMeetings_Owner_SeesAllProjects() {
+        UUID wsId = testWorkspace.getId();
+        UUID userId = testUser.getId();
+        when(workspaceSecurityService.getRole(wsId, userId)).thenReturn(WorkspaceRole.OWNER);
+        when(meetingRepository.findAccessibleByWorkspaceId(wsId, userId, true)).thenReturn(List.of());
+
+        meetingService.getWorkspaceMeetings(wsId, null, userId);
+
+        verify(meetingRepository).findAccessibleByWorkspaceId(wsId, userId, true);
+    }
+
+    @Test
+    @DisplayName("#35: Lọc theo trạng thái -> dùng query có status")
+    void getWorkspaceMeetings_WithStatus_UsesStatusQuery() {
+        UUID wsId = testWorkspace.getId();
+        UUID userId = testUser.getId();
+        when(workspaceSecurityService.getRole(wsId, userId)).thenReturn(WorkspaceRole.PROJECT_MANAGER);
+        when(meetingRepository.findAccessibleByWorkspaceIdAndStatus(wsId, userId, MeetingStatus.SCHEDULED, false))
+                .thenReturn(List.of(testMeeting));
+
+        List<MeetingResponse> result = meetingService.getWorkspaceMeetings(wsId, MeetingStatus.SCHEDULED, userId);
+
+        assertEquals(1, result.size());
+        verify(meetingRepository).findAccessibleByWorkspaceIdAndStatus(wsId, userId, MeetingStatus.SCHEDULED, false);
     }
 }

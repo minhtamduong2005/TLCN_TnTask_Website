@@ -529,6 +529,7 @@ class ChatServiceTest {
         when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(testProject));
         doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
         when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(cloudinaryService.isTrustedFileUrl("https://res.cloudinary.com/test/image.png")).thenReturn(true);
         when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> {
             ChatMessage m = inv.getArgument(0);
             m.setId(UUID.randomUUID());
@@ -547,6 +548,33 @@ class ChatServiceTest {
         assertEquals(1, response.getAttachments().size());
         assertEquals("image.png", response.getAttachments().get(0).getFileName());
         verify(messagingTemplate).convertAndSend(eq("/topic/project/" + projectId), any(ChatMessageResponse.class));
+    }
+
+    @Test
+    @DisplayName("Gửi tin nhắn có fileUrl không đáng tin -> 400, không lưu tin nhắn")
+    void sendMessage_UntrustedAttachmentUrl_BadRequest() {
+        com.tntask.modules.chat.dto.FileAttachmentRequest attReq = com.tntask.modules.chat.dto.FileAttachmentRequest.builder()
+                .fileName("env")
+                .fileUrl("/uploads/../../.env")
+                .fileType("text/plain")
+                .fileSize(10L)
+                .build();
+
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId)
+                .content("xem file")
+                .attachments(List.of(attReq))
+                .build();
+
+        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(testProject));
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(cloudinaryService.isTrustedFileUrl(any())).thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(chatMessageRepository, never()).save(any());
+        verify(fileAttachmentRepository, never()).save(any());
     }
 
     @Test

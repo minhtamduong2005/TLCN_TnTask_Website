@@ -20,7 +20,7 @@ Checks go through `ProjectSecurityService` (see `modules/project/CLAUDE.md`).
 - `getValidSprint` loads by id only. It does not check that the parent project is not deleted.
 
 ## Quick-create task
-`POST /projects/{projectId}/tasks/quick?sprintId=` creates a task directly with `taskRepository.save`, **without** going through `TaskService.createTask`. A non-PM may assign only themselves. Assignee ids can be user ids or `ProjectMember` row ids, and ids that are not active members are silently skipped (`resolveActiveProjectUser`). See `docs/MODULE_REVIEW.md` for what this path skips.
+`POST /projects/{projectId}/tasks/quick?sprintId=` creates a task directly with `taskRepository.save`, **without** going through `TaskService.createTask`. A non-PM may assign only themselves. Assignee ids can be user ids or `ProjectMember` row ids, and ids that are not active members are silently skipped (`resolveActiveProjectUser`). See `docs/KNOWN_BUGS.md` (#9) for what this path skips.
 
 ## Side effects
 Activity log: `SPRINT_CREATED`, `SPRINT_STARTED`, `SPRINT_COMPLETED`, `SPRINT_DELETED`. Updating a sprint, assigning or removing tasks, and quick-create write no log. This module sends no notifications and pushes no WebSocket messages.

@@ -16,7 +16,7 @@ Sub-packages: `client/GeminiAiClient`, `extraction/service/AiExtractionService(+
 
 ## Convert and reject (SRS 3.9.5)
 - `POST /ai-suggestions/{id}/convert-to-task`: rejects only already-`ACCEPTED`. Meeting suggestions require `requireProjectManager` (BR-AI-02); chat suggestions only `requireProjectMember`. Any `type` can be converted. Builds a `CreateTaskRequest` (title, description + source footer, priority default `MEDIUM`, deadline, label `AI-Extracted`), assignee from `resolveAssigneeUserId` (email in text → mention/sender → exact name → accent-insensitive name → token score ≥40 → else the converter), then calls `TaskService.createTask` — so all task rules (including the deleted-project lookup and `checkProjectActive`), notifications, activity log and the Kanban WS event come from there. Sets `ACCEPTED` + `relatedTaskId`, saves an `AiTraceLink`, logs `AI_PROPOSAL_CONFIRMED`. Always creates a new task: the FR-AI-17 "update existing task" path and FR-AI-18 Edit & Accept are not implemented.
-- `PATCH /ai-suggestions/{id}/reject`: sets `REJECTED`. No permission or status check.
+- `PATCH /ai-suggestions/{id}/reject`: only `PENDING` suggestions (otherwise 400 "Chỉ có thể từ chối gợi ý đang chờ duyệt"), then the same permission as convert, then sets `REJECTED`. Convert and reject share `requireReviewPermission(suggestion, project, userId)` (meeting source → `requireProjectManager`, chat → `requireProjectMember`); reject finds the project with `resolveSourceProject`, while convert keeps its own source lookup because it also needs the message/transcript for assignee matching.
 - No aggregate pending list (FR-AI-15), no batch trigger (FR-AI-02), no duplicate detection (FR-AI-13).
 
 ## Frontend

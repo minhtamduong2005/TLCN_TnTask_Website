@@ -86,7 +86,7 @@ class WebSocketAuthInterceptorTest {
         accessor.addNativeHeader("Authorization", "Bearer valid-token");
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
-        when(jwtTokenProvider.validateToken("valid-token")).thenReturn(true);
+        when(jwtTokenProvider.validateAccessToken("valid-token")).thenReturn(true);
         when(jwtTokenProvider.extractUserId("valid-token")).thenReturn(userId);
         when(customUserDetailsService.loadUserById(userId)).thenReturn(userPrincipal);
 
@@ -115,10 +115,24 @@ class WebSocketAuthInterceptorTest {
         accessor.addNativeHeader("Authorization", "Bearer expired-token");
         Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
 
-        when(jwtTokenProvider.validateToken("expired-token")).thenReturn(false);
+        when(jwtTokenProvider.validateAccessToken("expired-token")).thenReturn(false);
 
         AppException ex = assertThrows(AppException.class, () -> interceptor.preSend(message, messageChannel));
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("CONNECT: Dùng refresh token -> Báo lỗi UNAUTHORIZED")
+    void testConnect_RefreshToken_Unauthorized() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.addNativeHeader("Authorization", "Bearer refresh-token");
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        when(jwtTokenProvider.validateAccessToken("refresh-token")).thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class, () -> interceptor.preSend(message, messageChannel));
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+        verify(customUserDetailsService, never()).loadUserById(any());
     }
 
     @Test
@@ -183,5 +197,67 @@ class WebSocketAuthInterceptorTest {
         Message<?> result = interceptor.preSend(message, messageChannel);
         assertNotNull(result);
         verify(projectSecurityService).requireProjectMember(project, userId);
+    }
+
+    private Message<byte[]> subscribeMessage(String destination) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        accessor.setDestination(destination);
+        accessor.setUser(authentication);
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+    }
+
+    @Test
+    @DisplayName("SUBSCRIBE: Topic Kanban của project không phải thành viên -> FORBIDDEN")
+    void testSubscribe_ProjectTasksTopic_NonMemberForbidden() {
+        UUID projectId = UUID.randomUUID();
+        Project project = Project.builder().name("P").build();
+        project.setId(projectId);
+        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        doThrow(new AppException("Bạn không có quyền truy cập vào Dự án này", HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireProjectMember(project, userId);
+
+        Message<byte[]> message = subscribeMessage("/topic/projects/" + projectId + "/tasks");
+        AppException ex = assertThrows(AppException.class, () -> interceptor.preSend(message, messageChannel));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("SUBSCRIBE: Topic Kanban của project là thành viên -> Cho phép")
+    void testSubscribe_ProjectTasksTopic_MemberAllowed() {
+        UUID projectId = UUID.randomUUID();
+        Project project = Project.builder().name("P").build();
+        project.setId(projectId);
+        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+
+        assertNotNull(interceptor.preSend(subscribeMessage("/topic/projects/" + projectId + "/tasks"), messageChannel));
+        verify(projectSecurityService).requireProjectMember(project, userId);
+    }
+
+    @Test
+    @DisplayName("SUBSCRIBE: Topic thông báo của chính mình -> Cho phép")
+    void testSubscribe_OwnNotificationTopic_Allowed() {
+        assertNotNull(interceptor.preSend(subscribeMessage("/topic/user/" + userId + "/notifications"), messageChannel));
+    }
+
+    @Test
+    @DisplayName("SUBSCRIBE: Topic thông báo của người khác -> FORBIDDEN")
+    void testSubscribe_OtherUserNotificationTopic_Forbidden() {
+        Message<byte[]> message = subscribeMessage("/topic/user/" + UUID.randomUUID() + "/notifications");
+        AppException ex = assertThrows(AppException.class, () -> interceptor.preSend(message, messageChannel));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("SUBSCRIBE: Topic lạ -> FORBIDDEN (mặc định từ chối)")
+    void testSubscribe_UnknownTopic_Forbidden() {
+        Message<byte[]> message = subscribeMessage("/topic/admin/x");
+        AppException ex = assertThrows(AppException.class, () -> interceptor.preSend(message, messageChannel));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+    }
+
+    @Test
+    @DisplayName("SUBSCRIBE: Hàng đợi riêng /user/queue/... -> giữ hành vi cũ (cho phép)")
+    void testSubscribe_UserQueue_Allowed() {
+        assertNotNull(interceptor.preSend(subscribeMessage("/user/queue/errors"), messageChannel));
     }
 }

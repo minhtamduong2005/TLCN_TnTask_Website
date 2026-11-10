@@ -37,7 +37,7 @@ Every write calls `checkProjectActive` (suspended project/workspace, `ARCHIVED`)
 - Response mapping hides assignees who are no longer ACTIVE project members, except on `DONE` tasks/subtasks. `isOverdue` = deadline before `LocalDate.now()` and not `DONE`. `toTaskResponse` runs ~6 queries per task.
 
 ## Realtime (FR-KANBAN-03)
-`broadcastTaskEvent` sends `TaskWebSocketEvent` to `/topic/projects/{projectId}/tasks` (note plural `projects`). Event types: `TASK_CREATED`, `TASK_UPDATED`, `STATUS_UPDATED`, `ASSIGNEES_UPDATED`, `TASK_DELETED`; payload carries a full `TaskResponse` (except delete) plus `updatedByUserId` and `warningMessage`. Sent from create, update, status, assignees, delete only.
+`broadcastTaskEvent` sends `TaskWebSocketEvent` to `/topic/projects/{projectId}/tasks` (note plural `projects`). `WebSocketAuthInterceptor` checks project membership on SUBSCRIBE to this topic (`PROJECT_TASKS_TOPIC_PATTERN`), and rejects any other `/topic/**` that matches no known pattern. Event types: `TASK_CREATED`, `TASK_UPDATED`, `STATUS_UPDATED`, `ASSIGNEES_UPDATED`, `TASK_DELETED`; payload carries a full `TaskResponse` (except delete) plus `updatedByUserId` and `warningMessage`. Sent from create, update, status, assignees, delete only.
 
 ## Activity log & notifications
 Actions: `TASK_CREATED`, `TASK_UPDATED`, `TASK_STATUS_CHANGED`, `TASK_ASSIGNED`, `TASK_DELETED`, plus the subtask ones above. Notification types: `TASK_ASSIGNED`, `TASK_STATUS_CHANGED`, `TASK_DEADLINE_APPROACHING`.
@@ -47,7 +47,7 @@ Actions: `TASK_CREATED`, `TASK_UPDATED`, `TASK_STATUS_CHANGED`, `TASK_ASSIGNED`,
 
 ## Frontend
 - `api/taskApi.ts` maps one-to-one to the endpoints; components call it directly with `useState` (no React Query).
-- `hooks/useTaskWebSocket.ts` is a hand-written STOMP client over native WebSocket on `/api/v1/ws-raw` (not the shared `websocket-client.ts`), with auto-reconnect every 3.5 s. Used by `KanbanBoardView` and `TaskManagementView`, which patch their local task list per event.
+- `hooks/useTaskWebSocket.ts` is a hand-written STOMP client over native WebSocket on `/api/v1/ws-raw` (not the shared `websocket-client.ts`), with auto-reconnect using exponential backoff (`min(3500 * 2^attempt, 60000)` ms, reset on `CONNECTED`). An `ERROR` frame from the server (e.g. not a member) stops reconnecting until the hook remounts. Used by `KanbanBoardView` and `TaskManagementView`, which patch their local task list per event.
 - `KanbanBoardView`: native HTML5 drag-and-drop, client-side `canDrag` (PM or assignee, not archived), optimistic status update with rollback on error, shows `warningMessage` as an alert. `WorkspaceKanbanPage` / `WorkspaceTaskPage` wrap it with a project picker; `WorkspaceQuickCreateTaskModal` creates through `createTask`.
 - `types/index.ts`: `TaskItem`, `TaskDetail`, payloads; `isTaskOverdue` reads `isOverdue`/`overdue` (the DTO serializes both) and falls back to comparing the deadline with today.
 

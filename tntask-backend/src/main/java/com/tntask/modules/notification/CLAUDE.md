@@ -28,7 +28,7 @@ Not sent although SRS FR-NOTI-01 lists them: new AI suggestion pending (PM only)
 `GET /notifications?page=&size=`, `PATCH /notifications/{id}/read`, `PATCH /notifications/read-all`. Any authenticated user, own data only.
 
 ## Frontend
-- `api/notificationApi.ts` (1:1 with endpoints). `hooks/useNotifications.ts`: plain `useState`, loads page 0 size 30 once, subscribes to `/topic/user/{id}/notifications` via the shared `useSubscription`, prepends incoming items (dedup by id) and bumps the unread count; mark-read is optimistic, errors are only logged.
+- `api/notificationApi.ts` (1:1 with endpoints). `hooks/useNotifications.ts`: plain `useState`, loads page 0 size 30 once, subscribes to `/topic/user/{id}/notifications` via the shared `useSubscription` (`WebSocketAuthInterceptor` only allows a user to subscribe to their own id), prepends incoming items (dedup by id) and bumps the unread count; mark-read is optimistic, errors are only logged.
 - `NotificationBell` → `NotificationPopover` (all/unread filter) → `NotificationItemView`. `onNavigate(resourceType, resourceId)` is supplied by `HomePage` (switches the sidebar section; `PROJECT` also selects the project) and `ProjectDetailPage` (switches tab). Neither opens the specific task/message/meeting.
 - Components hard-code Vietnamese strings (no `useTranslation`).
 

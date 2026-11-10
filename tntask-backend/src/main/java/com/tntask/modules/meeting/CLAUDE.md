@@ -19,7 +19,7 @@ Only `MeetingService` + `MeetingServiceImpl`. Meeting Intelligence (extract / li
 |---|---|
 | create | any project member (or workspace OWNER) — SRS leaves it to "7.6" |
 | list by project | project member |
-| list by workspace | any ACTIVE workspace member; returns meetings of **every** project in the workspace |
+| list by workspace | any ACTIVE workspace member; returns only meetings of non-deleted projects the user can access: the workspace OWNER sees every project, everyone else only projects where they are an ACTIVE `project_member` (`MeetingRepository.findAccessibleByWorkspaceId[AndStatus]`, BR-PRJ-05 / BR-ACL-04) |
 | detail, get transcript | project member |
 | update, cancel, end, submit transcript | organizer, project `PROJECT_MANAGER`, or workspace OWNER (`requireOrganizerOrManager`; organizer is not re-checked as a member) |
 | join | organizer or anyone with a participant row (BR-MEET-01); project membership is not checked |
@@ -46,6 +46,6 @@ Only `MeetingService` + `MeetingServiceImpl`. Meeting Intelligence (extract / li
 - The feature does not use i18n: every string is hard-coded Vietnamese.
 - `BentoPulseDashboard` (HomePage) takes `getWorkspaceMeetings(workspaceId)[0]` — the meeting with the latest `scheduledTime` in the whole workspace — and shows its AI suggestions; a 403/empty result is swallowed.
 
-Phụ thuộc: project: `ProjectRepository.findByIdAndDeletedAtIsNull`, `ProjectSecurityService.requireProjectMember / getCurrentUserRole / isWorkspaceOwner`; workspace: `WorkspaceSecurityService.requireActiveMember`; auth: `UserRepository.findById`; notification: `NotificationService.createNotification` (`MEETING_INVITATION`); ai: `AiSuggestionRepository.countByMeetingTranscriptId`; config: `JaaSProperties`; WebSocket `SimpMessagingTemplate`.
+Phụ thuộc: project: `ProjectRepository.findByIdAndDeletedAtIsNull`, `ProjectSecurityService.requireProjectMember / getCurrentUserRole / isWorkspaceOwner`; workspace: `WorkspaceSecurityService.requireActiveMember / getRole`, `WorkspaceRole`; auth: `UserRepository.findById`; notification: `NotificationService.createNotification` (`MEETING_INVITATION`); ai: `AiSuggestionRepository.countByMeetingTranscriptId`; config: `JaaSProperties`; WebSocket `SimpMessagingTemplate`.
 
 Được dùng bởi: ai: `MeetingRepository.findById`, `MeetingTranscriptRepository.findByMeetingId / findById` (`AiExtractionServiceImpl.extractSignalsFromMeeting / getSuggestionsForMeeting / convertSuggestionToTask`); config: `WebSocketAuthInterceptor` (`PROJECT_TOPIC_PATTERN` guards the meetings topic); frontend workspace: `HomePage` → `WorkspaceMeetingHub`, `bento/BentoPulseDashboard` → `meetingApi.getWorkspaceMeetings / getSuggestions / convertSuggestionToTask`, `bento/AiSignalsRadarWidget` (types); frontend project: `ProjectDetailPage` → `ProjectMeetingTab`.

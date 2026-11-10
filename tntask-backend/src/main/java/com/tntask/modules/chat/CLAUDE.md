@@ -20,7 +20,8 @@ Every operation calls `ProjectSecurityService.requireProjectMember` on the messa
 - **Thread**: `GET /messages/{id}/thread` returns all replies oldest first, unpaged. Each message response carries `replyCount`.
 - **Search**: `LIKE %keyword%` on content across the whole project (channel, task discussions and replies), limit clamped to 1..50.
 - **Upload** (FR-CHAT-05): `POST /projects/{id}/attachments` (multipart, ≤25 MB) uploads to Cloudinary folder `tntask/chat/{projectId}` and returns metadata only; nothing is persisted until the client sends a message with it.
-- **Download**: `GET /chat/attachments/{id}/download?inline=` proxies the bytes through `CloudinaryService.downloadFile(fileUrl)` (local `/uploads/...` path, Cloudinary API, or a plain HTTP GET of the URL) so private Cloudinary assets work.
+- **Send with attachments**: `sendMessage` rejects the whole message with 400 "Tệp đính kèm không hợp lệ" (before saving anything) if any `fileUrl` fails `CloudinaryService.isTrustedFileUrl`: it must be a local `/uploads/...` or `/api/v1/uploads/...` path that stays inside `uploadDir` after `normalize()`, or `https://res.cloudinary.com/{cloudName}/...` of the configured account.
+- **Download**: `GET /chat/attachments/{id}/download?inline=` proxies the bytes through `CloudinaryService.downloadFile(fileUrl)` (local file inside `uploadDir`, Cloudinary API, or an HTTPS GET of our own Cloudinary URL) so private Cloudinary assets work. `downloadFile` re-checks `isTrustedFileUrl` and returns 400 for anything else, including old rows already in the DB. This is the only endpoint that accepts `?token=` (see auth).
 - Response mapping runs 3 queries per message (reply count, mentions, attachments).
 - No activity log is written for chat.
 
@@ -36,6 +37,6 @@ Every operation calls `ProjectSecurityService.requireProjectMember` on the messa
 ## Endpoints
 `POST/GET /projects/{projectId}/messages`, `GET /projects/{projectId}/messages/search?keyword=&limit=`, `GET /tasks/{taskId}/messages`, `GET /messages/{messageId}/thread`, `POST /projects/{projectId}/attachments`, `GET /chat/attachments/{attachmentId}/download`. STOMP: `/app/chat.send`.
 
-Phụ thuộc: project: `ProjectSecurityService.requireProjectMember`, `ProjectRepository.findByIdAndDeletedAtIsNull`; task: `TaskRepository.findById`, `Task` (JPA relation); auth: `UserRepository`, `CloudinaryService.uploadFile / downloadFile`; notification: `NotificationService.createNotification` (`CHAT_MENTION`); frontend: `features/auth` (`authApi`), `features/project` (`projectApi`, types).
+Phụ thuộc: project: `ProjectSecurityService.requireProjectMember`, `ProjectRepository.findByIdAndDeletedAtIsNull`; task: `TaskRepository.findById`, `Task` (JPA relation); auth: `UserRepository`, `CloudinaryService.uploadFile / downloadFile / isTrustedFileUrl`; notification: `NotificationService.createNotification` (`CHAT_MENTION`); frontend: `features/auth` (`authApi`), `features/project` (`projectApi`, types).
 
 Được dùng bởi: ai: `ChatMessageRepository.findById`, `ChatMessage`, `ChatMention` (extract/convert); config: `WebSocketAuthInterceptor` (`ChatMessageRepository.findById` for `/topic/message/*/replies`); frontend: `features/project/ProjectDetailPage` (`ProjectChatView`), `features/task/TaskDetailModal` (`TaskDiscussionTab`), `features/workspace/HomePage` (`WorkspaceChatHub`, `QuickChatFloatingWidget`).

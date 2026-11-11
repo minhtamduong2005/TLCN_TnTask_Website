@@ -59,7 +59,7 @@ Conventions that span every module:
 
 **AI flow (module `ai`).** `AiSuggestionController` calls `AiExtractionService`, which is the only interface-plus-Impl service. It extracts suggestions from a chat message or a meeting transcript. If `GeminiAiClient.generate()` returns null (no API key, or an error), the service falls back to rule-based Vietnamese keyword parsing (`parseDeadlineToDate`, `detectPriority`), and the `isWorkRelatedActionItem` guardrail drops non-work content. Suggestions are stored as `AiSuggestion` (`PENDING`). Human-in-the-loop: `convert-to-task` creates the task through `TaskService.createTask`, marks the suggestion `ACCEPTED` and writes an `AiTraceLink`. Suggestions from meetings can be approved only by a project manager (BR-AI-02).
 
-Other: meetings use Jitsi JaaS. File uploads go to Cloudinary, with local files under `uploads/` served at `/uploads/**`. `TaskDeadlineScheduler` sends deadline reminders on a cron from `DEADLINE_REMINDER_*`. If `SPRING_MAIL_USERNAME` is empty, emails such as password-reset links are printed to the console.
+Other: meetings use Jitsi JaaS (`JAAS_APP_ID`, `JAAS_KID`, `JAAS_PRIVATE_KEY`; the backend signs a per-join JWT, and without `JAAS_APP_ID` rooms fall back to public `meet.jit.si` for dev). Google login needs `GOOGLE_CLIENT_ID` on the backend. File uploads go to Cloudinary, with local files under `uploads/` served at `/uploads/**`. `TaskDeadlineScheduler` sends deadline reminders on a cron from `DEADLINE_REMINDER_*`. If `SPRING_MAIL_USERNAME` is empty, emails such as password-reset links are printed to the console.
 
 ## Frontend architecture
 

@@ -51,8 +51,8 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 5. Quy tắc Sprint và Task | `fix/task-rules` | #9, #11, #12, #13, #18, #20, #21, #22, #24 (chuyển trạng thái) | Mọi đường đặt `sprintId` đi qua `TaskService.validateTargetSprint(UUID projectId, UUID sprintId)`; quick-create gọi `createTask`. **#18 dùng `JsonNullable`** (đã chốt): thêm dependency `org.openapitools:jackson-databind-nullable`, đăng ký bean `JsonNullableModule`, đổi các trường xóa được của `UpdateTaskRequest` (`sprintId`, `deadline`, `label`, `description`) sang `JsonNullable<T>`: `undefined` = giữ nguyên, `present(null)` = xóa. Frontend `TaskDetailModal` phải gửi `null` tường minh. Máy trạng thái task theo SRS 3.5.4. #13 cần migration partial unique index (`V8__...`, vì `V7` thuộc Phiên 3). Phát hiện vòng phụ thuộc bằng DFS. | 1 | ✅ 2026-11-11 |
 | 6. Quy tắc AI và Chat | `fix/ai-chat-rules` | #27, #28, #29, #30, #33 | BR-AI-02 (gợi ý chat cũng cần PM, sửa trong `requireReviewPermission` của Phiên 1), BR-AI-05 (chặn `REJECTED`, không xóa cứng khi trích xuất lại, chống chuyển đổi đồng thời), guardrail meeting lưu đúng `workRelatedSignals`, chuẩn hóa output Gemini, mention phải là thành viên ACTIVE, giới hạn thread 1 cấp. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-11 |
 | 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55, #56 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log (kể cả #56: query lọc trả 500 khi không có tham số), loại id trùng khi mời họp. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-11 |
-| 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ⏳ |
-| 9. Bổ sung SRS, hiệu năng, i18n | `fix/srs-gaps` | #15, #24 (N+1), #34, #40, #41, #44, #45, #47, #48, #58, #60, #61, #62 | Không chặn demo; có thể tách tiếp hoặc ghi vào "Hạn chế" của KLTN. Gồm N+1, log và thông báo còn thiếu, i18n cho meeting/notification/activitylog, trích xuất AI chạy async, audit log cho admin, sửa số liệu admin. | 2, 3 | ⏳ |
+| 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ✅ 2026-11-11 |
+| 9. Bổ sung SRS, hiệu năng, i18n | `fix/srs-gaps` | #15, #24 (N+1), #34, #39 (phần còn lại), #40, #41, #44, #45, #46 (phần còn lại), #47, #48, #58, #60, #61, #62, #74, #75, #76 | Không chặn demo; có thể tách tiếp hoặc ghi vào "Hạn chế" của KLTN. Gồm N+1, log và thông báo còn thiếu, i18n cho meeting/notification/activitylog, trích xuất AI chạy async, audit log cho admin, sửa số liệu admin. | 2, 3 | ⏳ |
 
 Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng helper của phiên trước. Phiên 5, 6, 7 chỉ cần Phiên 1 xong.
 
@@ -1165,3 +1165,164 @@ Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng help
   - `task`: `warningCode`/`warningParams`, `applyTaskEvent` lọc sự kiện.
   - `sprint`: `SprintProgressCard` nghe WebSocket; `Phụ thuộc` thêm task `useTaskWebSocket`; `task` `Được dùng bởi` thêm sprint.
 - [ ] **Step 5:** Đánh dấu ✅ Phiên 7 kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên hợp đồng FE/BE và realtime`. Gộp các commit của `fix/contracts` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 8: Xác thực và phòng họp
+
+> Nhánh `fix/auth-meeting` tách từ `bonus/cleanupprj` (đã có Phiên 1–7). Không có migration. i18n toàn bộ `features/meeting` thuộc #41 (Phiên 9); phiên này chỉ đưa qua i18n chuỗi **mới thêm hoặc sửa**. Không commit key: `JAAS_*` và `GOOGLE_CLIENT_ID` chỉ nằm trong `tntask-backend/.env` (đã bị `.gitignore` `*.env`).
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **#36 cấu hình:** `JaaSProperties` bỏ `apiKey` (`JAAS_API_KEY`, chưa từng dùng), thêm `kid` (`JAAS_KID`, dạng `vpaas-magic-cookie-.../xxxxxx`) và `privateKey` (`JAAS_PRIVATE_KEY`, PEM PKCS#8 `-----BEGIN PRIVATE KEY-----`; chấp nhận cả xuống dòng thật lẫn chuỗi `\n` vì `.env` khó viết nhiều dòng). Service mới `modules/meeting/service/JaaSTokenService` đọc key ở `@PostConstruct`: `appId` rỗng → tắt JaaS (dev, `meet.jit.si`); `appId` có mà thiếu `kid`/`privateKey`, hoặc key không đọc được → `IllegalStateException` lúc khởi động (giống `JWT_SECRET`). Key PKCS#1 (`BEGIN RSA PRIVATE KEY`) → thông báo hướng dẫn `openssl pkcs8 -topk8 -nocrypt`.
+- **#36 JWT:** `JaaSTokenService.createToken(String room, User user, boolean moderator)` ký RS256 bằng jjwt có sẵn. Header `kid`, `typ=JWT`. Claims: `aud=jitsi`, `iss=chat`, `sub=appId`, `room` = tên phòng **không** kèm tiền tố appId, `nbf` = now − 10 s, `exp` = now + **2 giờ** (Jitsi chỉ kiểm `exp` khi vào/kết nối lại phòng), `context.user = {id, name, email, avatar, moderator: "true"|"false"}` (chuỗi, theo tài liệu JaaS), `context.features = {livestreaming, recording, transcription, outbound-call}` đều `"false"`. Moderator = organizer, `PROJECT_MANAGER` của project hoặc workspace OWNER (tách `isOrganizerOrManager` từ `requireOrganizerOrManager` sẵn có).
+- **#36 join:** `POST /meetings/{id}/join` trả `MeetingJoinResponse` thay cho `MeetingParticipantDto`: `{participant, domain, roomName, jwt, externalApiUrl, roomUrl}`. Token chỉ ký **sau** mọi kiểm tra hiện có (BR-MEET-01, thành viên project, `requireWritable`, trạng thái). Tên phòng gốc = đoạn cuối của `roomUrl` đã lưu; domain theo **cấu hình hiện tại**: JaaS bật → `domain=8x8.vc`, `roomName={appId}/{room}`, `jwt` có, `externalApiUrl=https://8x8.vc/{appId}/external_api.js`, và `roomUrl` lưu lại thành `https://8x8.vc/{appId}/{room}` (cuộc họp cũ tạo khi chưa bật JaaS cũng chuyển sang JaaS, không còn lối vào phòng công khai); JaaS tắt → `meet.jit.si`, `roomName={room}`, `jwt=null`, `externalApiUrl=https://meet.jit.si/external_api.js`.
+- **#36 tên phòng:** bỏ `customRoomName` (DTO, frontend `CreateMeetingModal`, type). Tên phòng = `tntask-` + `UUID.randomUUID()` bỏ dấu `-` (32 hex), để fallback dev cũng không đoán được.
+- **#39:** `ProjectMeetingTab` (mở phòng từ danh sách, sau khi tạo, từ modal chi tiết) và `WorkspaceMeetingHub` đều gọi `joinMeeting` rồi truyền `MeetingJoinResponse` vào `MeetingRoomModal`. Organizer được tạo với `INVITED`, `joinedAt=null` (chỉ thành `JOINED` khi thật sự vào phòng). Thêm `POST /meetings/{id}/leave` → `leaveMeeting(meetingId, userId)`: cần thành viên project và có dòng participant (không có → 404 "Bạn chưa tham gia cuộc họp này"), không kiểm `requireWritable` (rời phòng luôn được), đặt `leftAt=now` nếu đang `JOINED`, còn lại trả nguyên. `joinMeeting` lần sau đặt lại `leftAt=null` (giữ `joinedAt` lần đầu). `MeetingRoomModal` gọi `leaveMeeting` (best-effort) trong cleanup khi đóng/unmount. **Không làm** `DECLINED` và tự kết thúc khi mọi người rời phòng (đóng tab không gọi được `leave` nên tự kết thúc dễ sai): giữ phần này ở #39, chuyển sang Phiên 9.
+- **#5:** `GoogleAuthService` luôn kiểm `aud`. `GOOGLE_CLIENT_ID` rỗng → `AppException("Đăng nhập bằng Google chưa được cấu hình trên máy chủ", SERVICE_UNAVAILABLE)` **trước khi** gọi Google, và log warn một lần lúc khởi động. Không chặn khởi động (dev không dùng Google vẫn chạy). Tách `checkTokenInfo(GoogleTokenInfo)` (package-private) để test không cần mock `RestClient`. Thêm `GOOGLE_CLIENT_ID` vào `tntask-backend/.env` bằng đúng giá trị `VITE_GOOGLE_CLIENT_ID` của frontend.
+- **#6:** `RegisterRequest.password` `@Size(min = 8, max = 100, message = "Mật khẩu phải có độ dài từ 8 đến 100 ký tự")`, và `AuthServiceImpl.register` gọi `validatePasswordComplexity` có sẵn (một nguồn quy tắc cho đăng ký/đổi/đặt lại). Frontend `RegisterPage` đã kiểm 8 ký tự, không đổi.
+- **#7:** `api-client` gặp 401 ở request không thuộc nhóm công khai (`/auth/login|register|google|refresh|forgot-password|reset-password`) và chưa thử lại (`config._retry`) → gọi `/auth/refresh` **một lần dùng chung** (biến `refreshPromise` module-level, các request 401 đồng thời cùng chờ) bằng `axios` trần (không qua `apiClient`, tránh vòng lặp), ghi `accessToken` mới vào đúng storage đang giữ refresh token, rồi gửi lại request với header mới. Không có refresh token hoặc refresh lỗi → hành vi cũ (xóa phiên, về `/login`), gom vào hàm `forceLogout(message)`. `websocket-client` đã đọc token từ storage mỗi lần kết nối nên tự dùng token mới.
+- **#46 (một phần):** `WebSocketSessionRegistry` thêm map `sessionId → userId`, ghi ở `bindUser(sessionId, userId)` khi `WebSocketAuthInterceptor.handleConnect` xác thực xong, gỡ ở `unregister`. Thêm `closeUserSessions(UUID userId)` đóng **mọi** phiên của user (kể cả phiên chỉ nghe thông báo, không có subscription project) sau commit, cùng cơ chế `closeAfterCommit`. `AdminServiceImpl.updateUserStatus` gọi hàm này khi trạng thái mới là `LOCKED`. Phần còn lại của #46 (người bị khóa vẫn được giao task/nhận thông báo, audit log admin, hai admin hạ quyền nhau) giữ ở #46 và chuyển sang Phiên 9.
+
+## Review Focus
+
+- **Key JaaS sai định dạng trong `.env`:** PEM một dòng có `\n` literal, có khoảng trắng/CRLF thừa → vẫn đọc được; PKCS#1 → lỗi khởi động rõ ràng. Test `JaaSTokenServiceTest.init_EscapedNewlines_Accepted`, `init_Pkcs1Key_FailsWithHint` (Task 1).
+- **Cuộc họp tạo trước khi bật JaaS:** `roomUrl` cũ `https://meet.jit.si/...` phải được join qua JaaS và `roomUrl` được lưu lại dạng 8x8. Test `joinMeeting_LegacyPublicRoom_MigratedToJaaS` (Task 2).
+- **Người không được mời gọi `join` lấy token:** phải 403 và **không** gọi `createToken`. Test `joinMeeting_NotInvited_NoTokenIssued` (Task 2).
+- **Nhiều request 401 cùng lúc khi token hết hạn:** chỉ một lần gọi `/auth/refresh`; refresh token cũng hết hạn → về `/login` một lần, không lặp. FE không có test runner → kiểm tay ở Task 4 Step 4 (đặt `JWT_EXPIRATION` ngắn).
+- **Khóa user đang mở phiên chỉ nghe thông báo:** phiên đó cũng phải bị đóng. Test `closeUserSessions_ClosesSessionWithoutProjectSubscription` (Task 5).
+
+---
+
+### Task 1: `JaaSTokenService` ký JWT RS256 (#36)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/config/JaaSProperties.java` (bỏ `apiKey`, thêm `kid`, `privateKey`)
+- Modify: `tntask-backend/src/main/resources/application.yml:97-99` (`kid: ${JAAS_KID:}`, `private-key: ${JAAS_PRIVATE_KEY:}`, bỏ `api-key`)
+- Create: `tntask-backend/src/main/java/com/tntask/modules/meeting/service/JaaSTokenService.java`
+- Test: `tntask-backend/src/test/java/com/tntask/modules/meeting/service/JaaSTokenServiceTest.java`
+
+**Interfaces:**
+- Produces: `JaaSTokenService(JaaSProperties)`; `void init()` (`@PostConstruct`); `boolean isEnabled()`; `String getAppId()`; `String createToken(String room, User user, boolean moderator)` (gọi khi `!isEnabled()` → `IllegalStateException`).
+
+- [ ] **Step 1:** Viết test (tạo `KeyPairGenerator` RSA 2048 trong `@BeforeEach`, PEM = `-----BEGIN PRIVATE KEY-----\n` + Base64 MIME của `getEncoded()` + `\n-----END PRIVATE KEY-----`):
+  - `init_NoAppId_Disabled`: `appId=""` → `isEnabled()` false, không ném.
+  - `init_AppIdWithoutKey_Fails`: `appId="vpaas-magic-cookie-abc"`, `kid=""` → `IllegalStateException`.
+  - `init_EscapedNewlines_Accepted`: PEM thay `\n` thật bằng chuỗi `\\n`, thêm `\r` và khoảng trắng đầu/cuối → `isEnabled()` true.
+  - `init_Pkcs1Key_FailsWithHint`: PEM header `BEGIN RSA PRIVATE KEY` → `IllegalStateException`, message chứa `pkcs8`.
+  - `createToken_HasJaaSClaims`: parse bằng `Jwts.parser().verifyWith(publicKey).build().parseSignedClaims(token)` → header `kid` = kid cấu hình, `alg` = `RS256`; `aud` chứa `jitsi`; `iss`=`chat`; `sub`=appId; `room`=`tntask-abc`; `exp − nbf` ≈ 2 h + 10 s; `context.user.moderator` = `"true"` khi `moderator=true`, `"false"` khi false; `context.user.id` = userId, `name` = fullName, `email`.
+- [ ] **Step 2:** `mvn test -Dtest=JaaSTokenServiceTest` → FAIL (lớp chưa có).
+- [ ] **Step 3:** Cài theo quyết định (#36 cấu hình, #36 JWT). Sửa `JaaSProperties` + `application.yml`.
+- [ ] **Step 4:** `mvn test -Dtest=JaaSTokenServiceTest` → PASS.
+- [ ] **Step 5:** Commit `feat: ký JWT JaaS RS256 cho phòng họp (#36)`.
+
+### Task 2: `join` trả token, bỏ `customRoomName`, organizer `INVITED`, `leave` (#36, #39 backend)
+
+**Files:**
+- Create: `tntask-backend/src/main/java/com/tntask/modules/meeting/dto/MeetingJoinResponse.java` (`@Builder`, trường như quyết định)
+- Modify: `modules/meeting/dto/CreateMeetingRequest.java` (xóa `customRoomName`)
+- Modify: `modules/meeting/service/MeetingService.java`, `MeetingServiceImpl.java` (`createMeeting`, `joinMeeting`, mới `leaveMeeting`, `isOrganizerOrManager`; thay `JaaSProperties` bằng `JaaSTokenService`)
+- Modify: `modules/meeting/controller/MeetingController.java` (`join` trả `MeetingJoinResponse`; mới `POST /meetings/{meetingId}/leave` → `MeetingParticipantDto`, message "Đã rời phòng họp")
+- Test: `MeetingServiceTest`, `MeetingControllerTest`
+
+**Interfaces:**
+- Consumes: Task 1 `JaaSTokenService.isEnabled / getAppId / createToken`.
+- Produces: `MeetingJoinResponse joinMeeting(UUID meetingId, UUID currentUserId)`; `MeetingParticipantDto leaveMeeting(UUID meetingId, UUID currentUserId)`. JSON `{participant, domain, roomName, jwt, externalApiUrl, roomUrl}` cho Task 3.
+
+- [ ] **Step 1:** Trong `MeetingServiceTest` thay mock `JaaSProperties` bằng `@Mock JaaSTokenService jaaSTokenService`, sửa `joinMeeting_TransitionsToOngoing` theo kiểu trả mới. Viết test:
+  - `createMeeting_RandomRoomAndOrganizerInvited`: JaaS tắt → `roomUrl` khớp `^https://meet\.jit\.si/tntask-[0-9a-f]{32}$`; participant organizer được save với `INVITED`, `joinedAt` null.
+  - `joinMeeting_JaaSEnabled_ReturnsSignedRoom`: `isEnabled()` true, `getAppId()` = `vpaas-magic-cookie-abc`, `roomUrl` = `https://8x8.vc/vpaas-magic-cookie-abc/tntask-x` → `domain`=`8x8.vc`, `roomName`=`vpaas-magic-cookie-abc/tntask-x`, `jwt` = giá trị mock; `verify(jaaSTokenService).createToken(eq("tntask-x"), any(), eq(true))` khi user là organizer.
+  - `joinMeeting_InviteeNotManager_NotModerator`: user được mời, vai trò `PROJECT_MEMBER`, không phải owner → `createToken(..., eq(false))`.
+  - `joinMeeting_LegacyPublicRoom_MigratedToJaaS`: `roomUrl` = `https://meet.jit.si/tntask-old`, JaaS bật → `roomName`=`{appId}/tntask-old`, `meeting.getRoomUrl()` = `https://8x8.vc/{appId}/tntask-old`.
+  - `joinMeeting_JaaSDisabled_PublicRoomNoJwt`: → `domain`=`meet.jit.si`, `roomName`=`tntask-x`, `jwt` null, `createToken` không được gọi.
+  - `joinMeeting_NotInvited_NoTokenIssued`: không phải organizer, không có participant → `AppException` 403, `verify(jaaSTokenService, never()).createToken(any(), any(), anyBoolean())`.
+  - `joinMeeting_Rejoin_ClearsLeftAt`: participant `JOINED`, `joinedAt`=t0, `leftAt`≠null → sau join `leftAt` null, `joinedAt` vẫn t0.
+  - `leaveMeeting_SetsLeftAt`: participant `JOINED` → `leftAt` khác null, `status` vẫn `JOINED`.
+  - `leaveMeeting_NoParticipant_NotFound`: → `AppException` 404.
+  - `leaveMeeting_ArchivedProject_StillAllowed`: `verify(projectSecurityService, never()).requireWritable(any())`.
+  - `MeetingControllerTest.joinMeeting_Success` đổi sang `MeetingJoinResponse`, kiểm `$.data.jwt`, `$.data.domain`; thêm `leaveMeeting_Success`.
+- [ ] **Step 2:** `mvn test -Dtest=MeetingServiceTest,MeetingControllerTest` → FAIL (biên dịch/khẳng định).
+- [ ] **Step 3:** Cài theo quyết định (#36 join, #36 tên phòng, #39). Client cũ còn gửi `customRoomName` thì bị bỏ qua (kiểm `fail-on-unknown-properties` đang tắt).
+- [ ] **Step 4:** `mvn test` → PASS toàn bộ.
+- [ ] **Step 5:** Commit `fix: cấp JWT JaaS khi vào phòng, tên phòng ngẫu nhiên, ghi nhận rời phòng (#36, #39)`.
+
+### Task 3: Frontend phòng họp dùng `MeetingJoinResponse` (#36, #39 frontend)
+
+**Files:**
+- Modify: `tntask-frontend/src/features/meeting/types/meeting.types.ts` (thêm `MeetingJoinInfo`, bỏ `customRoomName`)
+- Modify: `tntask-frontend/src/features/meeting/api/meetingApi.ts` (`joinMeeting(): Promise<MeetingJoinInfo>`, mới `leaveMeeting(id): Promise<MeetingParticipant>`)
+- Modify: `components/MeetingRoomModal.tsx` (prop mới `joinInfo: MeetingJoinInfo | null`; dùng `joinInfo.domain`, `roomName`, `jwt` trong options; nạp script từ `externalApiUrl`; iframe fallback `${roomUrl}${jwt ? '?jwt=' + jwt : ''}#...`; cleanup gọi `meetingApi.leaveMeeting(meeting.id).catch(console.warn)`)
+- Modify: `components/ProjectMeetingTab.tsx`, `components/WorkspaceMeetingHub.tsx` (state `activeRoom: { meeting, joinInfo } | null`; mọi chỗ mở phòng — nút vào phòng, sau khi tạo, từ modal chi tiết — đi qua một hàm `openRoom(meeting)` = `joinMeeting` rồi set state; lỗi → `alert(message)` như hiện có)
+- Modify: `components/CreateMeetingModal.tsx` (bỏ ô tên phòng tùy chỉnh)
+
+**Interfaces:**
+- Consumes: Task 2 JSON `MeetingJoinResponse`.
+
+```ts
+export interface MeetingJoinInfo {
+  participant: MeetingParticipant;
+  domain: string;
+  roomName: string;
+  jwt: string | null;
+  externalApiUrl: string;
+  roomUrl: string;
+}
+```
+
+- [ ] **Step 1:** Cài các thay đổi trên. Script Jitsi: nếu `window.JitsiMeetExternalAPI` đã có thì dùng lại (API giống nhau giữa hai domain). Chuỗi mới (nếu có) qua i18n.
+- [ ] **Step 2:** `npm run build` → qua.
+- [ ] **Step 3:** Kiểm tay (JaaS đã cấu hình): tạo cuộc họp ở tab project → phòng mở trên `8x8.vc`, không hỏi đăng nhập; cuộc họp chuyển `ONGOING`; đóng phòng → chi tiết cuộc họp có `leftAt`; mở `https://8x8.vc/{appId}/{room}` không có jwt ở tab ẩn danh → bị từ chối.
+- [ ] **Step 4:** Commit `fix: phòng họp nhúng JaaS bằng JWT, tab project gọi join/leave (#36, #39)`.
+
+### Task 4: Xác thực: Google `aud`, mật khẩu đăng ký, refresh token (#5, #6, #7)
+
+**Files:**
+- Modify: `modules/auth/service/GoogleAuthService.java` (constructor nhận `@Value("${google.client-id:}") String clientId`; `@PostConstruct` log warn khi rỗng; `checkTokenInfo` package-private)
+- Modify: `modules/auth/dto/RegisterRequest.java`, `modules/auth/service/AuthServiceImpl.java` (`register`)
+- Modify: `tntask-frontend/src/shared/lib/api-client.ts`
+- Modify (local, không commit): `tntask-backend/.env` thêm `GOOGLE_CLIENT_ID`
+- Test: Create `tntask-backend/src/test/java/com/tntask/modules/auth/service/GoogleAuthServiceTest.java`; Modify `AuthServiceTest`
+
+- [ ] **Step 1:** Viết test:
+  - `GoogleAuthServiceTest.verifyIdToken_NoClientId_ServiceUnavailable`: `new GoogleAuthService("")` → `AppException` có status `SERVICE_UNAVAILABLE` (không gọi mạng).
+  - `checkTokenInfo_AudMismatch_Unauthorized`: clientId `a`, `aud=b`, `email_verified="true"` → `UnauthorizedException`.
+  - `checkTokenInfo_EmailNotVerified_Unauthorized`; `checkTokenInfo_Valid_Passes`.
+  - `AuthServiceTest.register_WeakPassword_Rejected`: password `abcdefgh` → `AppException`, `userRepository.save` không được gọi.
+- [ ] **Step 2:** `mvn test -Dtest=GoogleAuthServiceTest,AuthServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định (#5, #6). Rồi `api-client.ts` theo quyết định (#7).
+- [ ] **Step 4:** `mvn test` PASS, `npm run build` qua. Kiểm tay #7: chạy backend với `JWT_EXPIRATION=60000`, đăng nhập, đợi 1 phút, mở trang có nhiều request → Network chỉ một `/auth/refresh`, các request được gửi lại 200; xóa `tntask_refresh_token` rồi đợi hết hạn → về `/login` một lần. Kiểm tay #5: đăng nhập Google vẫn được khi `.env` có `GOOGLE_CLIENT_ID`.
+- [ ] **Step 5:** Commit `fix: bắt buộc GOOGLE_CLIENT_ID, mật khẩu đăng ký theo SRS 7.1, tự làm mới access token (#5, #6, #7)`.
+
+### Task 5: Đóng phiên WebSocket của user bị khóa (#46 một phần)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/config/WebSocketSessionRegistry.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/config/WebSocketAuthInterceptor.java` (`handleConnect`: xác thực xong → `webSocketSessionRegistry.bindUser(accessor.getSessionId(), userId)`)
+- Modify: `modules/admin/service/AdminServiceImpl.java` (`updateUserStatus`; inject `WebSocketSessionRegistry`)
+- Test: `WebSocketSessionRegistryTest`, `WebSocketAuthInterceptorTest`, `AdminServiceTest`
+
+**Interfaces:**
+- Produces: `void bindUser(String sessionId, UUID userId)` (bỏ qua nếu phiên chưa `register`); `void closeUserSessions(UUID userId)`.
+
+- [ ] **Step 1:** Viết test:
+  - `closeUserSessions_ClosesSessionWithoutProjectSubscription`: register session s1 (mock `isOpen()` true), `bindUser(s1, u)`, không subscription → `closeUserSessions(u)` → `verify(s1).close(CloseStatus.POLICY_VIOLATION)`.
+  - `closeUserSessions_LeavesOtherUsers`: s2 của user khác không bị đóng.
+  - `unregister_RemovesUserBinding`: `unregister(s1)` rồi `closeUserSessions(u)` → không gọi `close`.
+  - `WebSocketAuthInterceptorTest.connect_BindsUser`: CONNECT hợp lệ → `verify(registry).bindUser(sessionId, userId)`.
+  - `AdminServiceTest.updateUserStatus_lock_closesWebSocketSessions` → `verify(registry).closeUserSessions(targetUserId)`; `updateUserStatus_unlock_doesNotCloseSessions` → `never()`.
+- [ ] **Step 2:** `mvn test -Dtest=WebSocketSessionRegistryTest,WebSocketAuthInterceptorTest,AdminServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định (#46).
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: đóng phiên WebSocket đang mở khi khóa tài khoản (#46 một phần)`.
+
+### Task 6: Đóng phiên 8
+
+- [ ] **Step 1:** Người dùng điền `JAAS_APP_ID`, `JAAS_KID`, `JAAS_PRIVATE_KEY` vào `tntask-backend/.env`; app khởi động được; kiểm tay Task 3 Step 3.
+- [ ] **Step 2:** `mvn test` và `npm run build` đều qua.
+- [ ] **Step 3:** Subagent review toàn bộ diff `fix/auth-meeting` so với `bonus/cleanupprj`; sửa lỗi tìm ra.
+- [ ] **Step 4:** `KNOWN_BUGS.md`: chuyển #5, #6, #7, #36 xuống "Đã sửa" (ngày, `fix/auth-meeting`); #39 và #46 sửa mô tả tại chỗ (chỉ giữ phần còn lại) và thêm vào cột "Lỗi" của Phiên 9; cập nhật "Nhóm lỗi cùng gốc" (WebSocket: phần phiên đang mở của #46 đã sửa). Lỗi mới ghi cuối bảng.
+- [ ] **Step 5:** Cập nhật `CLAUDE.md`:
+  - `auth`: `aud` luôn kiểm, `GOOGLE_CLIENT_ID` rỗng → 503; đăng ký dùng `validatePasswordComplexity`; frontend tự refresh trong `api-client` (bỏ dòng "nothing calls it").
+  - `meeting`: viết lại mục Room URL (JaaS JWT, `MeetingJoinResponse`, tên phòng 32 hex, chuyển phòng cũ sang JaaS, fallback dev); organizer `INVITED`; `leave`/`leftAt`; frontend cả hai nơi gọi `join`/`leave`. `Phụ thuộc` thay `config: JaaSProperties` bằng `JaaSTokenService` (đọc `JaaSProperties`).
+  - `admin`: `Phụ thuộc` thêm `config: WebSocketSessionRegistry.closeUserSessions`.
+  - Root `CLAUDE.md`: thêm `JAAS_KID`/`JAAS_PRIVATE_KEY` vào câu "meetings use Jitsi JaaS".
+- [ ] **Step 6:** Đánh dấu ✅ Phiên 8 kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên xác thực và phòng họp`. Gộp các commit của `fix/auth-meeting` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

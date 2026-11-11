@@ -1,6 +1,7 @@
 package com.tntask.modules.auth.service;
 
 import com.tntask.common.exception.AppException;
+import org.springframework.http.HttpStatus;
 import com.tntask.common.exception.DuplicateResourceException;
 import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.common.exception.UnauthorizedException;
@@ -57,6 +58,8 @@ public class AuthServiceImpl implements AuthService {
         if (userRepository.existsByEmail(normalizedEmail)) {
             throw new DuplicateResourceException("Email '" + normalizedEmail + "' đã được sử dụng trong hệ thống");
         }
+        // #6: đăng ký dùng chung quy tắc mật khẩu SRS 7.1 với đổi/đặt lại mật khẩu
+        validatePasswordComplexity(request.getPassword());
 
         User user = User.builder()
                 .email(normalizedEmail)
@@ -261,7 +264,8 @@ public class AuthServiceImpl implements AuthService {
 
         // Xác thực mật khẩu hiện tại (SRS FR-AUTH-08: phải kiểm tra trước khi đổi)
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
-            throw new UnauthorizedException("Mật khẩu hiện tại không chính xác");
+            // 400 thay vì 401: frontend coi 401 là hết phiên và đăng xuất
+            throw new AppException("Mật khẩu hiện tại không chính xác", HttpStatus.BAD_REQUEST);
         }
 
         // Kiểm tra mật khẩu mới ≠ mật khẩu cũ

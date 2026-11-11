@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectSummary } from '@/features/project/types';
 import { authApi } from '@/features/auth/api/authApi';
 import { meetingApi } from '../api/meetingApi';
-import { MeetingItem } from '../types/meeting.types';
+import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { MeetingRoomModal } from './MeetingRoomModal';
 import { MeetingDetailModal } from './MeetingDetailModal';
@@ -34,7 +35,9 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const { t } = useTranslation(['meeting', 'common']);
   const [activeRoomMeeting, setActiveRoomMeeting] = useState<MeetingItem | null>(null);
+  const [activeJoinInfo, setActiveJoinInfo] = useState<MeetingJoinInfo | null>(null);
   const [selectedDetailMeetingId, setSelectedDetailMeetingId] = useState<string | null>(null);
 
   const fetchWorkspaceData = async () => {
@@ -94,11 +97,12 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
 
   const handleJoinMeeting = async (meeting: MeetingItem) => {
     try {
-      await meetingApi.joinMeeting(meeting.id);
+      const joinInfo = await meetingApi.joinMeeting(meeting.id);
+      setActiveJoinInfo(joinInfo);
       setActiveRoomMeeting(meeting);
       fetchWorkspaceData();
     } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể tham gia cuộc họp');
+      alert(err?.message || t('meeting:room.joinFailed', 'Không thể tham gia cuộc họp'));
     }
   };
 
@@ -393,10 +397,14 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
       <MeetingRoomModal
         isOpen={!!activeRoomMeeting}
         meeting={activeRoomMeeting}
+        joinInfo={activeJoinInfo}
         currentUserName={currentUser?.fullName || 'TnTask Member'}
         currentUserEmail={currentUser?.email}
         isOrganizerOrPM={activeRoomMeeting?.organizerId === userId}
-        onClose={() => setActiveRoomMeeting(null)}
+        onClose={() => {
+          setActiveRoomMeeting(null);
+          setActiveJoinInfo(null);
+        }}
         onMeetingEnded={() => {
           fetchWorkspaceData();
         }}

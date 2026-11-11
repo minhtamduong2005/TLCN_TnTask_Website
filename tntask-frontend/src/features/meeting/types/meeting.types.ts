@@ -13,6 +13,16 @@ export interface MeetingParticipant {
   leftAt?: string | null;
 }
 
+/** Thông tin vào phòng từ POST /meetings/{id}/join (#36) */
+export interface MeetingJoinInfo {
+  participant: MeetingParticipant;
+  domain: string;
+  roomName: string;
+  jwt: string | null;
+  externalApiUrl: string;
+  roomUrl: string;
+}
+
 export interface MeetingTranscript {
   id: string;
   meetingId: string;
@@ -51,7 +61,6 @@ export interface CreateMeetingPayload {
   title: string;
   scheduledTime: string; // ISO string
   invitedUserIds?: string[];
-  customRoomName?: string;
 }
 
 export interface UpdateMeetingPayload {

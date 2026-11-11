@@ -41,6 +41,52 @@ class WebSocketSessionRegistryTest {
         return s;
     }
 
+    // ===== #46: khóa tài khoản đóng mọi phiên của user =====
+
+    @Test
+    void closeUserSessions_ClosesSessionWithoutProjectSubscription() throws Exception {
+        WebSocketSession s4 = session("s4");
+        registry.bindUser("s4", userA);
+
+        registry.closeUserSessions(userA);
+
+        verify(s4).close(CloseStatus.POLICY_VIOLATION);
+    }
+
+    @Test
+    void closeUserSessions_LeavesOtherUsers() throws Exception {
+        registry.bindUser("s1", userA);
+        registry.bindUser("s3", userB);
+
+        registry.closeUserSessions(userA);
+
+        verify(s1).close(CloseStatus.POLICY_VIOLATION);
+        verify(s2).close(CloseStatus.POLICY_VIOLATION); // phiên có subscription của userA cũng bị đóng
+        verify(s3, never()).close(any());
+    }
+
+    @Test
+    void unregister_RemovesUserBinding() throws Exception {
+        WebSocketSession s4 = session("s4");
+        registry.bindUser("s4", userA);
+        registry.unregister("s4");
+
+        registry.closeUserSessions(userA);
+
+        verify(s4, never()).close(any());
+    }
+
+    @Test
+    void bindUser_UnknownSession_Ignored() throws Exception {
+        registry.bindUser("ghost", userB);
+        WebSocketSession ghost = session("ghost");
+
+        registry.closeUserSessions(userB);
+
+        verify(ghost, never()).close(any());
+        verify(s3).close(CloseStatus.POLICY_VIOLATION);
+    }
+
     @Test
     void closeUserProjectSessions_ClosesOnlyMatchingSessions() throws Exception {
         registry.closeUserProjectSessions(userA, projectP);

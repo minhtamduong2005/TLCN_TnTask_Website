@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { authApi } from '@/features/auth/api/authApi';
 import { ProjectMember } from '@/features/project/types';
 import { meetingApi } from '../api/meetingApi';
-import { MeetingItem } from '../types/meeting.types';
+import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { MeetingRoomModal } from './MeetingRoomModal';
 import { MeetingDetailModal } from './MeetingDetailModal';
@@ -34,7 +35,9 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const { t } = useTranslation(['meeting', 'common']);
   const [activeRoomMeeting, setActiveRoomMeeting] = useState<MeetingItem | null>(null);
+  const [activeJoinInfo, setActiveJoinInfo] = useState<MeetingJoinInfo | null>(null);
   const [selectedDetailMeetingId, setSelectedDetailMeetingId] = useState<string | null>(null);
 
   const fetchMeetings = async () => {
@@ -68,6 +71,18 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
     return true;
   });
 
+  // #39: mọi đường mở phòng đều gọi join trước (ghi nhận tham gia, chuyển ONGOING, lấy JWT JaaS)
+  const openRoom = async (meeting: MeetingItem) => {
+    try {
+      const joinInfo = await meetingApi.joinMeeting(meeting.id);
+      setActiveJoinInfo(joinInfo);
+      setActiveRoomMeeting(meeting);
+      fetchMeetings();
+    } catch (err: any) {
+      alert(err?.message || t('meeting:room.joinFailed', 'Không thể tham gia cuộc họp'));
+    }
+  };
+
   const handleStartInstantMeeting = async () => {
     try {
       const now = new Date();
@@ -80,8 +95,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
         invitedUserIds: allMemberUserIds,
       });
 
-      fetchMeetings();
-      setActiveRoomMeeting(created);
+      openRoom(created);
     } catch (err: any) {
       alert(err?.response?.data?.message || err?.message || 'Không thể tạo cuộc họp nhanh');
     }
@@ -315,7 +329,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
                     {(isOngoing || isScheduled) && (
                       <button
                         type="button"
-                        onClick={() => setActiveRoomMeeting(m)}
+                        onClick={() => openRoom(m)}
                         className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors motion-press ${
                           isOngoing
                             ? 'bg-rose-600 hover:bg-rose-700 text-white'
@@ -341,18 +355,21 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
         projectId={projectId}
         onClose={() => setIsCreateModalOpen(false)}
         onMeetingCreated={(newMeeting) => {
-          fetchMeetings();
-          setActiveRoomMeeting(newMeeting);
+          openRoom(newMeeting);
         }}
       />
 
       <MeetingRoomModal
         isOpen={!!activeRoomMeeting}
         meeting={activeRoomMeeting}
+        joinInfo={activeJoinInfo}
         currentUserName={currentUser?.fullName || 'TnTask Member'}
         currentUserEmail={currentUser?.email}
         isOrganizerOrPM={activeRoomMeeting?.organizerId === currentUser?.id || isPM}
-        onClose={() => setActiveRoomMeeting(null)}
+        onClose={() => {
+          setActiveRoomMeeting(null);
+          setActiveJoinInfo(null);
+        }}
         onMeetingEnded={() => {
           fetchMeetings();
         }}
@@ -364,7 +381,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
           meetingId={selectedDetailMeetingId}
           onClose={() => setSelectedDetailMeetingId(null)}
           onJoinRoom={(detail) => {
-            setActiveRoomMeeting(detail);
+            openRoom(detail);
           }}
           onMeetingUpdated={() => {
             fetchMeetings();

@@ -1,5 +1,6 @@
 import { apiClient } from '@/shared/lib/api-client';
 import {
+  MeetingJoinInfo,
   MeetingItem,
   MeetingDetail,
   MeetingParticipant,
@@ -86,8 +87,16 @@ export const meetingApi = {
   /**
    * Tham gia phòng họp (FR-MEET-02)
    */
-  async joinMeeting(meetingId: string): Promise<MeetingParticipant> {
-    const res = await apiClient.post<BaseResponse<MeetingParticipant>>(`/meetings/${meetingId}/join`);
+  async joinMeeting(meetingId: string): Promise<MeetingJoinInfo> {
+    const res = await apiClient.post<BaseResponse<MeetingJoinInfo>>(`/meetings/${meetingId}/join`);
+    return res.data.data;
+  },
+
+  /**
+   * Rời phòng họp: ghi nhận leftAt (#39)
+   */
+  async leaveMeeting(meetingId: string): Promise<MeetingParticipant> {
+    const res = await apiClient.post<BaseResponse<MeetingParticipant>>(`/meetings/${meetingId}/leave`);
     return res.data.data;
   },
 

@@ -69,6 +69,9 @@ class AdminServiceTest {
     @Mock
     private TaskRepository taskRepository;
 
+    @Mock
+    private com.tntask.config.WebSocketSessionRegistry webSocketSessionRegistry;
+
     @InjectMocks
     private AdminServiceImpl adminService;
 
@@ -201,6 +204,30 @@ class AdminServiceTest {
         assertNotNull(updated);
         assertEquals(UserStatus.LOCKED, targetUser.getStatus());
         verify(userRepository, times(1)).save(targetUser);
+    }
+
+    @Test
+    @DisplayName("#46: Khóa tài khoản đóng các phiên WebSocket đang mở")
+    void updateUserStatus_lock_closesWebSocketSessions() {
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+        lenient().when(workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId)).thenReturn(Collections.emptyList());
+        lenient().when(projectMemberRepository.findAllByUserIdWithProject(targetUserId)).thenReturn(Collections.emptyList());
+
+        adminService.updateUserStatus(adminId, targetUserId, UserStatus.LOCKED);
+
+        verify(webSocketSessionRegistry).closeUserSessions(targetUserId);
+    }
+
+    @Test
+    @DisplayName("#46: Mở khóa không đóng phiên WebSocket")
+    void updateUserStatus_unlock_doesNotCloseSessions() {
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+        lenient().when(workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId)).thenReturn(Collections.emptyList());
+        lenient().when(projectMemberRepository.findAllByUserIdWithProject(targetUserId)).thenReturn(Collections.emptyList());
+
+        adminService.updateUserStatus(adminId, targetUserId, UserStatus.ACTIVE);
+
+        verify(webSocketSessionRegistry, never()).closeUserSessions(any());
     }
 
     @Test

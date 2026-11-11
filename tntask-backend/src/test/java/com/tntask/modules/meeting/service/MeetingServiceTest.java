@@ -8,6 +8,7 @@ import com.tntask.modules.auth.entity.UserStatus;
 import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.meeting.dto.CreateMeetingRequest;
 import com.tntask.modules.meeting.dto.MeetingDetailResponse;
+import com.tntask.modules.meeting.dto.MeetingJoinResponse;
 import com.tntask.modules.meeting.dto.MeetingParticipantDto;
 import com.tntask.modules.meeting.dto.MeetingResponse;
 import com.tntask.modules.meeting.dto.MeetingTranscriptDto;
@@ -47,6 +48,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -80,7 +82,7 @@ class MeetingServiceTest {
     private AiSuggestionRepository aiSuggestionRepository;
 
     @Mock
-    private com.tntask.config.JaaSProperties jaaSProperties;
+    private JaaSTokenService jaaSTokenService;
 
     @InjectMocks
     private MeetingServiceImpl meetingService;
@@ -179,10 +181,10 @@ class MeetingServiceTest {
                 .thenReturn(Optional.empty());
         when(meetingParticipantRepository.save(any(MeetingParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        MeetingParticipantDto result = meetingService.joinMeeting(testMeeting.getId(), testUser.getId());
+        MeetingJoinResponse result = meetingService.joinMeeting(testMeeting.getId(), testUser.getId());
 
         assertNotNull(result);
-        assertEquals("JOINED", result.getStatus());
+        assertEquals("JOINED", result.getParticipant().getStatus());
         assertEquals(MeetingStatus.ONGOING, testMeeting.getStatus());
         assertNotNull(testMeeting.getStartedAt());
         verify(meetingRepository).save(testMeeting);
@@ -493,5 +495,183 @@ class MeetingServiceTest {
         assertThrows(AppException.class, () -> meetingService.cancelMeeting(testMeeting.getId(), testUser.getId()));
 
         verify(meetingRepository, never()).save(any());
+    }
+
+    // ===== Phiên 8 (#36, #39): JWT JaaS, tên phòng, join/leave =====
+
+    private static final String APP_ID = "vpaas-magic-cookie-abc";
+
+    private void stubJoinable() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        lenient().when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        lenient().when(meetingParticipantRepository.findByMeetingIdAndUserId(testMeeting.getId(), testUser.getId()))
+                .thenReturn(Optional.empty());
+        lenient().when(meetingParticipantRepository.save(any(MeetingParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private void jaasEnabled() {
+        when(jaaSTokenService.isEnabled()).thenReturn(true);
+        when(jaaSTokenService.getAppId()).thenReturn(APP_ID);
+        lenient().when(jaaSTokenService.createToken(any(), any(), anyBoolean())).thenReturn("signed-jwt");
+    }
+
+    @Test
+    void createMeeting_RandomRoomAndOrganizerInvited() {
+        CreateMeetingRequest request = CreateMeetingRequest.builder()
+                .title("Họp").scheduledTime(Instant.now().plusSeconds(1800)).build();
+        when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> {
+            Meeting m = inv.getArgument(0);
+            m.setId(UUID.randomUUID());
+            return m;
+        });
+        List<MeetingParticipant> saved = new ArrayList<>();
+        when(meetingParticipantRepository.save(any(MeetingParticipant.class))).thenAnswer(inv -> {
+            saved.add(inv.getArgument(0));
+            return inv.getArgument(0);
+        });
+
+        MeetingResponse response = meetingService.createMeeting(testProject.getId(), request, testUser.getId());
+
+        assertTrue(response.getRoomUrl().matches("^https://meet\\.jit\\.si/tntask-[0-9a-f]{32}$"), response.getRoomUrl());
+        assertEquals(1, saved.size());
+        assertEquals(ParticipantStatus.INVITED, saved.get(0).getStatus());
+        assertNull(saved.get(0).getJoinedAt());
+    }
+
+    @Test
+    void joinMeeting_JaaSEnabled_ReturnsSignedRoom() {
+        testMeeting.setRoomUrl("https://8x8.vc/" + APP_ID + "/tntask-x");
+        stubJoinable();
+        jaasEnabled();
+
+        MeetingJoinResponse result = meetingService.joinMeeting(testMeeting.getId(), testUser.getId());
+
+        assertEquals("8x8.vc", result.getDomain());
+        assertEquals(APP_ID + "/tntask-x", result.getRoomName());
+        assertEquals("signed-jwt", result.getJwt());
+        assertEquals("https://8x8.vc/" + APP_ID + "/external_api.js", result.getExternalApiUrl());
+        verify(jaaSTokenService).createToken(eq("tntask-x"), any(), eq(true));
+    }
+
+    @Test
+    void joinMeeting_InviteeNotManager_NotModerator() {
+        User invitee = User.builder().email("m@tntask.com").fullName("Member").build();
+        invitee.setId(UUID.randomUUID());
+        testMeeting.setRoomUrl("https://8x8.vc/" + APP_ID + "/tntask-x");
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingParticipantRepository.existsByMeetingIdAndUserId(testMeeting.getId(), invitee.getId())).thenReturn(true);
+        when(userRepository.findById(invitee.getId())).thenReturn(Optional.of(invitee));
+        when(meetingParticipantRepository.findByMeetingIdAndUserId(testMeeting.getId(), invitee.getId()))
+                .thenReturn(Optional.empty());
+        when(meetingParticipantRepository.save(any(MeetingParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(projectSecurityService.getCurrentUserRole(testProject, invitee.getId())).thenReturn(ProjectRole.PROJECT_MEMBER);
+        lenient().when(projectSecurityService.isWorkspaceOwner(testProject, invitee.getId())).thenReturn(false);
+        jaasEnabled();
+
+        meetingService.joinMeeting(testMeeting.getId(), invitee.getId());
+
+        verify(jaaSTokenService).createToken(eq("tntask-x"), any(), eq(false));
+    }
+
+    @Test
+    void joinMeeting_LegacyPublicRoom_MigratedToJaaS() {
+        testMeeting.setRoomUrl("https://meet.jit.si/tntask-old");
+        stubJoinable();
+        jaasEnabled();
+
+        MeetingJoinResponse result = meetingService.joinMeeting(testMeeting.getId(), testUser.getId());
+
+        assertEquals(APP_ID + "/tntask-old", result.getRoomName());
+        assertEquals("https://8x8.vc/" + APP_ID + "/tntask-old", testMeeting.getRoomUrl());
+        assertEquals(testMeeting.getRoomUrl(), result.getRoomUrl());
+    }
+
+    @Test
+    void joinMeeting_JaaSDisabled_PublicRoomNoJwt() {
+        testMeeting.setRoomUrl("https://meet.jit.si/tntask-x");
+        stubJoinable();
+        when(jaaSTokenService.isEnabled()).thenReturn(false);
+
+        MeetingJoinResponse result = meetingService.joinMeeting(testMeeting.getId(), testUser.getId());
+
+        assertEquals("meet.jit.si", result.getDomain());
+        assertEquals("tntask-x", result.getRoomName());
+        assertNull(result.getJwt());
+        assertEquals("https://meet.jit.si/external_api.js", result.getExternalApiUrl());
+        verify(jaaSTokenService, never()).createToken(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void joinMeeting_NotInvited_NoTokenIssued() {
+        UUID strangerId = UUID.randomUUID();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingParticipantRepository.existsByMeetingIdAndUserId(testMeeting.getId(), strangerId)).thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.joinMeeting(testMeeting.getId(), strangerId));
+
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(jaaSTokenService, never()).createToken(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void joinMeeting_Rejoin_ClearsLeftAt() {
+        Instant t0 = Instant.now().minusSeconds(600);
+        MeetingParticipant existing = MeetingParticipant.builder()
+                .meeting(testMeeting).user(testUser).status(ParticipantStatus.JOINED)
+                .joinedAt(t0).leftAt(Instant.now().minusSeconds(60)).build();
+        stubJoinable();
+        when(meetingParticipantRepository.findByMeetingIdAndUserId(testMeeting.getId(), testUser.getId()))
+                .thenReturn(Optional.of(existing));
+
+        meetingService.joinMeeting(testMeeting.getId(), testUser.getId());
+
+        assertNull(existing.getLeftAt());
+        assertEquals(t0, existing.getJoinedAt());
+    }
+
+    @Test
+    void leaveMeeting_SetsLeftAt() {
+        MeetingParticipant existing = MeetingParticipant.builder()
+                .meeting(testMeeting).user(testUser).status(ParticipantStatus.JOINED)
+                .joinedAt(Instant.now().minusSeconds(600)).build();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingParticipantRepository.findByMeetingIdAndUserId(testMeeting.getId(), testUser.getId()))
+                .thenReturn(Optional.of(existing));
+        lenient().when(meetingParticipantRepository.save(any(MeetingParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MeetingParticipantDto result = meetingService.leaveMeeting(testMeeting.getId(), testUser.getId());
+
+        assertNotNull(existing.getLeftAt());
+        assertEquals(ParticipantStatus.JOINED, existing.getStatus());
+        assertNotNull(result.getLeftAt());
+    }
+
+    @Test
+    void leaveMeeting_NoParticipant_NotFound() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingParticipantRepository.findByMeetingIdAndUserId(testMeeting.getId(), testUser.getId()))
+                .thenReturn(Optional.empty());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.leaveMeeting(testMeeting.getId(), testUser.getId()));
+
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void leaveMeeting_ArchivedProject_StillAllowed() {
+        MeetingParticipant existing = MeetingParticipant.builder()
+                .meeting(testMeeting).user(testUser).status(ParticipantStatus.JOINED)
+                .joinedAt(Instant.now()).build();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingParticipantRepository.findByMeetingIdAndUserId(testMeeting.getId(), testUser.getId()))
+                .thenReturn(Optional.of(existing));
+        lenient().when(meetingParticipantRepository.save(any(MeetingParticipant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        meetingService.leaveMeeting(testMeeting.getId(), testUser.getId());
+
+        verify(projectSecurityService, never()).requireWritable(any());
     }
 }

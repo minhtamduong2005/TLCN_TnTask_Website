@@ -17,7 +17,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
+import org.mockito.InOrder;
+
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -101,6 +102,24 @@ class WebSocketAuthInterceptorTest {
         StompHeaderAccessor resultAccessor = StompHeaderAccessor.wrap(result);
         assertNotNull(resultAccessor.getUser());
         assertEquals(userPrincipal.getUsername(), resultAccessor.getUser().getName());
+    }
+
+    @Test
+    @DisplayName("#46: CONNECT hợp lệ -> ghi chủ phiên vào registry để khóa tài khoản đóng được phiên")
+    void connect_BindsUser() {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(StompCommand.CONNECT);
+        accessor.setLeaveMutable(true);
+        accessor.setSessionId("sess-9");
+        accessor.addNativeHeader("Authorization", "Bearer valid-token");
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+
+        when(jwtTokenProvider.validateAccessToken("valid-token")).thenReturn(true);
+        when(jwtTokenProvider.extractUserId("valid-token")).thenReturn(userId);
+        when(customUserDetailsService.loadUserById(userId)).thenReturn(userPrincipal);
+
+        interceptor.preSend(message, messageChannel);
+
+        verify(webSocketSessionRegistry).bindUser("sess-9", userId);
     }
 
     @Test

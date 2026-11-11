@@ -67,18 +67,18 @@ export const BentoPulseDashboard: React.FC<BentoPulseDashboardProps> = ({
         setActiveSprint(active);
         setProjectTasks(tasks || []);
 
-        // Load AI meeting suggestions across meetings in workspace
-        if (workspaceId) {
-          try {
-            const meetings = await meetingApi.getWorkspaceMeetings(workspaceId);
-            if (meetings.length > 0) {
-              const latestMeeting = meetings[0];
-              const aiItems = await meetingApi.getSuggestions(latestMeeting.id);
-              if (isMounted) setSuggestions(aiItems || []);
-            }
-          } catch {
-            // ignore if no meetings
+        // #53: gợi ý AI của cuộc họp gần nhất có biên bản thuộc project đang chọn
+        // (danh sách đã sắp scheduledTime giảm dần), không lấy theo cả workspace
+        setSuggestions([]);
+        try {
+          const meetings = await meetingApi.getProjectMeetings(targetProject.id);
+          const latestWithTranscript = meetings.find((m) => m.hasTranscript);
+          if (latestWithTranscript) {
+            const aiItems = await meetingApi.getSuggestions(latestWithTranscript.id);
+            if (isMounted) setSuggestions(aiItems || []);
           }
+        } catch (err) {
+          console.warn('Không tải được gợi ý AI của project:', err);
         }
       } catch (err) {
         console.error('Error loading bento dashboard metrics:', err);

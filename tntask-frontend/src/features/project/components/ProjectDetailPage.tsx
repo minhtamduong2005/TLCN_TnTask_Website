@@ -561,7 +561,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       {activeTab === 'activity' && (
         <ProjectActivityLogView
           projectId={projectId}
-          isPM={isPM}
+          members={project.members}
         />
       )}
 

@@ -92,6 +92,8 @@
     "noDependencies": "Không phụ thuộc vào công việc nào."
   },
   "warnings": {
+    "dependenciesNotDone": "Lưu ý: công việc phụ thuộc [{{deps}}] chưa hoàn thành.",
+    "subtasksNotDone": "Công việc này vẫn còn {{count}} việc con chưa hoàn thành.",
     "needsReassignment": "Người thực hiện trước đây đã rời dự án. Cần Trưởng dự án phân công lại!",
     "needsReassignmentBadge": "Cần gán lại",
     "assigneeRemoved": "Người thực hiện trước đây đã rời khỏi dự án.",

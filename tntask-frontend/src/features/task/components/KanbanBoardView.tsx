@@ -10,6 +10,8 @@ import {
   isTaskOverdue,
 } from '../types';
 import { useTaskWebSocket } from '../hooks/useTaskWebSocket';
+import { applyTaskEvent, TaskListFilters } from '../utils/taskEventReducer';
+import { taskWarningLabel } from '@/shared/utils/taskWarningLabel';
 import { CreateTaskModal } from './CreateTaskModal';
 import { TaskDetailModal } from './TaskDetailModal';
 import { AssigneeFilterDropdown } from './AssigneeFilterDropdown';
@@ -180,20 +182,20 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
   useTaskWebSocket(projectId, (event) => {
     if (!event || event.projectId !== projectId) return;
 
-    if (event.eventType === 'STATUS_UPDATED') {
-      setTasks((prev) => {
-        const index = prev.findIndex((t) => t.id === event.taskId);
-        if (index === -1) {
-          if (event.task) return [event.task, ...prev];
-          return prev;
-        }
-        return prev.map((t) =>
-          t.id === event.taskId
-            ? { ...t, status: event.status as TaskStatus, ...(event.task || {}) }
-            : t
-        );
-      });
+    // #23: áp bộ lọc đang chọn cho mọi sự kiện (task không còn khớp thì gỡ khỏi bảng)
+    const filters: TaskListFilters = {
+      sprint: selectedSprintFilter,
+      priority: selectedPriority || undefined,
+      assigneeId: selectedAssigneeId || undefined,
+      search: searchQuery,
+    };
+    if (applyTaskEvent([], event, filters) === null) {
+      fetchTasksAndSprints();
+    } else {
+      setTasks((prev) => applyTaskEvent(prev, event, filters) ?? prev);
+    }
 
+    if (event.eventType === 'STATUS_UPDATED') {
       // Nếu người khác di chuyển thẻ, hiển thị thông báo đồng bộ nhẹ nhàng
       if (event.updatedByUserId && event.updatedByUserId !== currentUserId) {
         const localizedStatus = t(`task:status.${(event.status || '').toLowerCase()}`, event.status || '');
@@ -205,28 +207,6 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
           }),
         });
       }
-    } else if (event.eventType === 'TASK_CREATED') {
-      if (event.task) {
-        setTasks((prev) => {
-          if (prev.some((t) => t.id === event.task.id)) return prev;
-          return [event.task, ...prev];
-        });
-      } else {
-        fetchTasksAndSprints();
-      }
-    } else if (
-      event.eventType === 'TASK_UPDATED' ||
-      event.eventType === 'ASSIGNEES_UPDATED'
-    ) {
-      if (event.task) {
-        setTasks((prev) =>
-          prev.map((t) => (t.id === event.task.id ? event.task : t))
-        );
-      } else {
-        fetchTasksAndSprints();
-      }
-    } else if (event.eventType === 'TASK_DELETED') {
-      setTasks((prev) => prev.filter((t) => t.id !== event.taskId));
     }
   });
 
@@ -294,10 +274,11 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
     try {
       const updated = await taskApi.updateTaskStatus(taskId, { status: targetStatus });
       // Cảnh báo mềm (BR-TASK-04 hoặc BR-TASK-03) nếu có
-      if (updated.warningMessage) {
+      const warning = taskWarningLabel(t, updated);
+      if (warning) {
         setAlertNotification({
           type: 'warning',
-          message: updated.warningMessage,
+          message: warning,
         });
       }
     } catch (err: any) {

@@ -225,7 +225,7 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
             {activeSprint ? (
               <div className="flex flex-col gap-4">
                 {/* Realtime Progress Tracking Card (FR-SPR-08) */}
-                <SprintProgressCard sprintId={activeSprint.id} onRefresh={loadData} />
+                <SprintProgressCard sprintId={activeSprint.id} projectId={projectId} onRefresh={loadData} />
 
                 {/* Active Sprint Detail Card */}
                 <SprintCard

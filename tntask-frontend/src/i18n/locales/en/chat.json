@@ -34,5 +34,8 @@
     "download": "Download",
     "preview": "Preview",
     "fileSize": "{{size}} MB"
+  },
+  "message": {
+    "you": "Me"
   }
 }

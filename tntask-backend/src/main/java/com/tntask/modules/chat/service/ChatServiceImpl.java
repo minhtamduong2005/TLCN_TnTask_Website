@@ -178,6 +178,7 @@ public class ChatServiceImpl implements ChatService {
         }
 
         ChatMessageResponse response = mapToChatMessageResponse(savedMessage, mentionResponses, attachmentResponses, 0);
+        response.setClientMessageId(request.getClientMessageId());
 
         // Broadcast realtime qua WebSocket
         broadcastMessage(response);

@@ -1,9 +1,11 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import { chatApi } from '../api/chatApi';
 import {
   ChatMessage,
   ChatHistoryResponse,
+  ChatSendError,
   FileAttachmentPayload,
   SendMessagePayload,
 } from '../types/chat.types';
@@ -19,6 +21,7 @@ export function useChatMessages({ projectId, taskId }: UseChatMessagesOptions) {
   const queryClient = useQueryClient();
   const { isConnected, status, connect, sendMessage: sendWsMessage } = useWebSocket();
   const currentUser = authApi.getStoredUser();
+  const { t } = useTranslation(['chat']);
 
   const queryKey = useMemo(() => {
     return taskId ? ['chat', 'task', taskId] : ['chat', 'project', projectId];
@@ -123,10 +126,11 @@ export function useChatMessages({ projectId, taskId }: UseChatMessagesOptions) {
 
         // Kiểm tra xem tin nhắn đã có trong danh sách chưa (hoặc thay thế tin tạm optimistic)
         const firstPage = oldData.pages[0];
+        // #32: ghép theo clientMessageId thay vì nội dung (hai tin trùng nội dung không ghép nhầm)
         const existingIndex = firstPage.messages.findIndex(
           (m) =>
             m.id === newMsg.id ||
-            (m.isPending && m.content === newMsg.content && m.sender.id === newMsg.sender.id)
+            (!!newMsg.clientMessageId && m.clientMessageId === newMsg.clientMessageId)
         );
 
         let updatedFirstPageMessages: ChatMessage[];
@@ -163,6 +167,39 @@ export function useChatMessages({ projectId, taskId }: UseChatMessagesOptions) {
   const taskTopic = taskId ? `/topic/task/${taskId}` : null;
   useSubscription<ChatMessage>(taskTopic, handleIncomingMessage);
 
+  // Đánh dấu tin nhắn tạm là lỗi (dùng cho cả lỗi REST lẫn lỗi STOMP)
+  const markFailed = useCallback(
+    (clientMessageId: string) => {
+      queryClient.setQueryData<{
+        pages: ChatHistoryResponse[];
+        pageParams: (string | null)[];
+      }>(queryKey, (oldData) => {
+        if (!oldData) return oldData;
+        const newPages = oldData.pages.map((page) => ({
+          ...page,
+          messages: page.messages.map((m) =>
+            m.isPending && m.clientMessageId === clientMessageId
+              ? { ...m, isPending: false, isFailed: true }
+              : m
+          ),
+        }));
+        return { ...oldData, pages: newPages };
+      });
+    },
+    [queryClient, queryKey]
+  );
+
+  // #32: server báo lỗi gửi tin STOMP riêng cho người gửi
+  const handleSendError = useCallback(
+    (error: ChatSendError) => {
+      if (!error?.clientMessageId) return;
+      console.warn('Gửi tin nhắn thất bại:', error.message);
+      markFailed(error.clientMessageId);
+    },
+    [markFailed]
+  );
+  useSubscription<ChatSendError>(projectId ? '/user/queue/errors' : null, handleSendError);
+
   // Gửi tin nhắn mới (Optimistic Update + WebSocket / REST fallback)
   const sendMessage = useCallback(
     async (
@@ -177,6 +214,12 @@ export function useChatMessages({ projectId, taskId }: UseChatMessagesOptions) {
         return;
       }
 
+      // #32: id tạm cũng là clientMessageId để ghép với tin server hoặc lỗi STOMP
+      const tempId =
+        'temp-' +
+        (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
       const payload: SendMessagePayload = {
         projectId,
         taskId: taskId || null,
@@ -184,9 +227,9 @@ export function useChatMessages({ projectId, taskId }: UseChatMessagesOptions) {
         content: content.trim(),
         mentionedUserIds: options?.mentionedUserIds || [],
         attachments: options?.attachments || [],
+        clientMessageId: tempId,
       };
 
-      const tempId = 'temp-' + Date.now();
       const optimisticMessage: ChatMessage = {
         id: tempId,
         projectId,
@@ -196,7 +239,7 @@ export function useChatMessages({ projectId, taskId }: UseChatMessagesOptions) {
         sentAt: new Date().toISOString(),
         sender: {
           id: currentUser?.id || 'me',
-          fullName: currentUser?.fullName || 'Tôi',
+          fullName: currentUser?.fullName || t('chat:message.you', 'Tôi'),
           email: currentUser?.email || '',
           avatarUrl: currentUser?.avatarUrl,
         },
@@ -211,6 +254,7 @@ export function useChatMessages({ projectId, taskId }: UseChatMessagesOptions) {
         })),
         replyCount: 0,
         isPending: true,
+        clientMessageId: tempId,
       };
 
       // 1. Optimistic Update vào cache ngay lập tức
@@ -257,19 +301,7 @@ export function useChatMessages({ projectId, taskId }: UseChatMessagesOptions) {
       } catch (error) {
         console.error('Lỗi khi gửi tin nhắn:', error);
         // Đánh dấu tin nhắn tạm là bị lỗi (isFailed: true)
-        queryClient.setQueryData<{
-          pages: ChatHistoryResponse[];
-          pageParams: (string | null)[];
-        }>(queryKey, (oldData) => {
-          if (!oldData) return oldData;
-          const newPages = oldData.pages.map((page) => ({
-            ...page,
-            messages: page.messages.map((m) =>
-              m.id === tempId ? { ...m, isPending: false, isFailed: true } : m
-            ),
-          }));
-          return { ...oldData, pages: newPages };
-        });
+        markFailed(tempId);
       }
     },
     [
@@ -281,6 +313,8 @@ export function useChatMessages({ projectId, taskId }: UseChatMessagesOptions) {
       queryClient,
       queryKey,
       handleIncomingMessage,
+      markFailed,
+      t,
     ]
   );
 

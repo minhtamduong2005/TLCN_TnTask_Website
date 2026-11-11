@@ -133,8 +133,10 @@ public class WorkspaceService {
 
         workspace.setName(request.name().trim());
         workspace.setDescription(request.description() != null ? request.description().trim() : null);
+        // #51: null = giữ nguyên, chuỗi rỗng/khoảng trắng = xóa ảnh đại diện
         if (request.avatarUrl() != null) {
-            workspace.setAvatarUrl(request.avatarUrl());
+            String avatarUrl = request.avatarUrl().trim();
+            workspace.setAvatarUrl(avatarUrl.isEmpty() ? null : avatarUrl);
         }
 
         workspace = workspaceRepository.save(workspace);

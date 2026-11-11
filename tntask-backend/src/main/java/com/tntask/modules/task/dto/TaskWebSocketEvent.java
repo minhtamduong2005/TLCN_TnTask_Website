@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -34,5 +35,8 @@ public class TaskWebSocketEvent {
     private TaskResponse task;
     private UUID updatedByUserId;
     private String warningMessage;
+    // #23: mã cảnh báo mềm (DEPENDENCIES_NOT_DONE | SUBTASKS_NOT_DONE) và tham số, để frontend dịch qua i18n
+    private String warningCode;
+    private Map<String, String> warningParams;
     private Instant timestamp;
 }

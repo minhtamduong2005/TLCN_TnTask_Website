@@ -158,6 +158,36 @@ class WorkspaceServiceTest {
         verify(workspaceRepository, times(1)).save(sampleWorkspace);
     }
 
+    private void stubUpdateWorkspace() {
+        when(workspaceSecurityService.requireOwnerOrManager(sampleWorkspaceId, sampleUserId)).thenReturn(sampleOwnerMember);
+        when(workspaceRepository.findByIdAndDeletedAtIsNull(sampleWorkspaceId)).thenReturn(Optional.of(sampleWorkspace));
+        when(workspaceRepository.save(any(Workspace.class))).thenReturn(sampleWorkspace);
+    }
+
+    @Test
+    @DisplayName("#51: avatarUrl rỗng/khoảng trắng thì xóa ảnh đại diện")
+    void updateWorkspace_BlankAvatar_ClearsAvatar() {
+        sampleWorkspace.setAvatarUrl("https://cdn/avatar.png");
+        stubUpdateWorkspace();
+
+        workspaceService.updateWorkspace(sampleWorkspaceId, sampleUserId,
+                new UpdateWorkspaceRequest("Renamed Workspace", "desc", "  "));
+
+        assertNull(sampleWorkspace.getAvatarUrl());
+    }
+
+    @Test
+    @DisplayName("#51: avatarUrl null thì giữ nguyên ảnh đại diện")
+    void updateWorkspace_NullAvatar_KeepsAvatar() {
+        sampleWorkspace.setAvatarUrl("https://cdn/avatar.png");
+        stubUpdateWorkspace();
+
+        workspaceService.updateWorkspace(sampleWorkspaceId, sampleUserId,
+                new UpdateWorkspaceRequest("Renamed Workspace", "desc", null));
+
+        assertEquals("https://cdn/avatar.png", sampleWorkspace.getAvatarUrl());
+    }
+
     @Test
     @DisplayName("FR-WS-05: Xóa Workspace (Soft-delete) thành công khi là OWNER (BR-WS-04)")
     void deleteWorkspace_Success() {

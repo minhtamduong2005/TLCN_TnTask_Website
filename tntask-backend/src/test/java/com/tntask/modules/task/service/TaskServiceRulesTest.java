@@ -486,6 +486,36 @@ class TaskServiceRulesTest {
         assertTransitionAllowed("REVIEW", "REVIEW");
     }
 
+    // ===== Phiên 7 (#23): cảnh báo mềm có mã để frontend dịch qua i18n =====
+
+    @Test
+    void updateTaskStatus_UnfinishedDependencies_ReturnsWarningCode() {
+        Task task = stubTask(null, "TODO");
+        Task dep = Task.builder().id(UUID.randomUUID()).projectId(projectId).title("Thiết kế DB").status("TODO").build();
+        when(taskDependencyRepository.findByTaskIdWithDependsOnTask(task.getId()))
+                .thenReturn(List.of(com.tntask.modules.task.entity.TaskDependency.builder().task(task).dependsOnTask(dep).build()));
+        UpdateTaskStatusRequest req = new UpdateTaskStatusRequest();
+        req.setStatus("IN_PROGRESS");
+
+        com.tntask.modules.task.dto.TaskDetailResponse response = taskService.updateTaskStatus(task.getId(), userId, req);
+
+        assertEquals("DEPENDENCIES_NOT_DONE", response.getWarningCode());
+        assertEquals("Thiết kế DB", response.getWarningParams().get("deps"));
+    }
+
+    @Test
+    void updateTaskStatus_UnfinishedSubtasks_ReturnsWarningCode() {
+        Task task = stubTask(null, "REVIEW");
+        when(subtaskRepository.countByTaskIdAndStatus(task.getId(), "TODO")).thenReturn(2L);
+        UpdateTaskStatusRequest req = new UpdateTaskStatusRequest();
+        req.setStatus("DONE");
+
+        com.tntask.modules.task.dto.TaskDetailResponse response = taskService.updateTaskStatus(task.getId(), userId, req);
+
+        assertEquals("SUBTASKS_NOT_DONE", response.getWarningCode());
+        assertEquals("2", response.getWarningParams().get("count"));
+    }
+
     // ===== Review cuối phiên =====
 
     @Test

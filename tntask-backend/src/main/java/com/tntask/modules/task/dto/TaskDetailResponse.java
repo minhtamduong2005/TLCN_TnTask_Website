@@ -10,6 +10,7 @@ import lombok.Setter;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Getter
@@ -47,6 +48,9 @@ public class TaskDetailResponse {
     private List<TaskDependencyResponse> dependencies;
     private List<TaskDependencyResponse> dependents;
     private String warningMessage;
+    // #23: mã cảnh báo mềm (DEPENDENCIES_NOT_DONE | SUBTASKS_NOT_DONE) và tham số, để frontend dịch qua i18n
+    private String warningCode;
+    private Map<String, String> warningParams;
     private Instant createdAt;
     private Instant updatedAt;
 }

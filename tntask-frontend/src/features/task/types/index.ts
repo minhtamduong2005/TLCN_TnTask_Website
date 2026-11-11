@@ -73,6 +73,9 @@ export interface TaskDetail extends TaskItem {
   dependencies: TaskDependency[];
   dependents: TaskDependency[];
   warningMessage?: string | null;
+  // #23: mã cảnh báo mềm để dịch qua i18n (warningMessage chỉ là fallback)
+  warningCode?: string | null;
+  warningParams?: Record<string, string> | null;
 }
 
 export interface CreateTaskPayload {

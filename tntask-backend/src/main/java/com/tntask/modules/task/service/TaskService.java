@@ -399,6 +399,8 @@ public class TaskService {
                     HttpStatus.BAD_REQUEST);
         }
         String warningMsg = null;
+        String warningCode = null;
+        Map<String, String> warningParams = null;
 
         // BR-TASK-04: Cảnh báo mềm nếu Task phụ thuộc (Dependency) chưa Done khi chuyển sang IN_PROGRESS
         if ("IN_PROGRESS".equals(targetStatus)) {
@@ -411,6 +413,8 @@ public class TaskService {
 
             if (!unfinishedDeps.isEmpty()) {
                 warningMsg = "Lưu ý (BR-TASK-04): Công việc phụ thuộc [" + String.join(", ", unfinishedDeps) + "] chưa hoàn thành (chưa DONE).";
+                warningCode = "DEPENDENCIES_NOT_DONE";
+                warningParams = Map.of("deps", String.join(", ", unfinishedDeps));
             }
         }
 
@@ -419,6 +423,8 @@ public class TaskService {
             long unfinishedSubtasks = subtaskRepository.countByTaskIdAndStatus(taskId, "TODO");
             if (unfinishedSubtasks > 0) {
                 warningMsg = "Gợi ý (BR-TASK-03): Công việc này vẫn còn " + unfinishedSubtasks + " việc con (Subtask) chưa hoàn thành.";
+                warningCode = "SUBTASKS_NOT_DONE";
+                warningParams = Map.of("count", String.valueOf(unfinishedSubtasks));
             }
         }
 
@@ -456,6 +462,8 @@ public class TaskService {
                 .task(toTaskResponse(saved))
                 .updatedByUserId(currentUserId)
                 .warningMessage(warningMsg)
+                .warningCode(warningCode)
+                .warningParams(warningParams)
                 .timestamp(Instant.now())
                 .build());
 
@@ -468,7 +476,10 @@ public class TaskService {
                 saved.getTitle(),
                 "Chuyển trạng thái sang: " + targetStatus
         );
-        return buildTaskDetailResponse(saved, warningMsg);
+        TaskDetailResponse detail = buildTaskDetailResponse(saved, warningMsg);
+        detail.setWarningCode(warningCode);
+        detail.setWarningParams(warningParams);
+        return detail;
     }
 
     /**

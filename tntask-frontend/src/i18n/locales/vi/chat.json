@@ -34,5 +34,8 @@
     "download": "Tải xuống",
     "preview": "Xem trước",
     "fileSize": "{{size}} MB"
+  },
+  "message": {
+    "you": "Tôi"
   }
 }

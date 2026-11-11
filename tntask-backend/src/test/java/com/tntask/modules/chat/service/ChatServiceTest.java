@@ -728,6 +728,17 @@ class ChatServiceTest {
         assertEquals(1, response.getMentions().size());
     }
 
+    // ===== Phiên 7 (#32): clientMessageId để client ghép tin lạc quan =====
+
+    @Test
+    void sendMessage_EchoesClientMessageId() {
+        stubSendBasics();
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId).content("xin chào").clientMessageId("temp-abc").build();
+        ChatMessageResponse response = chatService.sendMessage(userId, request);
+        assertEquals("temp-abc", response.getClientMessageId());
+    }
+
     // ===== Phiên 6 (#33): thread một cấp, tìm kiếm theo phạm vi =====
 
     private ChatMessage parentMessage(Task task, ChatMessage grandParent) {

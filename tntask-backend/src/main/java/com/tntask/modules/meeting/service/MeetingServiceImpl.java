@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -72,12 +73,15 @@ public class MeetingServiceImpl implements MeetingService {
         // #8/#38: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không tạo cuộc họp
         projectSecurityService.requireWritable(project);
 
+        // #55: khử id trùng (giữ thứ tự), tránh vi phạm unique (meeting, user)
+        List<UUID> inviteeIds = request.getInvitedUserIds() == null
+                ? List.of()
+                : new ArrayList<>(new LinkedHashSet<>(request.getInvitedUserIds()));
+
         // #37: kiểm tra người được mời trước khi lưu bất cứ thứ gì
-        if (request.getInvitedUserIds() != null) {
-            requireInviteesInProject(project, request.getInvitedUserIds().stream()
-                    .filter(id -> !id.equals(currentUserId))
-                    .toList());
-        }
+        requireInviteesInProject(project, inviteeIds.stream()
+                .filter(id -> !id.equals(currentUserId))
+                .toList());
 
         User organizer = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException("Không tìm thấy thông tin người dùng", HttpStatus.NOT_FOUND));
@@ -118,8 +122,8 @@ public class MeetingServiceImpl implements MeetingService {
         meeting.getParticipants().add(organizerParticipant);
 
         // Mời các thành viên được chỉ định
-        if (request.getInvitedUserIds() != null && !request.getInvitedUserIds().isEmpty()) {
-            for (UUID invitedUserId : request.getInvitedUserIds()) {
+        if (!inviteeIds.isEmpty()) {
+            for (UUID invitedUserId : inviteeIds) {
                 if (invitedUserId.equals(currentUserId)) {
                     continue;
                 }

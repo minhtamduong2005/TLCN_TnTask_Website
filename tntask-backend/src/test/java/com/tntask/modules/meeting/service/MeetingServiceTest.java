@@ -349,6 +349,32 @@ class MeetingServiceTest {
     }
 
     @Test
+    @DisplayName("#55: id trùng trong invitedUserIds chỉ tạo một participant")
+    void createMeeting_DuplicateInvitees_SavedOnce() {
+        UUID memberId = UUID.randomUUID();
+        User member = User.builder().email("dup@tntask.com").fullName("Dup").build();
+        member.setId(memberId);
+        when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(userRepository.findById(memberId)).thenReturn(Optional.of(member));
+        when(projectSecurityService.getCurrentUserRole(testProject, memberId)).thenReturn(ProjectRole.PROJECT_MEMBER);
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> {
+            Meeting m = inv.getArgument(0);
+            m.setId(UUID.randomUUID());
+            return m;
+        });
+        CreateMeetingRequest request = CreateMeetingRequest.builder()
+                .title("Daily")
+                .scheduledTime(Instant.now().plusSeconds(1800))
+                .invitedUserIds(List.of(memberId, memberId))
+                .build();
+
+        meetingService.createMeeting(testProject.getId(), request, testUser.getId());
+
+        verify(meetingParticipantRepository, times(2)).save(any(MeetingParticipant.class));
+        verify(notificationService, times(1)).createNotification(eq(memberId), eq("MEETING_INVITATION"), any(), any(), eq("MEETING"), any());
+    }
+
+    @Test
     void updateMeeting_InviteeNotProjectMember_BadRequest() {
         UUID outsiderId = UUID.randomUUID();
         when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));

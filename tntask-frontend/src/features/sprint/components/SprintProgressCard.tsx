@@ -1,39 +1,59 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sprintApi } from '../api/sprintApi';
+import { useTaskWebSocket } from '@/features/task/hooks/useTaskWebSocket';
 import { SprintProgress } from '../types';
 
 interface SprintProgressCardProps {
   sprintId: string;
+  /** #14: project để nghe sự kiện task qua WebSocket */
+  projectId: string;
   onRefresh?: () => void;
 }
 
 export const SprintProgressCard: React.FC<SprintProgressCardProps> = ({
   sprintId,
+  projectId,
 }) => {
   const { t } = useTranslation(['sprint', 'common']);
   const [progress, setProgress] = useState<SprintProgress | null>(null);
   const [loading, setLoading] = useState(true);
+  const isMountedRef = useRef(true);
+  const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const load = useCallback(
+    (showSpinner: boolean) => {
+      if (showSpinner) setLoading(true);
+      sprintApi
+        .getSprintProgress(sprintId)
+        .then((data) => {
+          if (isMountedRef.current) setProgress(data);
+        })
+        .catch((err) => {
+          console.error('Failed to load sprint progress', err);
+        })
+        .finally(() => {
+          if (isMountedRef.current && showSpinner) setLoading(false);
+        });
+    },
+    [sprintId]
+  );
 
   useEffect(() => {
-    let isMounted = true;
-    setLoading(true);
-    sprintApi
-      .getSprintProgress(sprintId)
-      .then((data) => {
-        if (isMounted) setProgress(data);
-      })
-      .catch((err) => {
-        console.error('Failed to load sprint progress', err);
-      })
-      .finally(() => {
-        if (isMounted) setLoading(false);
-      });
-
+    isMountedRef.current = true;
+    load(true);
     return () => {
-      isMounted = false;
+      isMountedRef.current = false;
+      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
     };
-  }, [sprintId]);
+  }, [load]);
+
+  // #14 (FR-SPR-08): tải lại tiến độ khi có sự kiện task của project (debounce 500 ms, không bật spinner).
+  // Không lọc theo sprintId: task bị rút khỏi sprint chỉ mang sprintId mới.
+  useTaskWebSocket(projectId, () => {
+    if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+    reloadTimerRef.current = setTimeout(() => load(false), 500);
+  });
 
   if (loading) {
     return (

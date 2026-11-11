@@ -1,0 +1,8 @@
+{
+  "filters": {
+    "allUsers": "All members",
+    "from": "From",
+    "to": "To",
+    "clearDates": "Clear dates"
+  }
+}

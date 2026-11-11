@@ -12,6 +12,7 @@ import {
 import { TaskDiscussionTab } from '@/features/chat/components/TaskDiscussionTab';
 import { TaskActivityHistoryTab } from '@/features/activitylog/components/TaskActivityHistoryTab';
 import { canTransition } from '@/shared/utils/taskStatusTransitions';
+import { taskWarningLabel } from '@/shared/utils/taskWarningLabel';
 
 interface MemberOption {
   id: string;
@@ -111,8 +112,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             .filter((id) => activeMemberUserIds.has(id));
       setSelectedAssigneeIds(validAssigneeIds);
 
-      if (data.warningMessage) {
-        setWarningMsg(data.warningMessage);
+      if (taskWarningLabel(t, data)) {
+        setWarningMsg(taskWarningLabel(t, data));
       }
     } catch (err: any) {
       setError(err?.response?.data?.message || err?.message || 'Không thể tải chi tiết công việc');
@@ -139,8 +140,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     try {
       const updated = await taskApi.updateTaskStatus(task.id, { status: newStatus });
       setTask(updated);
-      if (updated.warningMessage) {
-        setWarningMsg(updated.warningMessage);
+      if (taskWarningLabel(t, updated)) {
+        setWarningMsg(taskWarningLabel(t, updated));
       } else {
         setWarningMsg(null);
       }

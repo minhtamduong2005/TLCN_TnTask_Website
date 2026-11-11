@@ -1,726 +1,197 @@
 package com.tntask.modules.ai.extraction.service;
 
-
-
-
-
-
-
 import com.tntask.modules.ai.suggestion.dto.AiSuggestionResponse;
-
-
-
 import com.tntask.modules.ai.suggestion.entity.AiSuggestion;
-
-
-
 import com.tntask.modules.ai.suggestion.repository.AiSuggestionRepository;
-
-
-
 import com.tntask.modules.ai.trace.entity.AiTraceLink;
-
-
-
 import com.tntask.modules.ai.trace.repository.AiTraceLinkRepository;
-
-
-
 import com.tntask.modules.auth.entity.SystemRole;
-
-
-
 import com.tntask.modules.auth.entity.User;
-
-
-
 import com.tntask.modules.auth.entity.UserStatus;
-
-
-
 import com.tntask.modules.chat.entity.ChatMessage;
-
-
-
 import com.tntask.modules.chat.repository.ChatMessageRepository;
-
-
-
 import com.tntask.modules.project.entity.Project;
-
-
-
 import com.tntask.modules.project.entity.ProjectStatus;
-
-
-
+import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.entity.ProjectMember;
 import com.tntask.modules.project.entity.ProjectMemberStatus;
 import com.tntask.modules.chat.entity.ChatMention;
 import com.tntask.modules.chat.entity.ChatMentionId;
-
-
-
 import com.tntask.modules.meeting.entity.Meeting;
-
-
-
 import com.tntask.modules.meeting.entity.MeetingTranscript;
-
-
-
 import com.tntask.modules.meeting.entity.TranscriptStatus;
-
-
-
 import com.tntask.modules.meeting.repository.MeetingRepository;
-
-
-
 import com.tntask.modules.meeting.repository.MeetingTranscriptRepository;
-
-
-
 import com.tntask.modules.task.dto.TaskDetailResponse;
-
-
-
 import com.tntask.modules.task.entity.TaskPriority;
-
-
-
 import com.tntask.modules.task.entity.TaskStatus;
-
-
-
 import com.tntask.modules.task.service.TaskService;
-
-
-
 import org.junit.jupiter.api.BeforeEach;
-
-
-
 import org.junit.jupiter.api.DisplayName;
 import com.tntask.common.exception.AppException;
 import org.springframework.http.HttpStatus;
-
-
-
 import org.junit.jupiter.api.Test;
-
-
-
 import org.junit.jupiter.api.extension.ExtendWith;
-
-
-
 import org.mockito.InjectMocks;
-
-
-
 import org.mockito.Mock;
-
-
-
 import org.mockito.junit.jupiter.MockitoExtension;
 
-
-
-
-
-
-
 import java.time.Instant;
-
-
-
 import java.time.LocalDate;
-
-
-
 import java.util.Collections;
-
-
-
 import java.util.List;
-
-
-
 import java.util.Optional;
-
-
-
 import java.util.UUID;
 
-
-
-
-
-
-
 import static org.junit.jupiter.api.Assertions.*;
-
-
-
 import static org.mockito.ArgumentMatchers.any;
-
-
-
 import static org.mockito.ArgumentMatchers.eq;
-
-
-
 import static org.mockito.Mockito.*;
 
-
-
-
-
-
-
 @ExtendWith(MockitoExtension.class)
-
-
-
 class AiExtractionServiceTest {
 
-
-
-
-
-
-
     @Mock
-
-
-
     private ChatMessageRepository chatMessageRepository;
 
-
-
-
-
-
-
     @Mock
-
-
-
     private MeetingRepository meetingRepository;
 
-
-
-
-
-
-
     @Mock
-
-
-
     private MeetingTranscriptRepository meetingTranscriptRepository;
 
-
-
-
-
-
-
     @Mock
-
-
-
     private AiSuggestionRepository aiSuggestionRepository;
 
-
-
-
-
-
-
     @Mock
-
-
-
     private AiTraceLinkRepository aiTraceLinkRepository;
 
-
-
-
-
-
-
     @Mock
-
-
-
     private ProjectSecurityService projectSecurityService;
 
     @Mock
     private ProjectMemberRepository projectMemberRepository;
 
-
-
-
-
-
-
     @Mock
-
-
-
     private TaskService taskService;
 
-
-
-
-
-
-
     @Mock
-
-
-
     private com.tntask.modules.ai.client.GeminiAiClient geminiAiClient;
 
-
-
-
-
-
-
     @Mock
-
-
-
     private com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     @Mock
     private com.tntask.modules.activitylog.service.ActivityLogService activityLogService;
 
-
-
-
-
-
-
     @InjectMocks
-
-
-
     private AiExtractionServiceImpl aiExtractionService;
 
-
-
-
-
-
-
     private UUID userId;
-
-
-
     private UUID projectId;
-
-
-
     private UUID messageId;
-
-
-
     private User testUser;
-
-
-
     private Project testProject;
-
-
-
     private ChatMessage testMessage;
 
-
-
-
-
-
-
     @BeforeEach
-
-
-
     void setUp() {
-
-
-
         userId = UUID.randomUUID();
-
-
-
         projectId = UUID.randomUUID();
-
-
-
         messageId = UUID.randomUUID();
 
-
-
-
-
-
-
         testUser = User.builder()
-
-
-
                 .email("leader@tntask.com")
-
-
-
                 .fullName("Team Leader")
-
-
-
                 .systemRole(SystemRole.USER)
-
-
-
                 .status(UserStatus.ACTIVE)
-
-
-
                 .build();
-
-
-
         testUser.setId(userId);
 
-
-
-
-
-
-
         testProject = Project.builder()
-
-
-
                 .name("TnTask System")
-
-
-
                 .status(ProjectStatus.ACTIVE)
-
-
-
                 .build();
-
-
-
         testProject.setId(projectId);
         // Phiên 2: mọi đường tra project đi qua getAccessibleProject
         lenient().when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
 
-
-
-
-
-
-
         testMessage = ChatMessage.builder()
-
-
-
                 .id(messageId)
-
-
-
                 .project(testProject)
-
-
-
                 .sender(testUser)
-
-
-
                 .content("Chào cả team, ta cần hoàn thiện các mục sau:\n- Fix lỗi tải ảnh lên Cloudinary\n- Viết tài liệu API cho Chatting")
-
-
-
                 .sentAt(Instant.now())
-
-
-
                 .build();
-
-
-
     }
 
-
-
-
-
-
-
     @Test
-
-
-
     @DisplayName("Trích xuất các Action Items từ nội dung tin nhắn thành công")
-
-
-
     void testExtractActionItemsFromMessage_Success() {
-
-
-
         when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
-
-
-
         doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
-
-
-
         when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(messageId)).thenReturn(Collections.emptyList());
-
-
-
         when(aiSuggestionRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-
-
-
-
-
 
         List<AiSuggestionResponse> suggestions = aiExtractionService.extractActionItemsFromMessage(messageId, userId);
 
-
-
-
-
-
-
         assertNotNull(suggestions);
-
-
-
         assertEquals(2, suggestions.size());
-
-
-
         assertTrue(suggestions.stream().anyMatch(s -> s.getTitle().contains("Fix lỗi tải ảnh lên Cloudinary")));
-
-
-
         assertTrue(suggestions.stream().anyMatch(s -> s.getTitle().contains("Viết tài liệu API cho Chatting")));
-
-
-
         assertEquals("PENDING", suggestions.get(0).getStatus());
-
-
-
         assertEquals("CHAT", suggestions.get(0).getSource());
-
-
-
     }
 
-
-
-
-
-
-
     @Test
-
-
-
     @DisplayName("Chuyển đổi gợi ý AI thành Task thực thụ và ghi nhận vết ai_trace_link")
-
-
-
     void testConvertSuggestionToTask_Success() {
-
-
-
         UUID suggestionId = UUID.randomUUID();
-
-
-
         UUID createdTaskId = UUID.randomUUID();
 
-
-
-
-
-
-
         AiSuggestion suggestion = AiSuggestion.builder()
-
-
-
                 .id(suggestionId)
-
-
-
                 .chatMessageId(messageId)
-
-
-
                 .type("ACTION_ITEM")
-
-
-
                 .title("Fix lỗi tải ảnh lên Cloudinary")
-
-
-
                 .description("Mô tả chi tiết")
-
-
-
                 .source("CHAT")
-
-
-
                 .sourceReference("Fix lỗi tải ảnh lên Cloudinary")
-
-
-
                 .status("PENDING")
-
-
-
                 .suggestedPriority("HIGH")
-
-
-
                 .suggestedDeadline(LocalDate.now().plusDays(2))
-
-
-
                 .build();
-
-
-
-
-
-
 
         TaskDetailResponse createdTaskResponse = TaskDetailResponse.builder()
-
-
-
                 .id(createdTaskId)
-
-
-
                 .projectId(projectId)
-
-
-
                 .title("Fix lỗi tải ảnh lên Cloudinary")
-
-
-
                 .status("TODO")
-
-
-
                 .priority("HIGH")
-
-
-
                 .build();
 
-
-
-
-
-
-
         when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
-
-
-
         when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
-
-
-
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
-
-
-
+        doNothing().when(projectSecurityService).requireProjectManager(testProject, userId);
+        when(aiSuggestionRepository.markAcceptedIfPending(any())).thenReturn(1);
         when(taskService.createTask(eq(projectId), eq(userId), any())).thenReturn(createdTaskResponse);
-
-
-
         when(aiSuggestionRepository.save(any())).thenReturn(suggestion);
-
-
-
         when(aiTraceLinkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-
-
-
-
-
 
         TaskDetailResponse result = aiExtractionService.convertSuggestionToTask(suggestionId, userId);
 
-
-
-
-
-
-
         assertNotNull(result);
-
-
-
         assertEquals(createdTaskId, result.getId());
-
-
-
         assertEquals("ACCEPTED", suggestion.getStatus());
-
-
-
         assertEquals(createdTaskId, suggestion.getRelatedTaskId());
 
-
-
-
-
-
-
         verify(aiTraceLinkRepository).save(any(AiTraceLink.class));
-
-
-
     }
 
-
-
-
-
-
-
     @Test
-
-
-
     @DisplayName("Từ chối gợi ý AI")
-
-
-
     void testRejectSuggestion_Success() {
         UUID suggestionId = UUID.randomUUID();
         AiSuggestion suggestion = AiSuggestion.builder()
@@ -731,13 +202,14 @@ class AiExtractionServiceTest {
                 .build();
         when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
         when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(aiSuggestionRepository.markRejectedIfPending(any())).thenReturn(1);
         when(aiSuggestionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         AiSuggestionResponse response = aiExtractionService.rejectSuggestion(suggestionId, userId);
 
         assertNotNull(response);
         assertEquals("REJECTED", response.getStatus());
-        verify(projectSecurityService).requireProjectMember(testProject, userId);
+        verify(projectSecurityService).requireProjectManager(testProject, userId);
     }
 
     @Test
@@ -753,7 +225,7 @@ class AiExtractionServiceTest {
         when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
         when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
         doThrow(new AppException("Bạn không phải thành viên", HttpStatus.FORBIDDEN))
-                .when(projectSecurityService).requireProjectMember(testProject, userId);
+                .when(projectSecurityService).requireProjectManager(testProject, userId);
 
         AppException ex = assertThrows(AppException.class,
                 () -> aiExtractionService.rejectSuggestion(suggestionId, userId));
@@ -805,626 +277,159 @@ class AiExtractionServiceTest {
         verify(aiSuggestionRepository, never()).save(any());
     }
 
-
-
-
-
-
-
     @Test
-
-
-
     @DisplayName("Trích xuất 6 nhóm tín hiệu từ Meeting Transcript thành công (FR-AI-06 -> FR-AI-09)")
-
-
-
     void testExtractSignalsFromMeeting_Success() {
-
-
-
         UUID meetingId = UUID.randomUUID();
-
-
-
         Meeting meeting = Meeting.builder()
-
-
-
                 .project(testProject)
-
-
-
                 .organizer(testUser)
-
-
-
                 .title("Họp Kiến trúc Hệ thống")
-
-
-
                 .build();
-
-
-
         meeting.setId(meetingId);
 
-
-
-
-
-
-
         MeetingTranscript transcript = MeetingTranscript.builder()
-
-
-
                 .meeting(meeting)
-
-
-
                 .content("""
-
-
-
                         [00:10] PM: Bắt đầu cuộc họp kiến trúc sprint 3
-
-
-
                         [02:30] Nam: Chúng ta thống nhất chọn mô hình Monolith Modular (DECISION)
-
-
-
                         [05:45] Minh: Cần hoàn thành API Meeting trước thứ Sáu (ACTION_ITEM)
-
-
-
                         [10:15] Lan: Thư viện WebSocket đang bị lỗi handshake kết nối (BLOCKER)
-
-
-
                         [14:00] PM: Cảnh báo rủi ro quota của dịch vụ bên ngoài (RISK)
-
-
-
                         [18:20] Hoà: Phụ thuộc vào phân hệ Auth cần xong trước (DEPENDENCY)
-
-
-
                         [22:00] Khách: Yêu cầu bổ sung xuất file Excel (REQUIREMENT)
-
-
-
                         """)
-
-
-
                 .processingStatus(TranscriptStatus.COMPLETED)
-
-
-
                 .build();
-
-
-
         transcript.setId(UUID.randomUUID());
 
-
-
-
-
-
-
         when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
-
-
-
         when(meetingTranscriptRepository.findByMeetingId(meetingId)).thenReturn(Optional.of(transcript));
-
-
-
         when(aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(transcript.getId()))
-
-
-
                 .thenReturn(Collections.emptyList());
-
-
-
         when(aiSuggestionRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-
-
-
-
-
 
         List<AiSuggestionResponse> responses = aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
 
-
-
-
-
-
-
         assertNotNull(responses);
-
-
-
         assertFalse(responses.isEmpty());
-
-
-
         assertTrue(responses.size() >= 6);
 
-
-
-
-
-
-
         // Kiểm tra nhận diện đúng các loại tín hiệu nghiệp vụ
-
-
-
         assertTrue(responses.stream().anyMatch(r -> "DECISION".equals(r.getType())));
-
-
-
         assertTrue(responses.stream().anyMatch(r -> "ACTION_ITEM".equals(r.getType())));
-
-
-
         assertTrue(responses.stream().anyMatch(r -> "BLOCKER".equals(r.getType())));
-
-
-
         assertTrue(responses.stream().anyMatch(r -> "RISK".equals(r.getType())));
-
-
-
         assertTrue(responses.stream().anyMatch(r -> "DEPENDENCY".equals(r.getType())));
-
-
-
         assertTrue(responses.stream().anyMatch(r -> "REQUIREMENT".equals(r.getType())));
 
-
-
-
-
-
-
         // Kiểm tra mốc thời gian timestamp
-
-
-
         assertTrue(responses.stream().allMatch(r -> r.getSourceReference() != null && r.getSourceReference().startsWith("[")));
-
-
-
         assertEquals("MEETING", responses.get(0).getSource());
-
-
-
     }
 
-
-
-
-
-
-
     @Test
-
-
-
     @DisplayName("Chuyển đổi gợi ý AI từ Meeting thành Task chính thức kèm liên kết Traceability (Human-in-the-loop, BR-AI-01, BR-AI-06)")
-
-
-
     void testConvertSuggestionToTask_FromMeeting_Success() {
-
-
-
         UUID suggestionId = UUID.randomUUID();
-
-
-
         UUID transcriptId = UUID.randomUUID();
-
-
-
         UUID createdTaskId = UUID.randomUUID();
 
-
-
-
-
-
-
         Meeting meeting = Meeting.builder()
-
-
-
                 .project(testProject)
-
-
-
                 .organizer(testUser)
-
-
-
                 .title("Sprint Planning")
-
-
-
                 .build();
-
-
-
         meeting.setId(UUID.randomUUID());
 
-
-
-
-
-
-
         MeetingTranscript transcript = MeetingTranscript.builder()
-
-
-
                 .meeting(meeting)
-
-
-
                 .content("Transcript content")
-
-
-
                 .build();
-
-
-
         transcript.setId(transcriptId);
 
-
-
-
-
-
-
         AiSuggestion suggestion = AiSuggestion.builder()
-
-
-
                 .id(suggestionId)
-
-
-
                 .meetingTranscriptId(transcriptId)
-
-
-
                 .type("ACTION_ITEM")
-
-
-
                 .title("Hoàn thiện API Meeting")
-
-
-
                 .description("Minh làm xong API trong hôm nay")
-
-
-
                 .source("MEETING")
-
-
-
                 .sourceReference("[05:45] Minh: Cần hoàn thành API")
-
-
-
                 .status("PENDING")
-
-
-
                 .build();
-
-
-
-
-
-
 
         TaskDetailResponse taskResponse = TaskDetailResponse.builder()
-
-
-
                 .id(createdTaskId)
-
-
-
                 .projectId(projectId)
-
-
-
                 .title("Hoàn thiện API Meeting")
-
-
-
                 .status("TODO")
-
-
-
                 .priority("MEDIUM")
-
-
-
                 .build();
 
-
-
-
-
-
-
         when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
-
-
-
         when(meetingTranscriptRepository.findById(transcriptId)).thenReturn(Optional.of(transcript));
-
-
-
         doNothing().when(projectSecurityService).requireProjectManager(testProject, userId);
-
-
-
+        when(aiSuggestionRepository.markAcceptedIfPending(any())).thenReturn(1);
         when(taskService.createTask(eq(projectId), eq(userId), any())).thenReturn(taskResponse);
-
-
-
         when(aiSuggestionRepository.save(any())).thenReturn(suggestion);
-
-
-
         when(aiTraceLinkRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-
-
-
-
-
 
         TaskDetailResponse result = aiExtractionService.convertSuggestionToTask(suggestionId, userId);
 
-
-
-
-
-
-
         assertNotNull(result);
-
-
-
         assertEquals(createdTaskId, result.getId());
-
-
-
         assertEquals("ACCEPTED", suggestion.getStatus());
-
-
-
         assertEquals(createdTaskId, suggestion.getRelatedTaskId());
 
-
-
-
-
-
-
         verify(aiTraceLinkRepository).save(argThat(link ->
-
-
-
                 "MEETING".equals(link.getSourceType()) &&
-
-
-
                 link.getSourceReference().contains("[05:45]")
-
-
-
         ));
-
-
-
     }
-
-
-
-
-
-
-
-
-
 
 
     @Test
-
-
-
     @DisplayName("Trích xuất Action Items từ tin nhắn bằng Gemini AI thành công")
-
-
-
     void testExtractActionItemsFromMessage_WithGemini_Success() throws Exception {
-
-
-
         String geminiJson = """
-
-
-
                 [
-
-
-
                   {
-
-
-
                     "title": "Cấu hình Redis Sentinel",
-
-
-
                     "description": "Thiết lập cluster dự phòng cho Redis",
-
-
-
                     "suggestedAssignee": "Minh Tam",
-
-
-
                     "suggestedPriority": "URGENT",
-
-
-
                     "suggestedDeadline": "2026-11-15"
-
-
-
                   }
-
-
-
                 ]
-
-
-
                 """;
 
-
-
-
-
-
-
         java.util.Map<String, Object> itemMap = java.util.Map.of(
-
-
-
                 "title", "Cấu hình Redis Sentinel",
-
-
-
                 "description", "Thiết lập cluster dự phòng cho Redis",
-
-
-
                 "suggestedAssignee", "Minh Tam",
-
-
-
                 "suggestedPriority", "URGENT",
-
-
-
                 "suggestedDeadline", "2026-11-15"
-
-
-
         );
 
-
-
-
-
-
-
         when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
-
-
-
         doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
-
-
-
         when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(messageId)).thenReturn(Collections.emptyList());
-
-
-
         when(geminiAiClient.generate(anyString())).thenReturn(geminiJson);
-
-
-
         when(objectMapper.readValue(eq(geminiJson.trim()), any(com.fasterxml.jackson.core.type.TypeReference.class)))
-
-
-
                 .thenReturn(List.of(itemMap));
-
-
-
         when(aiSuggestionRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-
-
-
-
-
 
         List<AiSuggestionResponse> suggestions = aiExtractionService.extractActionItemsFromMessage(messageId, userId);
 
-
-
-
-
-
-
         assertNotNull(suggestions);
-
-
-
         assertEquals(1, suggestions.size());
-
-
-
         assertEquals("Cấu hình Redis Sentinel", suggestions.get(0).getTitle());
-
-
-
         assertEquals("URGENT", suggestions.get(0).getSuggestedPriority());
-
-
-
         assertEquals("Minh Tam", suggestions.get(0).getSuggestedAssignee());
-
-
-
         assertEquals(LocalDate.parse("2026-11-15"), suggestions.get(0).getSuggestedDeadline());
-
-
-
         assertEquals("CHAT", suggestions.get(0).getSource());
-
-
-
     }
-
-
-
-
-
-
-
-
-
 
 
     @Test
@@ -1446,9 +451,6 @@ class AiExtractionServiceTest {
                 .sentAt(java.time.Instant.now())
 
                 .build();
-
-
-
         when(chatMessageRepository.findById(casualMessage.getId())).thenReturn(Optional.of(casualMessage));
 
         doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
@@ -1456,21 +458,12 @@ class AiExtractionServiceTest {
         when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(casualMessage.getId())).thenReturn(Collections.emptyList());
 
         when(geminiAiClient.generate(anyString())).thenReturn("[]");
-
-
-
         List<AiSuggestionResponse> suggestions = aiExtractionService.extractActionItemsFromMessage(casualMessage.getId(), userId);
-
-
-
         assertNotNull(suggestions);
 
         assertTrue(suggestions.isEmpty(), "Các câu rủ rê, ăn uống cá nhân bắt buộc phải bị chặn hoàn toàn");
 
     }
-
-
-
     @Test
 
     @DisplayName("Lớp chặn Guardrail chặn câu rủ ăn uống kể cả khi chạy qua regex fallback có từ khóa mệnh lệnh")
@@ -1490,9 +483,6 @@ class AiExtractionServiceTest {
                 .sentAt(java.time.Instant.now())
 
                 .build();
-
-
-
         when(chatMessageRepository.findById(casualWithCommand.getId())).thenReturn(Optional.of(casualWithCommand));
 
         doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
@@ -1502,21 +492,12 @@ class AiExtractionServiceTest {
         // Giả lập Gemini offline để test regex fallback
 
         when(geminiAiClient.generate(anyString())).thenReturn(null);
-
-
-
         List<AiSuggestionResponse> suggestions = aiExtractionService.extractActionItemsFromMessage(casualWithCommand.getId(), userId);
-
-
-
         assertNotNull(suggestions);
 
         assertTrue(suggestions.isEmpty(), "Kể cả khi câu chứa từ 'Cần' nhưng mang nội dung ăn uống phi công việc thì Guardrail vẫn phải chặn đứng");
 
     }
-
-
-
 
     @Test
     @DisplayName("Gợi ý có 2 thành viên trùng tên (Dương Minh Tâm vs Duong Minh Tam): Phân giải chuẩn xác theo email")
@@ -1554,12 +535,13 @@ class AiExtractionServiceTest {
 
         when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
         when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        doNothing().when(projectSecurityService).requireProjectManager(testProject, userId);
         when(projectMemberRepository.findByProjectIdAndStatusWithUser(projectId, ProjectMemberStatus.ACTIVE))
                 .thenReturn(List.of(pm1, pm2));
 
         org.mockito.ArgumentCaptor<com.tntask.modules.task.dto.CreateTaskRequest> captor =
                 org.mockito.ArgumentCaptor.forClass(com.tntask.modules.task.dto.CreateTaskRequest.class);
+        when(aiSuggestionRepository.markAcceptedIfPending(any())).thenReturn(1);
         when(taskService.createTask(eq(projectId), eq(userId), captor.capture()))
                 .thenReturn(TaskDetailResponse.builder().id(UUID.randomUUID()).projectId(projectId).title("Kiểm thử module AI").build());
         when(aiSuggestionRepository.save(any())).thenReturn(suggestion);
@@ -1607,12 +589,13 @@ class AiExtractionServiceTest {
 
         when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
         when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(chatWithMention));
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        doNothing().when(projectSecurityService).requireProjectManager(testProject, userId);
         when(projectMemberRepository.findByProjectIdAndStatusWithUser(projectId, ProjectMemberStatus.ACTIVE))
                 .thenReturn(List.of(pm1, pm2));
 
         org.mockito.ArgumentCaptor<com.tntask.modules.task.dto.CreateTaskRequest> captor =
                 org.mockito.ArgumentCaptor.forClass(com.tntask.modules.task.dto.CreateTaskRequest.class);
+        when(aiSuggestionRepository.markAcceptedIfPending(any())).thenReturn(1);
         when(taskService.createTask(eq(projectId), eq(userId), captor.capture()))
                 .thenReturn(TaskDetailResponse.builder().id(UUID.randomUUID()).projectId(projectId).title("Làm xong báo mình").build());
         when(aiSuggestionRepository.save(any())).thenReturn(suggestion);
@@ -1622,7 +605,6 @@ class AiExtractionServiceTest {
 
         assertEquals(List.of(user2Id), captor.getValue().getAssigneeIds(), "Phải ưu tiên người được @mention trong ChatMessage");
     }
-
 
     // ===== Phiên 2 (#31): chặn project đã xóa =====
 
@@ -1731,5 +713,315 @@ class AiExtractionServiceTest {
 
         verify(taskService, never()).createTask(any(), any(), any());
         assertEquals("PENDING", suggestion.getStatus());
+    }
+
+    // ===== Phiên 6 (#27): BR-AI-02 cho mọi nguồn, canReview =====
+
+    private AiSuggestion pendingChatSuggestion(UUID id) {
+        return AiSuggestion.builder()
+                .id(id).chatMessageId(messageId).type("ACTION_ITEM").title("Fix lỗi tải ảnh")
+                .description("Mô tả").source("CHAT").sourceReference("ref").status("PENDING").build();
+    }
+
+    @Test
+    void convertSuggestionToTask_ChatSuggestion_MemberForbidden() {
+        UUID suggestionId = UUID.randomUUID();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(pendingChatSuggestion(suggestionId)));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        doThrow(new AppException("Chỉ PM", HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireProjectManager(testProject, userId);
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.convertSuggestionToTask(suggestionId, userId));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(taskService, never()).createTask(any(), any(), any());
+    }
+
+    @Test
+    void rejectSuggestion_ChatSuggestion_MemberForbidden() {
+        UUID suggestionId = UUID.randomUUID();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(pendingChatSuggestion(suggestionId)));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        doThrow(new AppException("Chỉ PM", HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireProjectManager(testProject, userId);
+        assertThrows(AppException.class, () -> aiExtractionService.rejectSuggestion(suggestionId, userId));
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void getSuggestionsForMessage_Member_CanReviewFalse() {
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(projectSecurityService.getCurrentUserRole(testProject, userId)).thenReturn(ProjectRole.PROJECT_MEMBER);
+        when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(messageId))
+                .thenReturn(List.of(pendingChatSuggestion(UUID.randomUUID())));
+        List<AiSuggestionResponse> result = aiExtractionService.getSuggestionsForMessage(messageId, userId);
+        assertEquals(1, result.size());
+        assertFalse(result.get(0).isCanReview());
+    }
+
+    @Test
+    void getSuggestionsForMeeting_Manager_CanReviewTrue() {
+        UUID meetingId = UUID.randomUUID();
+        Meeting meeting = Meeting.builder().project(testProject).organizer(testUser).title("Họp").build();
+        meeting.setId(meetingId);
+        MeetingTranscript transcript = MeetingTranscript.builder().meeting(meeting).content("x").build();
+        transcript.setId(UUID.randomUUID());
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        when(meetingTranscriptRepository.findByMeetingId(meetingId)).thenReturn(Optional.of(transcript));
+        when(projectSecurityService.getCurrentUserRole(testProject, userId)).thenReturn(ProjectRole.PROJECT_MANAGER);
+        when(aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(transcript.getId()))
+                .thenReturn(List.of(AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(transcript.getId())
+                        .type("ACTION_ITEM").title("Việc").status("PENDING").build()));
+        List<AiSuggestionResponse> result = aiExtractionService.getSuggestionsForMeeting(meetingId, userId);
+        assertTrue(result.get(0).isCanReview());
+    }
+
+    // ===== Phiên 6 (#28): chỉ chuyển gợi ý PENDING, chống đồng thời, giới hạn loại =====
+
+    private void stubChatSource(AiSuggestion s) {
+        when(aiSuggestionRepository.findById(s.getId())).thenReturn(Optional.of(s));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+    }
+
+    @Test
+    void convertSuggestionToTask_Rejected_BadRequest() {
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        s.setStatus("REJECTED");
+        when(aiSuggestionRepository.findById(s.getId())).thenReturn(Optional.of(s));
+        AppException ex = assertThrows(AppException.class, () -> aiExtractionService.convertSuggestionToTask(s.getId(), userId));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(taskService, never()).createTask(any(), any(), any());
+    }
+
+    @Test
+    void convertSuggestionToTask_Edited_BadRequest() {
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        s.setStatus("EDITED");
+        when(aiSuggestionRepository.findById(s.getId())).thenReturn(Optional.of(s));
+        AppException ex = assertThrows(AppException.class, () -> aiExtractionService.convertSuggestionToTask(s.getId(), userId));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(taskService, never()).createTask(any(), any(), any());
+    }
+
+    @Test
+    void convertSuggestionToTask_DecisionType_BadRequest() {
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        s.setType("DECISION");
+        stubChatSource(s);
+        AppException ex = assertThrows(AppException.class, () -> aiExtractionService.convertSuggestionToTask(s.getId(), userId));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(aiSuggestionRepository, never()).markAcceptedIfPending(any());
+        verify(taskService, never()).createTask(any(), any(), any());
+    }
+
+    @Test
+    void convertSuggestionToTask_ConcurrentConvert_Conflict() {
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        stubChatSource(s);
+        when(aiSuggestionRepository.markAcceptedIfPending(s.getId())).thenReturn(0);
+        AppException ex = assertThrows(AppException.class, () -> aiExtractionService.convertSuggestionToTask(s.getId(), userId));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        verify(taskService, never()).createTask(any(), any(), any());
+    }
+
+    @Test
+    void convertSuggestionToTask_Success_SavesAcceptedAndRelatedTask() {
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        stubChatSource(s);
+        UUID taskId = UUID.randomUUID();
+        when(aiSuggestionRepository.markAcceptedIfPending(s.getId())).thenReturn(1);
+        when(taskService.createTask(eq(projectId), eq(userId), any()))
+                .thenReturn(TaskDetailResponse.builder().id(taskId).projectId(projectId).title("x").build());
+        org.mockito.ArgumentCaptor<AiSuggestion> captor = org.mockito.ArgumentCaptor.forClass(AiSuggestion.class);
+        when(aiSuggestionRepository.save(captor.capture())).thenAnswer(inv -> inv.getArgument(0));
+        aiExtractionService.convertSuggestionToTask(s.getId(), userId);
+        assertEquals("ACCEPTED", captor.getValue().getStatus());
+        assertEquals(taskId, captor.getValue().getRelatedTaskId());
+        org.mockito.InOrder inOrder = inOrder(aiSuggestionRepository, taskService);
+        inOrder.verify(aiSuggestionRepository).markAcceptedIfPending(s.getId());
+        inOrder.verify(taskService).createTask(eq(projectId), eq(userId), any());
+    }
+
+    // ===== Phiên 6 (#28, #29): trích xuất lại, guardrail, chuẩn hóa Gemini =====
+
+    private Meeting meetingWithTranscript(UUID meetingId, MeetingTranscript[] out, String content) {
+        Meeting meeting = Meeting.builder().project(testProject).organizer(testUser).title("Họp").build();
+        meeting.setId(meetingId);
+        MeetingTranscript transcript = MeetingTranscript.builder().meeting(meeting).content(content)
+                .processingStatus(TranscriptStatus.COMPLETED).build();
+        transcript.setId(UUID.randomUUID());
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        when(meetingTranscriptRepository.findByMeetingId(meetingId)).thenReturn(Optional.of(transcript));
+        out[0] = transcript;
+        return meeting;
+    }
+
+    private java.util.Map<String, Object> geminiItem(String type, String title, String description, String sourceRef) {
+        java.util.Map<String, Object> m = new java.util.HashMap<>();
+        if (type != null) m.put("type", type);
+        m.put("title", title);
+        m.put("description", description);
+        m.put("sourceReference", sourceRef);
+        return m;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void stubGemini(List<java.util.Map<String, Object>> items) throws Exception {
+        when(geminiAiClient.generate(anyString())).thenReturn("[{}]");
+        when(objectMapper.readValue(anyString(), any(com.fasterxml.jackson.core.type.TypeReference.class))).thenReturn(items);
+    }
+
+    @Test
+    void extractActionItemsFromMessage_MultilineNonWork_Blocked() throws Exception {
+        ChatMessage casual = ChatMessage.builder().id(UUID.randomUUID()).project(testProject).sender(testUser)
+                .content("Tối nay\nđi nhậu cả nhóm nhé").sentAt(Instant.now()).build();
+        when(chatMessageRepository.findById(casual.getId())).thenReturn(Optional.of(casual));
+        when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(casual.getId())).thenReturn(Collections.emptyList());
+        stubGemini(List.of(geminiItem(null, "Đặt bàn tối nay", "Tối nay\nđi nhậu cả nhóm", null)));
+        List<AiSuggestionResponse> result = aiExtractionService.extractActionItemsFromMessage(casual.getId(), userId);
+        assertTrue(result.isEmpty());
+        verify(aiSuggestionRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void extractSignalsFromMeeting_SavesOnlyGuardrailFiltered() {
+        UUID meetingId = UUID.randomUUID();
+        MeetingTranscript[] t = new MeetingTranscript[1];
+        meetingWithTranscript(meetingId, t, "[01:00] Cafe Team: cần sửa form đăng nhập trước thứ Sáu");
+        when(aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(t[0].getId())).thenReturn(Collections.emptyList());
+        aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
+        verify(aiSuggestionRepository, never()).saveAll(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void extractSignalsFromMeeting_Rerun_KeepsProcessedDeletesPending() throws Exception {
+        UUID meetingId = UUID.randomUUID();
+        MeetingTranscript[] t = new MeetingTranscript[1];
+        meetingWithTranscript(meetingId, t, "[00:10] Minh: cần viết API meeting");
+        UUID tid = t[0].getId();
+        List<AiSuggestion> existing = List.of(
+                AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(tid).type("ACTION_ITEM").title("Đã nhận").status("ACCEPTED").build(),
+                AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(tid).type("ACTION_ITEM").title("Việc cần làm: sửa lỗi đăng nhập").status("REJECTED").build(),
+                AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(tid).type("RISK").title("Đã sửa tay").status("EDITED").build(),
+                AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(tid).type("ACTION_ITEM").title("Cũ đang chờ").status("PENDING").build());
+        when(aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(tid)).thenReturn(existing);
+        stubGemini(List.of(
+                geminiItem("ACTION_ITEM", "VIỆC CẦN LÀM: SỬA LỖI ĐĂNG NHẬP", "Sửa lỗi đăng nhập", "[00:10] Minh: sửa lỗi"),
+                geminiItem("ACTION_ITEM", "Viết API meeting", "Viết API cho module meeting", "[00:10] Minh: cần viết API meeting")));
+        org.mockito.ArgumentCaptor<List<AiSuggestion>> saved = org.mockito.ArgumentCaptor.forClass(List.class);
+        when(aiSuggestionRepository.saveAll(saved.capture())).thenAnswer(inv -> inv.getArgument(0));
+        List<AiSuggestionResponse> result = aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
+        verify(aiSuggestionRepository).deleteAll(argThat(l -> {
+            List<AiSuggestion> list = new java.util.ArrayList<>();
+            l.forEach(list::add);
+            return list.size() == 1 && "PENDING".equals(list.get(0).getStatus());
+        }));
+        assertEquals(1, saved.getValue().size());
+        assertEquals("Viết API meeting", saved.getValue().get(0).getTitle());
+        assertEquals(4, result.size()); // 1 mới + 3 đã xử lý
+    }
+
+    @Test
+    void extractSignalsFromMeeting_GeminiMissingAndOversizedFields_Normalized() throws Exception {
+        UUID meetingId = UUID.randomUUID();
+        MeetingTranscript[] t = new MeetingTranscript[1];
+        meetingWithTranscript(meetingId, t, "[00:10] Minh: cần viết API meeting");
+        when(aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(t[0].getId())).thenReturn(Collections.emptyList());
+        java.util.Map<String, Object> item = geminiItem("ACTION_ITEM", "Viết API meeting", null, "[00:10] " + "a".repeat(600));
+        item.put("suggestedPriority", "critical");
+        item.put("suggestedAssignee", "b".repeat(300));
+        stubGemini(List.of(item));
+        when(aiSuggestionRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+        List<AiSuggestionResponse> result = aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
+        assertEquals(1, result.size());
+        AiSuggestionResponse r = result.get(0);
+        assertEquals("Viết API meeting", r.getDescription());
+        assertEquals(500, r.getSourceReference().length());
+        assertTrue(List.of("URGENT", "HIGH", "MEDIUM", "LOW").contains(r.getSuggestedPriority()));
+        assertTrue(r.getSuggestedAssignee().length() <= 255);
+    }
+
+    @Test
+    void extractActionItemsFromMessage_GeminiNullDescription_Normalized() throws Exception {
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(messageId)).thenReturn(Collections.emptyList());
+        stubGemini(List.of(geminiItem(null, "Cấu hình Redis Sentinel", null, null)));
+        when(aiSuggestionRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+        List<AiSuggestionResponse> result = aiExtractionService.extractActionItemsFromMessage(messageId, userId);
+        assertEquals(1, result.size());
+        assertEquals("Cấu hình Redis Sentinel", result.get(0).getDescription());
+    }
+
+    // ===== Phiên 6 (#30): assignee chỉ là thành viên ACTIVE =====
+
+    private List<UUID> convertAndCaptureAssignees(AiSuggestion s, ChatMessage source, List<ProjectMember> activeMembers) {
+        when(aiSuggestionRepository.findById(s.getId())).thenReturn(Optional.of(s));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(source));
+        when(aiSuggestionRepository.markAcceptedIfPending(s.getId())).thenReturn(1);
+        when(projectMemberRepository.findByProjectIdAndStatusWithUser(projectId, ProjectMemberStatus.ACTIVE)).thenReturn(activeMembers);
+        org.mockito.ArgumentCaptor<com.tntask.modules.task.dto.CreateTaskRequest> captor =
+                org.mockito.ArgumentCaptor.forClass(com.tntask.modules.task.dto.CreateTaskRequest.class);
+        when(taskService.createTask(eq(projectId), eq(userId), captor.capture()))
+                .thenReturn(TaskDetailResponse.builder().id(UUID.randomUUID()).projectId(projectId).title("x").build());
+        when(aiSuggestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        aiExtractionService.convertSuggestionToTask(s.getId(), userId);
+        return captor.getValue().getAssigneeIds();
+    }
+
+    @Test
+    void resolveAssignee_MentionedNonMember_FallsBackToConverter() {
+        User outsider = User.builder().fullName("Người Ngoài").email("outsider@x.com").build();
+        outsider.setId(UUID.randomUUID());
+        User other = User.builder().fullName("Thành Viên Khác").email("other@x.com").build();
+        other.setId(UUID.randomUUID());
+        ChatMessage msg = ChatMessage.builder().id(messageId).project(testProject).sender(testUser)
+                .content("@Người Ngoài làm nhé")
+                .mentions(List.of(ChatMention.builder().user(outsider).build())).build();
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        s.setSuggestedAssignee("Người Ngoài");
+        List<UUID> ids = convertAndCaptureAssignees(s, msg,
+                List.of(ProjectMember.builder().project(testProject).user(other).build()));
+        assertEquals(List.of(userId), ids);
+    }
+
+    @Test
+    void resolveAssignee_SenderNoLongerMember_FallsBackToConverter() {
+        User formerSender = User.builder().fullName("Cựu Thành Viên").email("former@x.com").build();
+        formerSender.setId(UUID.randomUUID());
+        User other = User.builder().fullName("Thành Viên Khác").email("other@x.com").build();
+        other.setId(UUID.randomUUID());
+        ChatMessage msg = ChatMessage.builder().id(messageId).project(testProject).sender(formerSender)
+                .content("Tôi sẽ sửa lỗi đăng nhập").build();
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        s.setSuggestedAssignee("Cựu Thành Viên");
+        List<UUID> ids = convertAndCaptureAssignees(s, msg,
+                List.of(ProjectMember.builder().project(testProject).user(other).build()));
+        assertEquals(List.of(userId), ids);
+    }
+
+    // ===== Phiên 6, review cuối: guardrail theo từng gợi ý, từ chối nguyên tử =====
+
+    @Test
+    void extractActionItemsFromMessage_WorkListWithCasualLine_KeepsWorkItems() {
+        ChatMessage msg = ChatMessage.builder().id(UUID.randomUUID()).project(testProject).sender(testUser)
+                .content("Việc tuần này:\n- Viết báo cáo tiến độ\n- Chuẩn bị slide demo\nXong cả nhóm đi ăn trưa nhé")
+                .sentAt(Instant.now()).build();
+        when(chatMessageRepository.findById(msg.getId())).thenReturn(Optional.of(msg));
+        when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(msg.getId())).thenReturn(Collections.emptyList());
+        when(aiSuggestionRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+        List<AiSuggestionResponse> result = aiExtractionService.extractActionItemsFromMessage(msg.getId(), userId);
+        assertTrue(result.stream().anyMatch(r -> r.getTitle().contains("Viết báo cáo tiến độ")));
+        assertTrue(result.stream().anyMatch(r -> r.getTitle().contains("Chuẩn bị slide demo")));
+        assertTrue(result.stream().noneMatch(r -> r.getTitle().contains("ăn trưa")));
+    }
+
+    @Test
+    void rejectSuggestion_ConcurrentlyProcessed_Conflict() {
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        stubChatSource(s);
+        when(aiSuggestionRepository.markRejectedIfPending(s.getId())).thenReturn(0);
+        AppException ex = assertThrows(AppException.class, () -> aiExtractionService.rejectSuggestion(s.getId(), userId));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
     }
 }

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { AiSuggestion, ChatMessage } from '../types/chat.types';
 
@@ -29,6 +30,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   onOpenThread,
 
 }) => {
+  const { t } = useTranslation(['chat', 'common']);
 
   const [isExtracting, setIsExtracting] = useState(false);
 
@@ -537,21 +539,11 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                       </span>
 
                     ) : s.status === 'REJECTED' ? (
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] text-outline italic">Đã bỏ qua</span>
-                        <button
-                          type="button"
-                          onClick={() => handleConvertToTask(s.id)}
-                          disabled={convertingId === s.id}
-                          className="px-2 py-0.5 rounded-md bg-surface-container-high hover:bg-primary/10 text-primary font-medium text-[11px] flex items-center gap-1 transition-all motion-press"
-                          title="Tạo lại task từ gợi ý này"
-                        >
-                          <span className="material-symbols-outlined text-[13px]">
-                            {convertingId === s.id ? 'progress_activity' : 'restart_alt'}
-                          </span>
-                          <span>Tạo lại</span>
-                        </button>
-                      </div>
+                      <span className="text-[11px] text-outline italic">{t('chat:ai.dismissed', 'Đã bỏ qua')}</span>
+                    ) : !s.canReview ? (
+                      <span className="text-[11px] text-outline italic">
+                        {t('chat:ai.awaitingManagerReview', 'Chờ Trưởng dự án duyệt')}
+                      </span>
                     ) : (
 
                       <>

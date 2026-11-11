@@ -27,7 +27,8 @@
     "created": "Đã tạo Task",
     "dismiss": "Bỏ qua",
     "dismissed": "Đã bỏ qua",
-    "suggestedDeadline": "Hạn chót đề xuất: {{deadline}}"
+    "suggestedDeadline": "Hạn chót đề xuất: {{deadline}}",
+    "awaitingManagerReview": "Chờ Trưởng dự án duyệt"
   },
   "attachment": {
     "download": "Tải xuống",

@@ -85,12 +85,14 @@ export const chatApi = {
   async searchMessages(
     projectId: string,
     keyword: string,
-    limit = 20
+    limit = 20,
+    taskId?: string
   ): Promise<ChatMessage[]> {
+    // Không có taskId: chỉ tìm trong kênh dự án; có taskId: chỉ tin thảo luận của công việc đó
     const res = await apiClient.get<BaseResponse<ChatMessage[]>>(
       `/projects/${projectId}/messages/search`,
       {
-        params: { keyword, limit },
+        params: { keyword, limit, ...(taskId ? { taskId } : {}) },
       }
     );
     return res.data.data;

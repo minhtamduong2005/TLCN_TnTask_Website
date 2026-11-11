@@ -27,7 +27,8 @@
     "created": "Task Created",
     "dismiss": "Dismiss",
     "dismissed": "Dismissed",
-    "suggestedDeadline": "Suggested deadline: {{deadline}}"
+    "suggestedDeadline": "Suggested deadline: {{deadline}}",
+    "awaitingManagerReview": "Awaiting project manager review"
   },
   "attachment": {
     "download": "Download",

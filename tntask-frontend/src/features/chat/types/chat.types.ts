@@ -73,6 +73,8 @@ export interface AiSuggestion {
   suggestedPriority?: string | null;
   suggestedDeadline?: string | null;
   createdAt: string;
+  /** BR-AI-02: người dùng hiện tại (PM) được chuyển đổi/từ chối gợi ý */
+  canReview?: boolean;
 }
 
 
@@ -80,4 +82,6 @@ export interface SearchMessagesParams {
   projectId: string;
   keyword: string;
   limit?: number;
+  /** Không có: tìm trong kênh dự án; có: tìm trong thảo luận của công việc */
+  taskId?: string;
 }

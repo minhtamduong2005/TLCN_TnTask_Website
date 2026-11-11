@@ -40,7 +40,7 @@ public interface ChatService {
     /**
      * Tìm kiếm tin nhắn theo từ khóa trong Dự án.
      */
-    List<ChatMessageResponse> searchMessages(UUID projectId, UUID currentUserId, String keyword, int limit);
+    List<ChatMessageResponse> searchMessages(UUID projectId, UUID currentUserId, String keyword, UUID taskId, int limit);
 
     /**
      * Tải lên tệp đính kèm phục vụ tin nhắn chat.

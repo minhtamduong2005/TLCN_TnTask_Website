@@ -49,7 +49,7 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 3. Loại thành viên | `fix/membership` | #2, #17, #19, #37, #50, #52 | (a) Loại hoặc rời workspace thì đặt mọi `project_member` của workspace đó thành `REMOVED`; nhận lời mời lại thì không khôi phục các dòng này. (b) Quyền assignee/participant/organizer kiểm tra thêm còn là thành viên ACTIVE. (c) #50: lưu subscription theo `(sessionId, projectId)` và đóng phiên WebSocket của user khi họ bị loại. (d) `changeMemberRole` chỉ áp dụng cho dòng `ACTIVE`. | 2 | ✅ 2026-11-10 |
 | 4. Tạm khóa và lưu trữ | `fix/suspension` | #8, #38 (tạm khóa), #50 (phần còn lại), #57 | Chuyển `checkProjectActive` của Task/Sprint thành `ProjectSecurityService.requireWritable(Project)`, rồi gọi ở mọi thao tác ghi của Project, Chat, AI extract và Meeting. #50: xóa/tạm khóa project thì đóng phiên WebSocket đang nghe project đó (thêm hàm đóng theo project cho mọi user trong `WebSocketSessionRegistry`). #57: kẽ hở của registry. **Đã có chi tiết ở dưới.** | 3 | ✅ 2026-11-10 |
 | 5. Quy tắc Sprint và Task | `fix/task-rules` | #9, #11, #12, #13, #18, #20, #21, #22, #24 (chuyển trạng thái) | Mọi đường đặt `sprintId` đi qua `TaskService.validateTargetSprint(UUID projectId, UUID sprintId)`; quick-create gọi `createTask`. **#18 dùng `JsonNullable`** (đã chốt): thêm dependency `org.openapitools:jackson-databind-nullable`, đăng ký bean `JsonNullableModule`, đổi các trường xóa được của `UpdateTaskRequest` (`sprintId`, `deadline`, `label`, `description`) sang `JsonNullable<T>`: `undefined` = giữ nguyên, `present(null)` = xóa. Frontend `TaskDetailModal` phải gửi `null` tường minh. Máy trạng thái task theo SRS 3.5.4. #13 cần migration partial unique index (`V8__...`, vì `V7` thuộc Phiên 3). Phát hiện vòng phụ thuộc bằng DFS. | 1 | ✅ 2026-11-11 |
-| 6. Quy tắc AI và Chat | `fix/ai-chat-rules` | #27, #28, #29, #30, #33 | BR-AI-02 (gợi ý chat cũng cần PM, sửa trong `requireReviewPermission` của Phiên 1), BR-AI-05 (chặn `REJECTED`, không xóa cứng khi trích xuất lại, chống chuyển đổi đồng thời), guardrail meeting lưu đúng `workRelatedSignals`, chuẩn hóa output Gemini, mention phải là thành viên ACTIVE, giới hạn thread 1 cấp. | 1 | ⏳ |
+| 6. Quy tắc AI và Chat | `fix/ai-chat-rules` | #27, #28, #29, #30, #33 | BR-AI-02 (gợi ý chat cũng cần PM, sửa trong `requireReviewPermission` của Phiên 1), BR-AI-05 (chặn `REJECTED`, không xóa cứng khi trích xuất lại, chống chuyển đổi đồng thời), guardrail meeting lưu đúng `workRelatedSignals`, chuẩn hóa output Gemini, mention phải là thành viên ACTIVE, giới hạn thread 1 cấp. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-11 |
 | 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55, #56 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log (kể cả #56: query lọc trả 500 khi không có tham số), loại id trùng khi mời họp. | 1 | ⏳ |
 | 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ⏳ |
 | 9. Bổ sung SRS, hiệu năng, i18n | `fix/srs-gaps` | #15, #24 (N+1), #34, #40, #41, #44, #45, #47, #48, #58, #60, #61, #62 | Không chặn demo; có thể tách tiếp hoặc ghi vào "Hạn chế" của KLTN. Gồm N+1, log và thông báo còn thiếu, i18n cho meeting/notification/activitylog, trích xuất AI chạy async, audit log cho admin, sửa số liệu admin. | 2, 3 | ⏳ |
@@ -852,3 +852,162 @@ Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng help
   - `sprint`: Lifecycle (xóa chỉ `PLANNED`, unique index V8), Quick-create gọi `createTask`, Side effects (gán/gỡ có log + WS qua TaskService); `Phụ thuộc:` thêm `TaskService.createTask / moveTaskToSprint`, bỏ `ProjectMemberRepository`, `UserRepository`, `TaskAssigneeRepository.save` nếu không còn dùng.
   - Root `CLAUDE.md`: migration hiện tới V8.
 - [ ] **Step 5:** Đánh dấu ✅ Phiên 5 kèm ngày. Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên quy tắc Sprint và Task"`. Gộp các commit của `fix/task-rules` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 6: Quy tắc AI và Chat
+
+> Nhánh `fix/ai-chat-rules` tách từ `bonus/cleanupprj` (đã có Phiên 1–5). Không có migration. Phần "chạy đồng bộ", chia chunk và N+1 của #34, phần nộp lại biên bản của #40 thuộc Phiên 9. `AiExtractionServiceImpl` có rất nhiều dòng trống; chỉ sửa đúng các hàm nêu dưới, không định dạng lại file.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **BR-AI-02 áp dụng cho cả Chat (#27).** SRS: "Quyền xác nhận đề xuất AI là độc quyền của Project Manager". `requireReviewPermission` luôn gọi `requireProjectManager` (Workspace Owner vẫn được, như mọi chỗ khác). **Trích xuất** (bấm nút AI) vẫn cho mọi thành viên. Khi chỉ PM chuyển đổi được, nhánh lỗi 403 "chỉ Trưởng dự án mới phân công" của #27 không còn xảy ra.
+- **Frontend biết ai được duyệt qua trường `canReview` trong `AiSuggestionResponse`** (backend tính một lần mỗi request), thay vì truyền `isPM` qua 6 component cha. `canReview = false` thì ẩn nút "Tạo Task"/"Bỏ qua" và hiện "Chờ Trưởng dự án duyệt".
+- **Loại gợi ý được chuyển thành task (#28):** `ACTION_ITEM`, `REQUIREMENT`, `BLOCKER`, `DEPENDENCY`. `DECISION` và `RISK` là thông tin ghi nhận, chỉ xem hoặc từ chối được; chuyển đổi trả 400. Frontend không hiện nút "Tạo Task" cho hai loại này.
+- **Trích xuất lại Meeting (#28):** không xóa gợi ý đã xử lý (khác `PENDING`), chỉ xóa gợi ý `PENDING` rồi chạy lại. Gợi ý mới trùng `(type, title)` (không phân biệt hoa thường) với một gợi ý đã xử lý thì bỏ, để gợi ý đã từ chối không quay lại hàng chờ (BR-AI-05). Bỏ nhánh "có `ACCEPTED` thì trả danh sách cũ". Trả về toàn bộ gợi ý của biên bản (cũ đã xử lý + mới), mới nhất trước.
+- **Chống chuyển đổi đồng thời (#28):** thay check-then-act bằng `UPDATE ... SET status='ACCEPTED' WHERE id=:id AND status='PENDING'` chạy **trước** `createTask`; 0 dòng → 409. `createTask` lỗi thì transaction rollback cả câu UPDATE. Không cần cột `@Version`.
+- **Mention (#30):** id không phải thành viên ACTIVE của project (Workspace Owner được tính) thì **bỏ qua âm thầm** (giống id không tồn tại hiện nay), không báo lỗi; popover chỉ liệt kê thành viên nên người dùng bình thường không gặp.
+- **Thread 1 cấp và tìm kiếm (#33):** trả lời vào một reply → 400. Reply luôn lấy `task` của tin gốc; request gửi `taskId` khác → 400. Tìm kiếm thêm tham số tùy chọn `taskId`: không có → chỉ tin kênh (`task IS NULL`, gồm reply của tin kênh); có → tin của task đó. Escape `%`, `_`, `!` với `ESCAPE '!'`.
+
+## Review Focus
+
+- **UPDATE có điều kiện và entity đã nạp:** sau `markAcceptedIfPending`, entity `suggestion` trong persistence context vẫn có `status = PENDING`; phải `setStatus("ACCEPTED")` trước `save`, nếu không lần flush sau ghi đè lại `PENDING`. Query dùng `@Modifying(flushAutomatically = true)`, **không** `clearAutomatically` (sẽ detach `suggestion`). Test: `convertSuggestionToTask_Success_SavesAcceptedAndRelatedTask` (Task 2).
+- **Dữ liệu cũ ở `EDITED`:** `EDITED` chưa bao giờ được đặt nhưng DB cho phép; chuyển đổi và từ chối chỉ nhận `PENDING`, trích xuất lại coi `EDITED` là đã xử lý (không xóa). Test: `convertSuggestionToTask_Edited_BadRequest` (Task 2), `extractSignalsFromMeeting_Rerun_KeepsProcessedDeletesPending` (Task 3).
+- **Gemini trả JSON thiếu trường hoặc quá dài:** `description` null, `sourceReference` 600 ký tự, `suggestedPriority` = `"critical"`, `suggestedAssignee` 300 ký tự đều phải lưu được (không 500) với giá trị đã chuẩn hóa. Test: `extractSignalsFromMeeting_GeminiMissingAndOversizedFields_Normalized`, `extractActionItemsFromMessage_GeminiNullDescription_Normalized` (Task 3).
+- **Người gửi tin đã bị loại khỏi project:** convert gợi ý chat có `suggestedAssignee` khớp người gửi cũ thì rơi về người chuyển đổi, không đưa id người ngoài cho `createTask`. Test: `resolveAssignee_SenderNoLongerMember_FallsBackToConverter` (Task 4).
+- **Từ khóa tìm kiếm chứa ký tự đặc biệt chạy trên DB thật:** unit test mock repository nên không bắt được lỗi JPQL (`ESCAPE`, `:taskId IS NULL` với UUID trên Postgres). Kiểm tay ở Task 5 Step 4.
+
+---
+
+### Task 1: BR-AI-02 cho mọi nguồn, trường `canReview` (#27)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java` (`requireReviewPermission`, `mapToResponse`, bốn hàm trả danh sách gợi ý, `rejectSuggestion`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/suggestion/dto/AiSuggestionResponse.java`
+- Modify: `tntask-frontend/src/features/chat/types/chat.types.ts`, `features/meeting/types/meeting.types.ts` (thêm `canReview?: boolean`)
+- Modify: `tntask-frontend/src/features/chat/components/MessageItem.tsx`, `features/meeting/components/MeetingDetailModal.tsx`, component AI Signals trong `features/workspace/components/bento/` (nơi render nút chuyển đổi)
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/chat.json`, `{vi,en}/meeting.json` (key `ai.awaitingManagerReview`; widget workspace dùng key `workspace:bento.aiSignals.awaitingManagerReview`)
+- Test: `tntask-backend/src/test/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces:**
+- `AiSuggestionResponse.canReview: boolean`.
+- `private boolean canReview(Project project, UUID userId)`: `projectSecurityService.getCurrentUserRole(project, userId) == ProjectRole.PROJECT_MANAGER` (owner đã được hàm này coi là PM).
+- `private AiSuggestionResponse mapToResponse(AiSuggestion s, boolean canReview)` thay bản một tham số. `extractActionItemsFromMessage`, `getSuggestionsForMessage`, `extractSignalsFromMeeting`, `getSuggestionsForMeeting` tính `canReview` một lần rồi truyền vào; `rejectSuggestion` trả `canReview = true`.
+- `requireReviewPermission(AiSuggestion s, Project project, UUID userId)`: luôn `projectSecurityService.requireProjectManager(project, userId)`; cập nhật Javadoc.
+- Frontend: `s.canReview` false → không render nút chuyển/từ chối, hiện `t('chat:ai.awaitingManagerReview', 'Chờ Trưởng dự án duyệt')` (meeting: `meeting:ai.awaitingManagerReview`, cùng fallback). Tiếng Anh: "Awaiting project manager review".
+
+- [ ] **Step 1: Viết test thất bại**
+  - `convertSuggestionToTask_ChatSuggestion_MemberForbidden`: gợi ý chat `PENDING`, `doThrow(new AppException("...", HttpStatus.FORBIDDEN)).when(projectSecurityService).requireProjectManager(project, memberId)` → `assertThrows(AppException.class, ...)`, `verify(taskService, never()).createTask(any(), any(), any())`.
+  - `rejectSuggestion_ChatSuggestion_MemberForbidden`: tương tự, `verify(aiSuggestionRepository, never()).save(any())`.
+  - `getSuggestionsForMessage_Member_CanReviewFalse`: `getCurrentUserRole` trả `PROJECT_MEMBER` → mọi phần tử `isCanReview() == false`. `getSuggestionsForMeeting_Manager_CanReviewTrue`: trả `PROJECT_MANAGER` → `true`.
+  - Rà các test convert/reject chat cũ (`testConvertSuggestionToTask_Success`, `testRejectSuggestion_Success`, `testRejectSuggestion_NonMember_Forbidden`, `testConvertSuggestionToTask_DisambiguateAssignee_*`): stub/verify `requireProjectManager` thay `requireProjectMember`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=AiExtractionServiceTest`. Kỳ vọng: lỗi biên dịch (`isCanReview` chưa có).
+- [ ] **Step 3: Cài đặt** backend theo Interfaces, rồi frontend (types, ẩn nút, i18n vi/en).
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công.
+- [ ] **Step 5: Commit** `git commit -m "fix(ai): chỉ Trưởng dự án duyệt gợi ý AI ở mọi nguồn, trả canReview cho frontend (#27)"`
+
+### Task 2: Chuyển đổi chỉ từ `PENDING`, chống đồng thời, giới hạn loại (#28)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/suggestion/repository/AiSuggestionRepository.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java` (`convertSuggestionToTask`)
+- Modify: `tntask-frontend/src/features/meeting/components/MeetingDetailModal.tsx` (bỏ nút "Tạo lại Task trên Kanban" của gợi ý `REJECTED`; không hiện nút "Tạo Task" cho `DECISION`/`RISK`); widget AI Signals cũng ẩn nút cho hai loại này
+- Test: `.../ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces:**
+- `AiSuggestionRepository`: `@Modifying(flushAutomatically = true) @Query("UPDATE AiSuggestion s SET s.status = 'ACCEPTED' WHERE s.id = :id AND s.status = 'PENDING'") int markAcceptedIfPending(@Param("id") UUID id);`
+- `private static final Set<String> CONVERTIBLE_TYPES = Set.of("ACTION_ITEM", "REQUIREMENT", "BLOCKER", "DEPENDENCY");`
+- `convertSuggestionToTask`, thứ tự: tìm gợi ý → status khác `PENDING` → `AppException("Chỉ có thể chuyển đổi gợi ý đang chờ duyệt", BAD_REQUEST)` (thay câu "đã được chuyển đổi") → tìm nguồn → `requireReviewPermission` → `requireWritable` → type không thuộc `CONVERTIBLE_TYPES` → `AppException("Gợi ý loại " + type + " chỉ để ghi nhận, không chuyển thành công việc", BAD_REQUEST)` → `markAcceptedIfPending(id) == 0` → `AppException("Gợi ý này vừa được người khác xử lý", CONFLICT)` → dựng request, `createTask` → `suggestion.setStatus("ACCEPTED")`, `setRelatedTaskId`, `save` (như cũ) → trace link, log.
+
+- [ ] **Step 1: Viết test thất bại**
+  - `convertSuggestionToTask_Rejected_BadRequest` (status `REJECTED` → 400, `never().createTask`), `convertSuggestionToTask_Edited_BadRequest`.
+  - `convertSuggestionToTask_DecisionType_BadRequest` (`type = "DECISION"`, `verify(aiSuggestionRepository, never()).markAcceptedIfPending(any())`).
+  - `convertSuggestionToTask_ConcurrentConvert_Conflict`: `when(aiSuggestionRepository.markAcceptedIfPending(id)).thenReturn(0)` → `AppException` có status `HttpStatus.CONFLICT`, `never().createTask`.
+  - `convertSuggestionToTask_Success_SavesAcceptedAndRelatedTask`: `markAcceptedIfPending` trả 1; `ArgumentCaptor<AiSuggestion>` ở `save` → `status == "ACCEPTED"`, `relatedTaskId == createdTask.getId()`; `InOrder` xác nhận `markAcceptedIfPending` trước `createTask`.
+  - Các test convert cũ: stub `markAcceptedIfPending(any())` trả 1.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=AiExtractionServiceTest`. Kỳ vọng: lỗi biên dịch.
+- [ ] **Step 3: Cài đặt** backend, rồi frontend (chuỗi mới qua i18n).
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: thành công.
+- [ ] **Step 5: Commit** `git commit -m "fix(ai): chỉ chuyển gợi ý PENDING thành task, chống chuyển đổi đồng thời, bỏ DECISION/RISK (#28)"`
+
+### Task 3: Trích xuất lại Meeting giữ lịch sử, guardrail và chuẩn hóa output Gemini (#28, #29)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java` (`extractSignalsFromMeeting`, `parseGeminiMeetingSignals`, `parseGeminiChatSignals`)
+- Test: `.../ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces:**
+- `private static String truncate(String s, int max)`: null → null; dài hơn `max` → `s.substring(0, max - 3) + "..."`.
+- `private String normalizePriority(String raw, String contextText)`: `raw` (upper) thuộc `URGENT|HIGH|MEDIUM|LOW` → giá trị đó; ngược lại `detectPriority(contextText)`. `parseGeminiChatSignals` dùng lại hàm này thay đoạn inline.
+- Chuẩn hóa ở cả hai parser Gemini: `description` null/rỗng → bằng `title`; `sourceReference` → `truncate(..., 500)` (meeting: null → `"[00:00]"`); `suggestedAssignee` → `truncate(..., 255)`; `title` giữ ≤120 như cũ.
+- **Guardrail nhiều dòng (lỗi mới, ghi số mới ở Task 6):** `isWorkRelatedActionItem` dùng `Pattern.matches()` với `.*...*` không có `DOTALL`, nên chuỗi ghép có xuống dòng (mô tả rule-based luôn có `\n`, tin nhắn nhiều dòng) không bao giờ khớp mẫu "ngoài lề" và luôn lọt qua. Đổi thành hai `private static final Pattern` (`NON_WORK_PATTERN`, `TECH_KEYWORD_PATTERN`, bỏ `.*` hai đầu, `CASE_INSENSITIVE | UNICODE_CASE`) và dùng `find()`.
+- `extractSignalsFromMeeting`: sau kiểm tra transcript, tách `existing` thành `processed` (status khác `PENDING`) và `pending`; `deleteAll(pending)` nếu không rỗng; chạy Gemini/rule-based; guardrail như cũ; bỏ phần tử có `(type, title.toLowerCase())` trùng một phần tử `processed`; `saveAll(danh sách đã lọc)` khi không rỗng (sửa lỗi `saveAll(extractedSignals)`); trả `findByMeetingTranscriptIdOrderByCreatedAtDesc(transcriptId)` qua `mapToResponse(s, canReview)`.
+
+- [ ] **Step 1: Viết test thất bại**
+  - `extractActionItemsFromMessage_MultilineNonWork_Blocked`: Gemini trả `[{"title":"Đặt bàn tối nay","description":"Tối nay\nđi nhậu cả nhóm"}]` (parser chat không có guardrail riêng) → `never().saveAll(any())`. Hiện tại FAIL vì `matches()` không qua được `\n`.
+  - `extractSignalsFromMeeting_SavesOnlyGuardrailFiltered`: Gemini trả null; transcript `"[01:00] Cafe Team: cần sửa form đăng nhập trước thứ Sáu"` (guardrail trong parser rule-based chỉ xét câu nói nên cho qua; guardrail ngoài xét cả mô tả có tên người nói "Cafe" nên chặn) → `never().saveAll(any())`. Pin lỗi `saveAll(extractedSignals)`; chỉ FAIL→PASS khi cả hai sửa đổi đã làm.
+  - `extractSignalsFromMeeting_Rerun_KeepsProcessedDeletesPending`: `existing` = [`ACCEPTED`, `REJECTED` (type `ACTION_ITEM`, title "Việc cần làm: sửa lỗi đăng nhập"), `EDITED`, `PENDING`]; Gemini trả một item cùng type, title "VIỆC CẦN LÀM: SỬA LỖI ĐĂNG NHẬP" và một item mới → `verify(aiSuggestionRepository).deleteAll(argThat(l -> l.size() == 1 && "PENDING".equals(l.iterator().next().getStatus())))`; `saveAll` nhận đúng 1 phần tử (item mới).
+  - `extractSignalsFromMeeting_GeminiMissingAndOversizedFields_Normalized`: Gemini trả `[{"type":"ACTION_ITEM","title":"Viết API meeting","description":null,"sourceReference":"<600 ký tự>","suggestedPriority":"critical","suggestedAssignee":"<300 ký tự>"}]` → phần tử lưu có `description == "Viết API meeting"`, `sourceReference.length() == 500`, `suggestedPriority` thuộc 4 giá trị hợp lệ, `suggestedAssignee.length() <= 255`.
+  - `extractActionItemsFromMessage_GeminiNullDescription_Normalized`: chat, `description` null → lưu bằng `title`.
+  - Rà `testExtractSignalsFromMeeting_Success`: stub `findByMeetingTranscriptIdOrderByCreatedAtDesc` lần hai trả danh sách đã lưu.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=AiExtractionServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt** theo Interfaces.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(ai): trích xuất lại không xóa gợi ý đã xử lý, lưu đúng kết quả qua guardrail, chuẩn hóa output Gemini (#28, #29)"`
+
+### Task 4: Mention và assignee chỉ là thành viên ACTIVE (#30)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/service/ChatServiceImpl.java` (`sendMessage`, phần mention)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java` (`resolveAssigneeUserId`, bước 2)
+- Test: `.../chat/service/ChatServiceTest.java`, `.../ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces:**
+- Consumes: `ProjectSecurityService.getCurrentUserRole(Project, UUID)` (null = không phải thành viên ACTIVE; owner = PM).
+- `sendMessage`: duyệt `mentionedUserIds` đã bỏ trùng (`LinkedHashSet`); id có `getCurrentUserRole(project, id) == null` → bỏ qua (không lưu mention, không thông báo). Còn lại giữ nguyên.
+- `resolveAssigneeUserId`: `Set<UUID> activeIds` từ `activeMembers`; bước 2 (mention, người gửi) chỉ trả id có trong `activeIds`, không thì đi tiếp các bước sau (cuối cùng là người chuyển đổi).
+
+- [ ] **Step 1: Viết test thất bại**
+  - `ChatServiceTest.sendMessage_MentionNonMember_SkippedWithoutNotification`: `getCurrentUserRole(project, outsiderId)` trả null → `verify(chatMentionRepository, never()).save(any())`, `verify(notificationService, never()).createNotification(eq(outsiderId), any(), any(), any(), any(), any())`, response không có mention.
+  - `ChatServiceTest.sendMessage_MentionMember_SavedAndNotified` (đường thường vẫn chạy).
+  - `AiExtractionServiceTest.resolveAssignee_MentionedNonMember_FallsBackToConverter`: mention user không có trong `findByProjectIdAndStatusWithUser` → `createTask` nhận `assigneeIds == [currentUserId]`.
+  - `AiExtractionServiceTest.resolveAssignee_SenderNoLongerMember_FallsBackToConverter`.
+  - Rà các test chat cũ có mention: stub `getCurrentUserRole` trả `PROJECT_MEMBER`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=ChatServiceTest+AiExtractionServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt.**
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(chat): chỉ mention và gán AI cho thành viên ACTIVE của dự án (#30)"`
+
+### Task 5: Thread một cấp, tìm kiếm theo phạm vi và escape từ khóa (#33)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/service/ChatServiceImpl.java` (`sendMessage`, `searchMessages`), `ChatService.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/repository/ChatMessageRepository.java` (`searchMessagesInProject`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/controller/ChatController.java` (search: `@RequestParam(required = false) UUID taskId`)
+- Modify: `tntask-frontend/src/features/chat/api/chatApi.ts`, `types/chat.types.ts` (`SearchMessagesParams.taskId?: string`, gửi khi có); chỗ gọi hiện tại không đổi
+- Test: `.../chat/service/ChatServiceTest.java`
+
+**Interfaces:**
+- `sendMessage`, khi có `parentMessageId`: `parentMessage.getParentMessage() != null` → `AppException("Chỉ có thể trả lời tin nhắn gốc, không trả lời một phản hồi", BAD_REQUEST)`; `request.getTaskId() != null` và khác id task của tin gốc (kể cả tin gốc không có task) → `AppException("Phản hồi phải cùng công việc với tin nhắn gốc", BAD_REQUEST)`; `task = parentMessage.getTask()`. Nhánh tra `taskId` hiện có chỉ chạy khi không có tin gốc.
+- `ChatService.searchMessages(UUID projectId, UUID currentUserId, String keyword, UUID taskId, int limit)`; `taskId != null` → `findByIdAndDeletedAtIsNull` (404 "Không tìm thấy Task") và phải thuộc project (400 "Task không thuộc Dự án này").
+- `static String escapeLike(String s)`: `!` → `!!`, `%` → `!%`, `_` → `!_` (thay `!` trước).
+- Repository: `searchMessagesInProject(UUID projectId, String keyword, UUID taskId, Pageable)` với `... AND ((:taskId IS NULL AND m.task IS NULL) OR m.task.id = :taskId) AND LOWER(m.content) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!'`. Nếu Postgres báo lỗi kiểu với `:taskId IS NULL`, tách thành `searchChannelMessages(projectId, keyword, pageable)` và `searchTaskMessages(projectId, taskId, keyword, pageable)` rồi chỉnh test theo.
+
+- [ ] **Step 1: Viết test thất bại**
+  - `sendMessage_ReplyToReply_BadRequest` (`verify(chatMessageRepository, never()).save(any())`), `sendMessage_ReplyTaskMismatch_BadRequest`, `sendMessage_ReplyWithoutTaskId_InheritsParentTask` (`ArgumentCaptor<ChatMessage>` → `getTask() == parentTask`).
+  - `searchMessages_EscapesWildcards`: keyword `"50%_a!"` → `verify(chatMessageRepository).searchMessagesInProject(eq(projectId), eq("50!%!_a!!"), isNull(), any())`.
+  - `searchMessages_TaskOfOtherProject_BadRequest`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=ChatServiceTest`. Kỳ vọng: lỗi biên dịch.
+- [ ] **Step 3: Cài đặt** backend, rồi `chatApi`.
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: thành công. Kiểm tay: `mvn spring-boot:run`, gọi `GET /api/v1/projects/{id}/messages/search?keyword=50%25` không trả 500 (Review Focus).
+- [ ] **Step 5: Commit** `git commit -m "fix(chat): thread một cấp, reply cùng task với tin gốc, tìm kiếm theo phạm vi và escape từ khóa (#33)"`
+
+### Task 6: Đóng phiên 6
+
+- [ ] **Step 1:** Chạy `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/ai-chat-rules` so với `bonus/cleanupprj`; sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #27, #28, #29, #30, #33 xuống "Đã sửa" (ngày, nhánh `fix/ai-chat-rules`); thêm thẳng vào "Đã sửa" dòng #67 (guardrail bỏ qua nội dung nhiều dòng, Task 3). "Nhóm lỗi cùng gốc": nhóm "Kiểm tra quyền chỉ dựa vào dòng liên kết" chỉ còn #46. Lỗi mới phát hiện ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`:
+  - `ai`: Convert and reject (PM cho mọi nguồn, chỉ `PENDING`, `markAcceptedIfPending`, `CONVERTIBLE_TYPES`), Extraction meeting (giữ gợi ý đã xử lý, chỉ xóa `PENDING`, lọc trùng, chuẩn hóa Gemini), `canReview` trong response, assignee chỉ thành viên ACTIVE; `Phụ thuộc:` thêm `ProjectSecurityService.getCurrentUserRole`.
+  - `chat`: Behaviors (mention chỉ thành viên ACTIVE, thread 1 cấp, reply lấy task của tin gốc, search theo phạm vi + `taskId` + escape); `Phụ thuộc:` thêm `ProjectSecurityService.getCurrentUserRole`.
+  - `project`: `Được dùng bởi:` ai, chat thêm `getCurrentUserRole`.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 6 kèm ngày. Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên quy tắc AI và Chat"`. Gộp các commit của `fix/ai-chat-rules` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

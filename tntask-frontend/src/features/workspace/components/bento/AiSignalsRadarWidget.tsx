@@ -2,6 +2,9 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { AiMeetingSuggestion, SignalType } from '@/features/meeting/types/meeting.types';
 
+// #28: DECISION và RISK chỉ để ghi nhận, không chuyển thành task
+const CONVERTIBLE_TYPES = ['ACTION_ITEM', 'REQUIREMENT', 'BLOCKER', 'DEPENDENCY'];
+
 interface AiSignalsRadarWidgetProps {
   suggestions: AiMeetingSuggestion[];
   onConvertSuggestion?: (suggestionId: string) => void;
@@ -113,6 +116,10 @@ export const AiSignalsRadarWidget: React.FC<AiSignalsRadarWidgetProps> = ({
                     <span className="text-[10px] text-emerald-600 font-medium flex items-center gap-0.5">
                       <span className="material-symbols-outlined text-[12px]">check_circle</span>
                       {t('workspace:bento.aiSignals.converted', 'Đã tạo task')}
+                    </span>
+                  ) : item.status !== 'PENDING' || !CONVERTIBLE_TYPES.includes(item.type) ? null : !item.canReview ? (
+                    <span className="text-[10px] text-outline italic">
+                      {t('workspace:bento.aiSignals.awaitingManagerReview', 'Chờ PM duyệt')}
                     </span>
                   ) : onConvertSuggestion ? (
                     <button

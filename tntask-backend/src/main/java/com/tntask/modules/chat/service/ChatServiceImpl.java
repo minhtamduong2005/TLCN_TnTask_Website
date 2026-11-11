@@ -72,20 +72,28 @@ public class ChatServiceImpl implements ChatService {
                 .orElseThrow(() -> new AppException("Không tìm thấy người gửi", HttpStatus.NOT_FOUND));
 
         Task task = null;
-        if (request.getTaskId() != null) {
-            task = taskRepository.findByIdAndDeletedAtIsNull(request.getTaskId())
-                    .orElseThrow(() -> new AppException("Không tìm thấy Task", HttpStatus.NOT_FOUND));
-            if (!task.getProjectId().equals(project.getId())) {
-                throw new AppException("Task không thuộc Dự án này", HttpStatus.BAD_REQUEST);
-            }
-        }
-
         ChatMessage parentMessage = null;
         if (request.getParentMessageId() != null) {
             parentMessage = chatMessageRepository.findById(request.getParentMessageId())
                     .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn gốc để trả lời", HttpStatus.NOT_FOUND));
             if (!parentMessage.getProject().getId().equals(project.getId())) {
                 throw new AppException("Tin nhắn gốc không thuộc Dự án này", HttpStatus.BAD_REQUEST);
+            }
+            // FR-CHAT-03 (#33): thread chỉ một cấp, không trả lời vào một phản hồi
+            if (parentMessage.getParentMessage() != null) {
+                throw new AppException("Chỉ có thể trả lời tin nhắn gốc, không trả lời một phản hồi", HttpStatus.BAD_REQUEST);
+            }
+            // Phản hồi luôn cùng công việc với tin nhắn gốc (#33)
+            UUID parentTaskId = parentMessage.getTask() != null ? parentMessage.getTask().getId() : null;
+            if (request.getTaskId() != null && !request.getTaskId().equals(parentTaskId)) {
+                throw new AppException("Phản hồi phải cùng công việc với tin nhắn gốc", HttpStatus.BAD_REQUEST);
+            }
+            task = parentMessage.getTask();
+        } else if (request.getTaskId() != null) {
+            task = taskRepository.findByIdAndDeletedAtIsNull(request.getTaskId())
+                    .orElseThrow(() -> new AppException("Không tìm thấy Task", HttpStatus.NOT_FOUND));
+            if (!task.getProjectId().equals(project.getId())) {
+                throw new AppException("Task không thuộc Dự án này", HttpStatus.BAD_REQUEST);
             }
         }
 
@@ -120,7 +128,11 @@ public class ChatServiceImpl implements ChatService {
         // Lưu @mentions nếu có
         List<ChatMentionResponse> mentionResponses = new ArrayList<>();
         if (request.getMentionedUserIds() != null && !request.getMentionedUserIds().isEmpty()) {
-            for (UUID mentionedUserId : request.getMentionedUserIds()) {
+            // BR-CHAT-01 (#30): chỉ mention thành viên ACTIVE của dự án (Workspace Owner được tính); id khác bỏ qua, id trùng chỉ tính một lần
+            for (UUID mentionedUserId : new java.util.LinkedHashSet<>(request.getMentionedUserIds())) {
+                if (mentionedUserId == null || projectSecurityService.getCurrentUserRole(project, mentionedUserId) == null) {
+                    continue;
+                }
                 userRepository.findById(mentionedUserId).ifPresent(mentionedUser -> {
                     ChatMention mention = ChatMention.builder()
                             .id(new ChatMentionId(savedMessage.getId(), mentionedUserId))
@@ -253,17 +265,32 @@ public class ChatServiceImpl implements ChatService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ChatMessageResponse> searchMessages(UUID projectId, UUID currentUserId, String keyword, int limit) {
+    public List<ChatMessageResponse> searchMessages(UUID projectId, UUID currentUserId, String keyword, UUID taskId, int limit) {
         Project project = projectSecurityService.getAccessibleProject(projectId);
 
         projectSecurityService.requireProjectMember(project, currentUserId);
 
+        // #33: không có taskId -> chỉ tin kênh dự án; có taskId -> chỉ tin của công việc đó
+        if (taskId != null) {
+            Task task = taskRepository.findByIdAndDeletedAtIsNull(taskId)
+                    .orElseThrow(() -> new AppException("Không tìm thấy Task", HttpStatus.NOT_FOUND));
+            if (!task.getProjectId().equals(project.getId())) {
+                throw new AppException("Task không thuộc Dự án này", HttpStatus.BAD_REQUEST);
+            }
+        }
+
         int maxLimit = Math.max(1, Math.min(limit, 50));
-        Slice<ChatMessage> slice = chatMessageRepository.searchMessagesInProject(
-                projectId, keyword.trim(), PageRequest.of(0, maxLimit)
-        );
+        String pattern = escapeLike(keyword.trim());
+        Slice<ChatMessage> slice = taskId == null
+                ? chatMessageRepository.searchChannelMessages(projectId, pattern, PageRequest.of(0, maxLimit))
+                : chatMessageRepository.searchTaskMessages(projectId, taskId, pattern, PageRequest.of(0, maxLimit));
 
         return slice.getContent().stream().map(this::mapToChatMessageResponse).toList();
+    }
+
+    /** Escape ký tự đặc biệt của LIKE; ký tự escape là '!', khớp ESCAPE '!' trong query (#33). */
+    static String escapeLike(String s) {
+        return s.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     @Override

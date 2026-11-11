@@ -213,7 +213,8 @@
       "decision": "Quyết định",
       "risk": "Rủi ro",
       "requirement": "Yêu cầu",
-      "note": "Ghi chú"
+      "note": "Ghi chú",
+      "awaitingManagerReview": "Chờ PM duyệt"
     },
     "projects": {
       "tag": "Không Gian Dự Án Đang Chạy",

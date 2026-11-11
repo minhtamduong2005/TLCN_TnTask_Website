@@ -55,16 +55,35 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, UUID> 
     long countByParentMessageId(UUID parentMessageId);
 
     /**
-     * Tìm kiếm tin nhắn theo từ khóa trong phạm vi Dự án.
+     * Tìm kiếm tin nhắn kênh dự án (không thuộc công việc nào, gồm cả phản hồi trong thread) theo từ khóa (#33).
+     * Từ khóa đã được escape với ký tự '!'.
      */
     @Query("""
         SELECT m FROM ChatMessage m
         WHERE m.project.id = :projectId
-          AND LOWER(m.content) LIKE LOWER(CONCAT('%', :keyword, '%'))
+          AND m.task IS NULL
+          AND LOWER(m.content) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!'
         ORDER BY m.sentAt DESC
     """)
-    Slice<ChatMessage> searchMessagesInProject(
+    Slice<ChatMessage> searchChannelMessages(
             @Param("projectId") UUID projectId,
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
+
+    /**
+     * Tìm kiếm tin nhắn thảo luận của một công việc theo từ khóa (#33). Từ khóa đã được escape với ký tự '!'.
+     */
+    @Query("""
+        SELECT m FROM ChatMessage m
+        WHERE m.project.id = :projectId
+          AND m.task.id = :taskId
+          AND LOWER(m.content) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!'
+        ORDER BY m.sentAt DESC
+    """)
+    Slice<ChatMessage> searchTaskMessages(
+            @Param("projectId") UUID projectId,
+            @Param("taskId") UUID taskId,
             @Param("keyword") String keyword,
             Pageable pageable
     );

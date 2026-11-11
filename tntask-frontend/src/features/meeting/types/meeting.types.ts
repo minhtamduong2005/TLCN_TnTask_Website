@@ -79,4 +79,6 @@ export interface AiMeetingSuggestion {
   suggestedPriority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT' | null;
   suggestedDeadline?: string | null;
   createdAt: string;
+  /** BR-AI-02: người dùng hiện tại (PM) được chuyển đổi/từ chối gợi ý */
+  canReview?: boolean;
 }

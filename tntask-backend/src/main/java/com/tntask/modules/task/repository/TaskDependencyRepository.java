@@ -30,4 +30,10 @@ public interface TaskDependencyRepository extends JpaRepository<TaskDependency, 
     @Modifying
     @Query("DELETE FROM TaskDependency td WHERE td.task.id = :taskId OR td.dependsOnTask.id = :taskId")
     void deleteAllByTaskId(@Param("taskId") UUID taskId);
+
+    /**
+     * #20: id các task mà taskId phụ thuộc vào (cạnh đi ra), dùng cho DFS phát hiện vòng.
+     */
+    @Query("SELECT d.id.dependsOnTaskId FROM TaskDependency d WHERE d.id.taskId = :taskId")
+    List<UUID> findDependsOnTaskIdsByTaskId(@Param("taskId") UUID taskId);
 }

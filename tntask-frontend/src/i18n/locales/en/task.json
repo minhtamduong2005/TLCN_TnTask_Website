@@ -137,5 +137,8 @@
     "loadingBoard": "Loading project Kanban board...",
     "syncAlert": "Task \"{{title}}\" was synced to \"{{status}}\"",
     "taskMovedSuccess": "Task status updated successfully"
+  },
+  "errors": {
+    "statusChangeFailed": "Could not change the task status"
   }
 }

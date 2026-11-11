@@ -48,7 +48,7 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 2. Xóa mềm | `fix/soft-delete` | #3, #10, #31, #38, #43 | Thêm `ProjectSecurityService.getAccessibleProject(UUID projectId)` để tra project, chặn khi project **hoặc workspace** đã xóa. Mọi đường tra project từ id con (sprint, task, message, attachment, meeting, activity log, SUBSCRIBE WebSocket) đều đi qua hàm này. `getWorkspaceProjects` chặn workspace đã xóa. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-10 |
 | 3. Loại thành viên | `fix/membership` | #2, #17, #19, #37, #50, #52 | (a) Loại hoặc rời workspace thì đặt mọi `project_member` của workspace đó thành `REMOVED`; nhận lời mời lại thì không khôi phục các dòng này. (b) Quyền assignee/participant/organizer kiểm tra thêm còn là thành viên ACTIVE. (c) #50: lưu subscription theo `(sessionId, projectId)` và đóng phiên WebSocket của user khi họ bị loại. (d) `changeMemberRole` chỉ áp dụng cho dòng `ACTIVE`. | 2 | ✅ 2026-11-10 |
 | 4. Tạm khóa và lưu trữ | `fix/suspension` | #8, #38 (tạm khóa), #50 (phần còn lại), #57 | Chuyển `checkProjectActive` của Task/Sprint thành `ProjectSecurityService.requireWritable(Project)`, rồi gọi ở mọi thao tác ghi của Project, Chat, AI extract và Meeting. #50: xóa/tạm khóa project thì đóng phiên WebSocket đang nghe project đó (thêm hàm đóng theo project cho mọi user trong `WebSocketSessionRegistry`). #57: kẽ hở của registry. **Đã có chi tiết ở dưới.** | 3 | ✅ 2026-11-10 |
-| 5. Quy tắc Sprint và Task | `fix/task-rules` | #9, #11, #12, #13, #18, #20, #21, #22, #24 (chuyển trạng thái) | Mọi đường đặt `sprintId` đi qua `TaskService.validateTargetSprint(UUID projectId, UUID sprintId)`; quick-create gọi `createTask`. **#18 dùng `JsonNullable`** (đã chốt): thêm dependency `org.openapitools:jackson-databind-nullable`, đăng ký bean `JsonNullableModule`, đổi các trường xóa được của `UpdateTaskRequest` (`sprintId`, `deadline`, `label`, `description`) sang `JsonNullable<T>`: `undefined` = giữ nguyên, `present(null)` = xóa. Frontend `TaskDetailModal` phải gửi `null` tường minh. Máy trạng thái task theo SRS 3.5.4. #13 cần migration partial unique index (`V8__...`, vì `V7` thuộc Phiên 3). Phát hiện vòng phụ thuộc bằng DFS. | 1 | ⏳ |
+| 5. Quy tắc Sprint và Task | `fix/task-rules` | #9, #11, #12, #13, #18, #20, #21, #22, #24 (chuyển trạng thái) | Mọi đường đặt `sprintId` đi qua `TaskService.validateTargetSprint(UUID projectId, UUID sprintId)`; quick-create gọi `createTask`. **#18 dùng `JsonNullable`** (đã chốt): thêm dependency `org.openapitools:jackson-databind-nullable`, đăng ký bean `JsonNullableModule`, đổi các trường xóa được của `UpdateTaskRequest` (`sprintId`, `deadline`, `label`, `description`) sang `JsonNullable<T>`: `undefined` = giữ nguyên, `present(null)` = xóa. Frontend `TaskDetailModal` phải gửi `null` tường minh. Máy trạng thái task theo SRS 3.5.4. #13 cần migration partial unique index (`V8__...`, vì `V7` thuộc Phiên 3). Phát hiện vòng phụ thuộc bằng DFS. | 1 | ✅ 2026-11-11 |
 | 6. Quy tắc AI và Chat | `fix/ai-chat-rules` | #27, #28, #29, #30, #33 | BR-AI-02 (gợi ý chat cũng cần PM, sửa trong `requireReviewPermission` của Phiên 1), BR-AI-05 (chặn `REJECTED`, không xóa cứng khi trích xuất lại, chống chuyển đổi đồng thời), guardrail meeting lưu đúng `workRelatedSignals`, chuẩn hóa output Gemini, mention phải là thành viên ACTIVE, giới hạn thread 1 cấp. | 1 | ⏳ |
 | 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55, #56 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log (kể cả #56: query lọc trả 500 khi không có tham số), loại id trùng khi mời họp. | 1 | ⏳ |
 | 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ⏳ |
@@ -672,3 +672,183 @@ Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng help
   - `workspace`: `deleteWorkspace` đóng phiên WebSocket; `Phụ thuộc:` thêm `WebSocketSessionRegistry.closeWorkspaceSessions`.
   - `admin`: tạm khóa = chỉ đọc, không đóng phiên WebSocket.
 - [ ] **Step 5:** Đánh dấu ✅ Phiên 4 kèm ngày. Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên tạm khóa"`. Gộp các commit của `fix/suspension` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 5: Quy tắc Sprint và Task
+
+> Nhánh `fix/task-rules` tách từ `bonus/cleanupprj` (đã có Phiên 1–4). Migration `V8__sprint_one_active_per_project.sql`. Phần N+1 của #24 thuộc Phiên 9. Phần đầu của #21 (subtask của task đã xóa) đã sửa ở Phiên 2 (`getValidSubtask`), phiên này chỉ làm phần WebSocket.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Máy trạng thái task (#24).** Ảnh sơ đồ SRS 3.5.4 không đọc được, chỉ có ghi chú "Blocked phát sinh từ To Do/In Progress, quay lại In Progress". Đề xuất (giữ nguyên trạng thái = không đổi, vẫn cho phép):
+
+  | Từ | Được chuyển sang |
+  |---|---|
+  | `TODO` | `IN_PROGRESS`, `BLOCKED` |
+  | `IN_PROGRESS` | `TODO`, `REVIEW`, `BLOCKED` |
+  | `REVIEW` | `IN_PROGRESS`, `DONE` |
+  | `DONE` | `IN_PROGRESS` (mở lại) |
+  | `BLOCKED` | `IN_PROGRESS` |
+
+  Không có `IN_PROGRESS → DONE` (phải qua Review) và `TODO → DONE`. Kanban kéo sai cột thì backend trả 400 và thẻ quay về chỗ cũ (rollback đã có).
+- **Đổi sprint của task chỉ qua `TaskService`.** `assign/remove task ↔ sprint` của `SprintService` gọi `TaskService.moveTaskToSprint`; quick-create gọi `TaskService.createTask`. Hai query `TaskRepository.assignTaskToSprint / removeTaskFromSprint` bị xóa. Không được chuyển task **ra khỏi** Sprint `COMPLETED` (giữ số liệu tiến độ đã chốt).
+- **Quick-create theo đúng `createTask`:** bỏ trường `status` (luôn `TODO`); assignee không còn là thành viên thì trả 400 thay vì bỏ qua âm thầm.
+- **Xóa Sprint chỉ khi `PLANNED`** (SRS 3.4.3), thay cho "không xóa khi `ACTIVE`".
+- Log của các thao tác mới (đổi sprint, thêm/bỏ phụ thuộc) dùng `ActivityAction.TASK_UPDATED` với `detail` mô tả, không thêm action mới (khỏi sửa i18n activitylog).
+
+## Review Focus
+
+- **Gửi lại đúng giá trị cũ:** non-PM lưu form chi tiết có `sprintId` trùng sprint hiện tại (hoặc PM lưu không đổi sprint của task `DONE` trong Sprint `COMPLETED`) không được bị 403/400. `applySprintChange` trả `false` sớm khi đích = hiện tại. Test: `updateTask_SameSprintOfCompletedSprint_Allowed` (Task 3).
+- **Transaction sau vi phạm unique index (#13):** `saveAndFlush` ném `DataIntegrityViolationException` thì transaction đã bị đánh rollback-only; phải ném lại `AppException` (không nuốt lỗi rồi chạy tiếp), nếu không sẽ ra `UnexpectedRollbackException` 500. Test: `startSprint_ConcurrentActive_BadRequest` (Task 4).
+- **Migration V8 trên DB đã có dữ liệu:** nếu có project có 2 Sprint `ACTIVE`, `CREATE UNIQUE INDEX` thất bại và app không khởi động. Seed V3 chỉ có 1. Kiểm tay: chạy `mvn spring-boot:run` trên DB dev sau khi thêm V8.
+- **Assignee lịch sử của task `DONE` (#22):** id đã là assignee của task thì giữ nguyên mà **không** kiểm tra còn là thành viên. Test: `updateTaskAssignees_HistoricalAssigneeOnDoneTask_Kept` (Task 6).
+- **DFS với dữ liệu cũ đã có vòng:** duyệt phải có tập `visited`, không lặp vô hạn. Test: `addDependency_ExistingCycleElsewhere_Terminates` (Task 5).
+
+---
+
+### Task 1: `TaskService.moveTaskToSprint`, gán/gỡ task khỏi Sprint qua TaskService (#12)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/service/TaskService.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/sprint/service/SprintService.java` (`assignTaskToSprint`, `removeTaskFromSprint`, thêm field `TaskService taskService`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/repository/TaskRepository.java` (xóa `assignTaskToSprint`, `removeTaskFromSprint`)
+- Test: `.../task/service/TaskServiceTest.java`, `.../sprint/service/SprintServiceTest.java`
+
+**Interfaces (Produces trên `TaskService`):**
+- `private Sprint validateTargetSprint(UUID projectId, UUID sprintId)`: `sprintId == null` → `null`; `findByIdAndProjectId` rỗng → `AppException("Sprint không tồn tại trong dự án này", BAD_REQUEST)`; `COMPLETED` → `AppException("Không thể thêm công việc vào Sprint đã hoàn thành", BAD_REQUEST)`. `createTask` thay đoạn kiểm tra inline bằng hàm này.
+- `private boolean applySprintChange(Task task, UUID targetSprintId)`: đích bằng `task.getSprintId()` → `false`. Sprint hiện tại (nếu có, `sprintRepository.findById`) là `COMPLETED` → `AppException("Không thể chuyển công việc ra khỏi Sprint đã hoàn thành", BAD_REQUEST)`. Rồi `validateTargetSprint(task.getProjectId(), targetSprintId)`, gán `sprintId`, trả `true`.
+- `private void broadcastTaskUpdated(Task task, UUID actorId)`: gửi `TaskWebSocketEvent` `TASK_UPDATED` (đủ `projectId/taskId/sprintId/status/task=toTaskResponse(task)/updatedByUserId/timestamp`). `updateTask` dùng lại hàm này.
+- `public TaskDetailResponse moveTaskToSprint(UUID taskId, UUID targetSprintId, UUID currentUserId)`: `getValidTask` (404 nếu đã xóa) → `getValidProject` → `requireWritable` → `requireProjectManager` → `applySprintChange`; nếu đổi: `save`, log `TASK_UPDATED` với detail `"Chuyển công việc vào Sprint: " + tên` hoặc `"Đưa công việc về Backlog"`, `broadcastTaskUpdated`. Trả `buildTaskDetailResponse`.
+- `SprintService.assignTaskToSprint`: `getValidSprint` → `taskService.moveTaskToSprint(taskId, sprintId, currentUserId)` (kiểm tra cùng project nằm trong `validateTargetSprint`). `removeTaskFromSprint`: `getValidSprint` → `taskRepository.findByIdAndDeletedAtIsNull` (404 `"Công việc không tồn tại"`) → `sprintId` khác → giữ lỗi 400 `"Công việc không thuộc Sprint này"` → `moveTaskToSprint(taskId, null, currentUserId)`.
+
+- [ ] **Step 1: Viết test thất bại**
+  - `TaskServiceTest` (thêm `@Mock SprintRepository, ActivityLogService, SimpMessagingTemplate, TaskDependencyRepository, ProjectMemberRepository` khi cần): `moveTaskToSprint_CompletedTargetSprint_BadRequest`, `moveTaskToSprint_SprintOfOtherProject_BadRequest` (`findByIdAndProjectId` rỗng), `moveTaskToSprint_FromCompletedSprint_BadRequest`, `moveTaskToSprint_DeletedTask_NotFound`, `moveTaskToSprint_Success_LogsAndBroadcasts` (`verify(activityLogService).log(eq(userId), eq(projectId), eq(ActivityAction.TASK_UPDATED), eq("TASK"), eq(taskId), any(), any())`, `verify(messagingTemplate).convertAndSend(eq("/topic/projects/" + projectId + "/tasks"), any(TaskWebSocketEvent.class))`), `moveTaskToSprint_NonPm_Forbidden` (`requireProjectManager` ném → `never().save`).
+  - `SprintServiceTest` (thêm `@Mock TaskService`): `assignTaskToSprint_DelegatesToTaskService`, `removeTaskFromSprint_TaskNotInSprint_BadRequest` (`verify(taskService, never()).moveTaskToSprint(any(), any(), any())`), `removeTaskFromSprint_DelegatesWithNullTarget`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=TaskServiceTest+SprintServiceTest`. Kỳ vọng: lỗi biên dịch (`moveTaskToSprint` chưa có).
+- [ ] **Step 3: Cài đặt** theo Interfaces.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(sprint): gán/gỡ task khỏi Sprint qua TaskService, chặn Sprint đã hoàn thành, ghi log và đẩy WebSocket (#12)"`
+
+### Task 2: Quick-create gọi `TaskService.createTask` (#9)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/sprint/service/SprintService.java` (`quickCreateTask`; xóa `resolveActiveProjectUser` và các field không còn dùng)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/sprint/dto/QuickCreateTaskRequest.java` (bỏ `status`)
+- Modify: `tntask-frontend/src/features/sprint/types` (bỏ `status` khỏi `QuickCreateTaskPayload` nếu có)
+- Test: `.../sprint/service/SprintServiceTest.java`
+
+**Interfaces:**
+- Consumes: `TaskService.createTask(UUID projectId, UUID currentUserId, CreateTaskRequest)` (có sẵn).
+- `quickCreateTask(projectId, sprintId, currentUserId, request)`: dựng `CreateTaskRequest` (title, description, `sprintId` từ query, priority, deadline, label, assigneeIds) → `createTask` → `taskRepository.findById(detail.getId())` → `toTaskResponse` (vẫn trả `SprintTaskResponse`, frontend không đổi).
+
+- [ ] **Step 1: Viết test thất bại** `SprintServiceTest`: `quickCreateTask_DelegatesToCreateTask` (`verify(taskService).createTask(eq(projectId), eq(userId), argThat(r -> sprintId.equals(r.getSprintId()) && "HIGH".equals(r.getPriority()) && "T".equals(r.getTitle())))`, kết quả có `id` của task), `quickCreateTask_CreateTaskRejects_Propagates` (`createTask` ném 400 → `never().save` trên `taskRepository`).
+- [ ] **Step 2: Chạy** `mvn test -Dtest=SprintServiceTest`. Kỳ vọng: FAIL (`createTask` không được gọi).
+- [ ] **Step 3: Cài đặt.**
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công.
+- [ ] **Step 5: Commit** `git commit -m "fix(sprint): tạo nhanh task đi qua TaskService.createTask (#9)"`
+
+### Task 3: `UpdateTaskRequest` dùng `JsonNullable` (#18)
+
+**Files:**
+- Modify: `tntask-backend/pom.xml` (thêm `org.openapitools:jackson-databind-nullable:0.2.6`)
+- Create: `tntask-backend/src/main/java/com/tntask/config/JacksonConfig.java` (`@Bean JsonNullableModule jsonNullableModule()`; Spring Boot tự đăng ký `Module` bean vào `ObjectMapper`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/dto/UpdateTaskRequest.java`, `.../task/service/TaskService.java` (`updateTask`)
+- Modify: `tntask-frontend/src/features/task/components/TaskDetailModal.tsx` (`handleSaveGeneral`), kiểu payload trong `features/task/types`
+- Create: `tntask-backend/src/test/java/com/tntask/modules/task/dto/UpdateTaskRequestJsonTest.java`
+- Test: `.../task/service/TaskServiceTest.java`
+
+**Interfaces:**
+- `UpdateTaskRequest`: `title`, `priority` giữ `String`. `description: JsonNullable<String>`, `deadline: JsonNullable<LocalDate>`, `label: JsonNullable<@Size(max = 100, message = "Nhãn tối đa 100 ký tự") String>`, `sprintId: JsonNullable<UUID>`, mỗi trường `@Builder.Default = JsonNullable.undefined()`.
+- `updateTask`: trường `isPresent()` mới xử lý. `description`/`label`: `null` hoặc rỗng sau `trim` → `null`, ngược lại giá trị đã trim. `deadline`: gán thẳng (null = xóa). `sprintId`: nếu khác `task.getSprintId()` mà không phải PM → giữ 403 hiện có; rồi `applySprintChange(task, value)` (null = Backlog).
+- Frontend: `description: editDescription.trim() || null`, `deadline: editDeadline || null`, `label: editLabel.trim() || null`; `sprintId` chỉ gửi khi `isPM` (như cũ).
+
+- [ ] **Step 1: Viết test thất bại**
+  - `UpdateTaskRequestJsonTest` (`new ObjectMapper().registerModule(new JsonNullableModule()).registerModule(new JavaTimeModule())`): `missingFields_AreUndefined` (`{}` → `sprintId.isPresent() == false`), `explicitNull_IsPresentNull` (`{"sprintId":null,"deadline":null}` → present, `get() == null`), `labelTooLong_ViolatesSize` (`Validation.buildDefaultValidatorFactory().getValidator()`, label 101 ký tự → 1 vi phạm).
+  - `TaskServiceTest`: `updateTask_ExplicitNullSprint_MovesToBacklog`, `updateTask_ExplicitNullDeadlineAndLabel_Clears`, `updateTask_UndefinedFields_Unchanged`, `updateTask_MoveToCompletedSprint_BadRequest`, `updateTask_NonPmChangesSprint_Forbidden`, `updateTask_SameSprintOfCompletedSprint_Allowed` (Review Focus).
+- [ ] **Step 2: Chạy** `mvn test -Dtest=UpdateTaskRequestJsonTest+TaskServiceTest`. Kỳ vọng: lỗi biên dịch.
+- [ ] **Step 3: Cài đặt** backend theo Interfaces, rồi sửa `TaskDetailModal`.
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công. Kiểm tay: xóa deadline/nhãn và chuyển task về Backlog từ màn chi tiết, F5 thấy đã lưu.
+- [ ] **Step 5: Commit** `git commit -m "fix(task): PUT /tasks/{id} phân biệt bỏ trống và xóa bằng JsonNullable (#18)"`
+
+### Task 4: Xóa Sprint chỉ khi `PLANNED`, ràng buộc DB một Sprint `ACTIVE` (#11, #13)
+
+**Files:**
+- Create: `tntask-backend/src/main/resources/db/migration/V8__sprint_one_active_per_project.sql`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/sprint/service/SprintService.java` (`deleteSprint`, `startSprint`)
+- Modify: `tntask-frontend/src/features/sprint/components/SprintCard.tsx` (và `SprintManagementView.tsx` nếu nút xóa ở đó): chỉ hiện nút xóa khi `status === 'PLANNED'`
+- Test: `.../sprint/service/SprintServiceTest.java`
+
+**Interfaces:**
+- V8: `CREATE UNIQUE INDEX uq_sprint_one_active_per_project ON sprint (project_id) WHERE status = 'ACTIVE';`
+- `deleteSprint`: `status != PLANNED` → `AppException("Chỉ có thể xóa Sprint chưa bắt đầu (PLANNED)", BAD_REQUEST)`, kiểm tra trước `moveAllTasksToBacklog`.
+- `startSprint`: giữ kiểm tra `existsByProjectIdAndStatus`; lưu bằng `saveAndFlush`, bắt `DataIntegrityViolationException` → ném lại `AppException` cùng câu "Dự án đã có một Sprint đang diễn ra. ..." (400).
+
+- [ ] **Step 1: Viết test thất bại** `deleteSprint_Completed_BadRequest` (`never().moveAllTasksToBacklog`, `never().delete`), `deleteSprint_Planned_MovesTasksAndDeletes`, `startSprint_ConcurrentActive_BadRequest` (`saveAndFlush` ném `DataIntegrityViolationException` → `AppException` 400).
+- [ ] **Step 2: Chạy** `mvn test -Dtest=SprintServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt** migration, service, nút xóa ở frontend.
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: thành công. Kiểm tay: `mvn spring-boot:run` áp V8 không lỗi.
+- [ ] **Step 5: Commit** `git commit -m "fix(sprint): chỉ xóa Sprint PLANNED, unique index cho Sprint ACTIVE (#11, #13)"`
+
+### Task 5: Phát hiện vòng phụ thuộc bằng DFS, log/WebSocket cho dependency và subtask (#20, #21)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/repository/TaskDependencyRepository.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/service/TaskService.java` (`addDependency`, `removeDependency`, `createSubtask`, `updateSubtask`, `deleteSubtask`)
+- Test: `.../task/service/TaskServiceTest.java`
+
+**Interfaces:**
+- `TaskDependencyRepository.findDependsOnTaskIdsByTaskId(UUID taskId): List<UUID>` — `SELECT d.id.dependsOnTaskId FROM TaskDependency d WHERE d.id.taskId = :taskId`.
+- `private boolean wouldCreateCycle(UUID taskId, UUID dependsOnTaskId)`: DFS lặp (stack + `visited`) từ `dependsOnTaskId` theo cạnh "phụ thuộc vào"; gặp `taskId` → `true`. Thay kiểm tra cặp ngược trực tiếp. Lỗi: `AppException("Không thể thiết lập phụ thuộc vì sẽ tạo vòng lặp giữa các công việc", BAD_REQUEST)`.
+- `addDependency`: đã tồn tại → `AppException("Quan hệ phụ thuộc này đã tồn tại", BAD_REQUEST)`. Sau khi lưu: log `TASK_UPDATED` detail `"Thêm phụ thuộc vào: " + dependsOnTask.getTitle()`, `broadcastTaskUpdated(task, currentUserId)`.
+- `removeDependency`: không tồn tại → `AppException("Không tìm thấy quan hệ phụ thuộc", NOT_FOUND)`; xóa xong log `"Bỏ phụ thuộc vào: " + tiêu đề`, `broadcastTaskUpdated`.
+- Subtask create/update/delete: sau log gọi `broadcastTaskUpdated(task, currentUserId)` (thẻ Kanban cập nhật "x/y subtask").
+
+- [ ] **Step 1: Viết test thất bại** `addDependency_LongCycle_BadRequest` (A phụ thuộc C mới; C→B, B→A có sẵn), `addDependency_ExistingCycleElsewhere_Terminates` (B→C, C→B có sẵn, thêm A→B: không vòng tới A, lưu thành công), `addDependency_Duplicate_BadRequest`, `addDependency_Success_LogsAndBroadcasts`, `removeDependency_NotFound`, `createSubtask_BroadcastsTaskUpdated`, `deleteSubtask_BroadcastsTaskUpdated`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=TaskServiceTest`. Kỳ vọng: FAIL / lỗi biên dịch.
+- [ ] **Step 3: Cài đặt.**
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(task): chặn vòng phụ thuộc nhiều bước, log và đẩy WebSocket cho dependency/subtask (#20, #21)"`
+
+### Task 6: Cập nhật assignee theo chênh lệch (#22)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/service/TaskService.java` (`updateTaskAssignees`)
+- Test: `.../task/service/TaskServiceTest.java`
+
+**Interfaces:**
+- Thuật toán: `current` = `findByTaskIdWithUser(taskId)` theo `userId`. Với mỗi id trong request: có trong `current` → giữ (không kiểm tra thành viên); không có → `resolveActiveProjectUser` (bỏ qua âm thầm nếu không còn là thành viên, như cũ); id resolve ra user đã có trong `current` → giữ. Thêm mới: `save` + thông báo `TASK_ASSIGNED` (trừ actor). Các `current` không được giữ → `deleteByTaskIdAndUserId`. Không còn `deleteByTaskId`. Vẫn xóa `needsReassignment`, log và broadcast như cũ.
+
+- [ ] **Step 1: Viết test thất bại** `updateTaskAssignees_ExistingAssignee_NotRenotified` (`verify(notificationService, never()).createNotification(eq(existingId), any(), any(), any(), any(), any())`), `updateTaskAssignees_HistoricalAssigneeOnDoneTask_Kept` (`never().deleteByTaskIdAndUserId(taskId, historicalId)`), `updateTaskAssignees_OmittedAssignee_Removed`, `updateTaskAssignees_NewAssignee_SavedAndNotified`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=TaskServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt.**
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(task): cập nhật assignee theo chênh lệch, không báo lại và giữ assignee lịch sử (#22)"`
+
+### Task 7: Máy trạng thái task (#24, phần chuyển trạng thái)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/service/TaskService.java` (`updateTaskStatus`)
+- Create: `tntask-frontend/src/shared/utils/taskStatusTransitions.ts`
+- Modify: `tntask-frontend/src/features/task/components/TaskDetailModal.tsx` (vô hiệu nút trạng thái không hợp lệ)
+- Test: `.../task/service/TaskServiceTest.java`
+
+**Interfaces:**
+- `private static final Map<String, Set<String>> ALLOWED_STATUS_TRANSITIONS` theo bảng ở "Quyết định của phiên". `updateTaskStatus`: sau `validateStatus`, nếu `target != current` và không nằm trong tập cho phép → `AppException("Không thể chuyển công việc từ trạng thái " + current + " sang " + target, BAD_REQUEST)`, trước `save`.
+- Frontend: `export const ALLOWED_STATUS_TRANSITIONS: Record<TaskStatus, TaskStatus[]>` (cùng bảng) và `canTransition(from: TaskStatus, to: TaskStatus): boolean` (`from === to` → `true`). `TaskDetailModal` đặt `disabled` cho nút có `!canTransition(task.status, st.value)`.
+
+- [ ] **Step 1: Viết test thất bại** `updateTaskStatus_TodoToDone_BadRequest` (`never().save`), `updateTaskStatus_BlockedToTodo_BadRequest`, `updateTaskStatus_TodoToBlocked_Allowed`, `updateTaskStatus_ReviewToDone_Allowed`, `updateTaskStatus_DoneToInProgress_Allowed`, `updateTaskStatus_SameStatus_Allowed`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=TaskServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt** backend, rồi util và nút ở frontend.
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: thành công. Kiểm tay: kéo thẻ `TODO` sang `DONE` trên Kanban → báo lỗi, thẻ về cột cũ.
+- [ ] **Step 5: Commit** `git commit -m "fix(task): áp dụng máy trạng thái task theo SRS 3.5.4 (#24)"`
+
+### Task 8: Đóng phiên 5
+
+- [ ] **Step 1:** Chạy `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/task-rules` so với `bonus/cleanupprj`; sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #9, #11, #12, #13, #18, #20, #21, #22 xuống "Đã sửa" (ngày, nhánh `fix/task-rules`); #24 sửa mô tả tại chỗ, chỉ còn phần N+1 (Phiên 9). "Nhóm lỗi cùng gốc": bỏ nhóm "Ràng buộc sprint chỉ có trong `createTask`"; nhóm "Hợp đồng `null`" chỉ còn #42, #51 (ghi chú #51 có thể dùng lại `JsonNullable`).
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`:
+  - `task`: Update (`JsonNullable`, `applySprintChange`), `moveTaskToSprint`, máy trạng thái, assignee theo chênh lệch, dependency DFS + log + WS, subtask đẩy `TASK_UPDATED`, mục Realtime "Sent from"; `Được dùng bởi:` thêm sprint: `TaskService.createTask / moveTaskToSprint`.
+  - `sprint`: Lifecycle (xóa chỉ `PLANNED`, unique index V8), Quick-create gọi `createTask`, Side effects (gán/gỡ có log + WS qua TaskService); `Phụ thuộc:` thêm `TaskService.createTask / moveTaskToSprint`, bỏ `ProjectMemberRepository`, `UserRepository`, `TaskAssigneeRepository.save` nếu không còn dùng.
+  - Root `CLAUDE.md`: migration hiện tới V8.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 5 kèm ngày. Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên quy tắc Sprint và Task"`. Gộp các commit của `fix/task-rules` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

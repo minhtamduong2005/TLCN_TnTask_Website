@@ -220,7 +220,7 @@ export const SprintCard: React.FC<SprintCardProps> = ({
                 </button>
               )}
 
-              {sprint.status !== 'ACTIVE' && onDelete && (
+              {sprint.status === 'PLANNED' && onDelete && (
                 <button
                   type="button"
                   onClick={onDelete}

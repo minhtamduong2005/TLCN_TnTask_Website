@@ -87,10 +87,11 @@ export interface CreateTaskPayload {
 
 export interface UpdateTaskPayload {
   title?: string;
-  description?: string;
+  /** null = xóa; bỏ trường = giữ nguyên */
+  description?: string | null;
   priority?: TaskPriority;
-  deadline?: string;
-  label?: string;
+  deadline?: string | null;
+  label?: string | null;
   sprintId?: string | null;
 }
 

@@ -3,9 +3,15 @@ package com.tntask.modules.sprint.service;
 import com.tntask.common.exception.AppException;
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.sprint.dto.QuickCreateTaskRequest;
+import com.tntask.modules.sprint.dto.SprintTaskResponse;
 import com.tntask.modules.sprint.entity.Sprint;
+import com.tntask.modules.task.dto.TaskDetailResponse;
 import com.tntask.modules.sprint.entity.SprintStatus;
 import com.tntask.modules.sprint.repository.SprintRepository;
+import com.tntask.modules.task.entity.Task;
+import com.tntask.modules.task.repository.TaskRepository;
+import com.tntask.modules.task.service.TaskService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +25,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -30,12 +38,31 @@ class SprintServiceTest {
     @Mock
     private ProjectSecurityService projectSecurityService;
 
+    @Mock
+    private TaskService taskService;
+
+    @Mock
+    private TaskRepository taskRepository;
+
+    @Mock
+    private com.tntask.modules.task.repository.TaskAssigneeRepository taskAssigneeRepository;
+
+    @Mock
+    private com.tntask.modules.activitylog.service.ActivityLogService activityLogService;
+
     @InjectMocks
     private SprintService sprintService;
 
     private UUID sprintId;
     private UUID projectId;
     private UUID userId;
+    private Project project;
+    private Sprint sprint;
+
+    /** Project còn truy cập được (ghi đè stub "đã xóa" của setUp). */
+    private void projectAccessible() {
+        doReturn(project).when(projectSecurityService).getAccessibleProject(projectId);
+    }
 
     @BeforeEach
     void setUp() {
@@ -48,7 +75,9 @@ class SprintServiceTest {
         Sprint sprint = Sprint.builder().name("S1").status(SprintStatus.PLANNED).project(project).build();
         sprint.setId(sprintId);
 
-        when(sprintRepository.findById(sprintId)).thenReturn(Optional.of(sprint));
+        lenient().when(sprintRepository.findById(sprintId)).thenReturn(Optional.of(sprint));
+        this.project = project;
+        this.sprint = sprint;
         lenient().when(projectSecurityService.getAccessibleProject(projectId))
                 .thenThrow(new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", HttpStatus.NOT_FOUND));
     }
@@ -79,5 +108,108 @@ class SprintServiceTest {
 
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
         verify(sprintRepository, never()).save(any());
+    }
+
+    // ===== #12: gán/gỡ task khỏi Sprint đi qua TaskService =====
+
+    @Test
+    void assignTaskToSprint_DelegatesToTaskService() {
+        projectAccessible();
+        UUID taskId = UUID.randomUUID();
+
+        sprintService.assignTaskToSprint(sprintId, taskId, userId);
+
+        verify(taskService).moveTaskToSprint(taskId, sprintId, userId);
+    }
+
+    @Test
+    void removeTaskFromSprint_TaskNotInSprint_BadRequest() {
+        projectAccessible();
+        Task task = Task.builder().id(UUID.randomUUID()).projectId(projectId).sprintId(UUID.randomUUID()).title("T").build();
+        when(taskRepository.findByIdAndDeletedAtIsNull(task.getId())).thenReturn(Optional.of(task));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> sprintService.removeTaskFromSprint(sprintId, task.getId(), userId));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(taskService, never()).moveTaskToSprint(any(), any(), any());
+    }
+
+    @Test
+    void removeTaskFromSprint_DelegatesWithNullTarget() {
+        projectAccessible();
+        Task task = Task.builder().id(UUID.randomUUID()).projectId(projectId).sprintId(sprintId).title("T").build();
+        when(taskRepository.findByIdAndDeletedAtIsNull(task.getId())).thenReturn(Optional.of(task));
+
+        sprintService.removeTaskFromSprint(sprintId, task.getId(), userId);
+
+        verify(taskService).moveTaskToSprint(task.getId(), null, userId);
+    }
+
+    // ===== #9: quick-create đi qua TaskService.createTask =====
+
+    @Test
+    void quickCreateTask_DelegatesToCreateTask() {
+        UUID taskId = UUID.randomUUID();
+        when(taskService.createTask(eq(projectId), eq(userId), any()))
+                .thenReturn(TaskDetailResponse.builder().id(taskId).build());
+        Task created = Task.builder().id(taskId).projectId(projectId).sprintId(sprintId).title("T").priority("HIGH").status("TODO").build();
+        when(taskRepository.findById(taskId)).thenReturn(Optional.of(created));
+        QuickCreateTaskRequest req = QuickCreateTaskRequest.builder().title("T").priority("HIGH").build();
+
+        SprintTaskResponse res = sprintService.quickCreateTask(projectId, sprintId, userId, req);
+
+        assertEquals(taskId, res.getId());
+        verify(taskService).createTask(eq(projectId), eq(userId), argThat(r ->
+                sprintId.equals(r.getSprintId()) && "HIGH".equals(r.getPriority()) && "T".equals(r.getTitle())));
+    }
+
+    @Test
+    void quickCreateTask_CreateTaskRejects_Propagates() {
+        when(taskService.createTask(eq(projectId), eq(userId), any()))
+                .thenThrow(new AppException("Không thể thêm công việc vào Sprint đã hoàn thành", HttpStatus.BAD_REQUEST));
+        QuickCreateTaskRequest req = QuickCreateTaskRequest.builder().title("T").build();
+
+        AppException ex = assertThrows(AppException.class,
+                () -> sprintService.quickCreateTask(projectId, sprintId, userId, req));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(taskRepository, never()).save(any());
+    }
+
+    // ===== #11: chỉ xóa Sprint PLANNED; #13: unique index Sprint ACTIVE =====
+
+    @Test
+    void deleteSprint_Completed_BadRequest() {
+        projectAccessible();
+        sprint.setStatus(SprintStatus.COMPLETED);
+
+        AppException ex = assertThrows(AppException.class, () -> sprintService.deleteSprint(sprintId, userId));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(taskRepository, never()).moveAllTasksToBacklog(any());
+        verify(sprintRepository, never()).delete(any());
+    }
+
+    @Test
+    void deleteSprint_Planned_MovesTasksAndDeletes() {
+        projectAccessible();
+
+        sprintService.deleteSprint(sprintId, userId);
+
+        verify(taskRepository).moveAllTasksToBacklog(sprintId);
+        verify(sprintRepository).delete(sprint);
+    }
+
+    @Test
+    void startSprint_ConcurrentActive_BadRequest() {
+        projectAccessible();
+        when(sprintRepository.existsByProjectIdAndStatus(projectId, SprintStatus.ACTIVE)).thenReturn(false);
+        when(sprintRepository.saveAndFlush(any()))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uq_sprint_one_active_per_project"));
+
+        AppException ex = assertThrows(AppException.class, () -> sprintService.startSprint(sprintId, userId));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
     }
 }

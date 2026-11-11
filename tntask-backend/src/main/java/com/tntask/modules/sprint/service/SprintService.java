@@ -1,12 +1,8 @@
 package com.tntask.modules.sprint.service;
 
 import com.tntask.common.exception.AppException;
-import com.tntask.modules.auth.entity.User;
-import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.project.entity.Project;
-import com.tntask.modules.project.entity.ProjectMember;
 import com.tntask.modules.project.entity.ProjectMemberStatus;
-import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.sprint.dto.CompleteSprintRequest;
@@ -21,24 +17,24 @@ import com.tntask.modules.sprint.dto.UpdateSprintRequest;
 import com.tntask.modules.sprint.entity.Sprint;
 import com.tntask.modules.sprint.entity.SprintStatus;
 import com.tntask.modules.sprint.repository.SprintRepository;
+import com.tntask.modules.task.dto.CreateTaskRequest;
 import com.tntask.modules.task.dto.TaskAssigneeResponse;
+import com.tntask.modules.task.dto.TaskDetailResponse;
 import com.tntask.modules.task.entity.Task;
-import com.tntask.modules.task.entity.TaskAssignee;
-import com.tntask.modules.task.entity.TaskAssigneeId;
 import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskRepository;
+import com.tntask.modules.task.service.TaskService;
 import com.tntask.modules.activitylog.entity.ActivityAction;
 import com.tntask.modules.activitylog.service.ActivityLogService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -48,13 +44,16 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class SprintService {
 
+    private static final String ONE_ACTIVE_SPRINT_MESSAGE =
+            "Dự án đã có một Sprint đang diễn ra. Vui lòng hoàn thành Sprint hiện tại trước khi bắt đầu Sprint mới.";
+
     private final SprintRepository sprintRepository;
     private final TaskRepository taskRepository;
     private final ProjectSecurityService projectSecurityService;
     private final TaskAssigneeRepository taskAssigneeRepository;
-    private final UserRepository userRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final ActivityLogService activityLogService;
+    private final TaskService taskService;
 
     /**
      * FR-SPR-01: Tạo Sprint mới trong Project.
@@ -163,11 +162,18 @@ public class SprintService {
 
         boolean hasActive = sprintRepository.existsByProjectIdAndStatus(sprint.getProject().getId(), SprintStatus.ACTIVE);
         if (hasActive) {
-            throw new AppException("Dự án đã có một Sprint đang diễn ra. Vui lòng hoàn thành Sprint hiện tại trước khi bắt đầu Sprint mới.", HttpStatus.BAD_REQUEST);
+            throw new AppException(ONE_ACTIVE_SPRINT_MESSAGE, HttpStatus.BAD_REQUEST);
         }
 
         sprint.setStatus(SprintStatus.ACTIVE);
-        Sprint updated = sprintRepository.save(sprint);
+        Sprint updated;
+        try {
+            // #13: unique index uq_sprint_one_active_per_project chặn hai yêu cầu bắt đầu đồng thời.
+            // Transaction đã bị đánh rollback-only nên phải ném lỗi, không được chạy tiếp.
+            updated = sprintRepository.saveAndFlush(sprint);
+        } catch (DataIntegrityViolationException e) {
+            throw new AppException(ONE_ACTIVE_SPRINT_MESSAGE, HttpStatus.BAD_REQUEST);
+        }
         activityLogService.log(
                 currentUserId,
                 sprint.getProject().getId(),
@@ -231,8 +237,9 @@ public class SprintService {
         projectSecurityService.requireWritable(sprint.getProject());
         projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);
 
-        if (sprint.getStatus() == SprintStatus.ACTIVE) {
-            throw new AppException("Không thể xóa Sprint đang diễn ra. Vui lòng hoàn thành Sprint trước khi xóa.", HttpStatus.BAD_REQUEST);
+        // SRS 3.4.3: chỉ PLANNED → Đã xóa; Sprint COMPLETED giữ lại số liệu tiến độ (#11)
+        if (sprint.getStatus() != SprintStatus.PLANNED) {
+            throw new AppException("Chỉ có thể xóa Sprint chưa bắt đầu (PLANNED)", HttpStatus.BAD_REQUEST);
         }
 
         // An toàn dữ liệu: đưa toàn bộ task thuộc sprint này về Backlog
@@ -289,22 +296,12 @@ public class SprintService {
     }
 
     /**
-     * Gán Task vào Sprint.
+     * Gán Task vào Sprint. Kiểm tra (cùng project, Sprint chưa COMPLETED), log và WebSocket nằm ở TaskService (#12).
      */
     @Transactional
     public void assignTaskToSprint(UUID sprintId, UUID taskId, UUID currentUserId) {
-        Sprint sprint = getValidSprint(sprintId);
-        projectSecurityService.requireWritable(sprint.getProject());
-        projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);
-
-        Task task = taskRepository.findById(taskId)
-                .orElseThrow(() -> new AppException("Công việc không tồn tại", HttpStatus.NOT_FOUND));
-
-        if (!task.getProjectId().equals(sprint.getProject().getId())) {
-            throw new AppException("Công việc không thuộc dự án của Sprint này", HttpStatus.BAD_REQUEST);
-        }
-
-        taskRepository.assignTaskToSprint(taskId, sprintId);
+        getValidSprint(sprintId);
+        taskService.moveTaskToSprint(taskId, sprintId, currentUserId);
     }
 
     /**
@@ -312,104 +309,43 @@ public class SprintService {
      */
     @Transactional
     public void removeTaskFromSprint(UUID sprintId, UUID taskId, UUID currentUserId) {
-        Sprint sprint = getValidSprint(sprintId);
-        projectSecurityService.requireWritable(sprint.getProject());
-        projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);
+        getValidSprint(sprintId);
 
-        Task task = taskRepository.findById(taskId)
+        Task task = taskRepository.findByIdAndDeletedAtIsNull(taskId)
                 .orElseThrow(() -> new AppException("Công việc không tồn tại", HttpStatus.NOT_FOUND));
 
         if (task.getSprintId() == null || !task.getSprintId().equals(sprintId)) {
             throw new AppException("Công việc không thuộc Sprint này", HttpStatus.BAD_REQUEST);
         }
 
-        taskRepository.removeTaskFromSprint(taskId);
+        taskService.moveTaskToSprint(taskId, null, currentUserId);
     }
 
     /**
      * Tạo nhanh Task vào Backlog hoặc vào Sprint.
+     * Đi qua TaskService.createTask để có cùng kiểm tra Sprint, priority, assignee, log, thông báo, WebSocket (#9).
      */
     @Transactional
     public SprintTaskResponse quickCreateTask(UUID projectId, UUID sprintId, UUID currentUserId, QuickCreateTaskRequest request) {
-        Project project = getValidProject(projectId);
-        projectSecurityService.requireWritable(project);
-        projectSecurityService.requireProjectMember(project, currentUserId);
-
-        if (sprintId != null) {
-            getValidSprint(sprintId);
-        }
-
-        Task task = Task.builder()
-                .projectId(projectId)
+        CreateTaskRequest createRequest = CreateTaskRequest.builder()
+                .title(request.getTitle())
+                .description(request.getDescription())
                 .sprintId(sprintId)
-                .title(request.getTitle().trim())
-                .description(request.getDescription() != null ? request.getDescription().trim() : null)
-                .priority(request.getPriority() != null ? request.getPriority() : "MEDIUM")
-                .status(request.getStatus() != null ? request.getStatus() : "TODO")
+                .priority(request.getPriority())
                 .deadline(request.getDeadline())
                 .label(request.getLabel())
-                .needsReassignment(false)
+                .assigneeIds(request.getAssigneeIds())
                 .build();
 
-        Task saved = taskRepository.save(task);
-
-        if (request.getAssigneeIds() != null && !request.getAssigneeIds().isEmpty()) {
-            boolean isPM = projectSecurityService.getCurrentUserRole(project, currentUserId) == ProjectRole.PROJECT_MANAGER;
-            for (UUID assigneeId : request.getAssigneeIds()) {
-                try {
-                    User assigneeUser = resolveActiveProjectUser(project, assigneeId);
-                    UUID resolvedUserId = assigneeUser.getId();
-
-                    if (!isPM && !resolvedUserId.equals(currentUserId)) {
-                        throw new AppException("Chỉ Trưởng dự án mới có quyền phân công cho thành viên khác", HttpStatus.FORBIDDEN);
-                    }
-
-                    TaskAssignee assignee = TaskAssignee.builder()
-                            .id(new TaskAssigneeId(saved.getId(), resolvedUserId))
-                            .task(saved)
-                            .user(assigneeUser)
-                            .assignedAt(Instant.now())
-                            .build();
-
-                    taskAssigneeRepository.save(assignee);
-                } catch (AppException e) {
-                    if ("Người dùng không phải thành viên hoạt động trong dự án này".equals(e.getMessage())) {
-                        continue;
-                    }
-                    throw e;
-                }
-            }
-        }
-
-        return toTaskResponse(saved);
+        TaskDetailResponse created = taskService.createTask(projectId, currentUserId, createRequest);
+        Task task = taskRepository.findById(created.getId())
+                .orElseThrow(() -> new AppException("Không tìm thấy công việc vừa tạo", HttpStatus.INTERNAL_SERVER_ERROR));
+        return toTaskResponse(task);
     }
 
     // =========================================================================
     // HELPER & MAPPING METHODS
     // =========================================================================
-
-    private User resolveActiveProjectUser(Project project, UUID assigneeId) {
-        // 1. Kiểm tra trực tiếp theo userId của ProjectMember có status ACTIVE
-        if (projectMemberRepository.existsByProjectIdAndUserIdAndStatus(project.getId(), assigneeId, ProjectMemberStatus.ACTIVE)) {
-            return userRepository.findById(assigneeId)
-                    .orElseThrow(() -> new AppException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
-        }
-
-        // 2. Dự phòng: Nếu client gửi ID của bản ghi ProjectMember
-        Optional<ProjectMember> pmOpt = projectMemberRepository.findById(assigneeId);
-        if (pmOpt.isPresent() && pmOpt.get().getProject().getId().equals(project.getId())
-                && pmOpt.get().getStatus() == ProjectMemberStatus.ACTIVE) {
-            return pmOpt.get().getUser();
-        }
-
-        // 3. Kiểm tra nếu là Chủ sở hữu Workspace chứa dự án
-        if (projectSecurityService.isWorkspaceOwner(project, assigneeId)) {
-            return userRepository.findById(assigneeId)
-                    .orElseThrow(() -> new AppException("Không tìm thấy người dùng", HttpStatus.NOT_FOUND));
-        }
-
-        throw new AppException("Người dùng không phải thành viên hoạt động trong dự án này", HttpStatus.BAD_REQUEST);
-    }
 
     private Project getValidProject(UUID projectId) {
         return projectSecurityService.getAccessibleProject(projectId);

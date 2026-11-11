@@ -137,5 +137,8 @@
     "loadingBoard": "Đang tải bảng Kanban của dự án...",
     "syncAlert": "Công việc \"{{title}}\" vừa được đồng bộ sang \"{{status}}\"",
     "taskMovedSuccess": "Cập nhật trạng thái thành công"
+  },
+  "errors": {
+    "statusChangeFailed": "Không thể đổi trạng thái công việc"
   }
 }

@@ -28,9 +28,6 @@ public class QuickCreateTaskRequest {
     @Builder.Default
     private String priority = "MEDIUM";
 
-    @Builder.Default
-    private String status = "TODO";
-
     private LocalDate deadline;
 
     private String label;

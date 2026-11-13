@@ -11,6 +11,8 @@ import {
 } from '../types';
 import { TaskDiscussionTab } from '@/features/chat/components/TaskDiscussionTab';
 import { TaskActivityHistoryTab } from '@/features/activitylog/components/TaskActivityHistoryTab';
+import { canTransition } from '@/shared/utils/taskStatusTransitions';
+import { taskWarningLabel } from '@/shared/utils/taskWarningLabel';
 
 interface MemberOption {
   id: string;
@@ -110,8 +112,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
             .filter((id) => activeMemberUserIds.has(id));
       setSelectedAssigneeIds(validAssigneeIds);
 
-      if (data.warningMessage) {
-        setWarningMsg(data.warningMessage);
+      if (taskWarningLabel(t, data)) {
+        setWarningMsg(taskWarningLabel(t, data));
       }
     } catch (err: any) {
       setError(err?.response?.data?.message || err?.message || 'Không thể tải chi tiết công việc');
@@ -138,8 +140,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     try {
       const updated = await taskApi.updateTaskStatus(task.id, { status: newStatus });
       setTask(updated);
-      if (updated.warningMessage) {
-        setWarningMsg(updated.warningMessage);
+      if (taskWarningLabel(t, updated)) {
+        setWarningMsg(taskWarningLabel(t, updated));
       } else {
         setWarningMsg(null);
       }
@@ -158,9 +160,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     try {
       const payload: any = {
         title: editTitle.trim(),
-        description: editDescription.trim() || undefined,
-        deadline: editDeadline || undefined,
-        label: editLabel.trim() || undefined,
+        // null tường minh = xóa giá trị (backend dùng JsonNullable, #18)
+        description: editDescription.trim() || null,
+        deadline: editDeadline || null,
+        label: editLabel.trim() || null,
       };
 
       if (isPM) {
@@ -533,13 +536,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                     <button
                       key={st.value}
                       type="button"
-                      disabled={isArchived || (!isPM && !isAssignee)}
+                      disabled={isArchived || (!isPM && !isAssignee) || !canTransition(task.status, st.value)}
                       onClick={() => handleStatusChange(st.value)}
                       className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl border text-xs font-semibold transition-all motion-press ${
                         isActive
                           ? `${st.color} shadow-xs ring-1 ring-primary/30`
                           : 'border-outline-variant/40 bg-surface text-on-surface-variant hover:bg-surface-container'
-                      } ${!canEdit ? 'opacity-60 cursor-not-allowed' : ''}`}
+                      } ${!canEdit ? 'opacity-60 cursor-not-allowed' : ''} disabled:opacity-40 disabled:cursor-not-allowed`}
                     >
                       <span className="material-symbols-outlined text-[16px]">{st.icon}</span>
                       <span>{st.label}</span>

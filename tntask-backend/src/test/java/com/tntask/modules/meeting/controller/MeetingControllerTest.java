@@ -211,12 +211,36 @@ class MeetingControllerTest {
                 .build();
 
         when(meetingService.joinMeeting(eq(meetingId), eq(testUserId)))
-                .thenReturn(participant);
+                .thenReturn(com.tntask.modules.meeting.dto.MeetingJoinResponse.builder()
+                        .participant(participant)
+                        .domain("8x8.vc")
+                        .roomName("vpaas-magic-cookie-abc/tntask-x")
+                        .jwt("signed-jwt")
+                        .build());
 
         mockMvc.perform(post("/meetings/{meetingId}/join", meetingId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.status").value("JOINED"));
+                .andExpect(jsonPath("$.data.participant.status").value("JOINED"))
+                .andExpect(jsonPath("$.data.domain").value("8x8.vc"))
+                .andExpect(jsonPath("$.data.jwt").value("signed-jwt"));
+    }
+
+    @Test
+    @DisplayName("POST /meetings/{meetingId}/leave - Rời phòng họp (200 OK)")
+    void leaveMeeting_Success() throws Exception {
+        UUID meetingId = UUID.randomUUID();
+        MeetingParticipantDto participant = MeetingParticipantDto.builder()
+                .userId(testUserId)
+                .status("JOINED")
+                .leftAt(Instant.now())
+                .build();
+        when(meetingService.leaveMeeting(eq(meetingId), eq(testUserId))).thenReturn(participant);
+
+        mockMvc.perform(post("/meetings/{meetingId}/leave", meetingId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.leftAt").exists());
     }
 
     @Test

@@ -64,6 +64,18 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class TaskService {
 
+    /**
+     * SRS 3.5.4: chuyển trạng thái hợp lệ. Blocked chỉ phát sinh từ To Do/In Progress và quay về In Progress;
+     * Done phải qua Review; Done có thể mở lại về In Progress.
+     */
+    private static final Map<String, java.util.Set<String>> ALLOWED_STATUS_TRANSITIONS = Map.of(
+            "TODO", java.util.Set.of("IN_PROGRESS", "BLOCKED"),
+            "IN_PROGRESS", java.util.Set.of("TODO", "REVIEW", "BLOCKED"),
+            "REVIEW", java.util.Set.of("IN_PROGRESS", "DONE"),
+            "DONE", java.util.Set.of("IN_PROGRESS"),
+            "BLOCKED", java.util.Set.of("IN_PROGRESS")
+    );
+
     private final TaskRepository taskRepository;
     private final TaskAssigneeRepository taskAssigneeRepository;
     private final SubtaskRepository subtaskRepository;
@@ -90,15 +102,8 @@ public class TaskService {
         projectSecurityService.requireWritable(project);
         projectSecurityService.requireProjectMember(project, currentUserId);
 
-        UUID sprintId = null;
-        if (request.getSprintId() != null) {
-            Sprint sprint = sprintRepository.findByIdAndProjectId(request.getSprintId(), projectId)
-                    .orElseThrow(() -> new AppException("Sprint không tồn tại trong dự án này", HttpStatus.BAD_REQUEST));
-            if (sprint.getStatus() == SprintStatus.COMPLETED) {
-                throw new AppException("Không thể thêm công việc vào Sprint đã hoàn thành", HttpStatus.BAD_REQUEST);
-            }
-            sprintId = sprint.getId();
-        }
+        Sprint targetSprint = validateTargetSprint(projectId, request.getSprintId());
+        UUID sprintId = targetSprint != null ? targetSprint.getId() : null;
 
         String priority = validatePriority(request.getPriority());
 
@@ -297,41 +302,32 @@ public class TaskService {
             task.setTitle(request.getTitle().trim());
         }
 
-        if (request.getDescription() != null) {
-            task.setDescription(request.getDescription().trim());
+        // #18: chỉ xử lý trường được gửi lên; null tường minh nghĩa là xóa
+        if (request.getDescription().isPresent()) {
+            task.setDescription(blankToNull(request.getDescription().get()));
         }
 
-        if (request.getDeadline() != null) {
-            task.setDeadline(request.getDeadline());
+        if (request.getDeadline().isPresent()) {
+            task.setDeadline(request.getDeadline().get());
         }
 
-        if (request.getLabel() != null) {
-            task.setLabel(request.getLabel().trim());
+        if (request.getLabel().isPresent()) {
+            task.setLabel(blankToNull(request.getLabel().get()));
         }
 
-        // Đổi Sprint (nếu PM yêu cầu)
-        if (request.getSprintId() != null) {
-            if (!isPM) {
+        // Đổi Sprint hoặc đưa về Backlog (null) — chỉ PM
+        if (request.getSprintId().isPresent()) {
+            UUID targetSprintId = request.getSprintId().get();
+            if (!java.util.Objects.equals(targetSprintId, task.getSprintId()) && !isPM) {
                 throw new AppException("Chỉ Trưởng dự án mới có quyền di chuyển công việc giữa các Sprint", HttpStatus.FORBIDDEN);
             }
-            Sprint sprint = sprintRepository.findByIdAndProjectId(request.getSprintId(), project.getId())
-                    .orElseThrow(() -> new AppException("Sprint đích không tồn tại", HttpStatus.BAD_REQUEST));
-            task.setSprintId(sprint.getId());
+            applySprintChange(task, targetSprintId);
         }
 
         Task saved = taskRepository.save(task);
 
         // FR-KANBAN-03: Phát sự kiện thời gian thực khi cập nhật Task
-        broadcastTaskEvent(TaskWebSocketEvent.builder()
-                .eventType(TaskWebSocketEvent.EventType.TASK_UPDATED)
-                .projectId(saved.getProjectId())
-                .taskId(saved.getId())
-                .sprintId(saved.getSprintId())
-                .status(saved.getStatus())
-                .task(toTaskResponse(saved))
-                .updatedByUserId(currentUserId)
-                .timestamp(Instant.now())
-                .build());
+        broadcastTaskUpdated(saved, currentUserId);
 
         activityLogService.log(
                 currentUserId,
@@ -343,6 +339,37 @@ public class TaskService {
                 "Cập nhật công việc: " + saved.getTitle()
         );
         return buildTaskDetailResponse(saved, null);
+    }
+
+    /**
+     * Chuyển Task vào Sprint khác hoặc về Backlog ({@code targetSprintId = null}). Chỉ PM.
+     * Mọi đường đổi sprint của task (gán/gỡ ở SprintService) đi qua đây (#12).
+     */
+    @Transactional
+    public TaskDetailResponse moveTaskToSprint(UUID taskId, UUID targetSprintId, UUID currentUserId) {
+        Task task = getValidTask(taskId);
+        Project project = getValidProject(task.getProjectId());
+        projectSecurityService.requireWritable(project);
+        projectSecurityService.requireProjectManager(project, currentUserId);
+
+        if (applySprintChange(task, targetSprintId)) {
+            Task saved = taskRepository.save(task);
+            String detail = targetSprintId == null
+                    ? "Đưa công việc về Backlog"
+                    : "Chuyển công việc vào Sprint: " + sprintRepository.findById(targetSprintId).map(Sprint::getName).orElse("");
+            activityLogService.log(
+                    currentUserId,
+                    saved.getProjectId(),
+                    ActivityAction.TASK_UPDATED,
+                    "TASK",
+                    saved.getId(),
+                    saved.getTitle(),
+                    detail
+            );
+            broadcastTaskUpdated(saved, currentUserId);
+            return buildTaskDetailResponse(saved, null);
+        }
+        return buildTaskDetailResponse(task, null);
     }
 
     /**
@@ -364,7 +391,16 @@ public class TaskService {
         }
 
         String targetStatus = validateStatus(request.getStatus());
+        // #24: máy trạng thái SRS 3.5.4; giữ nguyên trạng thái luôn được phép
+        String currentStatus = task.getStatus();
+        if (currentStatus != null && !currentStatus.equals(targetStatus)
+                && !ALLOWED_STATUS_TRANSITIONS.getOrDefault(currentStatus, java.util.Set.of()).contains(targetStatus)) {
+            throw new AppException("Không thể chuyển công việc từ trạng thái " + currentStatus + " sang " + targetStatus,
+                    HttpStatus.BAD_REQUEST);
+        }
         String warningMsg = null;
+        String warningCode = null;
+        Map<String, String> warningParams = null;
 
         // BR-TASK-04: Cảnh báo mềm nếu Task phụ thuộc (Dependency) chưa Done khi chuyển sang IN_PROGRESS
         if ("IN_PROGRESS".equals(targetStatus)) {
@@ -377,6 +413,8 @@ public class TaskService {
 
             if (!unfinishedDeps.isEmpty()) {
                 warningMsg = "Lưu ý (BR-TASK-04): Công việc phụ thuộc [" + String.join(", ", unfinishedDeps) + "] chưa hoàn thành (chưa DONE).";
+                warningCode = "DEPENDENCIES_NOT_DONE";
+                warningParams = Map.of("deps", String.join(", ", unfinishedDeps));
             }
         }
 
@@ -385,6 +423,8 @@ public class TaskService {
             long unfinishedSubtasks = subtaskRepository.countByTaskIdAndStatus(taskId, "TODO");
             if (unfinishedSubtasks > 0) {
                 warningMsg = "Gợi ý (BR-TASK-03): Công việc này vẫn còn " + unfinishedSubtasks + " việc con (Subtask) chưa hoàn thành.";
+                warningCode = "SUBTASKS_NOT_DONE";
+                warningParams = Map.of("count", String.valueOf(unfinishedSubtasks));
             }
         }
 
@@ -422,6 +462,8 @@ public class TaskService {
                 .task(toTaskResponse(saved))
                 .updatedByUserId(currentUserId)
                 .warningMessage(warningMsg)
+                .warningCode(warningCode)
+                .warningParams(warningParams)
                 .timestamp(Instant.now())
                 .build());
 
@@ -434,7 +476,10 @@ public class TaskService {
                 saved.getTitle(),
                 "Chuyển trạng thái sang: " + targetStatus
         );
-        return buildTaskDetailResponse(saved, warningMsg);
+        TaskDetailResponse detail = buildTaskDetailResponse(saved, warningMsg);
+        detail.setWarningCode(warningCode);
+        detail.setWarningParams(warningParams);
+        return detail;
     }
 
     /**
@@ -449,45 +494,74 @@ public class TaskService {
         // BR-TASK-02: Chỉ PM có quyền gán/thay đổi Assignee
         projectSecurityService.requireProjectManager(project, currentUserId);
 
-        taskAssigneeRepository.deleteByTaskId(taskId);
+        // #22: cập nhật theo chênh lệch — giữ dòng cũ (kể cả assignee lịch sử của task DONE), chỉ thêm/xóa phần khác
+        Map<UUID, TaskAssignee> current = new HashMap<>();
+        for (TaskAssignee ta : taskAssigneeRepository.findByTaskIdWithUser(taskId)) {
+            current.put(ta.getUser().getId(), ta);
+        }
 
-        if (request.getAssigneeIds() != null && !request.getAssigneeIds().isEmpty()) {
+        java.util.Set<UUID> kept = new java.util.HashSet<>();
+        List<User> added = new ArrayList<>();
+        if (request.getAssigneeIds() != null) {
             for (UUID assigneeId : request.getAssigneeIds()) {
+                if (current.containsKey(assigneeId)) {
+                    kept.add(assigneeId);
+                    continue;
+                }
+                User user;
                 try {
-                    User user = resolveActiveProjectUser(project, assigneeId);
-                    UUID resolvedUserId = user.getId();
-
-                    TaskAssignee assignee = TaskAssignee.builder()
-                            .id(new TaskAssigneeId(taskId, resolvedUserId))
-                            .task(task)
-                            .user(user)
-                            .assignedAt(Instant.now())
-                            .build();
-
-                                        taskAssigneeRepository.save(assignee);
-
-                    if (!resolvedUserId.equals(currentUserId)) {
-                        try {
-                            User actor = userRepository.findById(currentUserId).orElse(null);
-                            String actorName = actor != null ? actor.getFullName() : "Trưởng dự án";
-                            notificationService.createNotification(
-                                    resolvedUserId,
-                                    "TASK_ASSIGNED",
-                                    actorName + " đã phân công công việc cho bạn",
-                                    "Công việc: \"" + task.getTitle() + "\" trong dự án " + project.getName(),
-                                    "TASK",
-                                    task.getId()
-                            );
-                        } catch (Exception e) {
-                            log.warn("Không thể gửi thông báo phân công task cho user {}: {}", resolvedUserId, e.getMessage());
-                        }
-                    }
+                    user = resolveActiveProjectUser(project, assigneeId);
                 } catch (AppException e) {
-                    // Nếu là người dùng không còn hoạt động trong dự án, tự động bỏ qua thay vì ngắt quãng toàn bộ luồng phân công lại của PM
+                    // Người không còn hoạt động trong dự án: bỏ qua thay vì ngắt cả luồng phân công lại của PM
                     if ("Người dùng không phải thành viên hoạt động trong dự án này".equals(e.getMessage())) {
                         continue;
                     }
                     throw e;
+                }
+                UUID resolvedUserId = user.getId();
+                if (current.containsKey(resolvedUserId)) {
+                    kept.add(resolvedUserId);
+                } else if (added.stream().noneMatch(u -> u.getId().equals(resolvedUserId))) {
+                    added.add(user);
+                }
+            }
+        }
+
+        // Task DONE: người đã rời project là assignee lịch sử — UI không gửi lại họ, nên không xóa dòng của họ
+        boolean isDone = "DONE".equals(task.getStatus());
+        for (UUID existingUserId : current.keySet()) {
+            if (isDone && !isAssigneeActiveInProject(task.getProjectId(), existingUserId)) {
+                continue;
+            }
+            if (!kept.contains(existingUserId)) {
+                taskAssigneeRepository.deleteByTaskIdAndUserId(taskId, existingUserId);
+            }
+        }
+
+        if (!added.isEmpty()) {
+            User actor = userRepository.findById(currentUserId).orElse(null);
+            String actorName = actor != null ? actor.getFullName() : "Trưởng dự án";
+            for (User user : added) {
+                taskAssigneeRepository.save(TaskAssignee.builder()
+                        .id(new TaskAssigneeId(taskId, user.getId()))
+                        .task(task)
+                        .user(user)
+                        .assignedAt(Instant.now())
+                        .build());
+
+                if (!user.getId().equals(currentUserId)) {
+                    try {
+                        notificationService.createNotification(
+                                user.getId(),
+                                "TASK_ASSIGNED",
+                                actorName + " đã phân công công việc cho bạn",
+                                "Công việc: \"" + task.getTitle() + "\" trong dự án " + project.getName(),
+                                "TASK",
+                                task.getId()
+                        );
+                    } catch (Exception e) {
+                        log.warn("Không thể gửi thông báo phân công task cho user {}: {}", user.getId(), e.getMessage());
+                    }
                 }
             }
         }
@@ -584,9 +658,13 @@ public class TaskService {
         // BR-TASK-02: Chỉ PM có quyền thiết lập Dependency
         projectSecurityService.requireProjectManager(project, currentUserId);
 
-        // Chống phụ thuộc vòng tròn (Circular Dependency)
-        if (taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(dependsOnTaskId, taskId)) {
-            throw new AppException("Không thể thiết lập phụ thuộc vòng lặp giữa hai công việc này", HttpStatus.BAD_REQUEST);
+        if (taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId)) {
+            throw new AppException("Quan hệ phụ thuộc này đã tồn tại", HttpStatus.BAD_REQUEST);
+        }
+
+        // #20: chống phụ thuộc vòng tròn ở mọi độ dài (A→B→C→A), không chỉ cặp ngược trực tiếp
+        if (wouldCreateCycle(taskId, dependsOnTaskId)) {
+            throw new AppException("Không thể thiết lập phụ thuộc vì sẽ tạo vòng lặp giữa các công việc", HttpStatus.BAD_REQUEST);
         }
 
         TaskDependency dependency = TaskDependency.builder()
@@ -597,6 +675,42 @@ public class TaskService {
                 .build();
 
         taskDependencyRepository.save(dependency);
+
+        activityLogService.log(
+                currentUserId,
+                task.getProjectId(),
+                ActivityAction.TASK_UPDATED,
+                "TASK",
+                task.getId(),
+                task.getTitle(),
+                "Thêm phụ thuộc vào: " + dependsOnTask.getTitle()
+        );
+        broadcastTaskUpdated(task, currentUserId);
+    }
+
+    /**
+     * DFS lặp từ dependsOnTaskId theo cạnh "phụ thuộc vào": tới được taskId nghĩa là thêm cạnh sẽ tạo vòng.
+     * Có tập visited nên kết thúc cả khi dữ liệu cũ đã có vòng ở chỗ khác.
+     */
+    private boolean wouldCreateCycle(UUID taskId, UUID dependsOnTaskId) {
+        java.util.Deque<UUID> stack = new java.util.ArrayDeque<>();
+        java.util.Set<UUID> visited = new java.util.HashSet<>();
+        stack.push(dependsOnTaskId);
+        while (!stack.isEmpty()) {
+            UUID current = stack.pop();
+            if (current.equals(taskId)) {
+                return true;
+            }
+            if (!visited.add(current)) {
+                continue;
+            }
+            for (UUID next : taskDependencyRepository.findDependsOnTaskIdsByTaskId(current)) {
+                if (!visited.contains(next)) {
+                    stack.push(next);
+                }
+            }
+        }
+        return false;
     }
 
     /**
@@ -610,7 +724,23 @@ public class TaskService {
 
         projectSecurityService.requireProjectManager(project, currentUserId);
 
+        if (!taskDependencyRepository.existsByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId)) {
+            throw new AppException("Không tìm thấy quan hệ phụ thuộc", HttpStatus.NOT_FOUND);
+        }
+
         taskDependencyRepository.deleteByTaskIdAndDependsOnTaskId(taskId, dependsOnTaskId);
+
+        String dependsOnTitle = taskRepository.findById(dependsOnTaskId).map(Task::getTitle).orElse("");
+        activityLogService.log(
+                currentUserId,
+                task.getProjectId(),
+                ActivityAction.TASK_UPDATED,
+                "TASK",
+                task.getId(),
+                task.getTitle(),
+                "Bỏ phụ thuộc vào: " + dependsOnTitle
+        );
+        broadcastTaskUpdated(task, currentUserId);
     }
 
     // =========================================================================
@@ -658,6 +788,8 @@ public class TaskService {
                 task.getTitle(),
                 "Thêm công việc con: " + saved.getTitle()
         );
+        // #21: thẻ Kanban của người khác cập nhật tiến độ subtask
+        broadcastTaskUpdated(task, currentUserId);
         return toSubtaskResponse(saved);
     }
 
@@ -728,6 +860,8 @@ public class TaskService {
                 task.getTitle(),
                 "Cập nhật công việc con: " + saved.getTitle()
         );
+        // #21: thẻ Kanban của người khác cập nhật tiến độ subtask
+        broadcastTaskUpdated(task, currentUserId);
         return toSubtaskResponse(saved);
     }
 
@@ -761,6 +895,8 @@ public class TaskService {
                 task.getTitle(),
                 "Xóa công việc con: " + subtask.getTitle()
         );
+        // #21: thẻ Kanban của người khác cập nhật tiến độ subtask
+        broadcastTaskUpdated(task, currentUserId);
     }
 
     // =========================================================================
@@ -779,9 +915,62 @@ public class TaskService {
         }
     }
 
+    /**
+     * FR-KANBAN-03: phát TASK_UPDATED kèm TaskResponse đầy đủ.
+     */
+    private void broadcastTaskUpdated(Task task, UUID actorId) {
+        broadcastTaskEvent(TaskWebSocketEvent.builder()
+                .eventType(TaskWebSocketEvent.EventType.TASK_UPDATED)
+                .projectId(task.getProjectId())
+                .taskId(task.getId())
+                .sprintId(task.getSprintId())
+                .status(task.getStatus())
+                .task(toTaskResponse(task))
+                .updatedByUserId(actorId)
+                .timestamp(Instant.now())
+                .build());
+    }
+
     // =========================================================================
     // HELPER & MAPPING METHODS
     // =========================================================================
+
+    /**
+     * Sprint đích phải thuộc project và chưa COMPLETED. {@code sprintId = null} (Backlog) trả về null.
+     */
+    private Sprint validateTargetSprint(UUID projectId, UUID sprintId) {
+        if (sprintId == null) {
+            return null;
+        }
+        Sprint sprint = sprintRepository.findByIdAndProjectId(sprintId, projectId)
+                .orElseThrow(() -> new AppException("Sprint không tồn tại trong dự án này", HttpStatus.BAD_REQUEST));
+        if (sprint.getStatus() == SprintStatus.COMPLETED) {
+            throw new AppException("Không thể thêm công việc vào Sprint đã hoàn thành", HttpStatus.BAD_REQUEST);
+        }
+        return sprint;
+    }
+
+    /**
+     * Đổi sprint của task (chưa lưu). Trả về false nếu đích trùng sprint hiện tại.
+     * Không cho chuyển task DONE ra khỏi Sprint COMPLETED để giữ số liệu tiến độ đã chốt.
+     */
+    private boolean applySprintChange(Task task, UUID targetSprintId) {
+        if (java.util.Objects.equals(task.getSprintId(), targetSprintId)) {
+            return false;
+        }
+        // Chỉ task DONE bị giữ lại trong Sprint COMPLETED; task đã mở lại phải lên kế hoạch lại được
+        if (task.getSprintId() != null && "DONE".equals(task.getStatus())) {
+            boolean fromCompleted = sprintRepository.findById(task.getSprintId())
+                    .map(s -> s.getStatus() == SprintStatus.COMPLETED)
+                    .orElse(false);
+            if (fromCompleted) {
+                throw new AppException("Không thể chuyển công việc đã hoàn thành ra khỏi Sprint đã kết thúc", HttpStatus.BAD_REQUEST);
+            }
+        }
+        validateTargetSprint(task.getProjectId(), targetSprintId);
+        task.setSprintId(targetSprintId);
+        return true;
+    }
 
     private Task getValidTask(UUID taskId) {
         return taskRepository.findByIdAndDeletedAtIsNull(taskId)
@@ -836,6 +1025,13 @@ public class TaskService {
     private void verifyProjectMembership(UUID projectId, UUID userId) {
         Project project = getValidProject(projectId);
         resolveActiveProjectUser(project, userId);
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        return value.trim();
     }
 
     private String validatePriority(String priority) {

@@ -82,7 +82,6 @@ export interface QuickCreateTaskPayload {
   title: string;
   description?: string;
   priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
-  status?: 'TODO' | 'IN_PROGRESS' | 'REVIEW' | 'DONE' | 'BLOCKED';
   deadline?: string;
   label?: string;
   assigneeIds?: string[];

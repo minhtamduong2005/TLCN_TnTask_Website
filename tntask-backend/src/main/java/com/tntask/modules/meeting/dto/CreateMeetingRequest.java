@@ -32,9 +32,4 @@ public class CreateMeetingRequest {
      * Danh sách ID người dùng được mời tham gia (mặc định gợi ý toàn bộ thành viên Project).
      */
     private List<UUID> invitedUserIds;
-
-    /**
-     * Tuỳ chọn tên phòng họp JaaS / Jitsi tuỳ biến (nếu để trống, server tự sinh mã an toàn).
-     */
-    private String customRoomName;
 }

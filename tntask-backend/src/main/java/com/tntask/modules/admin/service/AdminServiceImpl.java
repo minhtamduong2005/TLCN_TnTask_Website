@@ -13,6 +13,7 @@ import com.tntask.modules.admin.dto.AdminSystemOverviewResponse;
 import com.tntask.modules.admin.dto.AdminUserDetailResponse;
 import com.tntask.modules.admin.dto.AdminUserSummaryResponse;
 import com.tntask.modules.admin.dto.AdminWorkspaceAuditDto;
+import com.tntask.config.WebSocketSessionRegistry;
 import com.tntask.modules.auth.entity.SystemRole;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.entity.UserStatus;
@@ -51,6 +52,7 @@ public class AdminServiceImpl implements AdminService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final TaskRepository taskRepository;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
 
     @Override
     public AdminSystemOverviewResponse getSystemOverview() {
@@ -164,6 +166,10 @@ public class AdminServiceImpl implements AdminService {
 
         user.setStatus(newStatus);
         userRepository.save(user);
+        if (newStatus == UserStatus.LOCKED) {
+            // #46: phiên WebSocket đang mở không qua lại bộ lọc JWT, nên phải đóng chủ động (sau commit)
+            webSocketSessionRegistry.closeUserSessions(targetUserId);
+        }
         log.info("System Admin {} updated user {} status to {}", currentAdminId, targetUserId, newStatus);
 
         return getUserDetail(targetUserId);

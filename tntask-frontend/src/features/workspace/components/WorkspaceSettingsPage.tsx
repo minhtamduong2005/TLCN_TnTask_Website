@@ -115,7 +115,8 @@ export const WorkspaceSettingsPage: React.FC = () => {
       await workspaceApi.updateWorkspace(activeWorkspaceId, {
         name: name.trim(),
         description: description.trim() || undefined,
-        avatarUrl: avatarUrl.trim() || undefined,
+        // #51: gửi chuỗi rỗng để backend xóa ảnh (undefined = giữ nguyên)
+        avatarUrl: avatarUrl.trim(),
       });
       setGeneralSuccess(true);
       await refreshWorkspaces();

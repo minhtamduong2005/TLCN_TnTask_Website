@@ -92,9 +92,10 @@ public class ChatController {
             @PathVariable UUID projectId,
             @AuthenticationPrincipal UserPrincipal currentUser,
             @RequestParam String keyword,
+            @RequestParam(required = false) UUID taskId,
             @RequestParam(defaultValue = "20") int limit
     ) {
-        List<ChatMessageResponse> results = chatService.searchMessages(projectId, currentUser.getId(), keyword, limit);
+        List<ChatMessageResponse> results = chatService.searchMessages(projectId, currentUser.getId(), keyword, taskId, limit);
         return ResponseEntity.ok(BaseResponse.ok(results));
     }
 

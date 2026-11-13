@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Activity,
   Filter,
@@ -11,17 +12,28 @@ import {
 import { activityLogApi } from '../api/activityLogApi';
 import { ActivityAction, ActivityLogItem } from '../types';
 import { ActivityTimelineItem } from './ActivityTimelineItem';
+import type { ProjectMember } from '@/features/project/types';
 
 interface ProjectActivityLogViewProps {
   projectId: string;
-  isPM?: boolean;
+  /** #54: thành viên project để lọc theo người thực hiện */
+  members?: ProjectMember[];
 }
 
 type CategoryFilter = 'ALL' | 'TASK' | 'SPRINT' | 'MEMBER' | 'AI';
 
+/** #54: 'yyyy-mm-dd' (giờ local) -> ISO đầu ngày hoặc cuối ngày */
+const toIsoBoundary = (date: string, endOfDay: boolean): string => {
+  const [y, m, d] = date.split('-').map(Number);
+  const local = endOfDay ? new Date(y, m - 1, d, 23, 59, 59, 999) : new Date(y, m - 1, d, 0, 0, 0, 0);
+  return local.toISOString();
+};
+
 export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
   projectId,
+  members = [],
 }) => {
+  const { t } = useTranslation(['activitylog', 'common']);
   const [logs, setLogs] = useState<ActivityLogItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -30,6 +42,9 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
   // Filters
   const [category, setCategory] = useState<CategoryFilter>('ALL');
   const [selectedAction, setSelectedAction] = useState<ActivityAction | ''>('');
+  const [selectedUserId, setSelectedUserId] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(0);
   const [hasNext, setHasNext] = useState(false);
   const [totalElements, setTotalElements] = useState(0);
@@ -48,12 +63,22 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
       else if (category === 'SPRINT') resourceTypeFilter = 'SPRINT';
       else if (category === 'MEMBER') resourceTypeFilter = 'MEMBER';
       else if (category === 'AI') resourceTypeFilter = 'AI_SUGGESTION';
+      // #54: action đã xác định loại tài nguyên -> không gửi resourceType để tránh tổ hợp rỗng
+      if (selectedAction) resourceTypeFilter = undefined;
+
+      // #54: chọn ngược khoảng ngày thì đổi chỗ
+      let from = fromDate;
+      let to = toDate;
+      if (from && to && from > to) [from, to] = [to, from];
 
       const response = await activityLogApi.getProjectLogs(projectId, {
         page: pageNum,
         size: 20,
         resourceType: resourceTypeFilter,
         action: selectedAction || undefined,
+        userId: selectedUserId || undefined,
+        fromTime: from ? toIsoBoundary(from, false) : undefined,
+        toTime: to ? toIsoBoundary(to, true) : undefined,
       });
 
       if (append) {
@@ -77,7 +102,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
 
   useEffect(() => {
     fetchLogs(0, false);
-  }, [projectId, category, selectedAction]);
+  }, [projectId, category, selectedAction, selectedUserId, fromDate, toDate]);
 
   return (
     <div className="flex flex-col gap-6 animate-fade-in max-w-5xl mx-auto">
@@ -191,6 +216,52 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
             <Sparkles className="w-3.5 h-3.5" />
             <span>AI Đề xuất</span>
           </button>
+        </div>
+
+        {/* #54: Lọc theo người thực hiện và khoảng thời gian (FR-LOG-02) */}
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={selectedUserId}
+            onChange={(e) => setSelectedUserId(e.target.value)}
+            className="text-xs bg-surface-container border border-outline-variant/40 rounded-lg px-2.5 py-1.5 text-on-surface focus:outline-hidden focus:border-primary"
+          >
+            <option value="">{t('activitylog:filters.allUsers', 'Tất cả thành viên')}</option>
+            {members.map((m) => (
+              <option key={m.userId} value={m.userId}>
+                {m.fullName}
+              </option>
+            ))}
+          </select>
+          <label className="flex items-center gap-1 text-xs text-on-surface-variant">
+            <span>{t('activitylog:filters.from', 'Từ ngày')}</span>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(e) => setFromDate(e.target.value)}
+              className="text-xs bg-surface-container border border-outline-variant/40 rounded-lg px-2 py-1 text-on-surface focus:outline-hidden focus:border-primary"
+            />
+          </label>
+          <label className="flex items-center gap-1 text-xs text-on-surface-variant">
+            <span>{t('activitylog:filters.to', 'Đến ngày')}</span>
+            <input
+              type="date"
+              value={toDate}
+              onChange={(e) => setToDate(e.target.value)}
+              className="text-xs bg-surface-container border border-outline-variant/40 rounded-lg px-2 py-1 text-on-surface focus:outline-hidden focus:border-primary"
+            />
+          </label>
+          {(fromDate || toDate) && (
+            <button
+              type="button"
+              onClick={() => {
+                setFromDate('');
+                setToDate('');
+              }}
+              className="text-xs font-semibold text-primary hover:underline"
+            >
+              {t('activitylog:filters.clearDates', 'Xóa khoảng ngày')}
+            </button>
+          )}
         </div>
 
         {/* Action specific dropdown */}

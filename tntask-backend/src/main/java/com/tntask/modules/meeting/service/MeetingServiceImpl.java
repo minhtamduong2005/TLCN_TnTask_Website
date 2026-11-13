@@ -1,12 +1,12 @@
 package com.tntask.modules.meeting.service;
 
 import com.tntask.common.exception.AppException;
-import com.tntask.config.JaaSProperties;
 import com.tntask.modules.ai.suggestion.repository.AiSuggestionRepository;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.meeting.dto.CreateMeetingRequest;
 import com.tntask.modules.meeting.dto.MeetingDetailResponse;
+import com.tntask.modules.meeting.dto.MeetingJoinResponse;
 import com.tntask.modules.meeting.dto.MeetingParticipantDto;
 import com.tntask.modules.meeting.dto.MeetingResponse;
 import com.tntask.modules.meeting.dto.MeetingTranscriptDto;
@@ -38,6 +38,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -60,7 +61,7 @@ public class MeetingServiceImpl implements MeetingService {
     private final WorkspaceSecurityService workspaceSecurityService;
     private final NotificationService notificationService;
     private final AiSuggestionRepository aiSuggestionRepository;
-    private final JaaSProperties jaaSProperties;
+    private final JaaSTokenService jaaSTokenService;
     private final SimpMessagingTemplate messagingTemplate;
 
     @Override
@@ -72,29 +73,22 @@ public class MeetingServiceImpl implements MeetingService {
         // #8/#38: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không tạo cuộc họp
         projectSecurityService.requireWritable(project);
 
+        // #55: khử id trùng (giữ thứ tự), tránh vi phạm unique (meeting, user)
+        List<UUID> inviteeIds = request.getInvitedUserIds() == null
+                ? List.of()
+                : new ArrayList<>(new LinkedHashSet<>(request.getInvitedUserIds()));
+
         // #37: kiểm tra người được mời trước khi lưu bất cứ thứ gì
-        if (request.getInvitedUserIds() != null) {
-            requireInviteesInProject(project, request.getInvitedUserIds().stream()
-                    .filter(id -> !id.equals(currentUserId))
-                    .toList());
-        }
+        requireInviteesInProject(project, inviteeIds.stream()
+                .filter(id -> !id.equals(currentUserId))
+                .toList());
 
         User organizer = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException("Không tìm thấy thông tin người dùng", HttpStatus.NOT_FOUND));
 
-        // Sinh liên kết phòng họp JaaS / Jitsi Meet an toàn (lỗi #11)
-        String roomName;
-        if (request.getCustomRoomName() != null && !request.getCustomRoomName().trim().isEmpty()) {
-            roomName = request.getCustomRoomName().trim().toLowerCase().replaceAll("[^a-z0-9_-]", "-");
-        } else {
-            String projectPrefix = projectId.toString().substring(0, 8);
-            String meetingRandom = UUID.randomUUID().toString().substring(0, 8);
-            roomName = "tntask-" + projectPrefix + "-" + meetingRandom;
-        }
-        // Dùng JaaS URL bảo mật nếu đã cấu hình app-id; fallback về meet.jit.si cho môi trường dev
-        String roomUrl = jaaSProperties.isConfigured()
-                ? "https://8x8.vc/" + jaaSProperties.getAppId() + "/" + roomName
-                : "https://meet.jit.si/" + roomName;
+        // #36: tên phòng do server sinh, 32 hex ngẫu nhiên, để không trùng/đoán được (kể cả fallback dev)
+        String roomName = "tntask-" + UUID.randomUUID().toString().replace("-", "");
+        String roomUrl = buildRoomUrl(roomName);
 
         Meeting meeting = Meeting.builder()
                 .project(project)
@@ -107,19 +101,18 @@ public class MeetingServiceImpl implements MeetingService {
 
         meeting = meetingRepository.save(meeting);
 
-        // Đưa người tổ chức vào danh sách người tham gia
+        // Đưa người tổ chức vào danh sách người tham gia; chỉ thành JOINED khi thật sự vào phòng (#39)
         MeetingParticipant organizerParticipant = MeetingParticipant.builder()
                 .meeting(meeting)
                 .user(organizer)
-                .status(ParticipantStatus.JOINED)
-                .joinedAt(Instant.now())
+                .status(ParticipantStatus.INVITED)
                 .build();
         organizerParticipant = meetingParticipantRepository.save(organizerParticipant);
         meeting.getParticipants().add(organizerParticipant);
 
         // Mời các thành viên được chỉ định
-        if (request.getInvitedUserIds() != null && !request.getInvitedUserIds().isEmpty()) {
-            for (UUID invitedUserId : request.getInvitedUserIds()) {
+        if (!inviteeIds.isEmpty()) {
+            for (UUID invitedUserId : inviteeIds) {
                 if (invitedUserId.equals(currentUserId)) {
                     continue;
                 }
@@ -314,7 +307,7 @@ public class MeetingServiceImpl implements MeetingService {
 
     @Override
     @Transactional
-    public MeetingParticipantDto joinMeeting(UUID meetingId, UUID currentUserId) {
+    public MeetingJoinResponse joinMeeting(UUID meetingId, UUID currentUserId) {
         Meeting meeting = getAccessibleMeeting(meetingId);
 
         // #37: người đã bị loại khỏi project không vào được cuộc họp đã mời trước đó
@@ -356,12 +349,66 @@ public class MeetingServiceImpl implements MeetingService {
         if (participant.getJoinedAt() == null) {
             participant.setJoinedAt(Instant.now());
         }
+        // #39: vào lại sau khi rời thì xóa mốc rời cũ, giữ joinedAt lần đầu
+        participant.setLeftAt(null);
 
-        // Lưu cả meeting (nếu status thay đổi) và participant trong cùng transaction
+        // #36: phòng chạy theo cấu hình hiện tại; phòng cũ tạo khi chưa bật JaaS được chuyển sang JaaS
+        String room = extractRoomName(meeting.getRoomUrl());
+        meeting.setRoomUrl(buildRoomUrl(room));
+
+        // Lưu cả meeting (nếu status/roomUrl thay đổi) và participant trong cùng transaction
         meetingRepository.save(meeting);
         participant = meetingParticipantRepository.save(participant);
 
+        // Chỉ ký token sau khi đã qua mọi kiểm tra quyền (BR-MEET-01)
+        boolean enabled = jaaSTokenService.isEnabled();
+        String jwt = enabled
+                ? jaaSTokenService.createToken(room, currentUser, isOrganizerOrManager(meeting, currentUserId))
+                : null;
+
+        return MeetingJoinResponse.builder()
+                .participant(mapToParticipantDto(participant))
+                .domain(enabled ? JAAS_DOMAIN : PUBLIC_DOMAIN)
+                .roomName(enabled ? jaaSTokenService.getAppId() + "/" + room : room)
+                .jwt(jwt)
+                .externalApiUrl(enabled
+                        ? "https://" + JAAS_DOMAIN + "/" + jaaSTokenService.getAppId() + "/external_api.js"
+                        : "https://" + PUBLIC_DOMAIN + "/external_api.js")
+                .roomUrl(meeting.getRoomUrl())
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public MeetingParticipantDto leaveMeeting(UUID meetingId, UUID currentUserId) {
+        Meeting meeting = getAccessibleMeeting(meetingId);
+        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);
+        // Không kiểm requireWritable: rời phòng luôn được, kể cả khi dự án vừa bị lưu trữ/tạm khóa
+
+        MeetingParticipant participant = meetingParticipantRepository
+                .findByMeetingIdAndUserId(meetingId, currentUserId)
+                .orElseThrow(() -> new AppException("Bạn chưa tham gia cuộc họp này", HttpStatus.NOT_FOUND));
+
+        if (participant.getStatus() == ParticipantStatus.JOINED) {
+            participant.setLeftAt(Instant.now());
+            participant = meetingParticipantRepository.save(participant);
+        }
         return mapToParticipantDto(participant);
+    }
+
+    private static final String JAAS_DOMAIN = "8x8.vc";
+    private static final String PUBLIC_DOMAIN = "meet.jit.si";
+
+    private String buildRoomUrl(String room) {
+        return jaaSTokenService.isEnabled()
+                ? "https://" + JAAS_DOMAIN + "/" + jaaSTokenService.getAppId() + "/" + room
+                : "https://" + PUBLIC_DOMAIN + "/" + room;
+    }
+
+    /** Tên phòng gốc = đoạn cuối của roomUrl (backend tự sinh nên luôn có dạng .../{room}). */
+    private static String extractRoomName(String roomUrl) {
+        String trimmed = roomUrl.endsWith("/") ? roomUrl.substring(0, roomUrl.length() - 1) : roomUrl;
+        return trimmed.substring(trimmed.lastIndexOf('/') + 1);
     }
 
     @Override
@@ -448,14 +495,16 @@ public class MeetingServiceImpl implements MeetingService {
         return mapToTranscriptDto(transcript);
     }
 
-    private void requireOrganizerOrManager(Meeting meeting, UUID currentUserId) {
+    private boolean isOrganizerOrManager(Meeting meeting, UUID currentUserId) {
         ProjectRole role = projectSecurityService.getCurrentUserRole(meeting.getProject(), currentUserId);
         // #37: người tổ chức chỉ còn quyền khi vẫn là thành viên project
         boolean isOrganizer = meeting.getOrganizer().getId().equals(currentUserId) && role != null;
         boolean isPM = role == ProjectRole.PROJECT_MANAGER;
-        boolean isOwner = projectSecurityService.isWorkspaceOwner(meeting.getProject(), currentUserId);
+        return isOrganizer || isPM || projectSecurityService.isWorkspaceOwner(meeting.getProject(), currentUserId);
+    }
 
-        if (!isOrganizer && !isPM && !isOwner) {
+    private void requireOrganizerOrManager(Meeting meeting, UUID currentUserId) {
+        if (!isOrganizerOrManager(meeting, currentUserId)) {
             throw new AppException("Chỉ người tổ chức cuộc họp hoặc Trưởng dự án mới có quyền thực hiện thao tác này", HttpStatus.FORBIDDEN);
         }
     }

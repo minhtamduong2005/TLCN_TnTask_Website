@@ -2,6 +2,7 @@ package com.tntask.modules.meeting.service;
 
 import com.tntask.modules.meeting.dto.CreateMeetingRequest;
 import com.tntask.modules.meeting.dto.MeetingDetailResponse;
+import com.tntask.modules.meeting.dto.MeetingJoinResponse;
 import com.tntask.modules.meeting.dto.MeetingParticipantDto;
 import com.tntask.modules.meeting.dto.MeetingResponse;
 import com.tntask.modules.meeting.dto.MeetingTranscriptDto;
@@ -29,7 +30,9 @@ public interface MeetingService {
 
     void cancelMeeting(UUID meetingId, UUID currentUserId);
 
-    MeetingParticipantDto joinMeeting(UUID meetingId, UUID currentUserId);
+    MeetingJoinResponse joinMeeting(UUID meetingId, UUID currentUserId);
+
+    MeetingParticipantDto leaveMeeting(UUID meetingId, UUID currentUserId);
 
     MeetingResponse endMeeting(UUID meetingId, UUID currentUserId);
 

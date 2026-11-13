@@ -28,4 +28,6 @@ public class AiSuggestionResponse {
     private String suggestedPriority;
     private LocalDate suggestedDeadline;
     private Instant createdAt;
+    /** Người dùng hiện tại có được chuyển đổi/từ chối gợi ý này không (BR-AI-02: chỉ PM). */
+    private boolean canReview;
 }

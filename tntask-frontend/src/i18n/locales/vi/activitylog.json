@@ -1,0 +1,8 @@
+{
+  "filters": {
+    "allUsers": "Tất cả thành viên",
+    "from": "Từ ngày",
+    "to": "Đến ngày",
+    "clearDates": "Xóa khoảng ngày"
+  }
+}

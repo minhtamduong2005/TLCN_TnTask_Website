@@ -213,7 +213,8 @@
       "decision": "Decision",
       "risk": "Risk",
       "requirement": "Requirement",
-      "note": "Note"
+      "note": "Note",
+      "awaitingManagerReview": "Awaiting PM review"
     },
     "projects": {
       "tag": "Active Project Spaces",

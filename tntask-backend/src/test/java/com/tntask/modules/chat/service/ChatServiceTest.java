@@ -685,4 +685,136 @@ class ChatServiceTest {
         verifyNoInteractions(cloudinaryService);
         verify(fileAttachmentRepository, never()).save(any());
     }
+
+    // ===== Phiên 6 (#30): mention chỉ thành viên ACTIVE =====
+
+    private void stubSendBasics() {
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            m.setId(UUID.randomUUID());
+            return m;
+        });
+    }
+
+    @Test
+    void sendMessage_MentionNonMember_SkippedWithoutNotification() {
+        UUID outsiderId = UUID.randomUUID();
+        stubSendBasics();
+        when(projectSecurityService.getCurrentUserRole(testProject, outsiderId)).thenReturn(null);
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId).content("@ai đó xem giúp").mentionedUserIds(List.of(outsiderId)).build();
+        ChatMessageResponse response = chatService.sendMessage(userId, request);
+        verify(chatMentionRepository, never()).save(any());
+        verify(notificationService, never()).createNotification(eq(outsiderId), any(), any(), any(), any(), any());
+        assertTrue(response.getMentions() == null || response.getMentions().isEmpty());
+    }
+
+    @Test
+    void sendMessage_MentionMember_SavedAndNotified() {
+        UUID memberId = UUID.randomUUID();
+        User member = User.builder().email("m2@tntask.com").fullName("Member Two").build();
+        member.setId(memberId);
+        stubSendBasics();
+        when(projectSecurityService.getCurrentUserRole(testProject, memberId))
+                .thenReturn(com.tntask.modules.project.entity.ProjectRole.PROJECT_MEMBER);
+        when(userRepository.findById(memberId)).thenReturn(Optional.of(member));
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId).content("@Member Two xem giúp").mentionedUserIds(List.of(memberId, memberId)).build();
+        ChatMessageResponse response = chatService.sendMessage(userId, request);
+        verify(chatMentionRepository, times(1)).save(any());
+        verify(notificationService, times(1)).createNotification(eq(memberId), eq("CHAT_MENTION"), any(), any(), any(), any());
+        assertEquals(1, response.getMentions().size());
+    }
+
+    // ===== Phiên 7 (#32): clientMessageId để client ghép tin lạc quan =====
+
+    @Test
+    void sendMessage_EchoesClientMessageId() {
+        stubSendBasics();
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId).content("xin chào").clientMessageId("temp-abc").build();
+        ChatMessageResponse response = chatService.sendMessage(userId, request);
+        assertEquals("temp-abc", response.getClientMessageId());
+    }
+
+    // ===== Phiên 6 (#33): thread một cấp, tìm kiếm theo phạm vi =====
+
+    private ChatMessage parentMessage(Task task, ChatMessage grandParent) {
+        return ChatMessage.builder().id(UUID.randomUUID()).project(testProject).sender(testUser)
+                .task(task).parentMessage(grandParent).content("gốc").sentAt(Instant.now()).build();
+    }
+
+    private Task taskOfProject() {
+        Task t = Task.builder().title("T").projectId(projectId).build();
+        t.setId(UUID.randomUUID());
+        return t;
+    }
+
+    @Test
+    void sendMessage_ReplyToReply_BadRequest() {
+        ChatMessage reply = parentMessage(null, parentMessage(null, null));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(chatMessageRepository.findById(reply.getId())).thenReturn(Optional.of(reply));
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId).parentMessageId(reply.getId()).content("trả lời").build();
+        AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(chatMessageRepository, never()).save(any());
+    }
+
+    @Test
+    void sendMessage_ReplyTaskMismatch_BadRequest() {
+        ChatMessage parent = parentMessage(taskOfProject(), null);
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(chatMessageRepository.findById(parent.getId())).thenReturn(Optional.of(parent));
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId).parentMessageId(parent.getId()).taskId(UUID.randomUUID()).content("trả lời").build();
+        AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(chatMessageRepository, never()).save(any());
+    }
+
+    @Test
+    void sendMessage_ReplyWithoutTaskId_InheritsParentTask() {
+        Task parentTask = taskOfProject();
+        ChatMessage parent = parentMessage(parentTask, null);
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(chatMessageRepository.findById(parent.getId())).thenReturn(Optional.of(parent));
+        org.mockito.ArgumentCaptor<ChatMessage> captor = org.mockito.ArgumentCaptor.forClass(ChatMessage.class);
+        when(chatMessageRepository.save(captor.capture())).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            m.setId(UUID.randomUUID());
+            return m;
+        });
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId).parentMessageId(parent.getId()).content("trả lời").build();
+        chatService.sendMessage(userId, request);
+        assertSame(parentTask, captor.getValue().getTask());
+    }
+
+    @Test
+    void searchMessages_EscapesWildcards() {
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        when(chatMessageRepository.searchChannelMessages(eq(projectId), anyString(), any(Pageable.class)))
+                .thenReturn(new SliceImpl<>(Collections.emptyList()));
+        chatService.searchMessages(projectId, userId, " 50%_a! ", null, 20);
+        verify(chatMessageRepository).searchChannelMessages(eq(projectId), eq("50!%!_a!!"), any(Pageable.class));
+    }
+
+    @Test
+    void searchMessages_TaskOfOtherProject_BadRequest() {
+        Task other = Task.builder().title("T").projectId(UUID.randomUUID()).build();
+        other.setId(UUID.randomUUID());
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        when(taskRepository.findByIdAndDeletedAtIsNull(other.getId())).thenReturn(Optional.of(other));
+        AppException ex = assertThrows(AppException.class,
+                () -> chatService.searchMessages(projectId, userId, "abc", other.getId(), 20));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(chatMessageRepository, never()).searchTaskMessages(any(), any(), any(), any());
+    }
 }

@@ -27,4 +27,7 @@ public class SendMessageRequest {
     private List<UUID> mentionedUserIds;
 
     private List<FileAttachmentRequest> attachments;
+
+    // #32: id tạm do client sinh, server chép lại vào response để ghép tin lạc quan
+    private String clientMessageId;
 }

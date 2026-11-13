@@ -26,4 +26,6 @@ public class ChatMessageResponse {
     private List<ChatMentionResponse> mentions;
     private List<FileAttachmentResponse> attachments;
     private long replyCount;
+    // #32: chép lại từ SendMessageRequest; null với tin tải từ lịch sử
+    private String clientMessageId;
 }

@@ -9,6 +9,8 @@ export interface TaskWebSocketEvent {
   task?: any;
   updatedByUserId?: string;
   warningMessage?: string | null;
+  warningCode?: string | null;
+  warningParams?: Record<string, string> | null;
   timestamp: string;
 }
 

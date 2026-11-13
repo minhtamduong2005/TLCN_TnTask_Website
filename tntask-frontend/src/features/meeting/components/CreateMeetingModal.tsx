@@ -29,7 +29,6 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
   const [title, setTitle] = useState('');
   const [scheduledDateTime, setScheduledDateTime] = useState('');
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
-  const [customRoomName, setCustomRoomName] = useState('');
 
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
@@ -46,7 +45,6 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
         .slice(0, 16);
       setScheduledDateTime(localIso);
       setTitle('');
-      setCustomRoomName('');
       setError(null);
     }
   }, [isOpen]);
@@ -156,7 +154,6 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
         title: title.trim(),
         scheduledTime: scheduledTimeIso,
         invitedUserIds: allInvitedIds,
-        customRoomName: customRoomName.trim() || undefined,
       });
 
       onMeetingCreated(newMeeting);

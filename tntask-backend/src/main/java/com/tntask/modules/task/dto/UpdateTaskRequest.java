@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.openapitools.jackson.nullable.JsonNullable;
 
 import java.time.LocalDate;
 import java.util.UUID;
@@ -20,14 +21,19 @@ public class UpdateTaskRequest {
     @Size(max = 255, message = "Tiêu đề tối đa 255 ký tự")
     private String title;
 
-    private String description;
+    // #18: các trường xóa được dùng JsonNullable — bỏ trống = giữ nguyên, null tường minh = xóa
+    @Builder.Default
+    private JsonNullable<String> description = JsonNullable.undefined();
 
     private String priority;
 
-    private LocalDate deadline;
+    @Builder.Default
+    private JsonNullable<LocalDate> deadline = JsonNullable.undefined();
 
-    @Size(max = 100, message = "Nhãn tối đa 100 ký tự")
-    private String label;
+    @Builder.Default
+    private JsonNullable<@Size(max = 100, message = "Nhãn tối đa 100 ký tự") String> label = JsonNullable.undefined();
 
-    private UUID sprintId;
+    /** null tường minh = đưa về Backlog. */
+    @Builder.Default
+    private JsonNullable<UUID> sprintId = JsonNullable.undefined();
 }

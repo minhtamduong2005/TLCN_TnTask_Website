@@ -29,6 +29,12 @@
     "actionItems": "Việc cần làm (Action Items)",
     "decisions": "Quyết định (Decisions)",
     "risks": "Rủi ro & Trở ngại (Risks & Blockers)",
-    "requirements": "Yêu cầu mới (Requirements)"
+    "requirements": "Yêu cầu mới (Requirements)",
+    "awaitingManagerReview": "Chờ Trưởng dự án duyệt",
+    "recordOnly": "Chỉ ghi nhận, không tạo task",
+    "dismissed": "Đã bỏ qua gợi ý này"
+  },
+  "room": {
+    "joinFailed": "Không thể tham gia cuộc họp"
   }
 }

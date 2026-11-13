@@ -10,6 +10,7 @@ import {
   isTaskOverdue,
 } from '../types';
 import { useTaskWebSocket } from '../hooks/useTaskWebSocket';
+import { applyTaskEvent, TaskListFilters } from '../utils/taskEventReducer';
 import { CreateTaskModal } from './CreateTaskModal';
 import { TaskDetailModal } from './TaskDetailModal';
 import { AssigneeFilterDropdown } from './AssigneeFilterDropdown';
@@ -104,53 +105,34 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
   useTaskWebSocket(projectId, (event) => {
     if (!event || event.projectId !== projectId) return;
 
-    if (event.eventType === 'STATUS_UPDATED') {
-      setTasks((prev) => {
-        const index = prev.findIndex((t) => t.id === event.taskId);
-        if (index === -1) {
-          if (event.task) return [event.task, ...prev];
-          return prev;
-        }
-        return prev.map((t) =>
-          t.id === event.taskId
-            ? { ...t, status: event.status as TaskStatus, ...(event.task || {}) }
-            : t
-        );
-      });
+    // #23: áp bộ lọc đang chọn cho mọi sự kiện (task không còn khớp thì gỡ khỏi danh sách)
+    const filters: TaskListFilters = {
+      sprint: selectedSprintFilter,
+      status: selectedStatus || undefined,
+      priority: selectedPriority || undefined,
+      assigneeId: selectedAssigneeId || undefined,
+      search: searchQuery,
+    };
+    if (applyTaskEvent([], event, filters) === null) {
+      fetchTasksAndSprints();
+    } else {
+      setTasks((prev) => applyTaskEvent(prev, event, filters) ?? prev);
+    }
 
-      // Show real-time sync notification if updated by someone else
-      if (event.updatedByUserId && event.updatedByUserId !== currentUserId) {
-        const localizedStatus = t(`task:status.${(event.status || '').toLowerCase()}`, event.status || '');
-        setAlertNotification({
-          type: 'success',
-          message: t('task:kanban.syncAlert', {
-            title: event.task?.title || '',
-            status: localizedStatus,
-          }),
-        });
-      }
-    } else if (event.eventType === 'TASK_CREATED') {
-      if (event.task) {
-        setTasks((prev) => {
-          if (prev.some((t) => t.id === event.task.id)) return prev;
-          return [event.task, ...prev];
-        });
-      } else {
-        fetchTasksAndSprints();
-      }
-    } else if (
-      event.eventType === 'TASK_UPDATED' ||
-      event.eventType === 'ASSIGNEES_UPDATED'
+    // Show real-time sync notification if updated by someone else
+    if (
+      event.eventType === 'STATUS_UPDATED' &&
+      event.updatedByUserId &&
+      event.updatedByUserId !== currentUserId
     ) {
-      if (event.task) {
-        setTasks((prev) =>
-          prev.map((t) => (t.id === event.task.id ? event.task : t))
-        );
-      } else {
-        fetchTasksAndSprints();
-      }
-    } else if (event.eventType === 'TASK_DELETED') {
-      setTasks((prev) => prev.filter((t) => t.id !== event.taskId));
+      const localizedStatus = t(`task:status.${(event.status || '').toLowerCase()}`, event.status || '');
+      setAlertNotification({
+        type: 'success',
+        message: t('task:kanban.syncAlert', {
+          title: event.task?.title || '',
+          status: localizedStatus,
+        }),
+      });
     }
   });
 

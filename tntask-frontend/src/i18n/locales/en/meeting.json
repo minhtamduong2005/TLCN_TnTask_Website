@@ -29,6 +29,12 @@
     "actionItems": "Action Items",
     "decisions": "Decisions",
     "risks": "Risks & Blockers",
-    "requirements": "Requirements"
+    "requirements": "Requirements",
+    "awaitingManagerReview": "Awaiting project manager review",
+    "recordOnly": "For the record only, no task",
+    "dismissed": "Suggestion dismissed"
+  },
+  "room": {
+    "joinFailed": "Could not join the meeting"
   }
 }

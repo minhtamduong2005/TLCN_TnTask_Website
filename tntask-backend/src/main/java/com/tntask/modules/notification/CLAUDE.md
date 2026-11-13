@@ -22,7 +22,7 @@ Not sent although SRS FR-NOTI-01 lists them: new AI suggestion pending (PM only)
 - `createNotification` is `@Transactional` (joins the caller's transaction), saves, then pushes the `NotificationResponse` to `/topic/user/{userId}/notifications`. The push happens before the caller commits; WS errors are only logged. The service never checks that the recipient is a member of anything — callers must.
 - List: newest first, `page`/`size` (size capped by `app.notification.max-page-size`, default 50), plus `unreadCount` across all the user's notifications.
 - `markAsRead` looks up by `(id, userId)`, so a user can only touch their own. `markAllAsRead` is one bulk UPDATE.
-- `NotificationResponse.isRead` is a Lombok `boolean isRead` without `@JsonProperty`, so Jackson serializes it as **`read`**, not `isRead` (other DTOs fix this with `@JsonProperty("isOverdue")`).
+- `NotificationResponse.isRead` carries `@JsonProperty("isRead")` on the field and on the Lombok getter (`@Getter(onMethod_ = ...)`), so REST and WebSocket payloads use **`isRead`**, matching the frontend (#42, `NotificationResponseJsonTest`).
 
 ## Endpoints
 `GET /notifications?page=&size=`, `PATCH /notifications/{id}/read`, `PATCH /notifications/read-all`. Any authenticated user, own data only.

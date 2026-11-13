@@ -96,7 +96,8 @@ integration:
       model: ${OPENAI_MODEL:gpt-4o-mini}
   jaas:
     app-id: ${JAAS_APP_ID:}
-    api-key: ${JAAS_API_KEY:}
+    kid: ${JAAS_KID:}
+    private-key: ${JAAS_PRIVATE_KEY:}
 
 # OpenAPI / Swagger
 springdoc:

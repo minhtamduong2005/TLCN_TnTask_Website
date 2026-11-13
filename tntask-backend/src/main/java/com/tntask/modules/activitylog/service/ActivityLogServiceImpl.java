@@ -5,6 +5,7 @@ import com.tntask.modules.activitylog.dto.ActivityLogResponse;
 import com.tntask.modules.activitylog.entity.ActivityAction;
 import com.tntask.modules.activitylog.entity.ActivityLog;
 import com.tntask.modules.activitylog.repository.ActivityLogRepository;
+import com.tntask.modules.activitylog.repository.ActivityLogSpecifications;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.project.entity.Project;
@@ -70,7 +71,8 @@ public class ActivityLogServiceImpl implements ActivityLogService {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectMember(project, currentUserId);
 
-        Page<ActivityLog> logPage = activityLogRepository.findProjectLogs(projectId, action, userId, resourceType, fromTime, toTime, pageable);
+        Page<ActivityLog> logPage = activityLogRepository.findAll(
+                ActivityLogSpecifications.projectLogs(projectId, action, userId, resourceType, fromTime, toTime), pageable);
 
         List<ActivityLogResponse> items = logPage.getContent().stream()
                 .map(this::mapToResponse)

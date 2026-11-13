@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
@@ -153,7 +154,7 @@ class ActivityLogServiceTest {
         PageRequest pageRequest = PageRequest.of(0, 10);
         Page<ActivityLog> page = new PageImpl<>(List.of(logItem), pageRequest, 1);
 
-        when(activityLogRepository.findProjectLogs(eq(projectId), eq(ActivityAction.TASK_STATUS_CHANGED), isNull(), isNull(), isNull(), isNull(), eq(pageRequest)))
+        when(activityLogRepository.findAll(any(Specification.class), eq(pageRequest)))
                 .thenReturn(page);
 
         ActivityLogPageResponse response = activityLogService.getProjectLogs(

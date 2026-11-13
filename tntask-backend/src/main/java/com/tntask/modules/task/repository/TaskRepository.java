@@ -124,20 +124,6 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
     int moveAllTasksToBacklog(@Param("sprintId") UUID sprintId);
 
     /**
-     * Gán Task vào Sprint.
-     */
-    @Modifying
-    @Query("UPDATE Task t SET t.sprintId = :sprintId, t.updatedAt = CURRENT_TIMESTAMP WHERE t.id = :taskId AND t.deletedAt IS NULL")
-    int assignTaskToSprint(@Param("taskId") UUID taskId, @Param("sprintId") UUID sprintId);
-
-    /**
-     * Đưa Task ra khỏi Sprint về Backlog.
-     */
-    @Modifying
-    @Query("UPDATE Task t SET t.sprintId = NULL, t.updatedAt = CURRENT_TIMESTAMP WHERE t.id = :taskId AND t.deletedAt IS NULL")
-    int removeTaskFromSprint(@Param("taskId") UUID taskId);
-
-    /**
      * FR-NOTI-01: Tìm các Task chưa hoàn thành có hạn chót trong khoảng startDate đến endDate.
      * #19: bỏ task của project/workspace đã xóa, project đã lưu trữ hoặc đang bị tạm khóa.
      */

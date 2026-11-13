@@ -4,6 +4,7 @@ import com.tntask.common.base.BaseResponse;
 import com.tntask.common.security.UserPrincipal;
 import com.tntask.modules.meeting.dto.CreateMeetingRequest;
 import com.tntask.modules.meeting.dto.MeetingDetailResponse;
+import com.tntask.modules.meeting.dto.MeetingJoinResponse;
 import com.tntask.modules.meeting.dto.MeetingParticipantDto;
 import com.tntask.modules.meeting.dto.MeetingResponse;
 import com.tntask.modules.meeting.dto.MeetingTranscriptDto;
@@ -107,12 +108,22 @@ public class MeetingController {
 
     @PostMapping("/meetings/{meetingId}/join")
     @Operation(summary = "Tham gia cuộc họp (FR-MEET-02)", description = "Cập nhật trạng thái người tham gia và chuyển cuộc họp sang ONGOING")
-    public ResponseEntity<BaseResponse<MeetingParticipantDto>> joinMeeting(
+    public ResponseEntity<BaseResponse<MeetingJoinResponse>> joinMeeting(
             @PathVariable UUID meetingId,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
-        MeetingParticipantDto response = meetingService.joinMeeting(meetingId, currentUser.getId());
+        MeetingJoinResponse response = meetingService.joinMeeting(meetingId, currentUser.getId());
         return ResponseEntity.ok(BaseResponse.ok("Tham gia phòng họp thành công", response));
+    }
+
+    @PostMapping("/meetings/{meetingId}/leave")
+    @Operation(summary = "Rời phòng họp (FR-MEET-04)", description = "Ghi nhận thời điểm rời phòng (leftAt) của người tham gia")
+    public ResponseEntity<BaseResponse<MeetingParticipantDto>> leaveMeeting(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        MeetingParticipantDto response = meetingService.leaveMeeting(meetingId, currentUser.getId());
+        return ResponseEntity.ok(BaseResponse.ok("Đã rời phòng họp", response));
     }
 
     @PostMapping("/meetings/{meetingId}/end")

@@ -25,6 +25,8 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.tntask.common.exception.AppException;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -67,12 +69,12 @@ class AuthServiceTest {
     void register_Success() {
         RegisterRequest request = RegisterRequest.builder()
                 .email("newuser@tntask.dev")
-                .password("password123")
+                .password("Password123")
                 .fullName("New User")
                 .build();
 
         when(userRepository.existsByEmail("newuser@tntask.dev")).thenReturn(false);
-        when(passwordEncoder.encode("password123")).thenReturn("hashed_password");
+        when(passwordEncoder.encode("Password123")).thenReturn("hashed_password");
         when(userRepository.save(any(User.class))).thenReturn(sampleUser);
         when(tokenProvider.generateAccessToken(any(), any(), any())).thenReturn("access_token");
         when(tokenProvider.generateRefreshToken(any())).thenReturn("refresh_token");
@@ -85,6 +87,34 @@ class AuthServiceTest {
         assertEquals("refresh_token", response.getRefreshToken());
         assertEquals("test@tntask.dev", response.getUser().getEmail());
         verify(userRepository, times(1)).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("Đổi mật khẩu sai mật khẩu hiện tại trả 400, không phải 401 (401 làm frontend đăng xuất)")
+    void changePassword_WrongCurrentPassword_BadRequest() {
+        when(userRepository.findById(sampleUserId)).thenReturn(Optional.of(sampleUser));
+        when(passwordEncoder.matches("WrongPass1", "hashed_password")).thenReturn(false);
+        com.tntask.modules.auth.dto.ChangePasswordRequest request =
+                new com.tntask.modules.auth.dto.ChangePasswordRequest("WrongPass1", "NewPass123", "NewPass123");
+
+        AppException ex = assertThrows(AppException.class, () -> authService.changePassword(sampleUserId, request));
+
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(userRepository, never()).save(any(User.class));
+    }
+
+    @Test
+    @DisplayName("#6: Đăng ký với mật khẩu không đủ độ phức tạp (SRS 7.1) bị từ chối")
+    void register_WeakPassword_Rejected() {
+        RegisterRequest request = RegisterRequest.builder()
+                .email("weak@tntask.dev")
+                .password("abcdefgh")
+                .fullName("Weak User")
+                .build();
+        lenient().when(userRepository.existsByEmail("weak@tntask.dev")).thenReturn(false);
+
+        assertThrows(AppException.class, () -> authService.register(request));
+        verify(userRepository, never()).save(any(User.class));
     }
 
     @Test

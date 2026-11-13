@@ -1,11 +1,13 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { MeetingItem } from '../types/meeting.types';
+import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { meetingApi } from '../api/meetingApi';
 import { wsManager } from '@/shared/lib/websocket-client';
 
 interface MeetingRoomModalProps {
   isOpen: boolean;
   meeting: MeetingItem | null;
+  /** Kết quả POST /meetings/{id}/join: domain, tên phòng, JWT JaaS (#36) */
+  joinInfo: MeetingJoinInfo | null;
   currentUserName: string;
   currentUserEmail?: string;
   isOrganizerOrPM: boolean;
@@ -22,6 +24,7 @@ declare global {
 export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
   isOpen,
   meeting,
+  joinInfo,
   currentUserName,
   currentUserEmail,
   isOrganizerOrPM,
@@ -31,6 +34,9 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
   const jitsiApiRef = useRef<any>(null);
   const hasExitedRef = useRef(false);
+  // onClose của component cha thường là arrow inline: giữ trong ref để cha render lại không khởi tạo lại phòng Jitsi
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   const [isEnding, setIsEnding] = useState(false);
   const [meetingDuration, setMeetingDuration] = useState(0);
@@ -132,11 +138,10 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
 
   // Khởi tạo Jitsi Meet External API SDK
   useEffect(() => {
-    if (!isOpen || !meeting) return;
+    if (!isOpen || !meeting || !joinInfo) return;
 
-    // Trích xuất room name từ roomUrl (ví dụ https://meet.jit.si/room-abc -> room-abc)
-    let roomName = meeting.roomUrl.replace('https://meet.jit.si/', '').replace('http://meet.jit.si/', '');
-    if (!roomName) roomName = `tntask-room-${meeting.id}`;
+    // #36: tên phòng, domain và JWT lấy từ API join thay vì cắt chuỗi roomUrl
+    const roomName = joinInfo.roomName;
 
     const loadJitsiScript = () => {
       if (window.JitsiMeetExternalAPI) {
@@ -148,7 +153,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
       if (!existingScript) {
         const script = document.createElement('script');
         script.id = 'jitsi-external-api';
-        script.src = 'https://meet.jit.si/external_api.js';
+        script.src = joinInfo.externalApiUrl;
         script.async = true;
         script.onload = () => initJitsi(roomName);
         script.onerror = () => {
@@ -178,9 +183,10 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
       containerRef.current.innerHTML = '';
 
       try {
-        const domain = 'meet.jit.si';
+        const domain = joinInfo.domain;
         const options = {
           roomName: room,
+          jwt: joinInfo.jwt ?? undefined,
           width: '100%',
           height: '100%',
           parentNode: containerRef.current,
@@ -219,7 +225,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
 
         api.addEventListeners({
           readyToClose: () => {
-            onClose();
+            onCloseRef.current();
           },
         });
       } catch (err) {
@@ -240,9 +246,18 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
         jitsiApiRef.current = null;
       }
     };
-  }, [isOpen, meeting, currentUserName, currentUserEmail, onClose]);
+  }, [isOpen, meeting, joinInfo, currentUserName, currentUserEmail]);
 
-  if (!isOpen || !meeting) return null;
+  // #39: ghi nhận rời phòng khi modal đóng hoặc unmount (best-effort)
+  const meetingId = meeting?.id;
+  useEffect(() => {
+    if (!isOpen || !meetingId || !joinInfo) return;
+    return () => {
+      meetingApi.leaveMeeting(meetingId).catch((err) => console.warn('[Meeting] leave failed', err));
+    };
+  }, [isOpen, meetingId, joinInfo]);
+
+  if (!isOpen || !meeting || !joinInfo) return null;
 
   const handleEndMeeting = async () => {
     if (
@@ -290,7 +305,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
     onClose();
   };
 
-  const fallbackUrl = `${meeting.roomUrl}#userInfo.displayName="${encodeURIComponent(
+  const fallbackUrl = `${joinInfo.roomUrl}${joinInfo.jwt ? `?jwt=${encodeURIComponent(joinInfo.jwt)}` : ''}#userInfo.displayName="${encodeURIComponent(
     currentUserName || 'TnTask Member'
   )}"&config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
 

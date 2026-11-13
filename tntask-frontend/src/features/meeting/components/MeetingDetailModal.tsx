@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { meetingApi } from '../api/meetingApi';
 import { MeetingDetail, AiMeetingSuggestion } from '../types/meeting.types';
+
+// #28: DECISION và RISK chỉ để ghi nhận, không chuyển thành task (khớp CONVERTIBLE_TYPES ở backend)
+const CONVERTIBLE_TYPES = ['ACTION_ITEM', 'REQUIREMENT', 'BLOCKER', 'DEPENDENCY'];
 
 interface MeetingDetailModalProps {
   isOpen: boolean;
@@ -17,6 +21,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   onJoinRoom,
   onMeetingUpdated,
 }) => {
+  const { t } = useTranslation(['meeting', 'common']);
 
   const [detail, setDetail] = useState<MeetingDetail | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'transcript' | 'ai'>('overview');
@@ -639,8 +644,14 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                               </p>
                             </div>
 
+                            {!isAccepted && !isRejected && !item.canReview && (
+                              <div className="pt-2 border-t border-outline-variant/20 text-xs text-outline italic">
+                                {t('meeting:ai.awaitingManagerReview', 'Chờ Trưởng dự án duyệt')}
+                              </div>
+                            )}
+
                             {/* Actions for ACTION_ITEM */}
-                            {!isAccepted && !isRejected && (
+                            {!isAccepted && !isRejected && item.canReview && (
                               <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/20">
                                 <button
                                   type="button"
@@ -650,6 +661,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                                   Bỏ qua
                                 </button>
 
+                                {CONVERTIBLE_TYPES.includes(item.type) ? (
                                 <button
                                   type="button"
                                   onClick={() => handleConvertToTask(item)}
@@ -661,24 +673,17 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                                   </span>
                                   <span>{convertingSuggestionId === item.id ? 'Đang tạo...' : 'Tạo Task trên Kanban'}</span>
                                 </button>
+                                ) : (
+                                  <span className="text-xs text-outline italic">
+                                    {t('meeting:ai.recordOnly', 'Chỉ ghi nhận, không tạo task')}
+                                  </span>
+                                )}
                               </div>
                             )}
 
                             {isRejected && (
-                              <div className="flex items-center justify-between pt-2 border-t border-outline-variant/20">
-                                <span className="text-xs text-outline italic">Đã bỏ qua gợi ý này</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleConvertToTask(item)}
-                                  disabled={convertingSuggestionId === item.id}
-                                  className="px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-primary/10 text-primary text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors motion-press"
-                                  title="Tạo lại task từ gợi ý này"
-                                >
-                                  <span className="material-symbols-outlined text-[14px]">
-                                    {convertingSuggestionId === item.id ? 'progress_activity' : 'restart_alt'}
-                                  </span>
-                                  <span>{convertingSuggestionId === item.id ? 'Đang tạo...' : 'Tạo lại Task trên Kanban'}</span>
-                                </button>
+                              <div className="pt-2 border-t border-outline-variant/20 text-xs text-outline italic">
+                                {t('meeting:ai.dismissed', 'Đã bỏ qua gợi ý này')}
                               </div>
                             )}
 

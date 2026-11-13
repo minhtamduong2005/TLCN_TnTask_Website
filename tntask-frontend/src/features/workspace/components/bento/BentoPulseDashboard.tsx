@@ -6,6 +6,7 @@ import { TaskItem } from '@/features/task/types';
 import { AiMeetingSuggestion } from '@/features/meeting/types/meeting.types';
 import { sprintApi } from '@/features/sprint/api/sprintApi';
 import { taskApi } from '@/features/task/api/taskApi';
+import { NEXT_QUICK_STATUS } from '@/shared/utils/taskStatusTransitions';
 import { meetingApi } from '@/features/meeting/api/meetingApi';
 import { SprintPulseWidget } from './SprintPulseWidget';
 import { MyFocusTasksWidget } from './MyFocusTasksWidget';
@@ -33,7 +34,7 @@ export const BentoPulseDashboard: React.FC<BentoPulseDashboardProps> = ({
   onOpenCreateTask,
   onOpenCreateProject,
 }) => {
-  const { t } = useTranslation(['workspace', 'common', 'meeting']);
+  const { t } = useTranslation(['workspace', 'common', 'meeting', 'task']);
   const [activeSprint, setActiveSprint] = useState<SprintSummary | null>(null);
   const [projectTasks, setProjectTasks] = useState<TaskItem[]>([]);
   const [suggestions, setSuggestions] = useState<AiMeetingSuggestion[]>([]);
@@ -66,18 +67,18 @@ export const BentoPulseDashboard: React.FC<BentoPulseDashboardProps> = ({
         setActiveSprint(active);
         setProjectTasks(tasks || []);
 
-        // Load AI meeting suggestions across meetings in workspace
-        if (workspaceId) {
-          try {
-            const meetings = await meetingApi.getWorkspaceMeetings(workspaceId);
-            if (meetings.length > 0) {
-              const latestMeeting = meetings[0];
-              const aiItems = await meetingApi.getSuggestions(latestMeeting.id);
-              if (isMounted) setSuggestions(aiItems || []);
-            }
-          } catch {
-            // ignore if no meetings
+        // #53: gợi ý AI của cuộc họp gần nhất có biên bản thuộc project đang chọn
+        // (danh sách đã sắp scheduledTime giảm dần), không lấy theo cả workspace
+        setSuggestions([]);
+        try {
+          const meetings = await meetingApi.getProjectMeetings(targetProject.id);
+          const latestWithTranscript = meetings.find((m) => m.hasTranscript);
+          if (latestWithTranscript) {
+            const aiItems = await meetingApi.getSuggestions(latestWithTranscript.id);
+            if (isMounted) setSuggestions(aiItems || []);
           }
+        } catch (err) {
+          console.warn('Không tải được gợi ý AI của project:', err);
         }
       } catch (err) {
         console.error('Error loading bento dashboard metrics:', err);
@@ -92,13 +93,14 @@ export const BentoPulseDashboard: React.FC<BentoPulseDashboardProps> = ({
 
   const handleQuickToggleStatus = async (task: TaskItem) => {
     try {
-      const nextStatus = task.status === 'TODO' ? 'IN_PROGRESS' : task.status === 'IN_PROGRESS' ? 'DONE' : 'TODO';
+      const nextStatus = NEXT_QUICK_STATUS[task.status];
       await taskApi.updateTaskStatus(task.id, { status: nextStatus });
       setProjectTasks((prev) =>
         prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t))
       );
     } catch (err: any) {
       console.error('Failed to toggle status:', err);
+      alert(err?.message || t('task:errors.statusChangeFailed', 'Không thể đổi trạng thái công việc'));
     }
   };
 

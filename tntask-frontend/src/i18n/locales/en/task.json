@@ -92,6 +92,8 @@
     "noDependencies": "This task is independent with no dependencies."
   },
   "warnings": {
+    "dependenciesNotDone": "Note: dependent tasks [{{deps}}] are not done yet.",
+    "subtasksNotDone": "This task still has {{count}} unfinished subtask(s).",
     "needsReassignment": "Previous assignee left the project. Project Manager must reassign!",
     "needsReassignmentBadge": "Needs Reassignment",
     "assigneeRemoved": "Previous assignee left the project.",
@@ -137,5 +139,8 @@
     "loadingBoard": "Loading project Kanban board...",
     "syncAlert": "Task \"{{title}}\" was synced to \"{{status}}\"",
     "taskMovedSuccess": "Task status updated successfully"
+  },
+  "errors": {
+    "statusChangeFailed": "Could not change the task status"
   }
 }

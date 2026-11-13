@@ -108,6 +108,8 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         );
 
         accessor.setUser(authentication);
+        // #46: ghi chủ phiên để khóa tài khoản đóng được phiên đang mở
+        webSocketSessionRegistry.bindUser(accessor.getSessionId(), userId);
         log.info("WebSocket user connected: userId={}, email={}", userId, userDetails.getUsername());
     }
 

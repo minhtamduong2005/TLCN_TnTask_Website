@@ -14,17 +14,17 @@ All tokens are HS256 JWTs signed with the same key (`JWT_SECRET`, base64). `JWT_
 
 ## Rules
 - Login, refresh, profile updates, password changes and avatar changes all reject `LOCKED` users. Forgot-password silently does nothing for unknown or locked emails (OWASP: don't reveal whether an account exists).
-- Password complexity (SRS 7.1) is checked in the service for change/reset (`validatePasswordComplexity`: at least 8 chars, upper, lower, digit). Registration only checks `@Size(min = 6)` in `RegisterRequest`, so it is weaker than SRS 7.1.
+- Password complexity (SRS 7.1) is checked in the service for register, change and reset (`validatePasswordComplexity`: at least 8 chars, upper, lower, digit); `RegisterRequest` also has `@Size(min = 8, max = 100)`. A wrong current password on change returns 400, not 401, because the frontend treats 401 as an expired session.
 - Profile: only `fullName` and `avatarUrl` can be changed. For `avatarUrl`: null = keep, "" = remove. Avatar upload: max 5MB, goes to Cloudinary (`CloudinaryService`), and the old image is deleted first.
 - `EmailServiceImpl` is `@Async`. If `SPRING_MAIL_USERNAME` is empty, it logs the link (reset or workspace invite) instead of sending.
-- Google login (`GoogleAuthService`) validates the ID token through Google's `tokeninfo` endpoint, requires `email_verified`, and checks `aud` **only if `GOOGLE_CLIENT_ID` is set** on the backend.
+- Google login (`GoogleAuthService`) validates the ID token through Google's `tokeninfo` endpoint, requires `email_verified`, and always checks `aud` against `GOOGLE_CLIENT_ID` (same value as the frontend `VITE_GOOGLE_CLIENT_ID`). If `GOOGLE_CLIENT_ID` is empty, Google login returns 503 "Đăng nhập bằng Google chưa được cấu hình trên máy chủ" without calling Google (startup logs a warning but does not fail).
 
 ## Endpoints (`/auth/**` is `permitAll` in SecurityConfig, including `/auth/me*`)
 `POST register | login | google | refresh | forgot-password | reset-password`, `GET /me`, `PUT /me/profile`, `PUT /me/password`, `POST|DELETE /me/avatar`.
 
 ## Frontend
 - `authApi.saveAuthSession(auth, rememberMe)` writes `tntask_access_token`, `tntask_refresh_token` and `tntask_user` to localStorage (remember me) or sessionStorage, and clears the other storage. It dispatches the window event `tntask_auth_changed`, which `WorkspaceContext` listens to.
-- `authApi.refresh` exists but nothing calls it. When the access token expires, `api-client` gets a 401 and logs the user out.
+- `shared/lib/api-client.ts` refreshes the access token: on a 401 from any endpoint except the public auth ones (`/auth/login|register|google|refresh|forgot-password|reset-password`), it calls `/auth/refresh` once (one shared `refreshPromise` for concurrent 401s, bare `axios` so it cannot loop), stores the new access token in the storage that holds the refresh token, and retries the request once (`_retry`). No refresh token, or the refresh fails, → `forceLogout` (clear storage, go to `/login`). `authApi.refreshToken` is still unused. The WebSocket client reads the token from storage on each connect but never refreshes it itself.
 - Other features read the session through `authApi.getStoredUser` / `isAuthenticated` / `clearAuthSession`, and every `features/*/api` imports `BaseResponse` from `auth/types`.
 
 Phụ thuộc: workspace: WorkspaceRole (in `EmailService.sendWorkspaceInvitationEmail`).

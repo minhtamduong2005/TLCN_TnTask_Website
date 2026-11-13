@@ -6,8 +6,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
- * Cấu hình tích hợp JaaS (Jitsi as a Service) - SRS Mục 3.8.2, FR-MEET-01.
- * Khi appId được cấu hình, hệ thống sẽ sinh liên kết phòng họp dạng JaaS bảo mật.
+ * Cấu hình tích hợp JaaS (Jitsi as a Service) - SRS Mục 3.8.2, FR-MEET-01, BR-MEET-01.
+ * Khi appId được cấu hình, phòng họp chạy trên 8x8.vc và chỉ vào được bằng JWT do backend ký (#36).
  * Nếu chưa cấu hình, fallback về phòng Jitsi Meet public (meet.jit.si) phục vụ môi trường dev.
  */
 @Getter
@@ -16,20 +16,15 @@ import org.springframework.stereotype.Component;
 @ConfigurationProperties(prefix = "integration.jaas")
 public class JaaSProperties {
 
-    /**
-     * JaaS App ID (lấy từ https://jaas.8x8.vc).
-     * Khi không rỗng, room URL sẽ có dạng: https://8x8.vc/{appId}/{roomName}
-     */
+    /** JaaS App ID (dạng vpaas-magic-cookie-...). Rỗng = tắt JaaS. */
     private String appId = "";
 
-    /**
-     * JaaS API Key - dùng để ký JWT token cấp quyền tham gia phòng họp JaaS.
-     */
-    private String apiKey = "";
+    /** Key ID của cặp khóa API trên JaaS console (dạng {appId}/xxxxxx), đặt vào header kid của JWT. */
+    private String kid = "";
 
-    /**
-     * Kiểm tra xem JaaS đã được cấu hình hay chưa.
-     */
+    /** Private key RSA dạng PEM PKCS#8 dùng ký JWT RS256. Không commit, chỉ đặt qua JAAS_PRIVATE_KEY. */
+    private String privateKey = "";
+
     public boolean isConfigured() {
         return appId != null && !appId.isBlank();
     }

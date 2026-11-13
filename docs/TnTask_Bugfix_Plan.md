@@ -48,11 +48,11 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 2. Xóa mềm | `fix/soft-delete` | #3, #10, #31, #38, #43 | Thêm `ProjectSecurityService.getAccessibleProject(UUID projectId)` để tra project, chặn khi project **hoặc workspace** đã xóa. Mọi đường tra project từ id con (sprint, task, message, attachment, meeting, activity log, SUBSCRIBE WebSocket) đều đi qua hàm này. `getWorkspaceProjects` chặn workspace đã xóa. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-10 |
 | 3. Loại thành viên | `fix/membership` | #2, #17, #19, #37, #50, #52 | (a) Loại hoặc rời workspace thì đặt mọi `project_member` của workspace đó thành `REMOVED`; nhận lời mời lại thì không khôi phục các dòng này. (b) Quyền assignee/participant/organizer kiểm tra thêm còn là thành viên ACTIVE. (c) #50: lưu subscription theo `(sessionId, projectId)` và đóng phiên WebSocket của user khi họ bị loại. (d) `changeMemberRole` chỉ áp dụng cho dòng `ACTIVE`. | 2 | ✅ 2026-11-10 |
 | 4. Tạm khóa và lưu trữ | `fix/suspension` | #8, #38 (tạm khóa), #50 (phần còn lại), #57 | Chuyển `checkProjectActive` của Task/Sprint thành `ProjectSecurityService.requireWritable(Project)`, rồi gọi ở mọi thao tác ghi của Project, Chat, AI extract và Meeting. #50: xóa/tạm khóa project thì đóng phiên WebSocket đang nghe project đó (thêm hàm đóng theo project cho mọi user trong `WebSocketSessionRegistry`). #57: kẽ hở của registry. **Đã có chi tiết ở dưới.** | 3 | ✅ 2026-11-10 |
-| 5. Quy tắc Sprint và Task | `fix/task-rules` | #9, #11, #12, #13, #18, #20, #21, #22, #24 (chuyển trạng thái) | Mọi đường đặt `sprintId` đi qua `TaskService.validateTargetSprint(UUID projectId, UUID sprintId)`; quick-create gọi `createTask`. **#18 dùng `JsonNullable`** (đã chốt): thêm dependency `org.openapitools:jackson-databind-nullable`, đăng ký bean `JsonNullableModule`, đổi các trường xóa được của `UpdateTaskRequest` (`sprintId`, `deadline`, `label`, `description`) sang `JsonNullable<T>`: `undefined` = giữ nguyên, `present(null)` = xóa. Frontend `TaskDetailModal` phải gửi `null` tường minh. Máy trạng thái task theo SRS 3.5.4. #13 cần migration partial unique index (`V8__...`, vì `V7` thuộc Phiên 3). Phát hiện vòng phụ thuộc bằng DFS. | 1 | ⏳ |
-| 6. Quy tắc AI và Chat | `fix/ai-chat-rules` | #27, #28, #29, #30, #33 | BR-AI-02 (gợi ý chat cũng cần PM, sửa trong `requireReviewPermission` của Phiên 1), BR-AI-05 (chặn `REJECTED`, không xóa cứng khi trích xuất lại, chống chuyển đổi đồng thời), guardrail meeting lưu đúng `workRelatedSignals`, chuẩn hóa output Gemini, mention phải là thành viên ACTIVE, giới hạn thread 1 cấp. | 1 | ⏳ |
-| 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55, #56 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log (kể cả #56: query lọc trả 500 khi không có tham số), loại id trùng khi mời họp. | 1 | ⏳ |
-| 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ⏳ |
-| 9. Bổ sung SRS, hiệu năng, i18n | `fix/srs-gaps` | #15, #24 (N+1), #34, #40, #41, #44, #45, #47, #48, #58, #60, #61, #62 | Không chặn demo; có thể tách tiếp hoặc ghi vào "Hạn chế" của KLTN. Gồm N+1, log và thông báo còn thiếu, i18n cho meeting/notification/activitylog, trích xuất AI chạy async, audit log cho admin, sửa số liệu admin. | 2, 3 | ⏳ |
+| 5. Quy tắc Sprint và Task | `fix/task-rules` | #9, #11, #12, #13, #18, #20, #21, #22, #24 (chuyển trạng thái) | Mọi đường đặt `sprintId` đi qua `TaskService.validateTargetSprint(UUID projectId, UUID sprintId)`; quick-create gọi `createTask`. **#18 dùng `JsonNullable`** (đã chốt): thêm dependency `org.openapitools:jackson-databind-nullable`, đăng ký bean `JsonNullableModule`, đổi các trường xóa được của `UpdateTaskRequest` (`sprintId`, `deadline`, `label`, `description`) sang `JsonNullable<T>`: `undefined` = giữ nguyên, `present(null)` = xóa. Frontend `TaskDetailModal` phải gửi `null` tường minh. Máy trạng thái task theo SRS 3.5.4. #13 cần migration partial unique index (`V8__...`, vì `V7` thuộc Phiên 3). Phát hiện vòng phụ thuộc bằng DFS. | 1 | ✅ 2026-11-11 |
+| 6. Quy tắc AI và Chat | `fix/ai-chat-rules` | #27, #28, #29, #30, #33 | BR-AI-02 (gợi ý chat cũng cần PM, sửa trong `requireReviewPermission` của Phiên 1), BR-AI-05 (chặn `REJECTED`, không xóa cứng khi trích xuất lại, chống chuyển đổi đồng thời), guardrail meeting lưu đúng `workRelatedSignals`, chuẩn hóa output Gemini, mention phải là thành viên ACTIVE, giới hạn thread 1 cấp. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-11 |
+| 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55, #56 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log (kể cả #56: query lọc trả 500 khi không có tham số), loại id trùng khi mời họp. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-11 |
+| 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ✅ 2026-11-11 |
+| 9. Bổ sung SRS, hiệu năng, i18n | `fix/srs-gaps` | #15, #24 (N+1), #34, #39 (phần còn lại), #40, #41, #44, #45, #46 (phần còn lại), #47, #48, #58, #60, #61, #62, #74, #75, #76 | Không chặn demo; có thể tách tiếp hoặc ghi vào "Hạn chế" của KLTN. Gồm N+1, log và thông báo còn thiếu, i18n cho meeting/notification/activitylog, trích xuất AI chạy async, audit log cho admin, sửa số liệu admin. | 2, 3 | ⏳ |
 
 Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng helper của phiên trước. Phiên 5, 6, 7 chỉ cần Phiên 1 xong.
 
@@ -672,3 +672,657 @@ Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng help
   - `workspace`: `deleteWorkspace` đóng phiên WebSocket; `Phụ thuộc:` thêm `WebSocketSessionRegistry.closeWorkspaceSessions`.
   - `admin`: tạm khóa = chỉ đọc, không đóng phiên WebSocket.
 - [ ] **Step 5:** Đánh dấu ✅ Phiên 4 kèm ngày. Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên tạm khóa"`. Gộp các commit của `fix/suspension` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 5: Quy tắc Sprint và Task
+
+> Nhánh `fix/task-rules` tách từ `bonus/cleanupprj` (đã có Phiên 1–4). Migration `V8__sprint_one_active_per_project.sql`. Phần N+1 của #24 thuộc Phiên 9. Phần đầu của #21 (subtask của task đã xóa) đã sửa ở Phiên 2 (`getValidSubtask`), phiên này chỉ làm phần WebSocket.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Máy trạng thái task (#24).** Ảnh sơ đồ SRS 3.5.4 không đọc được, chỉ có ghi chú "Blocked phát sinh từ To Do/In Progress, quay lại In Progress". Đề xuất (giữ nguyên trạng thái = không đổi, vẫn cho phép):
+
+  | Từ | Được chuyển sang |
+  |---|---|
+  | `TODO` | `IN_PROGRESS`, `BLOCKED` |
+  | `IN_PROGRESS` | `TODO`, `REVIEW`, `BLOCKED` |
+  | `REVIEW` | `IN_PROGRESS`, `DONE` |
+  | `DONE` | `IN_PROGRESS` (mở lại) |
+  | `BLOCKED` | `IN_PROGRESS` |
+
+  Không có `IN_PROGRESS → DONE` (phải qua Review) và `TODO → DONE`. Kanban kéo sai cột thì backend trả 400 và thẻ quay về chỗ cũ (rollback đã có).
+- **Đổi sprint của task chỉ qua `TaskService`.** `assign/remove task ↔ sprint` của `SprintService` gọi `TaskService.moveTaskToSprint`; quick-create gọi `TaskService.createTask`. Hai query `TaskRepository.assignTaskToSprint / removeTaskFromSprint` bị xóa. Không được chuyển task **ra khỏi** Sprint `COMPLETED` (giữ số liệu tiến độ đã chốt).
+- **Quick-create theo đúng `createTask`:** bỏ trường `status` (luôn `TODO`); assignee không còn là thành viên thì trả 400 thay vì bỏ qua âm thầm.
+- **Xóa Sprint chỉ khi `PLANNED`** (SRS 3.4.3), thay cho "không xóa khi `ACTIVE`".
+- Log của các thao tác mới (đổi sprint, thêm/bỏ phụ thuộc) dùng `ActivityAction.TASK_UPDATED` với `detail` mô tả, không thêm action mới (khỏi sửa i18n activitylog).
+
+## Review Focus
+
+- **Gửi lại đúng giá trị cũ:** non-PM lưu form chi tiết có `sprintId` trùng sprint hiện tại (hoặc PM lưu không đổi sprint của task `DONE` trong Sprint `COMPLETED`) không được bị 403/400. `applySprintChange` trả `false` sớm khi đích = hiện tại. Test: `updateTask_SameSprintOfCompletedSprint_Allowed` (Task 3).
+- **Transaction sau vi phạm unique index (#13):** `saveAndFlush` ném `DataIntegrityViolationException` thì transaction đã bị đánh rollback-only; phải ném lại `AppException` (không nuốt lỗi rồi chạy tiếp), nếu không sẽ ra `UnexpectedRollbackException` 500. Test: `startSprint_ConcurrentActive_BadRequest` (Task 4).
+- **Migration V8 trên DB đã có dữ liệu:** nếu có project có 2 Sprint `ACTIVE`, `CREATE UNIQUE INDEX` thất bại và app không khởi động. Seed V3 chỉ có 1. Kiểm tay: chạy `mvn spring-boot:run` trên DB dev sau khi thêm V8.
+- **Assignee lịch sử của task `DONE` (#22):** id đã là assignee của task thì giữ nguyên mà **không** kiểm tra còn là thành viên. Test: `updateTaskAssignees_HistoricalAssigneeOnDoneTask_Kept` (Task 6).
+- **DFS với dữ liệu cũ đã có vòng:** duyệt phải có tập `visited`, không lặp vô hạn. Test: `addDependency_ExistingCycleElsewhere_Terminates` (Task 5).
+
+---
+
+### Task 1: `TaskService.moveTaskToSprint`, gán/gỡ task khỏi Sprint qua TaskService (#12)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/service/TaskService.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/sprint/service/SprintService.java` (`assignTaskToSprint`, `removeTaskFromSprint`, thêm field `TaskService taskService`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/repository/TaskRepository.java` (xóa `assignTaskToSprint`, `removeTaskFromSprint`)
+- Test: `.../task/service/TaskServiceTest.java`, `.../sprint/service/SprintServiceTest.java`
+
+**Interfaces (Produces trên `TaskService`):**
+- `private Sprint validateTargetSprint(UUID projectId, UUID sprintId)`: `sprintId == null` → `null`; `findByIdAndProjectId` rỗng → `AppException("Sprint không tồn tại trong dự án này", BAD_REQUEST)`; `COMPLETED` → `AppException("Không thể thêm công việc vào Sprint đã hoàn thành", BAD_REQUEST)`. `createTask` thay đoạn kiểm tra inline bằng hàm này.
+- `private boolean applySprintChange(Task task, UUID targetSprintId)`: đích bằng `task.getSprintId()` → `false`. Sprint hiện tại (nếu có, `sprintRepository.findById`) là `COMPLETED` → `AppException("Không thể chuyển công việc ra khỏi Sprint đã hoàn thành", BAD_REQUEST)`. Rồi `validateTargetSprint(task.getProjectId(), targetSprintId)`, gán `sprintId`, trả `true`.
+- `private void broadcastTaskUpdated(Task task, UUID actorId)`: gửi `TaskWebSocketEvent` `TASK_UPDATED` (đủ `projectId/taskId/sprintId/status/task=toTaskResponse(task)/updatedByUserId/timestamp`). `updateTask` dùng lại hàm này.
+- `public TaskDetailResponse moveTaskToSprint(UUID taskId, UUID targetSprintId, UUID currentUserId)`: `getValidTask` (404 nếu đã xóa) → `getValidProject` → `requireWritable` → `requireProjectManager` → `applySprintChange`; nếu đổi: `save`, log `TASK_UPDATED` với detail `"Chuyển công việc vào Sprint: " + tên` hoặc `"Đưa công việc về Backlog"`, `broadcastTaskUpdated`. Trả `buildTaskDetailResponse`.
+- `SprintService.assignTaskToSprint`: `getValidSprint` → `taskService.moveTaskToSprint(taskId, sprintId, currentUserId)` (kiểm tra cùng project nằm trong `validateTargetSprint`). `removeTaskFromSprint`: `getValidSprint` → `taskRepository.findByIdAndDeletedAtIsNull` (404 `"Công việc không tồn tại"`) → `sprintId` khác → giữ lỗi 400 `"Công việc không thuộc Sprint này"` → `moveTaskToSprint(taskId, null, currentUserId)`.
+
+- [ ] **Step 1: Viết test thất bại**
+  - `TaskServiceTest` (thêm `@Mock SprintRepository, ActivityLogService, SimpMessagingTemplate, TaskDependencyRepository, ProjectMemberRepository` khi cần): `moveTaskToSprint_CompletedTargetSprint_BadRequest`, `moveTaskToSprint_SprintOfOtherProject_BadRequest` (`findByIdAndProjectId` rỗng), `moveTaskToSprint_FromCompletedSprint_BadRequest`, `moveTaskToSprint_DeletedTask_NotFound`, `moveTaskToSprint_Success_LogsAndBroadcasts` (`verify(activityLogService).log(eq(userId), eq(projectId), eq(ActivityAction.TASK_UPDATED), eq("TASK"), eq(taskId), any(), any())`, `verify(messagingTemplate).convertAndSend(eq("/topic/projects/" + projectId + "/tasks"), any(TaskWebSocketEvent.class))`), `moveTaskToSprint_NonPm_Forbidden` (`requireProjectManager` ném → `never().save`).
+  - `SprintServiceTest` (thêm `@Mock TaskService`): `assignTaskToSprint_DelegatesToTaskService`, `removeTaskFromSprint_TaskNotInSprint_BadRequest` (`verify(taskService, never()).moveTaskToSprint(any(), any(), any())`), `removeTaskFromSprint_DelegatesWithNullTarget`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=TaskServiceTest+SprintServiceTest`. Kỳ vọng: lỗi biên dịch (`moveTaskToSprint` chưa có).
+- [ ] **Step 3: Cài đặt** theo Interfaces.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(sprint): gán/gỡ task khỏi Sprint qua TaskService, chặn Sprint đã hoàn thành, ghi log và đẩy WebSocket (#12)"`
+
+### Task 2: Quick-create gọi `TaskService.createTask` (#9)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/sprint/service/SprintService.java` (`quickCreateTask`; xóa `resolveActiveProjectUser` và các field không còn dùng)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/sprint/dto/QuickCreateTaskRequest.java` (bỏ `status`)
+- Modify: `tntask-frontend/src/features/sprint/types` (bỏ `status` khỏi `QuickCreateTaskPayload` nếu có)
+- Test: `.../sprint/service/SprintServiceTest.java`
+
+**Interfaces:**
+- Consumes: `TaskService.createTask(UUID projectId, UUID currentUserId, CreateTaskRequest)` (có sẵn).
+- `quickCreateTask(projectId, sprintId, currentUserId, request)`: dựng `CreateTaskRequest` (title, description, `sprintId` từ query, priority, deadline, label, assigneeIds) → `createTask` → `taskRepository.findById(detail.getId())` → `toTaskResponse` (vẫn trả `SprintTaskResponse`, frontend không đổi).
+
+- [ ] **Step 1: Viết test thất bại** `SprintServiceTest`: `quickCreateTask_DelegatesToCreateTask` (`verify(taskService).createTask(eq(projectId), eq(userId), argThat(r -> sprintId.equals(r.getSprintId()) && "HIGH".equals(r.getPriority()) && "T".equals(r.getTitle())))`, kết quả có `id` của task), `quickCreateTask_CreateTaskRejects_Propagates` (`createTask` ném 400 → `never().save` trên `taskRepository`).
+- [ ] **Step 2: Chạy** `mvn test -Dtest=SprintServiceTest`. Kỳ vọng: FAIL (`createTask` không được gọi).
+- [ ] **Step 3: Cài đặt.**
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công.
+- [ ] **Step 5: Commit** `git commit -m "fix(sprint): tạo nhanh task đi qua TaskService.createTask (#9)"`
+
+### Task 3: `UpdateTaskRequest` dùng `JsonNullable` (#18)
+
+**Files:**
+- Modify: `tntask-backend/pom.xml` (thêm `org.openapitools:jackson-databind-nullable:0.2.6`)
+- Create: `tntask-backend/src/main/java/com/tntask/config/JacksonConfig.java` (`@Bean JsonNullableModule jsonNullableModule()`; Spring Boot tự đăng ký `Module` bean vào `ObjectMapper`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/dto/UpdateTaskRequest.java`, `.../task/service/TaskService.java` (`updateTask`)
+- Modify: `tntask-frontend/src/features/task/components/TaskDetailModal.tsx` (`handleSaveGeneral`), kiểu payload trong `features/task/types`
+- Create: `tntask-backend/src/test/java/com/tntask/modules/task/dto/UpdateTaskRequestJsonTest.java`
+- Test: `.../task/service/TaskServiceTest.java`
+
+**Interfaces:**
+- `UpdateTaskRequest`: `title`, `priority` giữ `String`. `description: JsonNullable<String>`, `deadline: JsonNullable<LocalDate>`, `label: JsonNullable<@Size(max = 100, message = "Nhãn tối đa 100 ký tự") String>`, `sprintId: JsonNullable<UUID>`, mỗi trường `@Builder.Default = JsonNullable.undefined()`.
+- `updateTask`: trường `isPresent()` mới xử lý. `description`/`label`: `null` hoặc rỗng sau `trim` → `null`, ngược lại giá trị đã trim. `deadline`: gán thẳng (null = xóa). `sprintId`: nếu khác `task.getSprintId()` mà không phải PM → giữ 403 hiện có; rồi `applySprintChange(task, value)` (null = Backlog).
+- Frontend: `description: editDescription.trim() || null`, `deadline: editDeadline || null`, `label: editLabel.trim() || null`; `sprintId` chỉ gửi khi `isPM` (như cũ).
+
+- [ ] **Step 1: Viết test thất bại**
+  - `UpdateTaskRequestJsonTest` (`new ObjectMapper().registerModule(new JsonNullableModule()).registerModule(new JavaTimeModule())`): `missingFields_AreUndefined` (`{}` → `sprintId.isPresent() == false`), `explicitNull_IsPresentNull` (`{"sprintId":null,"deadline":null}` → present, `get() == null`), `labelTooLong_ViolatesSize` (`Validation.buildDefaultValidatorFactory().getValidator()`, label 101 ký tự → 1 vi phạm).
+  - `TaskServiceTest`: `updateTask_ExplicitNullSprint_MovesToBacklog`, `updateTask_ExplicitNullDeadlineAndLabel_Clears`, `updateTask_UndefinedFields_Unchanged`, `updateTask_MoveToCompletedSprint_BadRequest`, `updateTask_NonPmChangesSprint_Forbidden`, `updateTask_SameSprintOfCompletedSprint_Allowed` (Review Focus).
+- [ ] **Step 2: Chạy** `mvn test -Dtest=UpdateTaskRequestJsonTest+TaskServiceTest`. Kỳ vọng: lỗi biên dịch.
+- [ ] **Step 3: Cài đặt** backend theo Interfaces, rồi sửa `TaskDetailModal`.
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công. Kiểm tay: xóa deadline/nhãn và chuyển task về Backlog từ màn chi tiết, F5 thấy đã lưu.
+- [ ] **Step 5: Commit** `git commit -m "fix(task): PUT /tasks/{id} phân biệt bỏ trống và xóa bằng JsonNullable (#18)"`
+
+### Task 4: Xóa Sprint chỉ khi `PLANNED`, ràng buộc DB một Sprint `ACTIVE` (#11, #13)
+
+**Files:**
+- Create: `tntask-backend/src/main/resources/db/migration/V8__sprint_one_active_per_project.sql`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/sprint/service/SprintService.java` (`deleteSprint`, `startSprint`)
+- Modify: `tntask-frontend/src/features/sprint/components/SprintCard.tsx` (và `SprintManagementView.tsx` nếu nút xóa ở đó): chỉ hiện nút xóa khi `status === 'PLANNED'`
+- Test: `.../sprint/service/SprintServiceTest.java`
+
+**Interfaces:**
+- V8: `CREATE UNIQUE INDEX uq_sprint_one_active_per_project ON sprint (project_id) WHERE status = 'ACTIVE';`
+- `deleteSprint`: `status != PLANNED` → `AppException("Chỉ có thể xóa Sprint chưa bắt đầu (PLANNED)", BAD_REQUEST)`, kiểm tra trước `moveAllTasksToBacklog`.
+- `startSprint`: giữ kiểm tra `existsByProjectIdAndStatus`; lưu bằng `saveAndFlush`, bắt `DataIntegrityViolationException` → ném lại `AppException` cùng câu "Dự án đã có một Sprint đang diễn ra. ..." (400).
+
+- [ ] **Step 1: Viết test thất bại** `deleteSprint_Completed_BadRequest` (`never().moveAllTasksToBacklog`, `never().delete`), `deleteSprint_Planned_MovesTasksAndDeletes`, `startSprint_ConcurrentActive_BadRequest` (`saveAndFlush` ném `DataIntegrityViolationException` → `AppException` 400).
+- [ ] **Step 2: Chạy** `mvn test -Dtest=SprintServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt** migration, service, nút xóa ở frontend.
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: thành công. Kiểm tay: `mvn spring-boot:run` áp V8 không lỗi.
+- [ ] **Step 5: Commit** `git commit -m "fix(sprint): chỉ xóa Sprint PLANNED, unique index cho Sprint ACTIVE (#11, #13)"`
+
+### Task 5: Phát hiện vòng phụ thuộc bằng DFS, log/WebSocket cho dependency và subtask (#20, #21)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/repository/TaskDependencyRepository.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/service/TaskService.java` (`addDependency`, `removeDependency`, `createSubtask`, `updateSubtask`, `deleteSubtask`)
+- Test: `.../task/service/TaskServiceTest.java`
+
+**Interfaces:**
+- `TaskDependencyRepository.findDependsOnTaskIdsByTaskId(UUID taskId): List<UUID>` — `SELECT d.id.dependsOnTaskId FROM TaskDependency d WHERE d.id.taskId = :taskId`.
+- `private boolean wouldCreateCycle(UUID taskId, UUID dependsOnTaskId)`: DFS lặp (stack + `visited`) từ `dependsOnTaskId` theo cạnh "phụ thuộc vào"; gặp `taskId` → `true`. Thay kiểm tra cặp ngược trực tiếp. Lỗi: `AppException("Không thể thiết lập phụ thuộc vì sẽ tạo vòng lặp giữa các công việc", BAD_REQUEST)`.
+- `addDependency`: đã tồn tại → `AppException("Quan hệ phụ thuộc này đã tồn tại", BAD_REQUEST)`. Sau khi lưu: log `TASK_UPDATED` detail `"Thêm phụ thuộc vào: " + dependsOnTask.getTitle()`, `broadcastTaskUpdated(task, currentUserId)`.
+- `removeDependency`: không tồn tại → `AppException("Không tìm thấy quan hệ phụ thuộc", NOT_FOUND)`; xóa xong log `"Bỏ phụ thuộc vào: " + tiêu đề`, `broadcastTaskUpdated`.
+- Subtask create/update/delete: sau log gọi `broadcastTaskUpdated(task, currentUserId)` (thẻ Kanban cập nhật "x/y subtask").
+
+- [ ] **Step 1: Viết test thất bại** `addDependency_LongCycle_BadRequest` (A phụ thuộc C mới; C→B, B→A có sẵn), `addDependency_ExistingCycleElsewhere_Terminates` (B→C, C→B có sẵn, thêm A→B: không vòng tới A, lưu thành công), `addDependency_Duplicate_BadRequest`, `addDependency_Success_LogsAndBroadcasts`, `removeDependency_NotFound`, `createSubtask_BroadcastsTaskUpdated`, `deleteSubtask_BroadcastsTaskUpdated`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=TaskServiceTest`. Kỳ vọng: FAIL / lỗi biên dịch.
+- [ ] **Step 3: Cài đặt.**
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(task): chặn vòng phụ thuộc nhiều bước, log và đẩy WebSocket cho dependency/subtask (#20, #21)"`
+
+### Task 6: Cập nhật assignee theo chênh lệch (#22)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/service/TaskService.java` (`updateTaskAssignees`)
+- Test: `.../task/service/TaskServiceTest.java`
+
+**Interfaces:**
+- Thuật toán: `current` = `findByTaskIdWithUser(taskId)` theo `userId`. Với mỗi id trong request: có trong `current` → giữ (không kiểm tra thành viên); không có → `resolveActiveProjectUser` (bỏ qua âm thầm nếu không còn là thành viên, như cũ); id resolve ra user đã có trong `current` → giữ. Thêm mới: `save` + thông báo `TASK_ASSIGNED` (trừ actor). Các `current` không được giữ → `deleteByTaskIdAndUserId`. Không còn `deleteByTaskId`. Vẫn xóa `needsReassignment`, log và broadcast như cũ.
+
+- [ ] **Step 1: Viết test thất bại** `updateTaskAssignees_ExistingAssignee_NotRenotified` (`verify(notificationService, never()).createNotification(eq(existingId), any(), any(), any(), any(), any())`), `updateTaskAssignees_HistoricalAssigneeOnDoneTask_Kept` (`never().deleteByTaskIdAndUserId(taskId, historicalId)`), `updateTaskAssignees_OmittedAssignee_Removed`, `updateTaskAssignees_NewAssignee_SavedAndNotified`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=TaskServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt.**
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(task): cập nhật assignee theo chênh lệch, không báo lại và giữ assignee lịch sử (#22)"`
+
+### Task 7: Máy trạng thái task (#24, phần chuyển trạng thái)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/task/service/TaskService.java` (`updateTaskStatus`)
+- Create: `tntask-frontend/src/shared/utils/taskStatusTransitions.ts`
+- Modify: `tntask-frontend/src/features/task/components/TaskDetailModal.tsx` (vô hiệu nút trạng thái không hợp lệ)
+- Test: `.../task/service/TaskServiceTest.java`
+
+**Interfaces:**
+- `private static final Map<String, Set<String>> ALLOWED_STATUS_TRANSITIONS` theo bảng ở "Quyết định của phiên". `updateTaskStatus`: sau `validateStatus`, nếu `target != current` và không nằm trong tập cho phép → `AppException("Không thể chuyển công việc từ trạng thái " + current + " sang " + target, BAD_REQUEST)`, trước `save`.
+- Frontend: `export const ALLOWED_STATUS_TRANSITIONS: Record<TaskStatus, TaskStatus[]>` (cùng bảng) và `canTransition(from: TaskStatus, to: TaskStatus): boolean` (`from === to` → `true`). `TaskDetailModal` đặt `disabled` cho nút có `!canTransition(task.status, st.value)`.
+
+- [ ] **Step 1: Viết test thất bại** `updateTaskStatus_TodoToDone_BadRequest` (`never().save`), `updateTaskStatus_BlockedToTodo_BadRequest`, `updateTaskStatus_TodoToBlocked_Allowed`, `updateTaskStatus_ReviewToDone_Allowed`, `updateTaskStatus_DoneToInProgress_Allowed`, `updateTaskStatus_SameStatus_Allowed`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=TaskServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt** backend, rồi util và nút ở frontend.
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: thành công. Kiểm tay: kéo thẻ `TODO` sang `DONE` trên Kanban → báo lỗi, thẻ về cột cũ.
+- [ ] **Step 5: Commit** `git commit -m "fix(task): áp dụng máy trạng thái task theo SRS 3.5.4 (#24)"`
+
+### Task 8: Đóng phiên 5
+
+- [ ] **Step 1:** Chạy `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/task-rules` so với `bonus/cleanupprj`; sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #9, #11, #12, #13, #18, #20, #21, #22 xuống "Đã sửa" (ngày, nhánh `fix/task-rules`); #24 sửa mô tả tại chỗ, chỉ còn phần N+1 (Phiên 9). "Nhóm lỗi cùng gốc": bỏ nhóm "Ràng buộc sprint chỉ có trong `createTask`"; nhóm "Hợp đồng `null`" chỉ còn #42, #51 (ghi chú #51 có thể dùng lại `JsonNullable`).
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`:
+  - `task`: Update (`JsonNullable`, `applySprintChange`), `moveTaskToSprint`, máy trạng thái, assignee theo chênh lệch, dependency DFS + log + WS, subtask đẩy `TASK_UPDATED`, mục Realtime "Sent from"; `Được dùng bởi:` thêm sprint: `TaskService.createTask / moveTaskToSprint`.
+  - `sprint`: Lifecycle (xóa chỉ `PLANNED`, unique index V8), Quick-create gọi `createTask`, Side effects (gán/gỡ có log + WS qua TaskService); `Phụ thuộc:` thêm `TaskService.createTask / moveTaskToSprint`, bỏ `ProjectMemberRepository`, `UserRepository`, `TaskAssigneeRepository.save` nếu không còn dùng.
+  - Root `CLAUDE.md`: migration hiện tới V8.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 5 kèm ngày. Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên quy tắc Sprint và Task"`. Gộp các commit của `fix/task-rules` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 6: Quy tắc AI và Chat
+
+> Nhánh `fix/ai-chat-rules` tách từ `bonus/cleanupprj` (đã có Phiên 1–5). Không có migration. Phần "chạy đồng bộ", chia chunk và N+1 của #34, phần nộp lại biên bản của #40 thuộc Phiên 9. `AiExtractionServiceImpl` có rất nhiều dòng trống; chỉ sửa đúng các hàm nêu dưới, không định dạng lại file.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **BR-AI-02 áp dụng cho cả Chat (#27).** SRS: "Quyền xác nhận đề xuất AI là độc quyền của Project Manager". `requireReviewPermission` luôn gọi `requireProjectManager` (Workspace Owner vẫn được, như mọi chỗ khác). **Trích xuất** (bấm nút AI) vẫn cho mọi thành viên. Khi chỉ PM chuyển đổi được, nhánh lỗi 403 "chỉ Trưởng dự án mới phân công" của #27 không còn xảy ra.
+- **Frontend biết ai được duyệt qua trường `canReview` trong `AiSuggestionResponse`** (backend tính một lần mỗi request), thay vì truyền `isPM` qua 6 component cha. `canReview = false` thì ẩn nút "Tạo Task"/"Bỏ qua" và hiện "Chờ Trưởng dự án duyệt".
+- **Loại gợi ý được chuyển thành task (#28):** `ACTION_ITEM`, `REQUIREMENT`, `BLOCKER`, `DEPENDENCY`. `DECISION` và `RISK` là thông tin ghi nhận, chỉ xem hoặc từ chối được; chuyển đổi trả 400. Frontend không hiện nút "Tạo Task" cho hai loại này.
+- **Trích xuất lại Meeting (#28):** không xóa gợi ý đã xử lý (khác `PENDING`), chỉ xóa gợi ý `PENDING` rồi chạy lại. Gợi ý mới trùng `(type, title)` (không phân biệt hoa thường) với một gợi ý đã xử lý thì bỏ, để gợi ý đã từ chối không quay lại hàng chờ (BR-AI-05). Bỏ nhánh "có `ACCEPTED` thì trả danh sách cũ". Trả về toàn bộ gợi ý của biên bản (cũ đã xử lý + mới), mới nhất trước.
+- **Chống chuyển đổi đồng thời (#28):** thay check-then-act bằng `UPDATE ... SET status='ACCEPTED' WHERE id=:id AND status='PENDING'` chạy **trước** `createTask`; 0 dòng → 409. `createTask` lỗi thì transaction rollback cả câu UPDATE. Không cần cột `@Version`.
+- **Mention (#30):** id không phải thành viên ACTIVE của project (Workspace Owner được tính) thì **bỏ qua âm thầm** (giống id không tồn tại hiện nay), không báo lỗi; popover chỉ liệt kê thành viên nên người dùng bình thường không gặp.
+- **Thread 1 cấp và tìm kiếm (#33):** trả lời vào một reply → 400. Reply luôn lấy `task` của tin gốc; request gửi `taskId` khác → 400. Tìm kiếm thêm tham số tùy chọn `taskId`: không có → chỉ tin kênh (`task IS NULL`, gồm reply của tin kênh); có → tin của task đó. Escape `%`, `_`, `!` với `ESCAPE '!'`.
+
+## Review Focus
+
+- **UPDATE có điều kiện và entity đã nạp:** sau `markAcceptedIfPending`, entity `suggestion` trong persistence context vẫn có `status = PENDING`; phải `setStatus("ACCEPTED")` trước `save`, nếu không lần flush sau ghi đè lại `PENDING`. Query dùng `@Modifying(flushAutomatically = true)`, **không** `clearAutomatically` (sẽ detach `suggestion`). Test: `convertSuggestionToTask_Success_SavesAcceptedAndRelatedTask` (Task 2).
+- **Dữ liệu cũ ở `EDITED`:** `EDITED` chưa bao giờ được đặt nhưng DB cho phép; chuyển đổi và từ chối chỉ nhận `PENDING`, trích xuất lại coi `EDITED` là đã xử lý (không xóa). Test: `convertSuggestionToTask_Edited_BadRequest` (Task 2), `extractSignalsFromMeeting_Rerun_KeepsProcessedDeletesPending` (Task 3).
+- **Gemini trả JSON thiếu trường hoặc quá dài:** `description` null, `sourceReference` 600 ký tự, `suggestedPriority` = `"critical"`, `suggestedAssignee` 300 ký tự đều phải lưu được (không 500) với giá trị đã chuẩn hóa. Test: `extractSignalsFromMeeting_GeminiMissingAndOversizedFields_Normalized`, `extractActionItemsFromMessage_GeminiNullDescription_Normalized` (Task 3).
+- **Người gửi tin đã bị loại khỏi project:** convert gợi ý chat có `suggestedAssignee` khớp người gửi cũ thì rơi về người chuyển đổi, không đưa id người ngoài cho `createTask`. Test: `resolveAssignee_SenderNoLongerMember_FallsBackToConverter` (Task 4).
+- **Từ khóa tìm kiếm chứa ký tự đặc biệt chạy trên DB thật:** unit test mock repository nên không bắt được lỗi JPQL (`ESCAPE`, `:taskId IS NULL` với UUID trên Postgres). Kiểm tay ở Task 5 Step 4.
+
+---
+
+### Task 1: BR-AI-02 cho mọi nguồn, trường `canReview` (#27)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java` (`requireReviewPermission`, `mapToResponse`, bốn hàm trả danh sách gợi ý, `rejectSuggestion`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/suggestion/dto/AiSuggestionResponse.java`
+- Modify: `tntask-frontend/src/features/chat/types/chat.types.ts`, `features/meeting/types/meeting.types.ts` (thêm `canReview?: boolean`)
+- Modify: `tntask-frontend/src/features/chat/components/MessageItem.tsx`, `features/meeting/components/MeetingDetailModal.tsx`, component AI Signals trong `features/workspace/components/bento/` (nơi render nút chuyển đổi)
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/chat.json`, `{vi,en}/meeting.json` (key `ai.awaitingManagerReview`; widget workspace dùng key `workspace:bento.aiSignals.awaitingManagerReview`)
+- Test: `tntask-backend/src/test/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces:**
+- `AiSuggestionResponse.canReview: boolean`.
+- `private boolean canReview(Project project, UUID userId)`: `projectSecurityService.getCurrentUserRole(project, userId) == ProjectRole.PROJECT_MANAGER` (owner đã được hàm này coi là PM).
+- `private AiSuggestionResponse mapToResponse(AiSuggestion s, boolean canReview)` thay bản một tham số. `extractActionItemsFromMessage`, `getSuggestionsForMessage`, `extractSignalsFromMeeting`, `getSuggestionsForMeeting` tính `canReview` một lần rồi truyền vào; `rejectSuggestion` trả `canReview = true`.
+- `requireReviewPermission(AiSuggestion s, Project project, UUID userId)`: luôn `projectSecurityService.requireProjectManager(project, userId)`; cập nhật Javadoc.
+- Frontend: `s.canReview` false → không render nút chuyển/từ chối, hiện `t('chat:ai.awaitingManagerReview', 'Chờ Trưởng dự án duyệt')` (meeting: `meeting:ai.awaitingManagerReview`, cùng fallback). Tiếng Anh: "Awaiting project manager review".
+
+- [ ] **Step 1: Viết test thất bại**
+  - `convertSuggestionToTask_ChatSuggestion_MemberForbidden`: gợi ý chat `PENDING`, `doThrow(new AppException("...", HttpStatus.FORBIDDEN)).when(projectSecurityService).requireProjectManager(project, memberId)` → `assertThrows(AppException.class, ...)`, `verify(taskService, never()).createTask(any(), any(), any())`.
+  - `rejectSuggestion_ChatSuggestion_MemberForbidden`: tương tự, `verify(aiSuggestionRepository, never()).save(any())`.
+  - `getSuggestionsForMessage_Member_CanReviewFalse`: `getCurrentUserRole` trả `PROJECT_MEMBER` → mọi phần tử `isCanReview() == false`. `getSuggestionsForMeeting_Manager_CanReviewTrue`: trả `PROJECT_MANAGER` → `true`.
+  - Rà các test convert/reject chat cũ (`testConvertSuggestionToTask_Success`, `testRejectSuggestion_Success`, `testRejectSuggestion_NonMember_Forbidden`, `testConvertSuggestionToTask_DisambiguateAssignee_*`): stub/verify `requireProjectManager` thay `requireProjectMember`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=AiExtractionServiceTest`. Kỳ vọng: lỗi biên dịch (`isCanReview` chưa có).
+- [ ] **Step 3: Cài đặt** backend theo Interfaces, rồi frontend (types, ẩn nút, i18n vi/en).
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công.
+- [ ] **Step 5: Commit** `git commit -m "fix(ai): chỉ Trưởng dự án duyệt gợi ý AI ở mọi nguồn, trả canReview cho frontend (#27)"`
+
+### Task 2: Chuyển đổi chỉ từ `PENDING`, chống đồng thời, giới hạn loại (#28)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/suggestion/repository/AiSuggestionRepository.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java` (`convertSuggestionToTask`)
+- Modify: `tntask-frontend/src/features/meeting/components/MeetingDetailModal.tsx` (bỏ nút "Tạo lại Task trên Kanban" của gợi ý `REJECTED`; không hiện nút "Tạo Task" cho `DECISION`/`RISK`); widget AI Signals cũng ẩn nút cho hai loại này
+- Test: `.../ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces:**
+- `AiSuggestionRepository`: `@Modifying(flushAutomatically = true) @Query("UPDATE AiSuggestion s SET s.status = 'ACCEPTED' WHERE s.id = :id AND s.status = 'PENDING'") int markAcceptedIfPending(@Param("id") UUID id);`
+- `private static final Set<String> CONVERTIBLE_TYPES = Set.of("ACTION_ITEM", "REQUIREMENT", "BLOCKER", "DEPENDENCY");`
+- `convertSuggestionToTask`, thứ tự: tìm gợi ý → status khác `PENDING` → `AppException("Chỉ có thể chuyển đổi gợi ý đang chờ duyệt", BAD_REQUEST)` (thay câu "đã được chuyển đổi") → tìm nguồn → `requireReviewPermission` → `requireWritable` → type không thuộc `CONVERTIBLE_TYPES` → `AppException("Gợi ý loại " + type + " chỉ để ghi nhận, không chuyển thành công việc", BAD_REQUEST)` → `markAcceptedIfPending(id) == 0` → `AppException("Gợi ý này vừa được người khác xử lý", CONFLICT)` → dựng request, `createTask` → `suggestion.setStatus("ACCEPTED")`, `setRelatedTaskId`, `save` (như cũ) → trace link, log.
+
+- [ ] **Step 1: Viết test thất bại**
+  - `convertSuggestionToTask_Rejected_BadRequest` (status `REJECTED` → 400, `never().createTask`), `convertSuggestionToTask_Edited_BadRequest`.
+  - `convertSuggestionToTask_DecisionType_BadRequest` (`type = "DECISION"`, `verify(aiSuggestionRepository, never()).markAcceptedIfPending(any())`).
+  - `convertSuggestionToTask_ConcurrentConvert_Conflict`: `when(aiSuggestionRepository.markAcceptedIfPending(id)).thenReturn(0)` → `AppException` có status `HttpStatus.CONFLICT`, `never().createTask`.
+  - `convertSuggestionToTask_Success_SavesAcceptedAndRelatedTask`: `markAcceptedIfPending` trả 1; `ArgumentCaptor<AiSuggestion>` ở `save` → `status == "ACCEPTED"`, `relatedTaskId == createdTask.getId()`; `InOrder` xác nhận `markAcceptedIfPending` trước `createTask`.
+  - Các test convert cũ: stub `markAcceptedIfPending(any())` trả 1.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=AiExtractionServiceTest`. Kỳ vọng: lỗi biên dịch.
+- [ ] **Step 3: Cài đặt** backend, rồi frontend (chuỗi mới qua i18n).
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: thành công.
+- [ ] **Step 5: Commit** `git commit -m "fix(ai): chỉ chuyển gợi ý PENDING thành task, chống chuyển đổi đồng thời, bỏ DECISION/RISK (#28)"`
+
+### Task 3: Trích xuất lại Meeting giữ lịch sử, guardrail và chuẩn hóa output Gemini (#28, #29)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java` (`extractSignalsFromMeeting`, `parseGeminiMeetingSignals`, `parseGeminiChatSignals`)
+- Test: `.../ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces:**
+- `private static String truncate(String s, int max)`: null → null; dài hơn `max` → `s.substring(0, max - 3) + "..."`.
+- `private String normalizePriority(String raw, String contextText)`: `raw` (upper) thuộc `URGENT|HIGH|MEDIUM|LOW` → giá trị đó; ngược lại `detectPriority(contextText)`. `parseGeminiChatSignals` dùng lại hàm này thay đoạn inline.
+- Chuẩn hóa ở cả hai parser Gemini: `description` null/rỗng → bằng `title`; `sourceReference` → `truncate(..., 500)` (meeting: null → `"[00:00]"`); `suggestedAssignee` → `truncate(..., 255)`; `title` giữ ≤120 như cũ.
+- **Guardrail nhiều dòng (lỗi mới, ghi số mới ở Task 6):** `isWorkRelatedActionItem` dùng `Pattern.matches()` với `.*...*` không có `DOTALL`, nên chuỗi ghép có xuống dòng (mô tả rule-based luôn có `\n`, tin nhắn nhiều dòng) không bao giờ khớp mẫu "ngoài lề" và luôn lọt qua. Đổi thành hai `private static final Pattern` (`NON_WORK_PATTERN`, `TECH_KEYWORD_PATTERN`, bỏ `.*` hai đầu, `CASE_INSENSITIVE | UNICODE_CASE`) và dùng `find()`.
+- `extractSignalsFromMeeting`: sau kiểm tra transcript, tách `existing` thành `processed` (status khác `PENDING`) và `pending`; `deleteAll(pending)` nếu không rỗng; chạy Gemini/rule-based; guardrail như cũ; bỏ phần tử có `(type, title.toLowerCase())` trùng một phần tử `processed`; `saveAll(danh sách đã lọc)` khi không rỗng (sửa lỗi `saveAll(extractedSignals)`); trả `findByMeetingTranscriptIdOrderByCreatedAtDesc(transcriptId)` qua `mapToResponse(s, canReview)`.
+
+- [ ] **Step 1: Viết test thất bại**
+  - `extractActionItemsFromMessage_MultilineNonWork_Blocked`: Gemini trả `[{"title":"Đặt bàn tối nay","description":"Tối nay\nđi nhậu cả nhóm"}]` (parser chat không có guardrail riêng) → `never().saveAll(any())`. Hiện tại FAIL vì `matches()` không qua được `\n`.
+  - `extractSignalsFromMeeting_SavesOnlyGuardrailFiltered`: Gemini trả null; transcript `"[01:00] Cafe Team: cần sửa form đăng nhập trước thứ Sáu"` (guardrail trong parser rule-based chỉ xét câu nói nên cho qua; guardrail ngoài xét cả mô tả có tên người nói "Cafe" nên chặn) → `never().saveAll(any())`. Pin lỗi `saveAll(extractedSignals)`; chỉ FAIL→PASS khi cả hai sửa đổi đã làm.
+  - `extractSignalsFromMeeting_Rerun_KeepsProcessedDeletesPending`: `existing` = [`ACCEPTED`, `REJECTED` (type `ACTION_ITEM`, title "Việc cần làm: sửa lỗi đăng nhập"), `EDITED`, `PENDING`]; Gemini trả một item cùng type, title "VIỆC CẦN LÀM: SỬA LỖI ĐĂNG NHẬP" và một item mới → `verify(aiSuggestionRepository).deleteAll(argThat(l -> l.size() == 1 && "PENDING".equals(l.iterator().next().getStatus())))`; `saveAll` nhận đúng 1 phần tử (item mới).
+  - `extractSignalsFromMeeting_GeminiMissingAndOversizedFields_Normalized`: Gemini trả `[{"type":"ACTION_ITEM","title":"Viết API meeting","description":null,"sourceReference":"<600 ký tự>","suggestedPriority":"critical","suggestedAssignee":"<300 ký tự>"}]` → phần tử lưu có `description == "Viết API meeting"`, `sourceReference.length() == 500`, `suggestedPriority` thuộc 4 giá trị hợp lệ, `suggestedAssignee.length() <= 255`.
+  - `extractActionItemsFromMessage_GeminiNullDescription_Normalized`: chat, `description` null → lưu bằng `title`.
+  - Rà `testExtractSignalsFromMeeting_Success`: stub `findByMeetingTranscriptIdOrderByCreatedAtDesc` lần hai trả danh sách đã lưu.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=AiExtractionServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt** theo Interfaces.
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(ai): trích xuất lại không xóa gợi ý đã xử lý, lưu đúng kết quả qua guardrail, chuẩn hóa output Gemini (#28, #29)"`
+
+### Task 4: Mention và assignee chỉ là thành viên ACTIVE (#30)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/service/ChatServiceImpl.java` (`sendMessage`, phần mention)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java` (`resolveAssigneeUserId`, bước 2)
+- Test: `.../chat/service/ChatServiceTest.java`, `.../ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces:**
+- Consumes: `ProjectSecurityService.getCurrentUserRole(Project, UUID)` (null = không phải thành viên ACTIVE; owner = PM).
+- `sendMessage`: duyệt `mentionedUserIds` đã bỏ trùng (`LinkedHashSet`); id có `getCurrentUserRole(project, id) == null` → bỏ qua (không lưu mention, không thông báo). Còn lại giữ nguyên.
+- `resolveAssigneeUserId`: `Set<UUID> activeIds` từ `activeMembers`; bước 2 (mention, người gửi) chỉ trả id có trong `activeIds`, không thì đi tiếp các bước sau (cuối cùng là người chuyển đổi).
+
+- [ ] **Step 1: Viết test thất bại**
+  - `ChatServiceTest.sendMessage_MentionNonMember_SkippedWithoutNotification`: `getCurrentUserRole(project, outsiderId)` trả null → `verify(chatMentionRepository, never()).save(any())`, `verify(notificationService, never()).createNotification(eq(outsiderId), any(), any(), any(), any(), any())`, response không có mention.
+  - `ChatServiceTest.sendMessage_MentionMember_SavedAndNotified` (đường thường vẫn chạy).
+  - `AiExtractionServiceTest.resolveAssignee_MentionedNonMember_FallsBackToConverter`: mention user không có trong `findByProjectIdAndStatusWithUser` → `createTask` nhận `assigneeIds == [currentUserId]`.
+  - `AiExtractionServiceTest.resolveAssignee_SenderNoLongerMember_FallsBackToConverter`.
+  - Rà các test chat cũ có mention: stub `getCurrentUserRole` trả `PROJECT_MEMBER`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=ChatServiceTest+AiExtractionServiceTest`. Kỳ vọng: FAIL.
+- [ ] **Step 3: Cài đặt.**
+- [ ] **Step 4: Chạy** `mvn test`. Kỳ vọng: PASS.
+- [ ] **Step 5: Commit** `git commit -m "fix(chat): chỉ mention và gán AI cho thành viên ACTIVE của dự án (#30)"`
+
+### Task 5: Thread một cấp, tìm kiếm theo phạm vi và escape từ khóa (#33)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/service/ChatServiceImpl.java` (`sendMessage`, `searchMessages`), `ChatService.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/repository/ChatMessageRepository.java` (`searchMessagesInProject`)
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/controller/ChatController.java` (search: `@RequestParam(required = false) UUID taskId`)
+- Modify: `tntask-frontend/src/features/chat/api/chatApi.ts`, `types/chat.types.ts` (`SearchMessagesParams.taskId?: string`, gửi khi có); chỗ gọi hiện tại không đổi
+- Test: `.../chat/service/ChatServiceTest.java`
+
+**Interfaces:**
+- `sendMessage`, khi có `parentMessageId`: `parentMessage.getParentMessage() != null` → `AppException("Chỉ có thể trả lời tin nhắn gốc, không trả lời một phản hồi", BAD_REQUEST)`; `request.getTaskId() != null` và khác id task của tin gốc (kể cả tin gốc không có task) → `AppException("Phản hồi phải cùng công việc với tin nhắn gốc", BAD_REQUEST)`; `task = parentMessage.getTask()`. Nhánh tra `taskId` hiện có chỉ chạy khi không có tin gốc.
+- `ChatService.searchMessages(UUID projectId, UUID currentUserId, String keyword, UUID taskId, int limit)`; `taskId != null` → `findByIdAndDeletedAtIsNull` (404 "Không tìm thấy Task") và phải thuộc project (400 "Task không thuộc Dự án này").
+- `static String escapeLike(String s)`: `!` → `!!`, `%` → `!%`, `_` → `!_` (thay `!` trước).
+- Repository: `searchMessagesInProject(UUID projectId, String keyword, UUID taskId, Pageable)` với `... AND ((:taskId IS NULL AND m.task IS NULL) OR m.task.id = :taskId) AND LOWER(m.content) LIKE LOWER(CONCAT('%', :keyword, '%')) ESCAPE '!'`. Nếu Postgres báo lỗi kiểu với `:taskId IS NULL`, tách thành `searchChannelMessages(projectId, keyword, pageable)` và `searchTaskMessages(projectId, taskId, keyword, pageable)` rồi chỉnh test theo.
+
+- [ ] **Step 1: Viết test thất bại**
+  - `sendMessage_ReplyToReply_BadRequest` (`verify(chatMessageRepository, never()).save(any())`), `sendMessage_ReplyTaskMismatch_BadRequest`, `sendMessage_ReplyWithoutTaskId_InheritsParentTask` (`ArgumentCaptor<ChatMessage>` → `getTask() == parentTask`).
+  - `searchMessages_EscapesWildcards`: keyword `"50%_a!"` → `verify(chatMessageRepository).searchMessagesInProject(eq(projectId), eq("50!%!_a!!"), isNull(), any())`.
+  - `searchMessages_TaskOfOtherProject_BadRequest`.
+- [ ] **Step 2: Chạy** `mvn test -Dtest=ChatServiceTest`. Kỳ vọng: lỗi biên dịch.
+- [ ] **Step 3: Cài đặt** backend, rồi `chatApi`.
+- [ ] **Step 4: Chạy** `mvn test` và `npm run build`. Kỳ vọng: thành công. Kiểm tay: `mvn spring-boot:run`, gọi `GET /api/v1/projects/{id}/messages/search?keyword=50%25` không trả 500 (Review Focus).
+- [ ] **Step 5: Commit** `git commit -m "fix(chat): thread một cấp, reply cùng task với tin gốc, tìm kiếm theo phạm vi và escape từ khóa (#33)"`
+
+### Task 6: Đóng phiên 6
+
+- [ ] **Step 1:** Chạy `mvn test` và `npm run build`. Kỳ vọng: cả hai thành công.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/ai-chat-rules` so với `bonus/cleanupprj`; sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #27, #28, #29, #30, #33 xuống "Đã sửa" (ngày, nhánh `fix/ai-chat-rules`); thêm thẳng vào "Đã sửa" dòng #67 (guardrail bỏ qua nội dung nhiều dòng, Task 3). "Nhóm lỗi cùng gốc": nhóm "Kiểm tra quyền chỉ dựa vào dòng liên kết" chỉ còn #46. Lỗi mới phát hiện ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`:
+  - `ai`: Convert and reject (PM cho mọi nguồn, chỉ `PENDING`, `markAcceptedIfPending`, `CONVERTIBLE_TYPES`), Extraction meeting (giữ gợi ý đã xử lý, chỉ xóa `PENDING`, lọc trùng, chuẩn hóa Gemini), `canReview` trong response, assignee chỉ thành viên ACTIVE; `Phụ thuộc:` thêm `ProjectSecurityService.getCurrentUserRole`.
+  - `chat`: Behaviors (mention chỉ thành viên ACTIVE, thread 1 cấp, reply lấy task của tin gốc, search theo phạm vi + `taskId` + escape); `Phụ thuộc:` thêm `ProjectSecurityService.getCurrentUserRole`.
+  - `project`: `Được dùng bởi:` ai, chat thêm `getCurrentUserRole`.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 6 kèm ngày. Commit `git commit -m "docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên quy tắc AI và Chat"`. Gộp các commit của `fix/ai-chat-rules` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 7: Hợp đồng FE/BE và realtime
+
+> Nhánh `fix/contracts` tách từ `bonus/cleanupprj` (đã có Phiên 1–6). Không có migration. i18n toàn bộ `features/activitylog` và `features/meeting` thuộc #44/#41 (Phiên 9); phiên này chỉ đưa qua i18n những chuỗi **mới thêm hoặc sửa**. N+1 của `toTaskResponse` (#24) thuộc Phiên 9.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **#42:** thêm `@JsonProperty("isRead")` vào trường `isRead` của `NotificationResponse` (Lombok chép annotation sang getter/setter). Frontend giữ nguyên `isRead`. Test serialize bằng `ObjectMapper` chốt JSON có `isRead`, không có `read`.
+- **#51:** `UpdateWorkspaceRequest.avatarUrl`: `null` = giữ nguyên (tương thích), chuỗi rỗng/chỉ khoảng trắng = **xóa** (đặt `null`), còn lại = `trim()` rồi lưu. Frontend gửi `avatarUrl.trim()` (có thể là `""`), không đổi thành `undefined`. Không dùng `JsonNullable` vì DTO là record và chỉ một trường.
+- **#55:** `createMeeting` khử trùng `invitedUserIds` bằng `LinkedHashSet` (giữ thứ tự) trước cả `requireInviteesInProject` lẫn vòng lưu participant.
+- **#56:** bỏ JPQL `:param IS NULL OR ...`. `ActivityLogRepository` kế thừa thêm `JpaSpecificationExecutor<ActivityLog>`, override `findAll(Specification, Pageable)` với `@EntityGraph(attributePaths = "user")` (thay `JOIN FETCH`; count query không bị fetch). Lớp mới `ActivityLogSpecifications.projectLogs(...)` chỉ thêm predicate cho tham số khác `null`. Xóa `findProjectLogs`.
+- **#54:** `ProjectActivityLogView` thêm bộ lọc người thực hiện (dropdown thành viên project, `projectApi.getProjectMembers`) và khoảng ngày (`<input type="date">` từ/đến; `fromTime` = đầu ngày local, `toTime` = cuối ngày local, gửi ISO). Khi đã chọn action thì **không gửi** `resourceType` (action đã xác định loại), nên không còn tổ hợp chip/action ra rỗng. Bỏ prop `isPM`. Chuỗi mới vào namespace mới `activitylog` (`vi/` + `en/`, đăng ký trong `i18n/index.ts`); Phiên 9 dùng tiếp namespace này.
+- **#32:** thêm `clientMessageId` (String, client tự sinh) vào `SendMessageRequest` và `ChatMessageResponse` (server chép lại nguyên giá trị). `ChatWebSocketController.handleSendMessage` bắt mọi exception từ `chatService.sendMessage` và gửi `ChatSendErrorResponse(clientMessageId, message)` qua `convertAndSendToUser(principal.getName(), "/queue/errors", ...)`; `AppException` → `getMessage()`, lỗi khác → "Không gửi được tin nhắn, vui lòng thử lại" (log error). Không ném lại. Frontend: tin lạc quan mang `clientMessageId`, ghép tin server theo `id` **hoặc** `clientMessageId` (bỏ ghép theo nội dung); subscribe `/user/queue/errors`, gặp lỗi thì đánh dấu `isFailed`. Tên tạm "Tôi" → `t('chat:message.you', 'Tôi')`. (`/user/queue/**` không bị `WebSocketAuthInterceptor` chặn: chỉ `/topic/**` lạ mới bị từ chối.)
+- **#23:** file thuần mới `features/task/utils/taskEventReducer.ts` dùng chung cho Kanban và danh sách task: `taskMatchesFilters(task, filters)` (sprint `ALL`/`BACKLOG`/id, status, priority, assignee theo `assignees[].userId`, search = `title` chứa từ khóa, không phân biệt hoa thường — đúng như backend) và `applyTaskEvent(prev, event, filters)`: sự kiện có `task` → khớp bộ lọc thì upsert, không khớp thì gỡ khỏi danh sách; `TASK_DELETED` → gỡ; không có `task` → trả `null` để view tải lại. Cảnh báo mềm: backend thêm `warningCode` (`DEPENDENCIES_NOT_DONE` / `SUBTASKS_NOT_DONE`) và `warningParams` (`Map<String,String>`: `deps` / `count`) vào `TaskDetailResponse` và `TaskWebSocketEvent`, giữ `warningMessage` làm fallback. Frontend dịch qua `shared/utils/taskWarningLabel.ts` (`task:warnings.dependenciesNotDone`, `task:warnings.subtasksNotDone`) ở `KanbanBoardView` và `TaskDetailModal`.
+- **#14:** `SprintProgressCard` nhận thêm prop `projectId`, dùng `useTaskWebSocket(projectId, ...)` và tải lại tiến độ (debounce 500 ms) với **mọi** sự kiện task của project (task bị rút khỏi sprint chỉ mang `sprintId` mới nên không lọc theo sprint được). Tải lại nền không bật spinner.
+- **#53:** widget AI Signals lấy cuộc họp của **project đang chọn** (`meetingApi.getProjectMeetings(targetProject.id)`, backend đã sắp `scheduledTime` giảm dần), chọn cuộc đầu tiên có `hasTranscript`. Không có → danh sách rỗng. Lỗi tải gợi ý `console.warn` thay vì nuốt im. Sau khi chuyển đổi, tải lại task của `targetProject` (gợi ý giờ luôn thuộc project này). Quyền duyệt dùng `canReview` có sẵn từ Phiên 6.
+
+## Review Focus
+
+- **Lombok + `@JsonProperty` trên `boolean isRead`:** nếu Lombok không chép annotation sang getter, Jackson xuất cả `read` lẫn `isRead`. Test: `NotificationResponseJsonTest.serializesIsReadNotRead` (Task 1) kiểm cả hai chiều.
+- **Specification trên Postgres thật:** unit test chỉ kiểm predicate với mock `CriteriaBuilder`; lỗi kiểu tham số chỉ lộ trên DB. Kiểm tay ở Task 4 Step 5.
+- **Lỗi chat khi đi đường REST fallback:** REST không qua `/queue/errors`; nhánh `catch` hiện có của `sendMessage` phải vẫn đánh dấu `isFailed`. FE không có test runner → kiểm tay ở Task 6 Step 7.
+- **Task được sửa mà không còn khớp bộ lọc:** đang lọc assignee A, task đổi sang B → phải biến khỏi danh sách (trước đây vẫn ở lại). Kiểm tay ở Task 7 Step 6.
+- **Khoảng ngày ngược:** chọn "đến" trước "từ" → frontend đổi chỗ, không gửi khoảng rỗng. Kiểm tay ở Task 5 Step 3.
+
+---
+
+### Task 1: `isRead` trong JSON thông báo (#42)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/notification/dto/NotificationResponse.java`
+- Create test: `tntask-backend/src/test/java/com/tntask/modules/notification/dto/NotificationResponseJsonTest.java`
+
+- [ ] **Step 1:** Test `serializesIsReadNotRead`: `new ObjectMapper().findAndRegisterModules()` serialize `NotificationResponse.builder().isRead(true).build()` → JSON chứa `"isRead":true`, không chứa `"read"`; deserialize `{"isRead":true}` → `isRead()` = true.
+- [ ] **Step 2:** `mvn test -Dtest=NotificationResponseJsonTest` → FAIL.
+- [ ] **Step 3:** Thêm `@JsonProperty("isRead")` lên trường.
+- [ ] **Step 4:** Chạy lại → PASS.
+- [ ] **Step 5:** Commit `fix: JSON thông báo xuất trường isRead (#42)`.
+
+### Task 2: Xóa ảnh đại diện workspace (#51)
+
+**Files:** Modify `modules/workspace/service/WorkspaceService.java` (`updateWorkspace`), `tntask-frontend/src/features/workspace/components/WorkspaceSettingsPage.tsx:118`; Test `WorkspaceServiceTest`.
+
+- [ ] **Step 1:** Test `updateWorkspace_BlankAvatar_ClearsAvatar` (workspace có avatar, request `avatarUrl = "  "` → `getAvatarUrl()` null) và `updateWorkspace_NullAvatar_KeepsAvatar` (request `null` → giữ nguyên).
+- [ ] **Step 2:** `mvn test -Dtest=WorkspaceServiceTest` → test đầu FAIL.
+- [ ] **Step 3:** Cài theo quyết định (#51). Frontend gửi `avatarUrl: avatarUrl.trim()`.
+- [ ] **Step 4:** `mvn test -Dtest=WorkspaceServiceTest` PASS, `npm run build` qua.
+- [ ] **Step 5:** Commit `fix: cho phép xóa ảnh đại diện workspace (#51)`.
+
+### Task 3: Khử id trùng khi tạo cuộc họp (#55)
+
+**Files:** Modify `modules/meeting/service/MeetingServiceImpl.java` (`createMeeting`); Test `MeetingServiceTest`.
+
+- [ ] **Step 1:** Test `createMeeting_DuplicateInvitees_SavedOnce`: `invitedUserIds = [u2, u2]` → `meetingParticipantRepository.save` gọi đúng 2 lần (organizer + u2), `notificationService.createNotification` 1 lần.
+- [ ] **Step 2:** Chạy → FAIL.
+- [ ] **Step 3:** `List<UUID> inviteeIds = new ArrayList<>(new LinkedHashSet<>(...))` (rỗng nếu null), dùng cho cả kiểm tra lẫn vòng lặp.
+- [ ] **Step 4:** `mvn test -Dtest=MeetingServiceTest` PASS.
+- [ ] **Step 5:** Commit `fix: loại id trùng khi mời họp (#55)`.
+
+### Task 4: Truy vấn nhật ký bằng Specification (#56)
+
+**Files:**
+- Create: `modules/activitylog/repository/ActivityLogSpecifications.java`
+- Modify: `ActivityLogRepository.java`, `ActivityLogServiceImpl.getProjectLogs`
+- Test: `ActivityLogServiceTest`, create `modules/activitylog/repository/ActivityLogSpecificationsTest.java`
+
+**Interfaces:**
+- Produces: `static Specification<ActivityLog> ActivityLogSpecifications.projectLogs(UUID projectId, ActivityAction action, UUID userId, String resourceType, Instant fromTime, Instant toTime)`; `Page<ActivityLog> ActivityLogRepository.findAll(Specification<ActivityLog>, Pageable)` có `@EntityGraph(attributePaths = "user")`.
+
+- [ ] **Step 1:** `ActivityLogSpecificationsTest` với mock `Root`, `CriteriaQuery`, `CriteriaBuilder`: `projectLogs_OnlyProject_WhenFiltersNull` → `cb.equal` 1 lần (projectId), không gọi `greaterThanOrEqualTo`/`lessThanOrEqualTo`; `projectLogs_AllFilters_AddsEachPredicate` → `cb.equal` 4 lần, mỗi hàm so sánh thời gian 1 lần. Sửa test cũ của service sang `when(activityLogRepository.findAll(any(Specification.class), eq(pageRequest)))`.
+- [ ] **Step 2:** `mvn test -Dtest=ActivityLog*` → FAIL (không biên dịch).
+- [ ] **Step 3:** Cài đặt; `user.id` qua `root.get("user").get("id")`; ghép bằng `cb.and(...)`. Xóa `findProjectLogs`.
+- [ ] **Step 4:** `mvn test -Dtest=ActivityLog*` PASS.
+- [ ] **Step 5:** Kiểm tay: `docker compose up -d`, `mvn spring-boot:run`, `GET /api/v1/projects/{id}/activity-logs` không tham số và với `?fromTime=2026-01-01T00:00:00Z&userId=...` → 200.
+- [ ] **Step 6:** Commit `fix: lọc nhật ký hoạt động bằng Specification, hết lỗi 500 trên PostgreSQL (#56)`.
+
+### Task 5: Bộ lọc người thực hiện và thời gian cho nhật ký (#54)
+
+**Files:**
+- Modify: `features/activitylog/components/ProjectActivityLogView.tsx`, `features/project/components/ProjectDetailPage.tsx:562` (bỏ `isPM`), `src/i18n/index.ts`
+- Create: `src/i18n/locales/vi/activitylog.json`, `src/i18n/locales/en/activitylog.json`
+
+- [ ] **Step 1:** State `selectedUserId`, `fromDate`, `toDate` (`yyyy-mm-dd`), tải thành viên một lần theo `projectId`. Key: `activitylog:filters.allUsers`, `activitylog:filters.from`, `activitylog:filters.to`, `activitylog:filters.clearDates`.
+- [ ] **Step 2:** `fetchLogs` gửi `userId`, `fromTime`, `toTime` theo quyết định; có `selectedAction` thì `resourceType = undefined`; `fromDate > toDate` thì đổi chỗ. Thêm state mới vào dependency của `useEffect`.
+- [ ] **Step 3:** `npm run build` qua; kiểm tay: lọc theo thành viên, theo ngày, chọn ngược ngày.
+- [ ] **Step 4:** Commit `fix: lọc nhật ký theo người thực hiện và khoảng thời gian (#54)`.
+
+### Task 6: Phản hồi lỗi gửi tin STOMP (#32)
+
+**Files:**
+- Create: `modules/chat/dto/ChatSendErrorResponse.java` (record `clientMessageId`, `message`)
+- Modify: `SendMessageRequest`, `ChatMessageResponse` (thêm `clientMessageId`), `ChatServiceImpl.sendMessage` (chép `clientMessageId` vào response trước broadcast), `ChatWebSocketController` (inject `SimpMessagingTemplate`)
+- Modify FE: `features/chat/types/chat.types.ts` (`clientMessageId?: string | null` ở `ChatMessage` và `SendMessagePayload`), `features/chat/hooks/useChatMessages.ts`, `src/i18n/locales/{vi,en}/chat.json`
+- Test: create `modules/chat/controller/ChatWebSocketControllerTest.java`; `ChatServiceTest`
+
+- [ ] **Step 1:** Test `handleSendMessage_ServiceThrowsAppException_SendsErrorToUser` (principal là `UsernamePasswordAuthenticationToken` bọc `UserPrincipal`; verify `convertAndSendToUser(principal.getName(), "/queue/errors", new ChatSendErrorResponse("c-1", <message của AppException>))`), `handleSendMessage_UnexpectedException_SendsGenericError`; trong `ChatServiceTest`: `sendMessage_EchoesClientMessageId`.
+- [ ] **Step 2:** `mvn test -Dtest=ChatWebSocketControllerTest+ChatServiceTest` → FAIL.
+- [ ] **Step 3:** Cài backend theo quyết định (#32).
+- [ ] **Step 4:** Chạy lại → PASS.
+- [ ] **Step 5:** Frontend: `tempId = 'temp-' + crypto.randomUUID()` làm cả `id` lẫn `clientMessageId`; `handleIncomingMessage` ghép theo `id` hoặc `clientMessageId`; `useSubscription<ChatSendError>('/user/queue/errors', ...)` đánh dấu `isFailed` cho tin có `clientMessageId` khớp. Tên tạm qua `t('chat:message.you', 'Tôi')`.
+- [ ] **Step 6:** `npm run build` qua.
+- [ ] **Step 7:** Kiểm tay: gửi tin vào project đã lưu trữ → tin chuyển `isFailed`, không treo `isPending`; gửi hai tin cùng nội dung liên tiếp → mỗi tin được thay đúng.
+- [ ] **Step 8:** Commit `fix: báo lỗi gửi tin STOMP qua /user/queue/errors, ghép tin theo clientMessageId (#32)`.
+
+### Task 7: Sự kiện task theo bộ lọc, cảnh báo qua i18n (#23)
+
+**Files:**
+- Create: `features/task/utils/taskEventReducer.ts`, `shared/utils/taskWarningLabel.ts`
+- Modify FE: `KanbanBoardView.tsx`, `TaskManagementView.tsx`, `TaskDetailModal.tsx`, `features/task/hooks/useTaskWebSocket.ts` (kiểu event), `features/task/types` (`warningCode`, `warningParams`), `src/i18n/locales/{vi,en}/task.json`
+- Modify BE: `TaskDetailResponse`, `TaskWebSocketEvent` (thêm `warningCode`, `warningParams`), `TaskService.updateTaskStatus`
+- Test: `TaskServiceRulesTest`
+
+**Interfaces:**
+- Produces: `interface TaskListFilters { sprint: string; status?: string; priority?: string; assigneeId?: string; search?: string }`; `taskMatchesFilters(task: TaskItem, f: TaskListFilters): boolean`; `applyTaskEvent(prev: TaskItem[], event: TaskWebSocketEvent, f: TaskListFilters): TaskItem[] | null` (`null` = cần tải lại); `taskWarningLabel(t, d: { warningCode?: string | null; warningParams?: Record<string, string> | null; warningMessage?: string | null }): string | null`.
+
+- [ ] **Step 1:** Test BE `updateTaskStatus_UnfinishedDependencies_ReturnsWarningCode` (`warningCode = "DEPENDENCIES_NOT_DONE"`, `warningParams.deps` chứa tên task phụ thuộc) và `updateTaskStatus_UnfinishedSubtasks_ReturnsWarningCode` (`"SUBTASKS_NOT_DONE"`, `count = "2"`).
+- [ ] **Step 2:** Chạy → FAIL.
+- [ ] **Step 3:** Cài backend; chạy lại → PASS.
+- [ ] **Step 4:** Viết hai file util; thay khối `useTaskWebSocket` của hai view bằng `applyTaskEvent` (kết quả `null` → `fetchTasksAndSprints()`), giữ thông báo "người khác di chuyển thẻ". Kanban không có bộ lọc status → `status: undefined`.
+- [ ] **Step 5:** Dùng `taskWarningLabel` ở `KanbanBoardView` và `TaskDetailModal`.
+- [ ] **Step 6:** `npm run build`; kiểm tay: lọc assignee A, người khác tạo task cho B → không hiện; đổi assignee task từ A sang B → biến mất; đổi ngôn ngữ sang en → cảnh báo tiếng Anh.
+- [ ] **Step 7:** Commit `fix: Kanban và danh sách task áp bộ lọc cho sự kiện WebSocket, cảnh báo mềm qua i18n (#23)`.
+
+### Task 8: Tiến độ Sprint thời gian thực (#14)
+
+**Files:** Modify `features/sprint/components/SprintProgressCard.tsx`, `SprintManagementView.tsx:228` (truyền `projectId`).
+
+- [ ] **Step 1:** Tách hàm tải thành `load(showSpinner: boolean)`; mount gọi `load(true)`; `useTaskWebSocket(projectId, ...)` đặt `setTimeout(() => load(false), 500)` (xóa timer cũ, dọn khi unmount).
+- [ ] **Step 2:** `npm run build`; kiểm tay: hai trình duyệt, kéo task trong sprint sang `DONE` → phần trăm cập nhật không cần tải lại trang.
+- [ ] **Step 3:** Commit `fix: tiến độ Sprint cập nhật theo WebSocket (#14)`.
+
+### Task 9: Widget AI Signals theo project đang chọn (#53)
+
+**Files:** Modify `features/workspace/components/bento/BentoPulseDashboard.tsx`.
+
+- [ ] **Step 1:** Thay khối `getWorkspaceMeetings` theo quyết định (#53); `setSuggestions([])` trước khi tải để không giữ gợi ý của project cũ.
+- [ ] **Step 2:** `npm run build`; kiểm tay: đổi project trên trang chủ → widget đổi theo; tài khoản thành viên → nút duyệt ẩn (`canReview`).
+- [ ] **Step 3:** Commit `fix: widget AI Signals lấy gợi ý của project đang chọn (#53)`.
+
+### Task 10: Đóng phiên 7
+
+- [ ] **Step 1:** `mvn test` và `npm run build` đều qua.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/contracts` so với `bonus/cleanupprj`; sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #14, #23, #32, #42, #51, #53, #54, #55, #56 xuống "Đã sửa" (ngày, nhánh `fix/contracts`); cập nhật "Nhóm lỗi cùng gốc". Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`:
+  - `notification`: JSON trường `isRead` (bỏ ghi chú `read`).
+  - `workspace`: `avatarUrl` rỗng = xóa; widget AI Signals dùng `getProjectMeetings` của project đang chọn.
+  - `meeting`: `createMeeting` khử id trùng.
+  - `activitylog`: Specification thay JPQL; frontend gửi `userId`/`fromTime`/`toTime`, có action thì bỏ `resourceType`, bỏ `isPM`, namespace `activitylog`; `Phụ thuộc` thêm frontend project `projectApi.getProjectMembers`; `project` thêm vào `Được dùng bởi`.
+  - `chat`: `clientMessageId`, `/user/queue/errors`.
+  - `task`: `warningCode`/`warningParams`, `applyTaskEvent` lọc sự kiện.
+  - `sprint`: `SprintProgressCard` nghe WebSocket; `Phụ thuộc` thêm task `useTaskWebSocket`; `task` `Được dùng bởi` thêm sprint.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 7 kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên hợp đồng FE/BE và realtime`. Gộp các commit của `fix/contracts` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 8: Xác thực và phòng họp
+
+> Nhánh `fix/auth-meeting` tách từ `bonus/cleanupprj` (đã có Phiên 1–7). Không có migration. i18n toàn bộ `features/meeting` thuộc #41 (Phiên 9); phiên này chỉ đưa qua i18n chuỗi **mới thêm hoặc sửa**. Không commit key: `JAAS_*` và `GOOGLE_CLIENT_ID` chỉ nằm trong `tntask-backend/.env` (đã bị `.gitignore` `*.env`).
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **#36 cấu hình:** `JaaSProperties` bỏ `apiKey` (`JAAS_API_KEY`, chưa từng dùng), thêm `kid` (`JAAS_KID`, dạng `vpaas-magic-cookie-.../xxxxxx`) và `privateKey` (`JAAS_PRIVATE_KEY`, PEM PKCS#8 `-----BEGIN PRIVATE KEY-----`; chấp nhận cả xuống dòng thật lẫn chuỗi `\n` vì `.env` khó viết nhiều dòng). Service mới `modules/meeting/service/JaaSTokenService` đọc key ở `@PostConstruct`: `appId` rỗng → tắt JaaS (dev, `meet.jit.si`); `appId` có mà thiếu `kid`/`privateKey`, hoặc key không đọc được → `IllegalStateException` lúc khởi động (giống `JWT_SECRET`). Key PKCS#1 (`BEGIN RSA PRIVATE KEY`) → thông báo hướng dẫn `openssl pkcs8 -topk8 -nocrypt`.
+- **#36 JWT:** `JaaSTokenService.createToken(String room, User user, boolean moderator)` ký RS256 bằng jjwt có sẵn. Header `kid`, `typ=JWT`. Claims: `aud=jitsi`, `iss=chat`, `sub=appId`, `room` = tên phòng **không** kèm tiền tố appId, `nbf` = now − 10 s, `exp` = now + **2 giờ** (Jitsi chỉ kiểm `exp` khi vào/kết nối lại phòng), `context.user = {id, name, email, avatar, moderator: "true"|"false"}` (chuỗi, theo tài liệu JaaS), `context.features = {livestreaming, recording, transcription, outbound-call}` đều `"false"`. Moderator = organizer, `PROJECT_MANAGER` của project hoặc workspace OWNER (tách `isOrganizerOrManager` từ `requireOrganizerOrManager` sẵn có).
+- **#36 join:** `POST /meetings/{id}/join` trả `MeetingJoinResponse` thay cho `MeetingParticipantDto`: `{participant, domain, roomName, jwt, externalApiUrl, roomUrl}`. Token chỉ ký **sau** mọi kiểm tra hiện có (BR-MEET-01, thành viên project, `requireWritable`, trạng thái). Tên phòng gốc = đoạn cuối của `roomUrl` đã lưu; domain theo **cấu hình hiện tại**: JaaS bật → `domain=8x8.vc`, `roomName={appId}/{room}`, `jwt` có, `externalApiUrl=https://8x8.vc/{appId}/external_api.js`, và `roomUrl` lưu lại thành `https://8x8.vc/{appId}/{room}` (cuộc họp cũ tạo khi chưa bật JaaS cũng chuyển sang JaaS, không còn lối vào phòng công khai); JaaS tắt → `meet.jit.si`, `roomName={room}`, `jwt=null`, `externalApiUrl=https://meet.jit.si/external_api.js`.
+- **#36 tên phòng:** bỏ `customRoomName` (DTO, frontend `CreateMeetingModal`, type). Tên phòng = `tntask-` + `UUID.randomUUID()` bỏ dấu `-` (32 hex), để fallback dev cũng không đoán được.
+- **#39:** `ProjectMeetingTab` (mở phòng từ danh sách, sau khi tạo, từ modal chi tiết) và `WorkspaceMeetingHub` đều gọi `joinMeeting` rồi truyền `MeetingJoinResponse` vào `MeetingRoomModal`. Organizer được tạo với `INVITED`, `joinedAt=null` (chỉ thành `JOINED` khi thật sự vào phòng). Thêm `POST /meetings/{id}/leave` → `leaveMeeting(meetingId, userId)`: cần thành viên project và có dòng participant (không có → 404 "Bạn chưa tham gia cuộc họp này"), không kiểm `requireWritable` (rời phòng luôn được), đặt `leftAt=now` nếu đang `JOINED`, còn lại trả nguyên. `joinMeeting` lần sau đặt lại `leftAt=null` (giữ `joinedAt` lần đầu). `MeetingRoomModal` gọi `leaveMeeting` (best-effort) trong cleanup khi đóng/unmount. **Không làm** `DECLINED` và tự kết thúc khi mọi người rời phòng (đóng tab không gọi được `leave` nên tự kết thúc dễ sai): giữ phần này ở #39, chuyển sang Phiên 9.
+- **#5:** `GoogleAuthService` luôn kiểm `aud`. `GOOGLE_CLIENT_ID` rỗng → `AppException("Đăng nhập bằng Google chưa được cấu hình trên máy chủ", SERVICE_UNAVAILABLE)` **trước khi** gọi Google, và log warn một lần lúc khởi động. Không chặn khởi động (dev không dùng Google vẫn chạy). Tách `checkTokenInfo(GoogleTokenInfo)` (package-private) để test không cần mock `RestClient`. Thêm `GOOGLE_CLIENT_ID` vào `tntask-backend/.env` bằng đúng giá trị `VITE_GOOGLE_CLIENT_ID` của frontend.
+- **#6:** `RegisterRequest.password` `@Size(min = 8, max = 100, message = "Mật khẩu phải có độ dài từ 8 đến 100 ký tự")`, và `AuthServiceImpl.register` gọi `validatePasswordComplexity` có sẵn (một nguồn quy tắc cho đăng ký/đổi/đặt lại). Frontend `RegisterPage` đã kiểm 8 ký tự, không đổi.
+- **#7:** `api-client` gặp 401 ở request không thuộc nhóm công khai (`/auth/login|register|google|refresh|forgot-password|reset-password`) và chưa thử lại (`config._retry`) → gọi `/auth/refresh` **một lần dùng chung** (biến `refreshPromise` module-level, các request 401 đồng thời cùng chờ) bằng `axios` trần (không qua `apiClient`, tránh vòng lặp), ghi `accessToken` mới vào đúng storage đang giữ refresh token, rồi gửi lại request với header mới. Không có refresh token hoặc refresh lỗi → hành vi cũ (xóa phiên, về `/login`), gom vào hàm `forceLogout(message)`. `websocket-client` đã đọc token từ storage mỗi lần kết nối nên tự dùng token mới.
+- **#46 (một phần):** `WebSocketSessionRegistry` thêm map `sessionId → userId`, ghi ở `bindUser(sessionId, userId)` khi `WebSocketAuthInterceptor.handleConnect` xác thực xong, gỡ ở `unregister`. Thêm `closeUserSessions(UUID userId)` đóng **mọi** phiên của user (kể cả phiên chỉ nghe thông báo, không có subscription project) sau commit, cùng cơ chế `closeAfterCommit`. `AdminServiceImpl.updateUserStatus` gọi hàm này khi trạng thái mới là `LOCKED`. Phần còn lại của #46 (người bị khóa vẫn được giao task/nhận thông báo, audit log admin, hai admin hạ quyền nhau) giữ ở #46 và chuyển sang Phiên 9.
+
+## Review Focus
+
+- **Key JaaS sai định dạng trong `.env`:** PEM một dòng có `\n` literal, có khoảng trắng/CRLF thừa → vẫn đọc được; PKCS#1 → lỗi khởi động rõ ràng. Test `JaaSTokenServiceTest.init_EscapedNewlines_Accepted`, `init_Pkcs1Key_FailsWithHint` (Task 1).
+- **Cuộc họp tạo trước khi bật JaaS:** `roomUrl` cũ `https://meet.jit.si/...` phải được join qua JaaS và `roomUrl` được lưu lại dạng 8x8. Test `joinMeeting_LegacyPublicRoom_MigratedToJaaS` (Task 2).
+- **Người không được mời gọi `join` lấy token:** phải 403 và **không** gọi `createToken`. Test `joinMeeting_NotInvited_NoTokenIssued` (Task 2).
+- **Nhiều request 401 cùng lúc khi token hết hạn:** chỉ một lần gọi `/auth/refresh`; refresh token cũng hết hạn → về `/login` một lần, không lặp. FE không có test runner → kiểm tay ở Task 4 Step 4 (đặt `JWT_EXPIRATION` ngắn).
+- **Khóa user đang mở phiên chỉ nghe thông báo:** phiên đó cũng phải bị đóng. Test `closeUserSessions_ClosesSessionWithoutProjectSubscription` (Task 5).
+
+---
+
+### Task 1: `JaaSTokenService` ký JWT RS256 (#36)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/config/JaaSProperties.java` (bỏ `apiKey`, thêm `kid`, `privateKey`)
+- Modify: `tntask-backend/src/main/resources/application.yml:97-99` (`kid: ${JAAS_KID:}`, `private-key: ${JAAS_PRIVATE_KEY:}`, bỏ `api-key`)
+- Create: `tntask-backend/src/main/java/com/tntask/modules/meeting/service/JaaSTokenService.java`
+- Test: `tntask-backend/src/test/java/com/tntask/modules/meeting/service/JaaSTokenServiceTest.java`
+
+**Interfaces:**
+- Produces: `JaaSTokenService(JaaSProperties)`; `void init()` (`@PostConstruct`); `boolean isEnabled()`; `String getAppId()`; `String createToken(String room, User user, boolean moderator)` (gọi khi `!isEnabled()` → `IllegalStateException`).
+
+- [ ] **Step 1:** Viết test (tạo `KeyPairGenerator` RSA 2048 trong `@BeforeEach`, PEM = `-----BEGIN PRIVATE KEY-----\n` + Base64 MIME của `getEncoded()` + `\n-----END PRIVATE KEY-----`):
+  - `init_NoAppId_Disabled`: `appId=""` → `isEnabled()` false, không ném.
+  - `init_AppIdWithoutKey_Fails`: `appId="vpaas-magic-cookie-abc"`, `kid=""` → `IllegalStateException`.
+  - `init_EscapedNewlines_Accepted`: PEM thay `\n` thật bằng chuỗi `\\n`, thêm `\r` và khoảng trắng đầu/cuối → `isEnabled()` true.
+  - `init_Pkcs1Key_FailsWithHint`: PEM header `BEGIN RSA PRIVATE KEY` → `IllegalStateException`, message chứa `pkcs8`.
+  - `createToken_HasJaaSClaims`: parse bằng `Jwts.parser().verifyWith(publicKey).build().parseSignedClaims(token)` → header `kid` = kid cấu hình, `alg` = `RS256`; `aud` chứa `jitsi`; `iss`=`chat`; `sub`=appId; `room`=`tntask-abc`; `exp − nbf` ≈ 2 h + 10 s; `context.user.moderator` = `"true"` khi `moderator=true`, `"false"` khi false; `context.user.id` = userId, `name` = fullName, `email`.
+- [ ] **Step 2:** `mvn test -Dtest=JaaSTokenServiceTest` → FAIL (lớp chưa có).
+- [ ] **Step 3:** Cài theo quyết định (#36 cấu hình, #36 JWT). Sửa `JaaSProperties` + `application.yml`.
+- [ ] **Step 4:** `mvn test -Dtest=JaaSTokenServiceTest` → PASS.
+- [ ] **Step 5:** Commit `feat: ký JWT JaaS RS256 cho phòng họp (#36)`.
+
+### Task 2: `join` trả token, bỏ `customRoomName`, organizer `INVITED`, `leave` (#36, #39 backend)
+
+**Files:**
+- Create: `tntask-backend/src/main/java/com/tntask/modules/meeting/dto/MeetingJoinResponse.java` (`@Builder`, trường như quyết định)
+- Modify: `modules/meeting/dto/CreateMeetingRequest.java` (xóa `customRoomName`)
+- Modify: `modules/meeting/service/MeetingService.java`, `MeetingServiceImpl.java` (`createMeeting`, `joinMeeting`, mới `leaveMeeting`, `isOrganizerOrManager`; thay `JaaSProperties` bằng `JaaSTokenService`)
+- Modify: `modules/meeting/controller/MeetingController.java` (`join` trả `MeetingJoinResponse`; mới `POST /meetings/{meetingId}/leave` → `MeetingParticipantDto`, message "Đã rời phòng họp")
+- Test: `MeetingServiceTest`, `MeetingControllerTest`
+
+**Interfaces:**
+- Consumes: Task 1 `JaaSTokenService.isEnabled / getAppId / createToken`.
+- Produces: `MeetingJoinResponse joinMeeting(UUID meetingId, UUID currentUserId)`; `MeetingParticipantDto leaveMeeting(UUID meetingId, UUID currentUserId)`. JSON `{participant, domain, roomName, jwt, externalApiUrl, roomUrl}` cho Task 3.
+
+- [ ] **Step 1:** Trong `MeetingServiceTest` thay mock `JaaSProperties` bằng `@Mock JaaSTokenService jaaSTokenService`, sửa `joinMeeting_TransitionsToOngoing` theo kiểu trả mới. Viết test:
+  - `createMeeting_RandomRoomAndOrganizerInvited`: JaaS tắt → `roomUrl` khớp `^https://meet\.jit\.si/tntask-[0-9a-f]{32}$`; participant organizer được save với `INVITED`, `joinedAt` null.
+  - `joinMeeting_JaaSEnabled_ReturnsSignedRoom`: `isEnabled()` true, `getAppId()` = `vpaas-magic-cookie-abc`, `roomUrl` = `https://8x8.vc/vpaas-magic-cookie-abc/tntask-x` → `domain`=`8x8.vc`, `roomName`=`vpaas-magic-cookie-abc/tntask-x`, `jwt` = giá trị mock; `verify(jaaSTokenService).createToken(eq("tntask-x"), any(), eq(true))` khi user là organizer.
+  - `joinMeeting_InviteeNotManager_NotModerator`: user được mời, vai trò `PROJECT_MEMBER`, không phải owner → `createToken(..., eq(false))`.
+  - `joinMeeting_LegacyPublicRoom_MigratedToJaaS`: `roomUrl` = `https://meet.jit.si/tntask-old`, JaaS bật → `roomName`=`{appId}/tntask-old`, `meeting.getRoomUrl()` = `https://8x8.vc/{appId}/tntask-old`.
+  - `joinMeeting_JaaSDisabled_PublicRoomNoJwt`: → `domain`=`meet.jit.si`, `roomName`=`tntask-x`, `jwt` null, `createToken` không được gọi.
+  - `joinMeeting_NotInvited_NoTokenIssued`: không phải organizer, không có participant → `AppException` 403, `verify(jaaSTokenService, never()).createToken(any(), any(), anyBoolean())`.
+  - `joinMeeting_Rejoin_ClearsLeftAt`: participant `JOINED`, `joinedAt`=t0, `leftAt`≠null → sau join `leftAt` null, `joinedAt` vẫn t0.
+  - `leaveMeeting_SetsLeftAt`: participant `JOINED` → `leftAt` khác null, `status` vẫn `JOINED`.
+  - `leaveMeeting_NoParticipant_NotFound`: → `AppException` 404.
+  - `leaveMeeting_ArchivedProject_StillAllowed`: `verify(projectSecurityService, never()).requireWritable(any())`.
+  - `MeetingControllerTest.joinMeeting_Success` đổi sang `MeetingJoinResponse`, kiểm `$.data.jwt`, `$.data.domain`; thêm `leaveMeeting_Success`.
+- [ ] **Step 2:** `mvn test -Dtest=MeetingServiceTest,MeetingControllerTest` → FAIL (biên dịch/khẳng định).
+- [ ] **Step 3:** Cài theo quyết định (#36 join, #36 tên phòng, #39). Client cũ còn gửi `customRoomName` thì bị bỏ qua (kiểm `fail-on-unknown-properties` đang tắt).
+- [ ] **Step 4:** `mvn test` → PASS toàn bộ.
+- [ ] **Step 5:** Commit `fix: cấp JWT JaaS khi vào phòng, tên phòng ngẫu nhiên, ghi nhận rời phòng (#36, #39)`.
+
+### Task 3: Frontend phòng họp dùng `MeetingJoinResponse` (#36, #39 frontend)
+
+**Files:**
+- Modify: `tntask-frontend/src/features/meeting/types/meeting.types.ts` (thêm `MeetingJoinInfo`, bỏ `customRoomName`)
+- Modify: `tntask-frontend/src/features/meeting/api/meetingApi.ts` (`joinMeeting(): Promise<MeetingJoinInfo>`, mới `leaveMeeting(id): Promise<MeetingParticipant>`)
+- Modify: `components/MeetingRoomModal.tsx` (prop mới `joinInfo: MeetingJoinInfo | null`; dùng `joinInfo.domain`, `roomName`, `jwt` trong options; nạp script từ `externalApiUrl`; iframe fallback `${roomUrl}${jwt ? '?jwt=' + jwt : ''}#...`; cleanup gọi `meetingApi.leaveMeeting(meeting.id).catch(console.warn)`)
+- Modify: `components/ProjectMeetingTab.tsx`, `components/WorkspaceMeetingHub.tsx` (state `activeRoom: { meeting, joinInfo } | null`; mọi chỗ mở phòng — nút vào phòng, sau khi tạo, từ modal chi tiết — đi qua một hàm `openRoom(meeting)` = `joinMeeting` rồi set state; lỗi → `alert(message)` như hiện có)
+- Modify: `components/CreateMeetingModal.tsx` (bỏ ô tên phòng tùy chỉnh)
+
+**Interfaces:**
+- Consumes: Task 2 JSON `MeetingJoinResponse`.
+
+```ts
+export interface MeetingJoinInfo {
+  participant: MeetingParticipant;
+  domain: string;
+  roomName: string;
+  jwt: string | null;
+  externalApiUrl: string;
+  roomUrl: string;
+}
+```
+
+- [ ] **Step 1:** Cài các thay đổi trên. Script Jitsi: nếu `window.JitsiMeetExternalAPI` đã có thì dùng lại (API giống nhau giữa hai domain). Chuỗi mới (nếu có) qua i18n.
+- [ ] **Step 2:** `npm run build` → qua.
+- [ ] **Step 3:** Kiểm tay (JaaS đã cấu hình): tạo cuộc họp ở tab project → phòng mở trên `8x8.vc`, không hỏi đăng nhập; cuộc họp chuyển `ONGOING`; đóng phòng → chi tiết cuộc họp có `leftAt`; mở `https://8x8.vc/{appId}/{room}` không có jwt ở tab ẩn danh → bị từ chối.
+- [ ] **Step 4:** Commit `fix: phòng họp nhúng JaaS bằng JWT, tab project gọi join/leave (#36, #39)`.
+
+### Task 4: Xác thực: Google `aud`, mật khẩu đăng ký, refresh token (#5, #6, #7)
+
+**Files:**
+- Modify: `modules/auth/service/GoogleAuthService.java` (constructor nhận `@Value("${google.client-id:}") String clientId`; `@PostConstruct` log warn khi rỗng; `checkTokenInfo` package-private)
+- Modify: `modules/auth/dto/RegisterRequest.java`, `modules/auth/service/AuthServiceImpl.java` (`register`)
+- Modify: `tntask-frontend/src/shared/lib/api-client.ts`
+- Modify (local, không commit): `tntask-backend/.env` thêm `GOOGLE_CLIENT_ID`
+- Test: Create `tntask-backend/src/test/java/com/tntask/modules/auth/service/GoogleAuthServiceTest.java`; Modify `AuthServiceTest`
+
+- [ ] **Step 1:** Viết test:
+  - `GoogleAuthServiceTest.verifyIdToken_NoClientId_ServiceUnavailable`: `new GoogleAuthService("")` → `AppException` có status `SERVICE_UNAVAILABLE` (không gọi mạng).
+  - `checkTokenInfo_AudMismatch_Unauthorized`: clientId `a`, `aud=b`, `email_verified="true"` → `UnauthorizedException`.
+  - `checkTokenInfo_EmailNotVerified_Unauthorized`; `checkTokenInfo_Valid_Passes`.
+  - `AuthServiceTest.register_WeakPassword_Rejected`: password `abcdefgh` → `AppException`, `userRepository.save` không được gọi.
+- [ ] **Step 2:** `mvn test -Dtest=GoogleAuthServiceTest,AuthServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định (#5, #6). Rồi `api-client.ts` theo quyết định (#7).
+- [ ] **Step 4:** `mvn test` PASS, `npm run build` qua. Kiểm tay #7: chạy backend với `JWT_EXPIRATION=60000`, đăng nhập, đợi 1 phút, mở trang có nhiều request → Network chỉ một `/auth/refresh`, các request được gửi lại 200; xóa `tntask_refresh_token` rồi đợi hết hạn → về `/login` một lần. Kiểm tay #5: đăng nhập Google vẫn được khi `.env` có `GOOGLE_CLIENT_ID`.
+- [ ] **Step 5:** Commit `fix: bắt buộc GOOGLE_CLIENT_ID, mật khẩu đăng ký theo SRS 7.1, tự làm mới access token (#5, #6, #7)`.
+
+### Task 5: Đóng phiên WebSocket của user bị khóa (#46 một phần)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/config/WebSocketSessionRegistry.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/config/WebSocketAuthInterceptor.java` (`handleConnect`: xác thực xong → `webSocketSessionRegistry.bindUser(accessor.getSessionId(), userId)`)
+- Modify: `modules/admin/service/AdminServiceImpl.java` (`updateUserStatus`; inject `WebSocketSessionRegistry`)
+- Test: `WebSocketSessionRegistryTest`, `WebSocketAuthInterceptorTest`, `AdminServiceTest`
+
+**Interfaces:**
+- Produces: `void bindUser(String sessionId, UUID userId)` (bỏ qua nếu phiên chưa `register`); `void closeUserSessions(UUID userId)`.
+
+- [ ] **Step 1:** Viết test:
+  - `closeUserSessions_ClosesSessionWithoutProjectSubscription`: register session s1 (mock `isOpen()` true), `bindUser(s1, u)`, không subscription → `closeUserSessions(u)` → `verify(s1).close(CloseStatus.POLICY_VIOLATION)`.
+  - `closeUserSessions_LeavesOtherUsers`: s2 của user khác không bị đóng.
+  - `unregister_RemovesUserBinding`: `unregister(s1)` rồi `closeUserSessions(u)` → không gọi `close`.
+  - `WebSocketAuthInterceptorTest.connect_BindsUser`: CONNECT hợp lệ → `verify(registry).bindUser(sessionId, userId)`.
+  - `AdminServiceTest.updateUserStatus_lock_closesWebSocketSessions` → `verify(registry).closeUserSessions(targetUserId)`; `updateUserStatus_unlock_doesNotCloseSessions` → `never()`.
+- [ ] **Step 2:** `mvn test -Dtest=WebSocketSessionRegistryTest,WebSocketAuthInterceptorTest,AdminServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định (#46).
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: đóng phiên WebSocket đang mở khi khóa tài khoản (#46 một phần)`.
+
+### Task 6: Đóng phiên 8
+
+- [ ] **Step 1:** Người dùng điền `JAAS_APP_ID`, `JAAS_KID`, `JAAS_PRIVATE_KEY` vào `tntask-backend/.env`; app khởi động được; kiểm tay Task 3 Step 3.
+- [ ] **Step 2:** `mvn test` và `npm run build` đều qua.
+- [ ] **Step 3:** Subagent review toàn bộ diff `fix/auth-meeting` so với `bonus/cleanupprj`; sửa lỗi tìm ra.
+- [ ] **Step 4:** `KNOWN_BUGS.md`: chuyển #5, #6, #7, #36 xuống "Đã sửa" (ngày, `fix/auth-meeting`); #39 và #46 sửa mô tả tại chỗ (chỉ giữ phần còn lại) và thêm vào cột "Lỗi" của Phiên 9; cập nhật "Nhóm lỗi cùng gốc" (WebSocket: phần phiên đang mở của #46 đã sửa). Lỗi mới ghi cuối bảng.
+- [ ] **Step 5:** Cập nhật `CLAUDE.md`:
+  - `auth`: `aud` luôn kiểm, `GOOGLE_CLIENT_ID` rỗng → 503; đăng ký dùng `validatePasswordComplexity`; frontend tự refresh trong `api-client` (bỏ dòng "nothing calls it").
+  - `meeting`: viết lại mục Room URL (JaaS JWT, `MeetingJoinResponse`, tên phòng 32 hex, chuyển phòng cũ sang JaaS, fallback dev); organizer `INVITED`; `leave`/`leftAt`; frontend cả hai nơi gọi `join`/`leave`. `Phụ thuộc` thay `config: JaaSProperties` bằng `JaaSTokenService` (đọc `JaaSProperties`).
+  - `admin`: `Phụ thuộc` thêm `config: WebSocketSessionRegistry.closeUserSessions`.
+  - Root `CLAUDE.md`: thêm `JAAS_KID`/`JAAS_PRIVATE_KEY` vào câu "meetings use Jitsi JaaS".
+- [ ] **Step 6:** Đánh dấu ✅ Phiên 8 kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên xác thực và phòng họp`. Gộp các commit của `fix/auth-meeting` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

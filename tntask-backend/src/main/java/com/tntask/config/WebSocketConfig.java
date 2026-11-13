@@ -7,6 +7,10 @@ import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 
 /**
  * WebSocketConfig — Cấu hình STOMP WebSocket Message Broker cho Kanban Board, Chatting và Thông báo thời gian thực.
@@ -17,6 +21,7 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final WebSocketAuthInterceptor webSocketAuthInterceptor;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
@@ -44,6 +49,26 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
         // Prefix định tuyến riêng cho từng người dùng (ví dụ: /user/queue/notifications)
         registry.setUserDestinationPrefix("/user");
+    }
+
+    /**
+     * #50: Ghi nhận phiên WebSocket (id trùng simpSessionId của STOMP) để đóng được khi user mất quyền.
+     */
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+        registration.addDecoratorFactory(handler -> new WebSocketHandlerDecorator(handler) {
+            @Override
+            public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+                webSocketSessionRegistry.register(session);
+                super.afterConnectionEstablished(session);
+            }
+
+            @Override
+            public void afterConnectionClosed(WebSocketSession session, CloseStatus closeStatus) throws Exception {
+                webSocketSessionRegistry.unregister(session.getId());
+                super.afterConnectionClosed(session, closeStatus);
+            }
+        });
     }
 
     @Override

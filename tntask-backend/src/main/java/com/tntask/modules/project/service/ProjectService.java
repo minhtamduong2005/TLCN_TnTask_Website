@@ -1,5 +1,6 @@
 package com.tntask.modules.project.service;
 
+import com.tntask.config.WebSocketSessionRegistry;
 import com.tntask.common.exception.AppException;
 import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.modules.auth.entity.User;
@@ -65,6 +66,7 @@ public class ProjectService {
     private final ProjectSecurityService projectSecurityService;
     private final NotificationService notificationService;
     private final ActivityLogService activityLogService;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
 
     /**
      * FR-PRJ-01: Tạo Project mới trong phạm vi Workspace.
@@ -80,6 +82,8 @@ public class ProjectService {
 
         Workspace workspace = workspaceRepository.findByIdAndDeletedAtIsNull(workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Không gian làm việc"));
+        // #8: workspace bị tạm đình chỉ thì không tạo dự án mới
+        projectSecurityService.requireWorkspaceNotSuspended(workspace);
 
         User creator = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin người dùng"));
@@ -147,6 +151,7 @@ public class ProjectService {
     public ProjectDetailResponse updateProject(UUID projectId, UUID userId, UpdateProjectRequest request) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
+        projectSecurityService.requireWritable(project);
 
         if (request.endDate() != null && request.endDate().isBefore(request.startDate())) {
             throw new AppException("Ngày kết thúc dự án không thể trước ngày bắt đầu", HttpStatus.BAD_REQUEST);
@@ -174,6 +179,7 @@ public class ProjectService {
     public ProjectDetailResponse archiveProject(UUID projectId, UUID userId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
+        projectSecurityService.requireNotSuspended(project);
 
         project.setStatus(ProjectStatus.ARCHIVED);
         project = projectRepository.save(project);
@@ -189,6 +195,7 @@ public class ProjectService {
     public ProjectDetailResponse unarchiveProject(UUID projectId, UUID userId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
+        projectSecurityService.requireNotSuspended(project);
 
         project.setStatus(ProjectStatus.ACTIVE);
         project = projectRepository.save(project);
@@ -204,10 +211,13 @@ public class ProjectService {
     public void deleteProject(UUID projectId, UUID userId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
+        projectSecurityService.requireNotSuspended(project);
 
         project.setDeletedAt(Instant.now());
         projectRepository.save(project);
         log.info("Đã xóa mềm Project: id={}, byUserId={}", projectId, userId);
+        // #50: phiên đang nghe topic của project bị đóng sau commit; SUBSCRIBE lại sẽ bị từ chối (404)
+        webSocketSessionRegistry.closeProjectSessions(projectId);
     }
 
     /**
@@ -217,6 +227,7 @@ public class ProjectService {
     public ProjectMemberResponse addMember(UUID projectId, UUID actorId, AddProjectMemberRequest request) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, actorId);
+        projectSecurityService.requireWritable(project);
 
         // BR-PRJ-02: Chỉ thành viên đã thuộc Workspace mới có thể được thêm vào Project
         UUID workspaceId = project.getWorkspace().getId();
@@ -291,6 +302,7 @@ public class ProjectService {
     public ProjectMemberResponse updateMemberRole(UUID projectId, UUID actorId, UUID memberId, UpdateProjectMemberRoleRequest request) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, actorId);
+        projectSecurityService.requireWritable(project);
 
         ProjectMember member = projectMemberRepository.findById(memberId)
                 .filter(m -> m.getProject().getId().equals(projectId))
@@ -335,6 +347,7 @@ public class ProjectService {
     public void removeMember(UUID projectId, UUID actorId, UUID memberId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, actorId);
+        projectSecurityService.requireNotSuspended(project);
 
         ProjectMember member = projectMemberRepository.findById(memberId)
                 .filter(m -> m.getProject().getId().equals(projectId))
@@ -364,6 +377,8 @@ public class ProjectService {
         int markedCount = taskRepository.markNeedsReassignmentByUserInProject(removedUserId, projectId);
         taskAssigneeRepository.deleteUncompletedByUserIdAndProjectId(removedUserId, projectId);
         subtaskRepository.unassignUncompletedByUserIdAndProjectId(removedUserId, projectId);
+        // #50: đóng phiên WebSocket đang nghe topic của project (chạy sau commit)
+        webSocketSessionRegistry.closeUserProjectSessions(removedUserId, projectId);
         if (markedCount > 0) {
             log.info("[BR-PRJ-03] Đã đánh dấu {} Task trong Project {} cần phân công lại và gỡ gán thành viên bị loại {}",
                     markedCount, projectId, removedUserId);
@@ -402,8 +417,7 @@ public class ProjectService {
     // =========================================================================
 
     private Project getProjectOrThrow(UUID projectId) {
-        return projectRepository.findByIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Dự án hoặc dự án đã bị xóa"));
+        return projectSecurityService.getAccessibleProject(projectId);
     }
 
     private ProjectTaskStatsResponse computeTaskStats(UUID projectId) {
@@ -455,6 +469,9 @@ public class ProjectService {
         long activeSprintsCount = sprintRepository.countByProjectIdAndStatus(project.getId(), SprintStatus.ACTIVE);
         long overdueTasksCount = stats.overdue();
         ProjectRole role = projectSecurityService.getCurrentUserRole(project, userId);
+        boolean workspaceSuspended = project.getWorkspace() != null && project.getWorkspace().isSuspended();
+        String suspensionReason = project.isSuspended() ? project.getSuspensionReason()
+                : workspaceSuspended ? project.getWorkspace().getSuspensionReason() : null;
 
         return new ProjectDetailResponse(
                 project.getId(),
@@ -471,7 +488,9 @@ public class ProjectService {
                 activeSprintsCount,
                 overdueTasksCount,
                 project.getCreatedAt(),
-                project.getUpdatedAt()
+                project.getUpdatedAt(),
+                project.isSuspended() || workspaceSuspended,
+                suspensionReason
         );
     }
 

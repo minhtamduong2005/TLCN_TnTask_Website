@@ -56,6 +56,9 @@ export interface ProjectDetail {
   overdueTasksCount?: number;
   createdAt: string;
   updatedAt: string;
+  /** #8: dự án hoặc workspace đang bị Quản trị viên hệ thống tạm đình chỉ (chỉ đọc) */
+  suspended?: boolean;
+  suspensionReason?: string | null;
 }
 
 export interface CreateProjectPayload {

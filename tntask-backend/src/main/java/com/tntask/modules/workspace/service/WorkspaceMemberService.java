@@ -2,6 +2,8 @@ package com.tntask.modules.workspace.service;
 
 import com.tntask.common.exception.AppException;
 import com.tntask.common.exception.ResourceNotFoundException;
+import com.tntask.config.WebSocketSessionRegistry;
+import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.task.repository.SubtaskRepository;
 import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskRepository;
@@ -31,6 +33,8 @@ public class WorkspaceMemberService {
     private final TaskRepository taskRepository;
     private final TaskAssigneeRepository taskAssigneeRepository;
     private final SubtaskRepository subtaskRepository;
+    private final ProjectMemberRepository projectMemberRepository;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
 
     /**
      * FR-WS-08: Quản lý danh sách thành viên Workspace.
@@ -85,6 +89,11 @@ public class WorkspaceMemberService {
         WorkspaceMember targetMember = workspaceMemberRepository.findById(memberId)
                 .filter(m -> m.getWorkspace().getId().equals(workspaceId))
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thành viên trong Không gian làm việc"));
+
+        // #52: Chỉ đổi vai trò của thành viên đang hoạt động
+        if (targetMember.getStatus() != MemberStatus.ACTIVE) {
+            throw new AppException("Không thể thay đổi vai trò của thành viên không còn hoạt động", HttpStatus.BAD_REQUEST);
+        }
 
         // BR-WS-01: Không thể tự hạ quyền nếu là OWNER duy nhất
         if (targetMember.getRole() == WorkspaceRole.OWNER && newRole != WorkspaceRole.OWNER) {
@@ -145,6 +154,10 @@ public class WorkspaceMemberService {
 
         targetMember.setStatus(MemberStatus.REMOVED);
         workspaceMemberRepository.save(targetMember);
+        // BR-WS-03 (#2): Mất quyền ở mọi project của workspace; mời lại cũng không khôi phục
+        projectMemberRepository.removeAllActiveByUserIdAndWorkspaceId(targetMember.getUser().getId(), workspaceId);
+        // #50: đóng phiên WebSocket đang nghe topic của workspace (chạy sau commit)
+        webSocketSessionRegistry.closeUserWorkspaceSessions(targetMember.getUser().getId(), workspaceId);
 
         // BR-WS-03: Đánh dấu tất cả Task chưa hoàn thành của thành viên bị loại
         // là cần phân công lại (needs_reassignment = TRUE), đồng thời gỡ gán khỏi các Task và Subtask chưa xong
@@ -177,6 +190,10 @@ public class WorkspaceMemberService {
 
         member.setStatus(MemberStatus.REMOVED);
         workspaceMemberRepository.save(member);
+        // BR-WS-03 (#2): Mất quyền ở mọi project của workspace; mời lại cũng không khôi phục
+        projectMemberRepository.removeAllActiveByUserIdAndWorkspaceId(userId, workspaceId);
+        // #50: đóng phiên WebSocket đang nghe topic của workspace (chạy sau commit)
+        webSocketSessionRegistry.closeUserWorkspaceSessions(userId, workspaceId);
 
         // BR-WS-03: Đánh dấu Task cần phân công lại sau khi rời Workspace và gỡ gán
         int markedCount = taskRepository.markNeedsReassignmentByUserInWorkspace(userId, workspaceId);

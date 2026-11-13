@@ -5,7 +5,9 @@ import com.tntask.modules.auth.service.EmailService;
 import com.tntask.modules.notification.repository.NotificationRepository;
 import com.tntask.modules.notification.service.NotificationService;
 import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.task.entity.Task;
 import com.tntask.modules.task.entity.TaskAssignee;
 import com.tntask.modules.task.entity.TaskAssigneeId;
@@ -50,6 +52,9 @@ class TaskDeadlineSchedulerTest {
 
     @Mock
     private EmailService emailService;
+
+    @Mock
+    private ProjectSecurityService projectSecurityService;
 
     @InjectMocks
     private TaskDeadlineScheduler taskDeadlineScheduler;
@@ -98,6 +103,9 @@ class TaskDeadlineSchedulerTest {
                 .task(testTask)
                 .user(testUser)
                 .build();
+
+        // Phiên 3 (#19): assignee mặc định còn là thành viên project
+        lenient().when(projectSecurityService.getCurrentUserRole(testProject, userId)).thenReturn(ProjectRole.PROJECT_MEMBER);
     }
 
     @Test
@@ -105,7 +113,7 @@ class TaskDeadlineSchedulerTest {
     void testScanAndRemindApproachingDeadlines_SendsNotificationAndEmail() {
         when(taskRepository.findTasksApproachingDeadline(any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(List.of(testTask));
-        when(projectRepository.findById(projectId)).thenReturn(Optional.of(testProject));
+        when(projectRepository.findAccessibleById(projectId)).thenReturn(Optional.of(testProject));
         when(taskAssigneeRepository.findByTaskIdWithUser(taskId)).thenReturn(List.of(testAssignee));
         when(notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(eq(userId), eq("TASK_DEADLINE_APPROACHING"), eq(taskId), any(Instant.class)))
                 .thenReturn(false);
@@ -137,7 +145,7 @@ class TaskDeadlineSchedulerTest {
     void testScanAndRemindApproachingDeadlines_AlreadyReminded_Skips() {
         when(taskRepository.findTasksApproachingDeadline(any(LocalDate.class), any(LocalDate.class)))
                 .thenReturn(List.of(testTask));
-        when(projectRepository.findById(projectId)).thenReturn(Optional.of(testProject));
+        when(projectRepository.findAccessibleById(projectId)).thenReturn(Optional.of(testProject));
         when(taskAssigneeRepository.findByTaskIdWithUser(taskId)).thenReturn(List.of(testAssignee));
         when(notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(eq(userId), eq("TASK_DEADLINE_APPROACHING"), eq(taskId), any(Instant.class)))
                 .thenReturn(true);
@@ -158,5 +166,47 @@ class TaskDeadlineSchedulerTest {
 
         verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
         verify(emailService, never()).sendTaskDeadlineReminderEmail(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    // ===== Phiên 3 (#19) =====
+
+    @Test
+    void scan_AssigneeNoLongerMember_NotReminded() {
+        when(taskRepository.findTasksApproachingDeadline(any(LocalDate.class), any(LocalDate.class))).thenReturn(List.of(testTask));
+        when(projectRepository.findAccessibleById(projectId)).thenReturn(Optional.of(testProject));
+        when(taskAssigneeRepository.findByTaskIdWithUser(taskId)).thenReturn(List.of(testAssignee));
+        when(projectSecurityService.getCurrentUserRole(testProject, userId)).thenReturn(null);
+        lenient().when(notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(any(), any(), any(), any())).thenReturn(false);
+
+        taskDeadlineScheduler.scanAndRemindApproachingDeadlines();
+
+        verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendTaskDeadlineReminderEmail(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void scan_ProjectInaccessible_Skipped() {
+        when(taskRepository.findTasksApproachingDeadline(any(LocalDate.class), any(LocalDate.class))).thenReturn(List.of(testTask));
+        when(projectRepository.findAccessibleById(projectId)).thenReturn(Optional.empty());
+        lenient().when(projectRepository.findById(projectId)).thenReturn(Optional.of(testProject));
+        lenient().when(taskAssigneeRepository.findByTaskIdWithUser(taskId)).thenReturn(List.of(testAssignee));
+        lenient().when(notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(any(), any(), any(), any())).thenReturn(false);
+
+        taskDeadlineScheduler.scanAndRemindApproachingDeadlines();
+
+        verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void scan_WorkspaceOwnerAssignee_Reminded() {
+        when(taskRepository.findTasksApproachingDeadline(any(LocalDate.class), any(LocalDate.class))).thenReturn(List.of(testTask));
+        when(projectRepository.findAccessibleById(projectId)).thenReturn(Optional.of(testProject));
+        when(taskAssigneeRepository.findByTaskIdWithUser(taskId)).thenReturn(List.of(testAssignee));
+        when(projectSecurityService.getCurrentUserRole(testProject, userId)).thenReturn(ProjectRole.PROJECT_MANAGER);
+        when(notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(any(), any(), any(), any())).thenReturn(false);
+
+        taskDeadlineScheduler.scanAndRemindApproachingDeadlines();
+
+        verify(notificationService, times(1)).createNotification(eq(userId), eq("TASK_DEADLINE_APPROACHING"), any(), any(), eq("TASK"), eq(taskId));
     }
 }

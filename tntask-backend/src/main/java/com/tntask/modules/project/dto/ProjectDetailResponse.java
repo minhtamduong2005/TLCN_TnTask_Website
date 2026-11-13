@@ -54,5 +54,11 @@ public record ProjectDetailResponse(
         Instant createdAt,
 
         @Schema(description = "Thời điểm cập nhật gần nhất")
-        Instant updatedAt
+        Instant updatedAt,
+
+        @Schema(description = "#8: Dự án hoặc Workspace chứa nó đang bị Quản trị viên hệ thống tạm đình chỉ (chỉ đọc)")
+        boolean suspended,
+
+        @Schema(description = "#8: Lý do tạm đình chỉ (của dự án nếu dự án bị khóa, ngược lại của Workspace); null nếu không bị khóa")
+        String suspensionReason
 ) {}

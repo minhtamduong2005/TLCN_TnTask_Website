@@ -1,568 +1,688 @@
-package com.tntask.modules.chat.service;
-
-
-
-import com.tntask.common.exception.AppException;
-
-import com.tntask.modules.auth.entity.SystemRole;
-
-import com.tntask.modules.auth.entity.User;
-
-import com.tntask.modules.auth.entity.UserStatus;
-
-import com.tntask.modules.auth.repository.UserRepository;
-
-import com.tntask.modules.chat.dto.ChatHistoryResponse;
-
-import com.tntask.modules.chat.dto.ChatMessageResponse;
-
-import com.tntask.modules.chat.dto.SendMessageRequest;
-
-import com.tntask.modules.chat.entity.ChatMessage;
-
-import com.tntask.modules.chat.repository.ChatMentionRepository;
-
-import com.tntask.modules.chat.repository.ChatMessageRepository;
-
-import com.tntask.modules.chat.repository.FileAttachmentRepository;
-
-import com.tntask.modules.project.entity.Project;
-
-import com.tntask.modules.project.repository.ProjectRepository;
-
-import com.tntask.modules.project.service.ProjectSecurityService;
-
-import com.tntask.modules.task.entity.Task;
-
-import com.tntask.modules.task.repository.TaskRepository;
-
-import org.junit.jupiter.api.BeforeEach;
-
-import org.junit.jupiter.api.DisplayName;
-
-import org.junit.jupiter.api.Test;
-
-import org.junit.jupiter.api.extension.ExtendWith;
-
-import org.mockito.InjectMocks;
-
-import org.mockito.Mock;
-
-import org.mockito.junit.jupiter.MockitoExtension;
-
-import org.springframework.data.domain.Pageable;
-
-import org.springframework.data.domain.Slice;
-
-import org.springframework.data.domain.SliceImpl;
-
-import org.springframework.messaging.simp.SimpMessagingTemplate;
-
-
-
-import java.time.Instant;
-
-import java.util.Collections;
-
-import java.util.List;
-
-import java.util.Optional;
-
-import java.util.UUID;
-
-
-
-import static org.junit.jupiter.api.Assertions.*;
-
-import static org.mockito.ArgumentMatchers.any;
-
-import static org.mockito.ArgumentMatchers.eq;
-
-import static org.mockito.Mockito.*;
-
-
-
-@ExtendWith(MockitoExtension.class)
-
-class ChatServiceTest {
-
-
-
-    @Mock
-
-    private ChatMessageRepository chatMessageRepository;
-
-
-
-    @Mock
-
-    private ChatMentionRepository chatMentionRepository;
-
-
-
-    @Mock
-
-    private FileAttachmentRepository fileAttachmentRepository;
-
-
-
-    @Mock
-
-    private ProjectRepository projectRepository;
-
-
-
-    @Mock
-
-    private ProjectSecurityService projectSecurityService;
-
-
-
-    @Mock
-
-    private TaskRepository taskRepository;
-
-
-
-    @Mock
-
-    private UserRepository userRepository;
-
-
-
-    @Mock
-
-    private SimpMessagingTemplate messagingTemplate;
-
-
-
-    @Mock
-
-    private com.tntask.modules.auth.service.CloudinaryService cloudinaryService;
-
-
-
-    @Mock
-
-    private com.tntask.modules.notification.service.NotificationService notificationService;
-
-
-
-    @InjectMocks
-
-    private ChatServiceImpl chatService;
-
-
-
-    private UUID userId;
-
-    private UUID projectId;
-
-    private User testUser;
-
-    private Project testProject;
-
-
-
-    @BeforeEach
-
-    void setUp() {
-
-        userId = UUID.randomUUID();
-
-        projectId = UUID.randomUUID();
-
-
-
-        testUser = User.builder()
-
-                .email("member@tntask.com")
-
-                .fullName("Project Member")
-
-                .status(UserStatus.ACTIVE)
-
-                .systemRole(SystemRole.USER)
-
-                .build();
-
-        testUser.setId(userId);
-
-
-
-        testProject = Project.builder()
-
-                .name("Core System Project")
-
-                .build();
-
-        testProject.setId(projectId);
-
-    }
-
-
-
-    @Test
-
-    @DisplayName("Gửi tin nhắn kênh Dự án thành công và broadcast qua WebSocket")
-
-    void testSendMessage_ProjectChannel_Success() {
-
-        SendMessageRequest request = SendMessageRequest.builder()
-
-                .projectId(projectId)
-
-                .content("Chào cả team, tiến độ sprint này thế nào?")
-
-                .build();
-
-
-
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(testProject));
-
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
-
-
-
-        ChatMessage savedEntity = ChatMessage.builder()
-
-                .id(UUID.randomUUID())
-
-                .project(testProject)
-
-                .sender(testUser)
-
-                .content(request.getContent())
-
-                .sentAt(Instant.now())
-
-                .build();
-
-
-
-        when(chatMessageRepository.save(any(ChatMessage.class))).thenReturn(savedEntity);
-
-
-
-        ChatMessageResponse response = chatService.sendMessage(userId, request);
-
-
-
-        assertNotNull(response);
-
-        assertEquals(request.getContent(), response.getContent());
-
-        assertEquals(projectId, response.getProjectId());
-
-        assertNull(response.getTaskId());
-
-
-
-        // Kiểm tra broadcast qua STOMP
-
-        verify(messagingTemplate).convertAndSend(eq("/topic/project/" + projectId), any(ChatMessageResponse.class));
-
-    }
-
-
-
-    @Test
-
-    @DisplayName("Gửi tin nhắn thảo luận trong Task thành công")
-
-    void testSendMessage_TaskDiscussion_Success() {
-
-        UUID taskId = UUID.randomUUID();
-
-        Task testTask = Task.builder()
-
-                .title("Tích hợp WebSocket")
-
-                .projectId(projectId)
-
-                .build();
-
-        testTask.setId(taskId);
-
-
-
-        SendMessageRequest request = SendMessageRequest.builder()
-
-                .projectId(projectId)
-
-                .taskId(taskId)
-
-                .content("Đã hoàn thành cấu hình STOMP broker!")
-
-                .build();
-
-
-
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(testProject));
-
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
-
-        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
-
-        when(taskRepository.findById(taskId)).thenReturn(Optional.of(testTask));
-
-
-
-        ChatMessage savedEntity = ChatMessage.builder()
-
-                .id(UUID.randomUUID())
-
-                .project(testProject)
-
-                .task(testTask)
-
-                .sender(testUser)
-
-                .content(request.getContent())
-
-                .sentAt(Instant.now())
-
-                .build();
-
-
-
-        when(chatMessageRepository.save(any(ChatMessage.class))).thenReturn(savedEntity);
-
-
-
-        ChatMessageResponse response = chatService.sendMessage(userId, request);
-
-
-
-        assertNotNull(response);
-
-        assertEquals(taskId, response.getTaskId());
-
-
-
-        // Broadcast cả kênh project và kênh task
-
-        verify(messagingTemplate).convertAndSend(eq("/topic/project/" + projectId), any(ChatMessageResponse.class));
-
-        verify(messagingTemplate).convertAndSend(eq("/topic/task/" + taskId), any(ChatMessageResponse.class));
-
-    }
-
-
-
-    @Test
-
-    @DisplayName("Lấy lịch sử tin nhắn kênh Dự án hỗ trợ phân trang cursor")
-
-    void testGetProjectMessages_Success() {
-
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(testProject));
-
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
-
-
-
-        ChatMessage msg1 = ChatMessage.builder()
-
-                .id(UUID.randomUUID())
-
-                .project(testProject)
-
-                .sender(testUser)
-
-                .content("Tin nhắn 1")
-
-                .sentAt(Instant.now())
-
-                .build();
-
-
-
-        Slice<ChatMessage> slice = new SliceImpl<>(List.of(msg1));
-
-        when(chatMessageRepository.findByProjectIdAndTaskIdIsNullAndParentMessageIsNullOrderBySentAtDesc(
-
-                eq(projectId), any(Pageable.class)
-
-        )).thenReturn(slice);
-
-
-
-        ChatHistoryResponse history = chatService.getProjectMessages(projectId, userId, null, 20);
-
-
-
-        assertNotNull(history);
-
-        assertEquals(1, history.getTotalReturned());
-
-        assertEquals("Tin nhắn 1", history.getMessages().get(0).getContent());
-
-    }
-
-
-
-    @Test
-
-    @DisplayName("Lấy chuỗi câu trả lời trong Thread theo thứ tự thời gian")
-
-    void testGetThreadReplies_Success() {
-
-        UUID parentId = UUID.randomUUID();
-
-        ChatMessage parentMsg = ChatMessage.builder()
-
-                .id(parentId)
-
-                .project(testProject)
-
-                .sender(testUser)
-
-                .content("Tin nhắn gốc")
-
-                .sentAt(Instant.now().minusSeconds(100))
-
-                .build();
-
-
-
-        ChatMessage reply1 = ChatMessage.builder()
-
-                .id(UUID.randomUUID())
-
-                .project(testProject)
-
-                .parentMessage(parentMsg)
-
-                .sender(testUser)
-
-                .content("Câu trả lời 1")
-
-                .sentAt(Instant.now().minusSeconds(50))
-
-                .build();
-
-
-
-        when(chatMessageRepository.findById(parentId)).thenReturn(Optional.of(parentMsg));
-
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
-
-        when(chatMessageRepository.findByParentMessageIdOrderBySentAtAsc(parentId)).thenReturn(List.of(reply1));
-
-
-
-        List<ChatMessageResponse> replies = chatService.getThreadReplies(parentId, userId);
-
-
-
-        assertEquals(1, replies.size());
-
-        assertEquals("Câu trả lời 1", replies.get(0).getContent());
-
-    }
-
-
-
-    @Test
-
-    @DisplayName("Tải tệp đính kèm chat thành công qua CloudinaryService")
-
-    void testUploadChatAttachment_Success() {
-
-        org.springframework.mock.web.MockMultipartFile mockFile = new org.springframework.mock.web.MockMultipartFile(
-
-                "file", "report.pdf", "application/pdf", "test-content".getBytes()
-
-        );
-
-
-
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(testProject));
-
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
-
-        when(cloudinaryService.uploadFile(any(), eq("tntask/chat/" + projectId)))
-
-                .thenReturn("https://res.cloudinary.com/tntask/image/upload/v123/report.pdf");
-
-
-
-
-
-        com.tntask.modules.chat.dto.FileAttachmentResponse response = chatService.uploadChatAttachment(projectId, userId, mockFile);
-
-
-
-        assertNotNull(response);
-
-        assertEquals("report.pdf", response.getFileName());
-
-        assertEquals("https://res.cloudinary.com/tntask/image/upload/v123/report.pdf", response.getFileUrl());
-
-        assertEquals("application/pdf", response.getFileType());
-
-        verify(cloudinaryService).uploadFile(mockFile, "tntask/chat/" + projectId);
-
-    }
-
-
-
-    @Test
-    @DisplayName("Gửi tin nhắn chỉ có tệp đính kèm (nội dung rỗng) thành công")
-    void testSendMessage_OnlyAttachment_Success() {
-        com.tntask.modules.chat.dto.FileAttachmentRequest attReq = com.tntask.modules.chat.dto.FileAttachmentRequest.builder()
-                .fileName("image.png")
-                .fileUrl("https://res.cloudinary.com/test/image.png")
-                .fileType("image/png")
-                .fileSize(1024L)
-                .build();
-
-        SendMessageRequest request = SendMessageRequest.builder()
-                .projectId(projectId)
-                .content("")
-                .attachments(List.of(attReq))
-                .build();
-
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(testProject));
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
-        when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> {
-            ChatMessage m = inv.getArgument(0);
-            m.setId(UUID.randomUUID());
-            return m;
-        });
-        when(fileAttachmentRepository.save(any(com.tntask.modules.chat.entity.FileAttachment.class))).thenAnswer(inv -> {
-            com.tntask.modules.chat.entity.FileAttachment a = inv.getArgument(0);
-            a.setId(UUID.randomUUID());
-            return a;
-        });
-
-        ChatMessageResponse response = chatService.sendMessage(userId, request);
-
-        assertNotNull(response);
-        assertEquals("", response.getContent());
-        assertEquals(1, response.getAttachments().size());
-        assertEquals("image.png", response.getAttachments().get(0).getFileName());
-        verify(messagingTemplate).convertAndSend(eq("/topic/project/" + projectId), any(ChatMessageResponse.class));
-    }
-
-    @Test
-    @DisplayName("Gửi tin nhắn thất bại khi cả nội dung và tệp đính kèm đều rỗng")
-    void testSendMessage_EmptyContentAndNoAttachments_ThrowsBadRequest() {
-        SendMessageRequest request = SendMessageRequest.builder()
-                .projectId(projectId)
-                .content("   ")
-                .build();
-
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(testProject));
-        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
-        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
-
-        AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
-        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
-        assertTrue(ex.getMessage().contains("không được để trống"));
-    }
-}
+package com.tntask.modules.chat.service;
+
+
+
+import com.tntask.common.exception.AppException;
+
+import com.tntask.modules.auth.entity.SystemRole;
+
+import com.tntask.modules.auth.entity.User;
+
+import com.tntask.modules.auth.entity.UserStatus;
+
+import com.tntask.modules.auth.repository.UserRepository;
+
+import com.tntask.modules.chat.dto.ChatHistoryResponse;
+
+import com.tntask.modules.chat.dto.ChatMessageResponse;
+
+import com.tntask.modules.chat.dto.SendMessageRequest;
+
+import com.tntask.modules.chat.entity.ChatMessage;
+
+import com.tntask.modules.chat.repository.ChatMentionRepository;
+
+import com.tntask.modules.chat.repository.ChatMessageRepository;
+
+import com.tntask.modules.chat.entity.FileAttachment;
+import com.tntask.modules.chat.repository.FileAttachmentRepository;
+
+import com.tntask.modules.project.entity.Project;
+
+import com.tntask.modules.project.repository.ProjectRepository;
+
+import com.tntask.modules.project.service.ProjectSecurityService;
+
+import com.tntask.modules.task.entity.Task;
+
+import com.tntask.modules.task.repository.TaskRepository;
+
+import org.junit.jupiter.api.BeforeEach;
+
+import org.junit.jupiter.api.DisplayName;
+
+import org.junit.jupiter.api.Test;
+
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import org.mockito.InjectMocks;
+
+import org.mockito.Mock;
+
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import org.springframework.data.domain.Pageable;
+
+import org.springframework.data.domain.Slice;
+
+import org.springframework.data.domain.SliceImpl;
+
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+
+
+
+import java.time.Instant;
+
+import java.util.Collections;
+
+import java.util.List;
+
+import java.util.Optional;
+
+import java.util.UUID;
+
+
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import static org.mockito.ArgumentMatchers.any;
+
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
+
+import static org.mockito.Mockito.*;
+
+
+
+@ExtendWith(MockitoExtension.class)
+
+class ChatServiceTest {
+
+
+
+    @Mock
+
+    private ChatMessageRepository chatMessageRepository;
+
+
+
+    @Mock
+
+    private ChatMentionRepository chatMentionRepository;
+
+
+
+    @Mock
+
+    private FileAttachmentRepository fileAttachmentRepository;
+
+
+
+    @Mock
+
+    private ProjectRepository projectRepository;
+
+
+
+    @Mock
+
+    private ProjectSecurityService projectSecurityService;
+
+
+
+    @Mock
+
+    private TaskRepository taskRepository;
+
+
+
+    @Mock
+
+    private UserRepository userRepository;
+
+
+
+    @Mock
+
+    private SimpMessagingTemplate messagingTemplate;
+
+
+
+    @Mock
+
+    private com.tntask.modules.auth.service.CloudinaryService cloudinaryService;
+
+
+
+    @Mock
+
+    private com.tntask.modules.notification.service.NotificationService notificationService;
+
+
+
+    @InjectMocks
+
+    private ChatServiceImpl chatService;
+
+
+
+    private UUID userId;
+
+    private UUID projectId;
+
+    private User testUser;
+
+    private Project testProject;
+
+
+
+    @BeforeEach
+
+    void setUp() {
+
+        userId = UUID.randomUUID();
+
+        projectId = UUID.randomUUID();
+
+
+
+        testUser = User.builder()
+
+                .email("member@tntask.com")
+
+                .fullName("Project Member")
+
+                .status(UserStatus.ACTIVE)
+
+                .systemRole(SystemRole.USER)
+
+                .build();
+
+        testUser.setId(userId);
+
+
+
+        testProject = Project.builder()
+
+                .name("Core System Project")
+
+                .build();
+
+        testProject.setId(projectId);
+
+    }
+
+
+
+    @Test
+
+    @DisplayName("Gửi tin nhắn kênh Dự án thành công và broadcast qua WebSocket")
+
+    void testSendMessage_ProjectChannel_Success() {
+
+        SendMessageRequest request = SendMessageRequest.builder()
+
+                .projectId(projectId)
+
+                .content("Chào cả team, tiến độ sprint này thế nào?")
+
+                .build();
+
+
+
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+
+
+
+        ChatMessage savedEntity = ChatMessage.builder()
+
+                .id(UUID.randomUUID())
+
+                .project(testProject)
+
+                .sender(testUser)
+
+                .content(request.getContent())
+
+                .sentAt(Instant.now())
+
+                .build();
+
+
+
+        when(chatMessageRepository.save(any(ChatMessage.class))).thenReturn(savedEntity);
+
+
+
+        ChatMessageResponse response = chatService.sendMessage(userId, request);
+
+
+
+        assertNotNull(response);
+
+        assertEquals(request.getContent(), response.getContent());
+
+        assertEquals(projectId, response.getProjectId());
+
+        assertNull(response.getTaskId());
+
+
+
+        // Kiểm tra broadcast qua STOMP
+
+        verify(messagingTemplate).convertAndSend(eq("/topic/project/" + projectId), any(ChatMessageResponse.class));
+
+    }
+
+
+
+    @Test
+
+    @DisplayName("Gửi tin nhắn thảo luận trong Task thành công")
+
+    void testSendMessage_TaskDiscussion_Success() {
+
+        UUID taskId = UUID.randomUUID();
+
+        Task testTask = Task.builder()
+
+                .title("Tích hợp WebSocket")
+
+                .projectId(projectId)
+
+                .build();
+
+        testTask.setId(taskId);
+
+
+
+        SendMessageRequest request = SendMessageRequest.builder()
+
+                .projectId(projectId)
+
+                .taskId(taskId)
+
+                .content("Đã hoàn thành cấu hình STOMP broker!")
+
+                .build();
+
+
+
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+
+        when(taskRepository.findByIdAndDeletedAtIsNull(taskId)).thenReturn(Optional.of(testTask));
+
+
+
+        ChatMessage savedEntity = ChatMessage.builder()
+
+                .id(UUID.randomUUID())
+
+                .project(testProject)
+
+                .task(testTask)
+
+                .sender(testUser)
+
+                .content(request.getContent())
+
+                .sentAt(Instant.now())
+
+                .build();
+
+
+
+        when(chatMessageRepository.save(any(ChatMessage.class))).thenReturn(savedEntity);
+
+
+
+        ChatMessageResponse response = chatService.sendMessage(userId, request);
+
+
+
+        assertNotNull(response);
+
+        assertEquals(taskId, response.getTaskId());
+
+
+
+        // Broadcast cả kênh project và kênh task
+
+        verify(messagingTemplate).convertAndSend(eq("/topic/project/" + projectId), any(ChatMessageResponse.class));
+
+        verify(messagingTemplate).convertAndSend(eq("/topic/task/" + taskId), any(ChatMessageResponse.class));
+
+    }
+
+
+
+    @Test
+
+    @DisplayName("Lấy lịch sử tin nhắn kênh Dự án hỗ trợ phân trang cursor")
+
+    void testGetProjectMessages_Success() {
+
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+
+
+
+        ChatMessage msg1 = ChatMessage.builder()
+
+                .id(UUID.randomUUID())
+
+                .project(testProject)
+
+                .sender(testUser)
+
+                .content("Tin nhắn 1")
+
+                .sentAt(Instant.now())
+
+                .build();
+
+
+
+        Slice<ChatMessage> slice = new SliceImpl<>(List.of(msg1));
+
+        when(chatMessageRepository.findByProjectIdAndTaskIdIsNullAndParentMessageIsNullOrderBySentAtDesc(
+
+                eq(projectId), any(Pageable.class)
+
+        )).thenReturn(slice);
+
+
+
+        ChatHistoryResponse history = chatService.getProjectMessages(projectId, userId, null, 20);
+
+
+
+        assertNotNull(history);
+
+        assertEquals(1, history.getTotalReturned());
+
+        assertEquals("Tin nhắn 1", history.getMessages().get(0).getContent());
+
+    }
+
+
+
+    @Test
+
+    @DisplayName("Lấy chuỗi câu trả lời trong Thread theo thứ tự thời gian")
+
+    void testGetThreadReplies_Success() {
+
+        UUID parentId = UUID.randomUUID();
+
+        ChatMessage parentMsg = ChatMessage.builder()
+
+                .id(parentId)
+
+                .project(testProject)
+
+                .sender(testUser)
+
+                .content("Tin nhắn gốc")
+
+                .sentAt(Instant.now().minusSeconds(100))
+
+                .build();
+
+
+
+        ChatMessage reply1 = ChatMessage.builder()
+
+                .id(UUID.randomUUID())
+
+                .project(testProject)
+
+                .parentMessage(parentMsg)
+
+                .sender(testUser)
+
+                .content("Câu trả lời 1")
+
+                .sentAt(Instant.now().minusSeconds(50))
+
+                .build();
+
+
+
+        when(chatMessageRepository.findById(parentId)).thenReturn(Optional.of(parentMsg));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+
+        when(chatMessageRepository.findByParentMessageIdOrderBySentAtAsc(parentId)).thenReturn(List.of(reply1));
+
+
+
+        List<ChatMessageResponse> replies = chatService.getThreadReplies(parentId, userId);
+
+
+
+        assertEquals(1, replies.size());
+
+        assertEquals("Câu trả lời 1", replies.get(0).getContent());
+
+    }
+
+
+
+    @Test
+
+    @DisplayName("Tải tệp đính kèm chat thành công qua CloudinaryService")
+
+    void testUploadChatAttachment_Success() {
+
+        org.springframework.mock.web.MockMultipartFile mockFile = new org.springframework.mock.web.MockMultipartFile(
+
+                "file", "report.pdf", "application/pdf", "test-content".getBytes()
+
+        );
+
+
+
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+
+        when(cloudinaryService.uploadFile(any(), eq("tntask/chat/" + projectId)))
+
+                .thenReturn("https://res.cloudinary.com/tntask/image/upload/v123/report.pdf");
+
+
+
+
+
+        com.tntask.modules.chat.dto.FileAttachmentResponse response = chatService.uploadChatAttachment(projectId, userId, mockFile);
+
+
+
+        assertNotNull(response);
+
+        assertEquals("report.pdf", response.getFileName());
+
+        assertEquals("https://res.cloudinary.com/tntask/image/upload/v123/report.pdf", response.getFileUrl());
+
+        assertEquals("application/pdf", response.getFileType());
+
+        verify(cloudinaryService).uploadFile(mockFile, "tntask/chat/" + projectId);
+
+    }
+
+
+
+    @Test
+    @DisplayName("Gửi tin nhắn chỉ có tệp đính kèm (nội dung rỗng) thành công")
+    void testSendMessage_OnlyAttachment_Success() {
+        com.tntask.modules.chat.dto.FileAttachmentRequest attReq = com.tntask.modules.chat.dto.FileAttachmentRequest.builder()
+                .fileName("image.png")
+                .fileUrl("https://res.cloudinary.com/test/image.png")
+                .fileType("image/png")
+                .fileSize(1024L)
+                .build();
+
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId)
+                .content("")
+                .attachments(List.of(attReq))
+                .build();
+
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(cloudinaryService.isTrustedFileUrl("https://res.cloudinary.com/test/image.png")).thenReturn(true);
+        when(chatMessageRepository.save(any(ChatMessage.class))).thenAnswer(inv -> {
+            ChatMessage m = inv.getArgument(0);
+            m.setId(UUID.randomUUID());
+            return m;
+        });
+        when(fileAttachmentRepository.save(any(com.tntask.modules.chat.entity.FileAttachment.class))).thenAnswer(inv -> {
+            com.tntask.modules.chat.entity.FileAttachment a = inv.getArgument(0);
+            a.setId(UUID.randomUUID());
+            return a;
+        });
+
+        ChatMessageResponse response = chatService.sendMessage(userId, request);
+
+        assertNotNull(response);
+        assertEquals("", response.getContent());
+        assertEquals(1, response.getAttachments().size());
+        assertEquals("image.png", response.getAttachments().get(0).getFileName());
+        verify(messagingTemplate).convertAndSend(eq("/topic/project/" + projectId), any(ChatMessageResponse.class));
+    }
+
+    @Test
+    @DisplayName("Gửi tin nhắn có fileUrl không đáng tin -> 400, không lưu tin nhắn")
+    void sendMessage_UntrustedAttachmentUrl_BadRequest() {
+        com.tntask.modules.chat.dto.FileAttachmentRequest attReq = com.tntask.modules.chat.dto.FileAttachmentRequest.builder()
+                .fileName("env")
+                .fileUrl("/uploads/../../.env")
+                .fileType("text/plain")
+                .fileSize(10L)
+                .build();
+
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId)
+                .content("xem file")
+                .attachments(List.of(attReq))
+                .build();
+
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(cloudinaryService.isTrustedFileUrl(any())).thenReturn(false);
+
+        AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(chatMessageRepository, never()).save(any());
+        verify(fileAttachmentRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Gửi tin nhắn thất bại khi cả nội dung và tệp đính kèm đều rỗng")
+    void testSendMessage_EmptyContentAndNoAttachments_ThrowsBadRequest() {
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId)
+                .content("   ")
+                .build();
+
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+
+        AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertTrue(ex.getMessage().contains("không được để trống"));
+    }
+
+    // ===== Phiên 2 (#31): chặn project/task đã xóa =====
+
+    private AppException notFound() {
+        return new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", org.springframework.http.HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void getThreadReplies_DeletedProject_NotFound() {
+        UUID parentId = UUID.randomUUID();
+        ChatMessage parentMsg = ChatMessage.builder().id(parentId).project(testProject).sender(testUser).content("x").build();
+        when(chatMessageRepository.findById(parentId)).thenReturn(Optional.of(parentMsg));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenThrow(notFound());
+
+        AppException ex = assertThrows(AppException.class, () -> chatService.getThreadReplies(parentId, userId));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(chatMessageRepository, never()).findByParentMessageIdOrderBySentAtAsc(any());
+    }
+
+    @Test
+    void getTaskMessages_DeletedTask_NotFound() {
+        UUID taskId = UUID.randomUUID();
+        when(taskRepository.findByIdAndDeletedAtIsNull(taskId)).thenReturn(Optional.empty());
+
+        AppException ex = assertThrows(AppException.class, () -> chatService.getTaskMessages(taskId, userId, null, 30));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void getAttachment_TaskOfDeletedProject_NotFound() {
+        UUID attId = UUID.randomUUID();
+        Task task = Task.builder().id(UUID.randomUUID()).projectId(projectId).title("T").build();
+        FileAttachment att = FileAttachment.builder().id(attId).task(task).fileUrl("/uploads/a.txt").build();
+        when(fileAttachmentRepository.findById(attId)).thenReturn(Optional.of(att));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenThrow(notFound());
+
+        AppException ex = assertThrows(AppException.class, () -> chatService.getAttachment(attId, userId));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void getAttachment_NoProject_NotFound() {
+        UUID attId = UUID.randomUUID();
+        FileAttachment att = FileAttachment.builder().id(attId).fileUrl("/uploads/a.txt").build();
+        when(fileAttachmentRepository.findById(attId)).thenReturn(Optional.of(att));
+
+        AppException ex = assertThrows(AppException.class, () -> chatService.getAttachment(attId, userId));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void sendMessage_DeletedWorkspace_NotFound() {
+        SendMessageRequest request = SendMessageRequest.builder().projectId(projectId).content("Xin chào").build();
+        when(projectSecurityService.getAccessibleProject(projectId)).thenThrow(notFound());
+
+        AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(chatMessageRepository, never()).save(any());
+    }
+
+    // ===== Phiên 4 (#8): tạm khóa / lưu trữ chặn thao tác ghi =====
+
+    @Test
+    void sendMessage_NotWritable_Rejected() {
+        SendMessageRequest request = SendMessageRequest.builder().projectId(projectId).content("Xin chào").build();
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        doThrow(new AppException("tạm đình chỉ", org.springframework.http.HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireWritable(testProject);
+
+        AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
+
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(chatMessageRepository, never()).save(any());
+        verify(messagingTemplate, never()).convertAndSend(anyString(), any(Object.class));
+    }
+
+    @Test
+    void uploadChatAttachment_NotWritable_Rejected() {
+        org.springframework.mock.web.MockMultipartFile file = new org.springframework.mock.web.MockMultipartFile(
+                "file", "a.txt", "text/plain", "abc".getBytes());
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        doThrow(new AppException("lưu trữ", org.springframework.http.HttpStatus.BAD_REQUEST))
+                .when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> chatService.uploadChatAttachment(projectId, userId, file));
+
+        verifyNoInteractions(cloudinaryService);
+        verify(fileAttachmentRepository, never()).save(any());
+    }
+}

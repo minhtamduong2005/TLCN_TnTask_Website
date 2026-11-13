@@ -20,16 +20,28 @@ import java.util.UUID;
 @Component
 public class JwtTokenProvider implements TokenProvider {
 
+    private static final String TYPE_ACCESS = "ACCESS";
+    private static final String TYPE_REFRESH = "REFRESH";
+
     private final SecretKey key;
     private final long jwtExpirationMs;
     private final long refreshExpirationMs;
 
     public JwtTokenProvider(
-            @Value("${jwt.secret:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}") String secret,
+            @Value("${jwt.secret}") String secret,
             @Value("${jwt.expiration:86400000}") long jwtExpirationMs,
             @Value("${jwt.refresh-expiration:604800000}") long refreshExpirationMs
     ) {
-        byte[] keyBytes = Decoders.BASE64.decode(secret);
+        // Không dùng secret mặc định viết cứng: thiếu JWT_SECRET thì dừng khởi động
+        byte[] keyBytes;
+        try {
+            keyBytes = (secret == null || secret.isBlank()) ? new byte[0] : Decoders.BASE64.decode(secret.trim());
+        } catch (RuntimeException e) {
+            keyBytes = new byte[0];
+        }
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException("JWT_SECRET phải được cấu hình và dài ít nhất 32 byte");
+        }
         this.key = Keys.hmacShaKeyFor(keyBytes);
         this.jwtExpirationMs = jwtExpirationMs;
         this.refreshExpirationMs = refreshExpirationMs;
@@ -44,6 +56,7 @@ public class JwtTokenProvider implements TokenProvider {
                 .subject(userId.toString())
                 .claim("email", email)
                 .claim("role", role)
+                .claim("type", TYPE_ACCESS)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(key)
@@ -57,7 +70,7 @@ public class JwtTokenProvider implements TokenProvider {
 
         return Jwts.builder()
                 .subject(userId.toString())
-                .claim("type", "REFRESH")
+                .claim("type", TYPE_REFRESH)
                 .issuedAt(now)
                 .expiration(expiryDate)
                 .signWith(key)
@@ -79,6 +92,27 @@ public class JwtTokenProvider implements TokenProvider {
             log.error("JWT claims string is empty: {}", e.getMessage());
         }
         return false;
+    }
+
+    @Override
+    public boolean validateAccessToken(String token) {
+        String type = extractTypeIfValid(token);
+        // Token phát trước khi có claim "type" (type rỗng) vẫn được coi là access token
+        return type != null && (type.isEmpty() || TYPE_ACCESS.equals(type));
+    }
+
+    @Override
+    public boolean validateRefreshToken(String token) {
+        return TYPE_REFRESH.equals(extractTypeIfValid(token));
+    }
+
+    /** Trả về claim type ("" nếu không có), hoặc null nếu token không hợp lệ. */
+    private String extractTypeIfValid(String token) {
+        if (!validateToken(token)) {
+            return null;
+        }
+        String type = getClaims(token).get("type", String.class);
+        return type == null ? "" : type;
     }
 
     @Override

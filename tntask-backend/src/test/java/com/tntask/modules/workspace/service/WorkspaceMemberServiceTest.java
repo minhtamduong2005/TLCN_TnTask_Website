@@ -43,6 +43,12 @@ class WorkspaceMemberServiceTest {
     @Mock
     private com.tntask.modules.task.repository.SubtaskRepository subtaskRepository;
 
+    @Mock
+    private com.tntask.modules.project.repository.ProjectMemberRepository projectMemberRepository;
+
+    @Mock
+    private com.tntask.config.WebSocketSessionRegistry webSocketSessionRegistry;
+
     @InjectMocks
     private WorkspaceMemberService workspaceMemberService;
 
@@ -196,5 +202,94 @@ class WorkspaceMemberServiceTest {
         assertThat(targetMember.getStatus()).isEqualTo(MemberStatus.REMOVED);
         verify(workspaceMemberRepository).save(targetMember);
         verify(taskRepository).markNeedsReassignmentByUserInWorkspace(memberUser.getId(), workspaceId);
+    }
+
+    @Test
+    @DisplayName("#2: Loại thành viên khỏi workspace thì gỡ luôn mọi project_member của workspace")
+    void removeMember_MarksProjectMembershipsRemoved() {
+        WorkspaceMember ownerActor = createMember(UUID.randomUUID(), actorUser, WorkspaceRole.OWNER, MemberStatus.ACTIVE);
+        WorkspaceMember targetMember = createMember(memberId, memberUser, WorkspaceRole.PROJECT_MEMBER, MemberStatus.ACTIVE);
+        when(workspaceSecurityService.requireOwnerOrManager(workspaceId, actorId)).thenReturn(ownerActor);
+        when(workspaceMemberRepository.findById(memberId)).thenReturn(Optional.of(targetMember));
+
+        workspaceMemberService.removeMember(workspaceId, actorId, memberId);
+
+        verify(projectMemberRepository).removeAllActiveByUserIdAndWorkspaceId(memberUser.getId(), workspaceId);
+    }
+
+    @Test
+    @DisplayName("#2: Rời workspace thì gỡ luôn mọi project_member của workspace")
+    void leaveWorkspace_MarksProjectMembershipsRemoved() {
+        WorkspaceMember normalMember = createMember(memberId, memberUser, WorkspaceRole.PROJECT_MEMBER, MemberStatus.ACTIVE);
+        when(workspaceSecurityService.requireActiveMember(workspaceId, memberUser.getId())).thenReturn(normalMember);
+
+        workspaceMemberService.leaveWorkspace(workspaceId, memberUser.getId());
+
+        verify(projectMemberRepository).removeAllActiveByUserIdAndWorkspaceId(memberUser.getId(), workspaceId);
+    }
+
+    @Test
+    @DisplayName("#2: Loại Owner duy nhất bị chặn thì không đụng tới project_member")
+    void removeMember_LastOwner_DoesNotTouchProjectMemberships() {
+        WorkspaceMember soleOwner = createMember(memberId, actorUser, WorkspaceRole.OWNER, MemberStatus.ACTIVE);
+        when(workspaceSecurityService.requireOwnerOrManager(workspaceId, actorId)).thenReturn(soleOwner);
+        when(workspaceMemberRepository.findById(memberId)).thenReturn(Optional.of(soleOwner));
+        when(workspaceMemberRepository.countByWorkspaceIdAndRoleAndStatus(
+                workspaceId, WorkspaceRole.OWNER, MemberStatus.ACTIVE)).thenReturn(1L);
+
+        assertThatThrownBy(() -> workspaceMemberService.removeMember(workspaceId, actorId, memberId))
+                .isInstanceOf(AppException.class);
+        verify(projectMemberRepository, never()).removeAllActiveByUserIdAndWorkspaceId(any(), any());
+    }
+
+    @Test
+    @DisplayName("#52: Không đổi được vai trò của thành viên đã bị loại")
+    void changeMemberRole_RemovedMember_BadRequest() {
+        WorkspaceMember removed = createMember(memberId, memberUser, WorkspaceRole.PROJECT_MEMBER, MemberStatus.REMOVED);
+        when(workspaceMemberRepository.findById(memberId)).thenReturn(Optional.of(removed));
+
+        assertThatThrownBy(() -> workspaceMemberService.changeMemberRole(
+                workspaceId, actorId, memberId, WorkspaceRole.OWNER))
+                .isInstanceOf(AppException.class)
+                .satisfies(e -> assertThat(((AppException) e).getStatus()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verify(workspaceMemberRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("#52: Hạ quyền Owner đã bị loại báo 'không còn hoạt động', không phải 'Owner duy nhất'")
+    void changeMemberRole_RemovedOwner_BadRequestNotLastOwnerError() {
+        WorkspaceMember removedOwner = createMember(memberId, memberUser, WorkspaceRole.OWNER, MemberStatus.REMOVED);
+        when(workspaceMemberRepository.findById(memberId)).thenReturn(Optional.of(removedOwner));
+        lenient().when(workspaceMemberRepository.countByWorkspaceIdAndRoleAndStatus(
+                workspaceId, WorkspaceRole.OWNER, MemberStatus.ACTIVE)).thenReturn(1L);
+
+        assertThatThrownBy(() -> workspaceMemberService.changeMemberRole(
+                workspaceId, actorId, memberId, WorkspaceRole.PROJECT_MEMBER))
+                .isInstanceOf(AppException.class)
+                .hasMessageContaining("không còn hoạt động");
+    }
+
+    @Test
+    @DisplayName("#50: Loại thành viên đóng phiên WebSocket của họ trong workspace")
+    void removeMember_ClosesUserWorkspaceSessions() {
+        WorkspaceMember ownerActor = createMember(UUID.randomUUID(), actorUser, WorkspaceRole.OWNER, MemberStatus.ACTIVE);
+        WorkspaceMember targetMember = createMember(memberId, memberUser, WorkspaceRole.PROJECT_MEMBER, MemberStatus.ACTIVE);
+        when(workspaceSecurityService.requireOwnerOrManager(workspaceId, actorId)).thenReturn(ownerActor);
+        when(workspaceMemberRepository.findById(memberId)).thenReturn(Optional.of(targetMember));
+
+        workspaceMemberService.removeMember(workspaceId, actorId, memberId);
+
+        verify(webSocketSessionRegistry).closeUserWorkspaceSessions(memberUser.getId(), workspaceId);
+    }
+
+    @Test
+    @DisplayName("#50: Rời workspace đóng phiên WebSocket của mình trong workspace")
+    void leaveWorkspace_ClosesUserWorkspaceSessions() {
+        WorkspaceMember normalMember = createMember(memberId, memberUser, WorkspaceRole.PROJECT_MEMBER, MemberStatus.ACTIVE);
+        when(workspaceSecurityService.requireActiveMember(workspaceId, memberUser.getId())).thenReturn(normalMember);
+
+        workspaceMemberService.leaveWorkspace(workspaceId, memberUser.getId());
+
+        verify(webSocketSessionRegistry).closeUserWorkspaceSessions(memberUser.getId(), workspaceId);
     }
 }

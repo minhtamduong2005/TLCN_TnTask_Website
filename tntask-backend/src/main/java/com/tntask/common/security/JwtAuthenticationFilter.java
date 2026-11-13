@@ -16,11 +16,16 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    /** Servlet path (không gồm context-path /api/v1) được phép nhận token qua query string. */
+    private static final Pattern QUERY_TOKEN_PATH =
+            Pattern.compile("^/chat/attachments/[0-9a-fA-F-]{36}/download$");
 
     private final TokenProvider tokenProvider;
     private final CustomUserDetailsService userDetailsService;
@@ -34,7 +39,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             String jwt = getJwtFromRequest(request);
 
-            if (StringUtils.hasText(jwt) && tokenProvider.validateToken(jwt)) {
+            if (StringUtils.hasText(jwt) && tokenProvider.validateAccessToken(jwt)) {
                 UUID userId = tokenProvider.extractUserId(jwt);
 
                 UserDetails userDetails = userDetailsService.loadUserById(userId);
@@ -64,10 +69,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return bearerToken.substring(7);
         }
 
-        // Hỗ trợ truyền JWT qua query param ?token=... (hữu ích cho download tệp tin hoặc mở tab mới)
-        String tokenParam = request.getParameter("token");
-        if (StringUtils.hasText(tokenParam)) {
-            return tokenParam;
+        // Chỉ nhận JWT qua ?token= ở endpoint tải tệp đính kèm (mở trong tab mới không gắn được header),
+        // để token không lộ qua URL ở các endpoint khác (#49)
+        String servletPath = request.getServletPath();
+        if (servletPath != null && QUERY_TOKEN_PATH.matcher(servletPath).matches()) {
+            String tokenParam = request.getParameter("token");
+            if (StringUtils.hasText(tokenParam)) {
+                return tokenParam;
+            }
         }
 
         return null;

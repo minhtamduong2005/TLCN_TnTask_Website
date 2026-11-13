@@ -221,11 +221,13 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-        Project project = message.getProject();
+        Project project = projectSecurityService.getAccessibleProject(message.getProject().getId());
 
 
 
         projectSecurityService.requireProjectMember(project, currentUserId);
+        // #8: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không trích xuất gợi ý mới
+        projectSecurityService.requireWritable(project);
 
 
 
@@ -373,7 +375,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-        projectSecurityService.requireProjectMember(message.getProject(), currentUserId);
+        projectSecurityService.requireProjectMember(projectSecurityService.getAccessibleProject(message.getProject().getId()), currentUserId);
 
 
 
@@ -444,7 +446,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-            project = message.getProject();
+            project = projectSecurityService.getAccessibleProject(message.getProject().getId());
 
 
 
@@ -465,7 +467,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-            project = transcript.getMeeting().getProject();
+            project = projectSecurityService.getAccessibleProject(transcript.getMeeting().getProject().getId());
 
 
 
@@ -489,31 +491,10 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-        // BR-AI-02: Đề xuất từ cuộc họp chỉ được duyệt bởi Project Manager
-
-
-
-        // Đề xuất từ Chat: tất cả thành viên Project có thể chuyển đổi
-
-
-
-        if ("MEETING".equals(sourceType)) {
-
-
-
-            projectSecurityService.requireProjectManager(project, currentUserId);
-
-
-
-        } else {
-
-
-
-            projectSecurityService.requireProjectMember(project, currentUserId);
-
-
-
-        }
+        // BR-AI-02: quyền duyệt dùng chung cho convert và reject
+        requireReviewPermission(suggestion, project, currentUserId);
+        // #8: chặn trước khi tạo task / đổi trạng thái gợi ý
+        projectSecurityService.requireWritable(project);
 
 
 
@@ -650,7 +631,10 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);
+        Project meetingProject = projectSecurityService.getAccessibleProject(meeting.getProject().getId());
+        projectSecurityService.requireProjectMember(meetingProject, currentUserId);
+        // #8: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không trích xuất gợi ý mới
+        projectSecurityService.requireWritable(meetingProject);
 
 
 
@@ -774,7 +758,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
 
-        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);
+        projectSecurityService.requireProjectMember(projectSecurityService.getAccessibleProject(meeting.getProject().getId()), currentUserId);
 
 
 
@@ -1124,29 +1108,52 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
 
     public AiSuggestionResponse rejectSuggestion(UUID suggestionId, UUID currentUserId) {
-
-
-
         AiSuggestion suggestion = aiSuggestionRepository.findById(suggestionId)
-
-
-
                 .orElseThrow(() -> new AppException("Không tìm thấy gợi ý AI", HttpStatus.NOT_FOUND));
 
+        // BR-AI-05: chỉ từ chối gợi ý còn chờ duyệt (#26)
+        if (!"PENDING".equalsIgnoreCase(suggestion.getStatus())) {
+            throw new AppException("Chỉ có thể từ chối gợi ý đang chờ duyệt", HttpStatus.BAD_REQUEST);
+        }
 
+        // BR-AI-02: cùng quyền với chuyển đổi thành task (#26)
+        Project project = resolveSourceProject(suggestion);
+        requireReviewPermission(suggestion, project, currentUserId);
+        projectSecurityService.requireWritable(project);
 
         suggestion.setStatus("REJECTED");
-
-
-
         AiSuggestion saved = aiSuggestionRepository.save(suggestion);
-
-
-
         return mapToResponse(saved);
+    }
 
+    /**
+     * Tìm project nguồn của gợi ý: tin nhắn chat -> project của tin nhắn; biên bản họp -> project của cuộc họp. Project hoặc workspace đã xóa -> 404.
+     */
+    private Project resolveSourceProject(AiSuggestion s) {
+        if (s.getChatMessageId() != null) {
+            return projectSecurityService.getAccessibleProject(chatMessageRepository.findById(s.getChatMessageId())
+                    .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn gốc của gợi ý", HttpStatus.NOT_FOUND))
+                    .getProject().getId());
+        }
+        if (s.getMeetingTranscriptId() != null) {
+            return projectSecurityService.getAccessibleProject(meetingTranscriptRepository.findById(s.getMeetingTranscriptId())
+                    .orElseThrow(() -> new AppException("Không tìm thấy biên bản cuộc họp gốc của gợi ý", HttpStatus.NOT_FOUND))
+                    .getMeeting().getProject().getId());
+        }
+        throw new AppException("Gợi ý AI không có nguồn hợp lệ", HttpStatus.BAD_REQUEST);
+    }
 
-
+    /**
+     * BR-AI-02: gợi ý từ cuộc họp chỉ Project Manager được duyệt/từ chối; gợi ý từ chat thì mọi thành viên.
+     * Convert và reject cùng gọi hàm này (Phiên 6 / #27 chỉ cần sửa ở đây).
+     */
+    private void requireReviewPermission(AiSuggestion s, Project project, UUID userId) {
+        boolean fromMeeting = s.getChatMessageId() == null && s.getMeetingTranscriptId() != null;
+        if (fromMeeting) {
+            projectSecurityService.requireProjectManager(project, userId);
+        } else {
+            projectSecurityService.requireProjectMember(project, userId);
+        }
     }
 
 

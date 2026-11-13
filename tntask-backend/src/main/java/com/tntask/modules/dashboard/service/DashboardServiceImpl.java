@@ -13,7 +13,6 @@ import com.tntask.modules.project.entity.ProjectMember;
 import com.tntask.modules.project.entity.ProjectMemberStatus;
 import com.tntask.modules.project.entity.ProjectRole;
 import com.tntask.modules.project.repository.ProjectMemberRepository;
-import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.sprint.entity.Sprint;
 import com.tntask.modules.sprint.entity.SprintStatus;
@@ -41,7 +40,6 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class DashboardServiceImpl implements DashboardService {
 
-    private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final ProjectSecurityService projectSecurityService;
     private final SprintRepository sprintRepository;
@@ -187,8 +185,7 @@ public class DashboardServiceImpl implements DashboardService {
     }
 
     private Project getProjectOrThrow(UUID projectId) {
-        return projectRepository.findByIdAndDeletedAtIsNull(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Dự án hoặc dự án đã bị xóa"));
+        return projectSecurityService.getAccessibleProject(projectId);
     }
 
     private MemberWorkloadResponse mapToMemberWorkload(ProjectMember member, MemberTaskStatsProjection stat) {

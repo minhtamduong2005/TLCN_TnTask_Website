@@ -158,7 +158,7 @@ class AuthServiceTest {
                 .refreshToken("valid_refresh_token")
                 .build();
 
-        when(tokenProvider.validateToken("valid_refresh_token")).thenReturn(true);
+        when(tokenProvider.validateRefreshToken("valid_refresh_token")).thenReturn(true);
         when(tokenProvider.extractUserId("valid_refresh_token")).thenReturn(sampleUserId);
         when(userRepository.findById(sampleUserId)).thenReturn(Optional.of(sampleUser));
         when(tokenProvider.generateAccessToken(sampleUserId, "test@tntask.dev", "USER")).thenReturn("new_access_token");
@@ -168,6 +168,19 @@ class AuthServiceTest {
 
         assertNotNull(response);
         assertEquals("new_access_token", response.getAccessToken());
+    }
+
+    @Test
+    @DisplayName("Refresh bằng access token -> UNAUTHORIZED")
+    void testRefreshToken_WithAccessToken_Unauthorized() {
+        RefreshTokenRequest request = RefreshTokenRequest.builder()
+                .refreshToken("an_access_token")
+                .build();
+
+        when(tokenProvider.validateRefreshToken("an_access_token")).thenReturn(false);
+
+        assertThrows(UnauthorizedException.class, () -> authService.refreshToken(request));
+        verify(tokenProvider, never()).generateAccessToken(any(), any(), any());
     }
 
     @Test

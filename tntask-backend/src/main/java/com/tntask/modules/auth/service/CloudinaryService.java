@@ -44,6 +44,12 @@ public interface CloudinaryService {
     byte[] downloadFile(String fileUrl);
 
     /**
+     * URL tệp có đáng tin không: tệp cục bộ nằm trong uploadDir (/uploads/... hoặc /api/v1/uploads/...)
+     * hoặc URL https://res.cloudinary.com/{cloudName}/... của chính hệ thống.
+     */
+    boolean isTrustedFileUrl(String fileUrl);
+
+    /**
      * Kiểm tra xem các biến môi trường Cloudinary đã được cấu hình chưa.
      */
     boolean isConfigured();

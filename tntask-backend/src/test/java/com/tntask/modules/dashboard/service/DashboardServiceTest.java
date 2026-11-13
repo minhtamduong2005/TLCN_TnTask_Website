@@ -113,7 +113,7 @@ class DashboardServiceTest {
     @Test
     @DisplayName("FR-DASH-01: Lấy overview toàn bộ project thành công")
     void testGetProjectOverview_EntireProject() {
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         when(taskRepository.countByProjectIdAndDeletedAtIsNull(projectId)).thenReturn(10L);
         when(taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "TODO")).thenReturn(3L);
         when(taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "IN_PROGRESS")).thenReturn(3L);
@@ -150,7 +150,7 @@ class DashboardServiceTest {
                 .build();
         sprint.setId(sprintId);
 
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         when(sprintRepository.findByIdAndProjectId(sprintId, projectId)).thenReturn(Optional.of(sprint));
         when(taskRepository.countBySprintIdAndDeletedAtIsNull(sprintId)).thenReturn(5L);
         when(taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "TODO")).thenReturn(1L);
@@ -175,7 +175,7 @@ class DashboardServiceTest {
     @Test
     @DisplayName("FR-DASH-02 & SRS 3.11.3: PM xem thống kê Task của tất cả thành viên trong dự án")
     void testGetMemberWorkload_AsProjectManager() {
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         when(projectSecurityService.getCurrentUserRole(project, pmUserId)).thenReturn(ProjectRole.PROJECT_MANAGER);
         when(projectMemberRepository.findByProjectIdAndStatusWithUser(projectId, ProjectMemberStatus.ACTIVE))
                 .thenReturn(List.of(pmMember, regularMember));
@@ -219,7 +219,7 @@ class DashboardServiceTest {
     @Test
     @DisplayName("FR-DASH-02 & SRS 3.11.3: Project Member chỉ xem thống kê của bản thân")
     void testGetMemberWorkload_AsProjectMember() {
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         when(projectSecurityService.getCurrentUserRole(project, memberUserId)).thenReturn(ProjectRole.PROJECT_MEMBER);
         when(projectMemberRepository.findByProjectIdAndUserIdAndStatus(projectId, memberUserId, ProjectMemberStatus.ACTIVE))
                 .thenReturn(Optional.of(regularMember));
@@ -273,7 +273,7 @@ class DashboardServiceTest {
                 .build();
         sprint2.setId(sprint2Id);
 
-        when(projectRepository.findByIdAndDeletedAtIsNull(projectId)).thenReturn(Optional.of(project));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         when(sprintRepository.findByProjectIdOrderByStartDateAscCreatedAtDesc(projectId))
                 .thenReturn(List.of(sprint1, sprint2));
 
@@ -321,5 +321,17 @@ class DashboardServiceTest {
         assertEquals(6L, r2.incompleteTasks());
         assertEquals(2L, r2.overdueTasks());
         assertEquals(40, r2.completionPercent()); // 4/10 = 40%
+    }
+
+    @Test
+    @DisplayName("Phiên 2 (#3): project hoặc workspace đã xóa thì trả 404")
+    void testGetProjectOverview_DeletedProject_NotFound() {
+        when(projectSecurityService.getAccessibleProject(projectId))
+                .thenThrow(new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", org.springframework.http.HttpStatus.NOT_FOUND));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> dashboardService.getProjectOverview(projectId, pmUserId, null));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(taskRepository, never()).countByProjectIdAndDeletedAtIsNull(any());
     }
 }

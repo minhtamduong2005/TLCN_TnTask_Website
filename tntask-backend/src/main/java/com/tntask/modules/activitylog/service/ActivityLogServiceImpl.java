@@ -1,6 +1,5 @@
 package com.tntask.modules.activitylog.service;
 
-import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.modules.activitylog.dto.ActivityLogPageResponse;
 import com.tntask.modules.activitylog.dto.ActivityLogResponse;
 import com.tntask.modules.activitylog.entity.ActivityAction;
@@ -9,7 +8,6 @@ import com.tntask.modules.activitylog.repository.ActivityLogRepository;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.project.entity.Project;
-import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +29,6 @@ import java.util.stream.Collectors;
 public class ActivityLogServiceImpl implements ActivityLogService {
 
     private final ActivityLogRepository activityLogRepository;
-    private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final ProjectSecurityService projectSecurityService;
 
@@ -121,7 +118,6 @@ public class ActivityLogServiceImpl implements ActivityLogService {
     }
 
     private Project getProjectOrThrow(UUID projectId) {
-        return projectRepository.findById(projectId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy dự án với id: " + projectId));
+        return projectSecurityService.getAccessibleProject(projectId);
     }
 }

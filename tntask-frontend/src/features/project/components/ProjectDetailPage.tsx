@@ -110,6 +110,9 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
   const isPM = project.currentUserRole === 'PROJECT_MANAGER' || isWorkspaceOwner;
   const isArchived = project.status === 'ARCHIVED';
+  // #8: tạm đình chỉ = chỉ đọc, các view con khóa thao tác ghi như khi lưu trữ
+  const isSuspended = !!project.suspended;
+  const isReadOnly = isArchived || isSuspended;
   const stats = project.taskStats;
 
   // Handle settings update
@@ -254,6 +257,23 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           />
         </div>
       </div>
+
+      {/* #8: Banner tạm đình chỉ */}
+      {isSuspended && (
+        <div className="p-4 rounded-2xl border border-error/30 bg-error/5 text-error flex items-start gap-3">
+          <span className="material-symbols-outlined text-[22px] shrink-0">block</span>
+          <div className="flex flex-col gap-0.5 text-sm">
+            <span className="font-semibold">
+              {t('project:suspension.banner', 'Dự án đang bị Quản trị viên hệ thống tạm đình chỉ. Bạn chỉ có thể xem dữ liệu.')}
+            </span>
+            {project.suspensionReason && (
+              <span className="text-on-surface-variant">
+                {t('project:suspension.reason', 'Lý do: {{reason}}', { reason: project.suspensionReason })}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Project Banner / Header Card */}
       <div className="p-6 rounded-2xl border border-outline-variant/40 bg-surface flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-sm">
@@ -484,7 +504,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         <KanbanBoardView
           projectId={projectId}
           isPM={isPM}
-          isArchived={isArchived}
+          isArchived={isReadOnly}
           members={project.members}
           currentUserId={currentUser?.id}
         />
@@ -495,7 +515,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         <TaskManagementView
           projectId={projectId}
           isPM={isPM}
-          isArchived={isArchived}
+          isArchived={isReadOnly}
           members={project.members}
           currentUserId={currentUser?.id}
         />
@@ -506,7 +526,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         <SprintManagementView
           projectId={projectId}
           isPM={isPM}
-          isArchived={isArchived}
+          isArchived={isReadOnly}
           members={project.members}
           currentUserId={currentUser?.id}
         />

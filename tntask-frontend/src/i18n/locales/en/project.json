@@ -90,5 +90,9 @@
   "blockedBadge": "blocked",
   "memberCount": "{{count}} members",
   "loadingWorkspaceMembers": "Loading Workspace members...",
-  "checkSearchOrFilter": "Please check your search keyword or change the status filter."
+  "checkSearchOrFilter": "Please check your search keyword or change the status filter.",
+  "suspension": {
+    "banner": "This project has been suspended by a system administrator. You can only view its data.",
+    "reason": "Reason: {{reason}}"
+  }
 }

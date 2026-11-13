@@ -104,6 +104,8 @@ import org.junit.jupiter.api.BeforeEach;
 
 
 import org.junit.jupiter.api.DisplayName;
+import com.tntask.common.exception.AppException;
+import org.springframework.http.HttpStatus;
 
 
 
@@ -418,6 +420,8 @@ class AiExtractionServiceTest {
 
 
         testProject.setId(projectId);
+        // Phiên 2: mọi đường tra project đi qua getAccessibleProject
+        lenient().when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
 
 
 
@@ -718,65 +722,87 @@ class AiExtractionServiceTest {
 
 
     void testRejectSuggestion_Success() {
-
-
-
         UUID suggestionId = UUID.randomUUID();
-
-
-
         AiSuggestion suggestion = AiSuggestion.builder()
-
-
-
                 .id(suggestionId)
-
-
-
+                .chatMessageId(messageId)
                 .title("Task không cần thiết")
-
-
-
                 .status("PENDING")
-
-
-
                 .build();
-
-
-
-
-
-
-
         when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
-
-
-
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
         when(aiSuggestionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-
-
-
-
-
 
         AiSuggestionResponse response = aiExtractionService.rejectSuggestion(suggestionId, userId);
 
-
-
-
-
-
-
         assertNotNull(response);
-
-
-
         assertEquals("REJECTED", response.getStatus());
+        verify(projectSecurityService).requireProjectMember(testProject, userId);
+    }
 
+    @Test
+    @DisplayName("Từ chối gợi ý chat khi không phải thành viên dự án -> FORBIDDEN, không lưu")
+    void testRejectSuggestion_NonMember_Forbidden() {
+        UUID suggestionId = UUID.randomUUID();
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId)
+                .chatMessageId(messageId)
+                .title("Gợi ý")
+                .status("PENDING")
+                .build();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        doThrow(new AppException("Bạn không phải thành viên", HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireProjectMember(testProject, userId);
 
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.rejectSuggestion(suggestionId, userId));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
 
+    @Test
+    @DisplayName("Từ chối gợi ý từ cuộc họp khi chỉ là thành viên -> FORBIDDEN (BR-AI-02)")
+    void testRejectSuggestion_MeetingSuggestion_MemberForbidden() {
+        UUID suggestionId = UUID.randomUUID();
+        UUID transcriptId = UUID.randomUUID();
+        Meeting meeting = Meeting.builder().project(testProject).organizer(testUser).title("Họp").build();
+        meeting.setId(UUID.randomUUID());
+        MeetingTranscript transcript = MeetingTranscript.builder().meeting(meeting).content("x").build();
+        transcript.setId(transcriptId);
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId)
+                .meetingTranscriptId(transcriptId)
+                .title("Gợi ý họp")
+                .status("PENDING")
+                .build();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(meetingTranscriptRepository.findById(transcriptId)).thenReturn(Optional.of(transcript));
+        doThrow(new AppException("Chỉ PM được duyệt", HttpStatus.FORBIDDEN))
+                .when(projectSecurityService).requireProjectManager(testProject, userId);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.rejectSuggestion(suggestionId, userId));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Từ chối gợi ý đã ACCEPTED -> BAD_REQUEST")
+    void testRejectSuggestion_AlreadyAccepted_BadRequest() {
+        UUID suggestionId = UUID.randomUUID();
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId)
+                .chatMessageId(messageId)
+                .title("Gợi ý")
+                .status("ACCEPTED")
+                .build();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.rejectSuggestion(suggestionId, userId));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
     }
 
 
@@ -1597,4 +1623,113 @@ class AiExtractionServiceTest {
         assertEquals(List.of(user2Id), captor.getValue().getAssigneeIds(), "Phải ưu tiên người được @mention trong ChatMessage");
     }
 
+
+    // ===== Phiên 2 (#31): chặn project đã xóa =====
+
+    private AppException deletedProject() {
+        return new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", org.springframework.http.HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void extractActionItemsFromMessage_DeletedProject_NotFound() {
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenThrow(deletedProject());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.extractActionItemsFromMessage(messageId, userId));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void extractSignalsFromMeeting_DeletedProject_NotFound() {
+        UUID meetingId = UUID.randomUUID();
+        Meeting meeting = Meeting.builder().project(testProject).organizer(testUser).title("Họp").build();
+        meeting.setId(meetingId);
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenThrow(deletedProject());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.extractSignalsFromMeeting(meetingId, userId));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectSuggestion_DeletedProject_NotFound() {
+        UUID suggestionId = UUID.randomUUID();
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId).chatMessageId(messageId).title("x").status("PENDING").build();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenThrow(deletedProject());
+
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.rejectSuggestion(suggestionId, userId));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    // ===== Phiên 4 (#8): tạm khóa / lưu trữ chặn thao tác ghi =====
+
+    private AppException notWritable() {
+        return new AppException("Dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: x", HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void extractActionItemsFromMessage_NotWritable_Rejected() {
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> aiExtractionService.extractActionItemsFromMessage(messageId, userId));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(geminiAiClient, never()).generate(any());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void extractSignalsFromMeeting_NotWritable_Rejected() {
+        UUID meetingId = UUID.randomUUID();
+        Meeting meeting = Meeting.builder().project(testProject).organizer(testUser).title("Họp").build();
+        meeting.setId(meetingId);
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> aiExtractionService.extractSignalsFromMeeting(meetingId, userId));
+
+        verify(geminiAiClient, never()).generate(any());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectSuggestion_NotWritable_Rejected() {
+        UUID suggestionId = UUID.randomUUID();
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId).chatMessageId(messageId).title("x").status("PENDING").build();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> aiExtractionService.rejectSuggestion(suggestionId, userId));
+
+        assertEquals("PENDING", suggestion.getStatus());
+        verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    @Test
+    void convertSuggestionToTask_NotWritable_Rejected() {
+        UUID suggestionId = UUID.randomUUID();
+        AiSuggestion suggestion = AiSuggestion.builder()
+                .id(suggestionId).chatMessageId(messageId).title("x").status("PENDING").build();
+        when(aiSuggestionRepository.findById(suggestionId)).thenReturn(Optional.of(suggestion));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> aiExtractionService.convertSuggestionToTask(suggestionId, userId));
+
+        verify(taskService, never()).createTask(any(), any(), any());
+        assertEquals("PENDING", suggestion.getStatus());
+    }
 }

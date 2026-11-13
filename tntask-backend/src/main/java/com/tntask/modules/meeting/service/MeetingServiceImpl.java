@@ -1,5 +1,6 @@
 package com.tntask.modules.meeting.service;
 
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.common.exception.AppException;
 import com.tntask.modules.ai.suggestion.repository.AiSuggestionRepository;
 import com.tntask.modules.auth.entity.User;
@@ -163,7 +164,9 @@ public class MeetingServiceImpl implements MeetingService {
 
         // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1
         Map<UUID, MeetingTranscript> transcriptMap = buildTranscriptMap(meetings);
-        return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()))).toList();
+        Map<UUID, Long> participantCounts = buildParticipantCountMap(meetings);
+        return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()),
+                participantCounts.getOrDefault(m.getId(), 0L).intValue())).toList();
     }
 
     @Override
@@ -182,7 +185,9 @@ public class MeetingServiceImpl implements MeetingService {
 
         // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1
         Map<UUID, MeetingTranscript> transcriptMap = buildTranscriptMap(meetings);
-        return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()))).toList();
+        Map<UUID, Long> participantCounts = buildParticipantCountMap(meetings);
+        return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()),
+                participantCounts.getOrDefault(m.getId(), 0L).intValue())).toList();
     }
 
     @Override
@@ -523,6 +528,16 @@ public class MeetingServiceImpl implements MeetingService {
     /**
      * #8 helper: Build map meetingId → transcript bằng 1 query batch duy nhất.
      */
+    /**
+     * #41: số người tham gia theo cuộc họp bằng 1 truy vấn GROUP BY (không nạp collection participants).
+     */
+    private Map<UUID, Long> buildParticipantCountMap(List<Meeting> meetings) {
+        if (meetings.isEmpty()) return Map.of();
+        List<UUID> meetingIds = meetings.stream().map(Meeting::getId).toList();
+        return meetingParticipantRepository.countGroupedByMeetingIdIn(meetingIds).stream()
+                .collect(Collectors.toMap(IdCountProjection::getId, IdCountProjection::getCount));
+    }
+
     private Map<UUID, MeetingTranscript> buildTranscriptMap(List<Meeting> meetings) {
         if (meetings.isEmpty()) return Map.of();
         List<UUID> meetingIds = meetings.stream().map(Meeting::getId).toList();
@@ -536,6 +551,10 @@ public class MeetingServiceImpl implements MeetingService {
      */
     private MeetingResponse mapToResponse(Meeting meeting, MeetingTranscript transcript) {
         int participantCount = meeting.getParticipants() != null ? meeting.getParticipants().size() : 0;
+        return mapToResponse(meeting, transcript, participantCount);
+    }
+
+    private MeetingResponse mapToResponse(Meeting meeting, MeetingTranscript transcript, int participantCount) {
 
         return MeetingResponse.builder()
                 .id(meeting.getId())

@@ -1,5 +1,6 @@
 package com.tntask.modules.chat.service;
 
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.common.exception.AppException;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
@@ -38,6 +39,8 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -200,9 +203,7 @@ public class ChatServiceImpl implements ChatService {
                 ? chatMessageRepository.findByProjectIdAndTaskIdIsNullAndParentMessageIsNullOrderBySentAtDesc(projectId, pageable)
                 : chatMessageRepository.findByProjectIdAndTaskIdIsNullAndParentMessageIsNullAndSentAtBeforeOrderBySentAtDesc(projectId, before, pageable);
 
-        List<ChatMessageResponse> responses = slice.getContent().stream()
-                .map(this::mapToChatMessageResponse)
-                .toList();
+        List<ChatMessageResponse> responses = mapToChatMessageResponses(slice.getContent());
 
         Instant nextCursor = null;
         if (!responses.isEmpty() && slice.hasNext()) {
@@ -234,9 +235,7 @@ public class ChatServiceImpl implements ChatService {
                 ? chatMessageRepository.findByTaskIdAndParentMessageIsNullOrderBySentAtDesc(taskId, pageable)
                 : chatMessageRepository.findByTaskIdAndParentMessageIsNullAndSentAtBeforeOrderBySentAtDesc(taskId, before, pageable);
 
-        List<ChatMessageResponse> responses = slice.getContent().stream()
-                .map(this::mapToChatMessageResponse)
-                .toList();
+        List<ChatMessageResponse> responses = mapToChatMessageResponses(slice.getContent());
 
         Instant nextCursor = null;
         if (!responses.isEmpty() && slice.hasNext()) {
@@ -261,7 +260,7 @@ public class ChatServiceImpl implements ChatService {
         projectSecurityService.requireProjectMember(project, currentUserId);
 
         List<ChatMessage> replies = chatMessageRepository.findByParentMessageIdOrderBySentAtAsc(parentMessageId);
-        return replies.stream().map(this::mapToChatMessageResponse).toList();
+        return mapToChatMessageResponses(replies);
     }
 
     @Override
@@ -286,7 +285,7 @@ public class ChatServiceImpl implements ChatService {
                 ? chatMessageRepository.searchChannelMessages(projectId, pattern, PageRequest.of(0, maxLimit))
                 : chatMessageRepository.searchTaskMessages(projectId, taskId, pattern, PageRequest.of(0, maxLimit));
 
-        return slice.getContent().stream().map(this::mapToChatMessageResponse).toList();
+        return mapToChatMessageResponses(slice.getContent());
     }
 
     /** Escape ký tự đặc biệt của LIKE; ký tự escape là '!', khớp ESCAPE '!' trong query (#33). */
@@ -377,21 +376,42 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private ChatMessageResponse mapToChatMessageResponse(ChatMessage message) {
-        long replyCount = chatMessageRepository.countByParentMessageId(message.getId());
+        return mapToChatMessageResponses(List.of(message)).get(0);
+    }
 
-        List<ChatMentionResponse> mentions = chatMentionRepository.findByChatMessageId(message.getId()).stream()
-                .map(m -> ChatMentionResponse.builder()
-                        .userId(m.getUser().getId())
-                        .fullName(m.getUser().getFullName())
-                        .email(m.getUser().getEmail())
-                        .build())
-                .toList();
+    /**
+     * #34: dựng cả trang tin nhắn với 3 truy vấn lô (số reply, mention kèm user, tệp đính kèm),
+     * không truy vấn theo từng tin. Người gửi đã được nạp sẵn bằng @EntityGraph ở repository.
+     */
+    private List<ChatMessageResponse> mapToChatMessageResponses(List<ChatMessage> messages) {
+        if (messages.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = messages.stream().map(ChatMessage::getId).toList();
 
-        List<FileAttachmentResponse> attachments = fileAttachmentRepository.findByChatMessageId(message.getId()).stream()
-                .map(this::mapToFileAttachmentResponse)
-                .toList();
+        Map<UUID, Long> replyCounts = new HashMap<>();
+        for (IdCountProjection c : chatMessageRepository.countRepliesGroupedByParentIdIn(ids)) {
+            replyCounts.put(c.getId(), c.getCount());
+        }
+        Map<UUID, List<ChatMentionResponse>> mentions = new HashMap<>();
+        for (ChatMention m : chatMentionRepository.findByChatMessageIdInWithUser(ids)) {
+            mentions.computeIfAbsent(m.getChatMessage().getId(), k -> new ArrayList<>()).add(ChatMentionResponse.builder()
+                    .userId(m.getUser().getId())
+                    .fullName(m.getUser().getFullName())
+                    .email(m.getUser().getEmail())
+                    .build());
+        }
+        Map<UUID, List<FileAttachmentResponse>> attachments = new HashMap<>();
+        for (FileAttachment a : fileAttachmentRepository.findByChatMessageIdIn(ids)) {
+            attachments.computeIfAbsent(a.getChatMessage().getId(), k -> new ArrayList<>()).add(mapToFileAttachmentResponse(a));
+        }
 
-        return mapToChatMessageResponse(message, mentions, attachments, replyCount);
+        return messages.stream().map(m -> mapToChatMessageResponse(
+                m,
+                mentions.getOrDefault(m.getId(), List.of()),
+                attachments.getOrDefault(m.getId(), List.of()),
+                replyCounts.getOrDefault(m.getId(), 0L)
+        )).toList();
     }
 
     private ChatMessageResponse mapToChatMessageResponse(

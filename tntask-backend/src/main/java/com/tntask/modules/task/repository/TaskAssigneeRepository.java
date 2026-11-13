@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Collection;
 import java.util.UUID;
 
 @Repository
@@ -16,6 +17,10 @@ public interface TaskAssigneeRepository extends JpaRepository<TaskAssignee, Task
 
     @Query("SELECT ta FROM TaskAssignee ta JOIN FETCH ta.user WHERE ta.task.id = :taskId")
     List<TaskAssignee> findByTaskIdWithUser(@Param("taskId") UUID taskId);
+
+    /** #24: assignee của nhiều task trong một truy vấn. */
+    @Query("SELECT ta FROM TaskAssignee ta JOIN FETCH ta.user WHERE ta.task.id IN :taskIds")
+    List<TaskAssignee> findByTaskIdInWithUser(@Param("taskIds") Collection<UUID> taskIds);
 
     List<TaskAssignee> findByTaskId(UUID taskId);
 

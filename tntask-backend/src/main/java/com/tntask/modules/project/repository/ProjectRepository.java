@@ -1,5 +1,6 @@
 package com.tntask.modules.project.repository;
 
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectStatus;
 import org.springframework.data.domain.Page;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 import java.util.UUID;
 
 @Repository
@@ -32,6 +34,10 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
     long countByStatusAndDeletedAtIsNull(ProjectStatus status);
 
     long countByWorkspaceIdAndDeletedAtIsNull(UUID workspaceId);
+
+    /** #47: số project chưa xóa của nhiều workspace (danh sách admin). */
+    @Query("SELECT p.workspace.id AS id, COUNT(p) AS count FROM Project p WHERE p.workspace.id IN :workspaceIds AND p.deletedAt IS NULL GROUP BY p.workspace.id")
+    List<IdCountProjection> countNotDeletedGroupedByWorkspaceIdIn(@Param("workspaceIds") Collection<UUID> workspaceIds);
 
     List<Project> findByWorkspaceIdAndDeletedAtIsNullOrderByCreatedAtDesc(UUID workspaceId);
 

@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -211,5 +212,67 @@ class SprintServiceTest {
         AppException ex = assertThrows(AppException.class, () -> sprintService.startSprint(sprintId, userId));
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+    }
+
+    // ===== #15: thống kê và assignee theo lô =====
+
+    record StatusCount(UUID getGroupId, String getStatus, long getCount)
+            implements com.tntask.modules.task.dto.TaskStatusCountProjection {}
+
+    @Test
+    void getProjectSprints_StatsInOneQuery() {
+        projectAccessible();
+        Sprint s2 = Sprint.builder().name("S2").status(SprintStatus.PLANNED).project(project).build();
+        s2.setId(UUID.randomUUID());
+        Sprint s3 = Sprint.builder().name("S3").status(SprintStatus.PLANNED).project(project).build();
+        s3.setId(UUID.randomUUID());
+        when(sprintRepository.findByProjectIdOrderByStartDateAscCreatedAtDesc(projectId))
+                .thenReturn(java.util.List.of(sprint, s2, s3));
+        when(taskRepository.countByStatusGroupedBySprintIdIn(anyCollection())).thenReturn(java.util.List.of(
+                new StatusCount(sprintId, "TODO", 2), new StatusCount(sprintId, "DONE", 1)));
+
+        var res = sprintService.getProjectSprints(projectId, userId, null);
+
+        assertEquals(3, res.get(0).getStats().getTotal());
+        assertEquals(1, res.get(0).getStats().getDone());
+        assertEquals(2, res.get(0).getStats().getTodo());
+        assertEquals(0, res.get(1).getStats().getTotal());
+        verify(taskRepository, times(1)).countByStatusGroupedBySprintIdIn(anyCollection());
+        verify(taskRepository, never()).countBySprintIdAndStatusAndDeletedAtIsNull(any(), any());
+        verify(taskRepository, never()).countBySprintIdAndDeletedAtIsNull(any());
+    }
+
+    @Test
+    void getSprintDetail_HidesRemovedAssigneeExceptDone() {
+        projectAccessible();
+        Task t1 = Task.builder().id(UUID.randomUUID()).projectId(projectId).sprintId(sprintId).title("A").status("TODO").build();
+        Task t2 = Task.builder().id(UUID.randomUUID()).projectId(projectId).sprintId(sprintId).title("B").status("DONE").build();
+        when(taskRepository.findBySprintIdAndDeletedAtIsNullOrderByCreatedAtDesc(sprintId)).thenReturn(java.util.List.of(t1, t2));
+        var a = com.tntask.modules.task.dto.TaskAssigneeResponse.builder().userId(UUID.randomUUID()).build();
+        when(taskService.loadVisibleAssignees(anyCollection()))
+                .thenReturn(java.util.Map.of(t1.getId(), java.util.List.of(), t2.getId(), java.util.List.of(a)));
+
+        var res = sprintService.getSprintDetail(sprintId, userId);
+
+        assertTrue(res.getTasks().get(0).getAssignees().isEmpty());
+        assertEquals(java.util.List.of(a), res.getTasks().get(1).getAssignees());
+        verify(taskService, times(1)).loadVisibleAssignees(anyCollection());
+        verify(taskAssigneeRepository, never()).findByTaskIdWithUser(any());
+    }
+
+    @Test
+    void getProjectBacklog_UsesBatchAssignees() {
+        projectAccessible();
+        Task t1 = Task.builder().id(UUID.randomUUID()).projectId(projectId).title("A").status("TODO").build();
+        when(taskRepository.findByProjectIdAndSprintIdIsNullAndDeletedAtIsNullOrderByCreatedAtDesc(projectId))
+                .thenReturn(java.util.List.of(t1));
+        var a = com.tntask.modules.task.dto.TaskAssigneeResponse.builder().userId(UUID.randomUUID()).build();
+        when(taskService.loadVisibleAssignees(anyCollection())).thenReturn(java.util.Map.of(t1.getId(), java.util.List.of(a)));
+
+        var res = sprintService.getProjectBacklog(projectId, userId);
+
+        assertEquals(java.util.List.of(a), res.get(0).getAssignees());
+        verify(taskService, times(1)).loadVisibleAssignees(anyCollection());
+        verify(taskAssigneeRepository, never()).findByTaskIdWithUser(any());
     }
 }

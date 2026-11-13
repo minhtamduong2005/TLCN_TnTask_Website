@@ -817,4 +817,56 @@ class ChatServiceTest {
         assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
         verify(chatMessageRepository, never()).searchTaskMessages(any(), any(), any(), any());
     }
+
+    // ===== #34: lịch sử chat nạp theo lô =====
+
+    record IdCount(UUID getId, long getCount) implements com.tntask.common.base.IdCountProjection {}
+
+    @Test
+    void getProjectMessages_BatchesPerPage() {
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        ChatMessage m1 = ChatMessage.builder().id(UUID.randomUUID()).project(testProject).sender(testUser).content("1").sentAt(Instant.now()).build();
+        ChatMessage m2 = ChatMessage.builder().id(UUID.randomUUID()).project(testProject).sender(testUser).content("2").sentAt(Instant.now()).build();
+        ChatMessage m3 = ChatMessage.builder().id(UUID.randomUUID()).project(testProject).sender(testUser).content("3").sentAt(Instant.now()).build();
+        when(chatMessageRepository.findByProjectIdAndTaskIdIsNullAndParentMessageIsNullOrderBySentAtDesc(eq(projectId), any(Pageable.class)))
+                .thenReturn(new SliceImpl<>(List.of(m1, m2, m3)));
+        when(chatMessageRepository.countRepliesGroupedByParentIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(m1.getId(), 2)));
+        com.tntask.modules.chat.entity.ChatMention mention = com.tntask.modules.chat.entity.ChatMention.builder()
+                .chatMessage(m2).user(testUser).build();
+        when(chatMentionRepository.findByChatMessageIdInWithUser(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(mention));
+        com.tntask.modules.chat.entity.FileAttachment att = com.tntask.modules.chat.entity.FileAttachment.builder()
+                .id(UUID.randomUUID()).chatMessage(m3).fileName("a.png").build();
+        when(fileAttachmentRepository.findByChatMessageIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(att));
+
+        ChatHistoryResponse history = chatService.getProjectMessages(projectId, userId, null, 20);
+
+        var msgs = history.getMessages();
+        assertEquals(2, msgs.get(0).getReplyCount());
+        assertEquals(0, msgs.get(1).getReplyCount());
+        assertEquals(1, msgs.get(1).getMentions().size());
+        assertTrue(msgs.get(0).getMentions().isEmpty());
+        assertEquals("a.png", msgs.get(2).getAttachments().get(0).getFileName());
+        assertTrue(msgs.get(1).getAttachments().isEmpty());
+        verify(chatMessageRepository, times(1)).countRepliesGroupedByParentIdIn(org.mockito.ArgumentMatchers.anyCollection());
+        verify(chatMentionRepository, times(1)).findByChatMessageIdInWithUser(org.mockito.ArgumentMatchers.anyCollection());
+        verify(fileAttachmentRepository, times(1)).findByChatMessageIdIn(org.mockito.ArgumentMatchers.anyCollection());
+        verify(chatMessageRepository, never()).countByParentMessageId(any());
+        verify(chatMentionRepository, never()).findByChatMessageId(any());
+        verify(fileAttachmentRepository, never()).findByChatMessageId(any());
+    }
+
+    @Test
+    void getThreadReplies_EmptyThread_NoBatchQueries() {
+        ChatMessage parent = ChatMessage.builder().id(UUID.randomUUID()).project(testProject).sender(testUser).content("p").sentAt(Instant.now()).build();
+        when(chatMessageRepository.findById(parent.getId())).thenReturn(Optional.of(parent));
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        when(chatMessageRepository.findByParentMessageIdOrderBySentAtAsc(parent.getId())).thenReturn(List.of());
+
+        assertTrue(chatService.getThreadReplies(parent.getId(), userId).isEmpty());
+        verify(chatMessageRepository, never()).countRepliesGroupedByParentIdIn(any());
+        verifyNoInteractions(chatMentionRepository, fileAttachmentRepository);
+    }
 }

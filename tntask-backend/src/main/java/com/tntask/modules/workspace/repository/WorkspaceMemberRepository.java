@@ -1,5 +1,6 @@
 package com.tntask.modules.workspace.repository;
 
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.modules.workspace.entity.MemberStatus;
 import com.tntask.modules.workspace.entity.WorkspaceMember;
 import com.tntask.modules.workspace.entity.WorkspaceRole;
@@ -12,6 +13,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.Collection;
 import java.util.UUID;
 
 @Repository
@@ -28,6 +31,10 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
     long countByWorkspaceIdAndRoleAndStatus(UUID workspaceId, WorkspaceRole role, MemberStatus status);
 
     Optional<WorkspaceMember> findFirstByWorkspaceIdAndRoleAndStatus(UUID workspaceId, WorkspaceRole role, MemberStatus status);
+
+    /** #58: user id của mọi OWNER ACTIVE trong workspace. */
+    @Query("SELECT wm.user.id FROM WorkspaceMember wm WHERE wm.workspace.id = :workspaceId AND wm.role = com.tntask.modules.workspace.entity.WorkspaceRole.OWNER AND wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE")
+    Set<UUID> findActiveOwnerIdsByWorkspaceId(@Param("workspaceId") UUID workspaceId);
 
     boolean existsByWorkspaceIdAndUserIdAndStatus(UUID workspaceId, UUID userId, MemberStatus status);
 
@@ -70,6 +77,22 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
     );
 
     long countByUserIdAndStatus(UUID userId, MemberStatus status);
+
+    /** #47: số workspace ACTIVE của nhiều user (danh sách admin). */
+    @Query("SELECT wm.user.id AS id, COUNT(wm) AS count FROM WorkspaceMember wm WHERE wm.user.id IN :userIds AND wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE GROUP BY wm.user.id")
+    List<IdCountProjection> countActiveGroupedByUserIdIn(@Param("userIds") Collection<UUID> userIds);
+
+    /** #47: số thành viên ACTIVE của nhiều workspace (danh sách admin). */
+    @Query("SELECT wm.workspace.id AS id, COUNT(wm) AS count FROM WorkspaceMember wm WHERE wm.workspace.id IN :workspaceIds AND wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE GROUP BY wm.workspace.id")
+    List<IdCountProjection> countActiveGroupedByWorkspaceIdIn(@Param("workspaceIds") Collection<UUID> workspaceIds);
+
+    /** #47: thành viên (kèm user) theo vai trò và trạng thái của nhiều workspace. */
+    @Query("SELECT wm FROM WorkspaceMember wm JOIN FETCH wm.user WHERE wm.workspace.id IN :workspaceIds AND wm.role = :role AND wm.status = :status")
+    List<WorkspaceMember> findByWorkspaceIdInAndRoleAndStatusWithUser(
+            @Param("workspaceIds") Collection<UUID> workspaceIds,
+            @Param("role") WorkspaceRole role,
+            @Param("status") MemberStatus status
+    );
 
     @Query("""
         SELECT wm FROM WorkspaceMember wm

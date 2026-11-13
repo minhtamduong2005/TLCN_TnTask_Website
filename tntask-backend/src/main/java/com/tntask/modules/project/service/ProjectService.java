@@ -1,5 +1,7 @@
 package com.tntask.modules.project.service;
 
+import com.tntask.modules.task.dto.TaskStatusCountProjection;
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.config.WebSocketSessionRegistry;
 import com.tntask.common.exception.AppException;
 import com.tntask.common.exception.ResourceNotFoundException;
@@ -43,6 +45,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -129,9 +134,7 @@ public class ProjectService {
             projects = projectRepository.findAccessibleProjects(workspaceId, userId, isWorkspaceOwner);
         }
 
-        return projects.stream()
-                .map(p -> toSummaryResponse(p, userId))
-                .toList();
+        return toSummaryResponses(projects, userId, isWorkspaceOwner);
     }
 
     /**
@@ -421,26 +424,70 @@ public class ProjectService {
     }
 
     private ProjectTaskStatsResponse computeTaskStats(UUID projectId) {
-        long total = taskRepository.countByProjectIdAndDeletedAtIsNull(projectId);
-        long todo = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "TODO");
-        long inProgress = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "IN_PROGRESS");
-        long review = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "REVIEW");
-        long done = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "DONE");
-        long blocked = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "BLOCKED");
-        long overdue = taskRepository.countOverdueTasksByProjectId(projectId, LocalDate.now());
-
-        return ProjectTaskStatsResponse.of(total, todo, inProgress, review, done, blocked, overdue);
+        return computeTaskStats(List.of(projectId)).get(projectId);
     }
 
-    private ProjectSummaryResponse toSummaryResponse(Project project, UUID userId) {
-        long memberCount = projectMemberRepository.countByProjectIdAndStatus(
-                project.getId(), ProjectMemberStatus.ACTIVE
-        );
-        ProjectTaskStatsResponse stats = computeTaskStats(project.getId());
-        long activeSprintsCount = sprintRepository.countByProjectIdAndStatus(project.getId(), SprintStatus.ACTIVE);
-        long overdueTasksCount = stats.overdue();
-        ProjectRole role = projectSecurityService.getCurrentUserRole(project, userId);
+    /**
+     * #15: thống kê task theo trạng thái và số quá hạn cho nhiều project bằng hai truy vấn GROUP BY.
+     * Project không có task nào vẫn có mặt trong map với mọi số bằng 0.
+     */
+    private Map<UUID, ProjectTaskStatsResponse> computeTaskStats(Collection<UUID> projectIds) {
+        Map<UUID, Map<String, Long>> counts = new HashMap<>();
+        Map<UUID, Long> overdue = new HashMap<>();
+        if (!projectIds.isEmpty()) {
+            for (TaskStatusCountProjection c : taskRepository.countByStatusGroupedByProjectIdIn(projectIds)) {
+                counts.computeIfAbsent(c.getGroupId(), k -> new HashMap<>()).put(c.getStatus(), c.getCount());
+            }
+            overdue = toCountMap(taskRepository.countOverdueGroupedByProjectIdIn(projectIds, LocalDate.now()));
+        }
+        Map<UUID, ProjectTaskStatsResponse> result = new HashMap<>();
+        for (UUID id : projectIds) {
+            Map<String, Long> m = counts.getOrDefault(id, Map.of());
+            long total = m.values().stream().mapToLong(Long::longValue).sum();
+            result.put(id, ProjectTaskStatsResponse.of(total,
+                    m.getOrDefault("TODO", 0L), m.getOrDefault("IN_PROGRESS", 0L), m.getOrDefault("REVIEW", 0L),
+                    m.getOrDefault("DONE", 0L), m.getOrDefault("BLOCKED", 0L), overdue.getOrDefault(id, 0L)));
+        }
+        return result;
+    }
 
+    private static Map<UUID, Long> toCountMap(List<IdCountProjection> rows) {
+        Map<UUID, Long> map = new HashMap<>();
+        for (IdCountProjection r : rows) {
+            map.put(r.getId(), r.getCount());
+        }
+        return map;
+    }
+
+    /**
+     * #15: danh sách project với số truy vấn cố định. Vai trò: owner workspace là PROJECT_MANAGER ở mọi project
+     * (BR-ACL-04), còn lại lấy từ dòng project_member ACTIVE — cùng kết quả với getCurrentUserRole.
+     */
+    private List<ProjectSummaryResponse> toSummaryResponses(List<Project> projects, UUID userId, boolean isWorkspaceOwner) {
+        if (projects.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = projects.stream().map(Project::getId).toList();
+        Map<UUID, ProjectTaskStatsResponse> stats = computeTaskStats(ids);
+        Map<UUID, Long> activeSprints = toCountMap(sprintRepository.countByStatusGroupedByProjectIdIn(ids, SprintStatus.ACTIVE));
+        Map<UUID, Long> memberCounts = toCountMap(projectMemberRepository.countActiveGroupedByProjectIdIn(ids));
+        Map<UUID, ProjectRole> roles = new HashMap<>();
+        if (!isWorkspaceOwner) {
+            for (ProjectMember pm : projectMemberRepository.findByUserIdAndProjectIdInAndStatus(userId, ids, ProjectMemberStatus.ACTIVE)) {
+                roles.put(pm.getProject().getId(), pm.getRole());
+            }
+        }
+        return projects.stream().map(p -> toSummaryResponse(
+                p,
+                memberCounts.getOrDefault(p.getId(), 0L),
+                stats.get(p.getId()),
+                activeSprints.getOrDefault(p.getId(), 0L),
+                isWorkspaceOwner ? ProjectRole.PROJECT_MANAGER : roles.get(p.getId())
+        )).toList();
+    }
+
+    private ProjectSummaryResponse toSummaryResponse(Project project, long memberCount, ProjectTaskStatsResponse stats,
+                                                     long activeSprintsCount, ProjectRole role) {
         return new ProjectSummaryResponse(
                 project.getId(),
                 project.getWorkspace().getId(),
@@ -452,7 +499,7 @@ public class ProjectService {
                 memberCount,
                 stats,
                 activeSprintsCount,
-                overdueTasksCount,
+                stats.overdue(),
                 role,
                 project.getCreatedAt()
         );

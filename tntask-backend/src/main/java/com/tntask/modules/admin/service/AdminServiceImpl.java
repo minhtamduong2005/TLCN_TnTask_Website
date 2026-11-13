@@ -1,5 +1,6 @@
 package com.tntask.modules.admin.service;
 
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.modules.admin.dto.AdminProjectSummaryResponse;
 import com.tntask.modules.admin.dto.AdminWorkspaceSummaryResponse;
 import com.tntask.modules.workspace.entity.Workspace;
@@ -38,6 +39,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -93,9 +96,14 @@ public class AdminServiceImpl implements AdminService {
 
         Page<User> usersPage = userRepository.searchUsers(sanitizedKeyword, status, role, pageable);
 
+        // #47: đếm theo lô cho cả trang, không truy vấn theo từng dòng
+        List<UUID> userIds = usersPage.getContent().stream().map(User::getId).toList();
+        Map<UUID, Long> wsCounts = userIds.isEmpty() ? Map.of() : toCountMap(workspaceMemberRepository.countActiveGroupedByUserIdIn(userIds));
+        Map<UUID, Long> prjCounts = userIds.isEmpty() ? Map.of() : toCountMap(projectMemberRepository.countActiveGroupedByUserIdIn(userIds));
+
         return usersPage.map(u -> {
-            long wsCount = workspaceMemberRepository.countByUserIdAndStatus(u.getId(), MemberStatus.ACTIVE);
-            long prjCount = projectMemberRepository.countByUserIdAndStatus(u.getId(), ProjectMemberStatus.ACTIVE);
+            long wsCount = wsCounts.getOrDefault(u.getId(), 0L);
+            long prjCount = prjCounts.getOrDefault(u.getId(), 0L);
             return AdminUserSummaryResponse.builder()
                     .id(u.getId())
                     .email(u.getEmail())
@@ -234,14 +242,27 @@ public class AdminServiceImpl implements AdminService {
 
         Page<Workspace> wsPage = workspaceRepository.searchWorkspacesForAdmin(sanitizedKeyword, suspended, pageable);
 
-        return wsPage.map(w -> {
-            var ownerOpt = workspaceMemberRepository.findFirstByWorkspaceIdAndRoleAndStatus(
-                    w.getId(), WorkspaceRole.OWNER, MemberStatus.ACTIVE
-            );
-            User owner = ownerOpt.map(WorkspaceMember::getUser).orElse(null);
+        // #47: owner và số đếm theo lô cho cả trang
+        List<UUID> wsIds = wsPage.getContent().stream().map(Workspace::getId).toList();
+        Map<UUID, User> owners = new HashMap<>();
+        Map<UUID, Long> memberCounts = Map.of();
+        Map<UUID, Long> projectCounts = Map.of();
+        if (!wsIds.isEmpty()) {
+            for (WorkspaceMember wm : workspaceMemberRepository.findByWorkspaceIdInAndRoleAndStatusWithUser(
+                    wsIds, WorkspaceRole.OWNER, MemberStatus.ACTIVE)) {
+                owners.putIfAbsent(wm.getWorkspace().getId(), wm.getUser());
+            }
+            memberCounts = toCountMap(workspaceMemberRepository.countActiveGroupedByWorkspaceIdIn(wsIds));
+            projectCounts = toCountMap(projectRepository.countNotDeletedGroupedByWorkspaceIdIn(wsIds));
+        }
+        Map<UUID, Long> finalMemberCounts = memberCounts;
+        Map<UUID, Long> finalProjectCounts = projectCounts;
 
-            long membersCount = workspaceMemberRepository.countByWorkspaceIdAndStatus(w.getId(), MemberStatus.ACTIVE);
-            long projectsCount = projectRepository.countByWorkspaceIdAndDeletedAtIsNull(w.getId());
+        return wsPage.map(w -> {
+            User owner = owners.get(w.getId());
+
+            long membersCount = finalMemberCounts.getOrDefault(w.getId(), 0L);
+            long projectsCount = finalProjectCounts.getOrDefault(w.getId(), 0L);
 
             return AdminWorkspaceSummaryResponse.builder()
                     .id(w.getId())
@@ -310,9 +331,14 @@ public class AdminServiceImpl implements AdminService {
 
         Page<Project> prjPage = projectRepository.searchProjectsForAdmin(workspaceId, sanitizedKeyword, suspended, pageable);
 
+        // #47: số đếm theo lô cho cả trang
+        List<UUID> prjIds = prjPage.getContent().stream().map(Project::getId).toList();
+        Map<UUID, Long> memberCounts = prjIds.isEmpty() ? Map.of() : toCountMap(projectMemberRepository.countActiveGroupedByProjectIdIn(prjIds));
+        Map<UUID, Long> taskCounts = prjIds.isEmpty() ? Map.of() : toCountMap(taskRepository.countNotDeletedGroupedByProjectIdIn(prjIds));
+
         return prjPage.map(p -> {
-            long membersCount = projectMemberRepository.countByProjectIdAndStatus(p.getId(), ProjectMemberStatus.ACTIVE);
-            long tasksCount = taskRepository.countByProjectIdAndDeletedAtIsNull(p.getId());
+            long membersCount = memberCounts.getOrDefault(p.getId(), 0L);
+            long tasksCount = taskCounts.getOrDefault(p.getId(), 0L);
 
             return AdminProjectSummaryResponse.builder()
                     .id(p.getId())
@@ -370,5 +396,13 @@ public class AdminServiceImpl implements AdminService {
                 .suspendedAt(project.getSuspendedAt())
                 .suspensionReason(project.getSuspensionReason())
                 .build();
+    }
+
+    private static Map<UUID, Long> toCountMap(List<IdCountProjection> rows) {
+        Map<UUID, Long> map = new HashMap<>();
+        for (IdCountProjection r : rows) {
+            map.put(r.getId(), r.getCount());
+        }
+        return map;
     }
 }

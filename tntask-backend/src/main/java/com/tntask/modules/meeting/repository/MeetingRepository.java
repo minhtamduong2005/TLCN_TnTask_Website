@@ -1,5 +1,6 @@
 package com.tntask.modules.meeting.repository;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import com.tntask.modules.meeting.entity.Meeting;
 import com.tntask.modules.meeting.entity.MeetingStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -15,8 +16,10 @@ import java.util.UUID;
 @Repository
 public interface MeetingRepository extends JpaRepository<Meeting, UUID> {
 
+    @EntityGraph(attributePaths = {"project", "project.workspace", "organizer"})
     List<Meeting> findByProjectIdOrderByScheduledTimeDesc(UUID projectId);
 
+    @EntityGraph(attributePaths = {"project", "project.workspace", "organizer"})
     List<Meeting> findByProjectIdAndStatusOrderByScheduledTimeDesc(UUID projectId, MeetingStatus status);
 
     /**
@@ -38,6 +41,7 @@ public interface MeetingRepository extends JpaRepository<Meeting, UUID> {
           )
         ORDER BY m.scheduledTime DESC
     """)
+    @EntityGraph(attributePaths = {"project", "project.workspace", "organizer"})
     List<Meeting> findAccessibleByWorkspaceId(
             @Param("workspaceId") UUID workspaceId,
             @Param("userId") UUID userId,
@@ -60,6 +64,7 @@ public interface MeetingRepository extends JpaRepository<Meeting, UUID> {
           )
         ORDER BY m.scheduledTime DESC
     """)
+    @EntityGraph(attributePaths = {"project", "project.workspace", "organizer"})
     List<Meeting> findAccessibleByWorkspaceIdAndStatus(
             @Param("workspaceId") UUID workspaceId,
             @Param("userId") UUID userId,

@@ -37,7 +37,7 @@ When JaaS is on, `roomUrl = https://8x8.vc/{appId}/{room}`, otherwise `https://m
 - No activity log for any meeting action.
 
 ## Responses
-`MeetingResponse` (list item) carries `participantCount`, `hasTranscript`, `transcriptStatus`; list endpoints batch-load transcripts (`findByMeetingIdIn`), but participants, project, workspace and organizer are lazy-loaded per meeting. `MeetingDetailResponse` adds `participants`, `transcript` and `aiSuggestionCount` (`AiSuggestionRepository.countByMeetingTranscriptId`).
+`MeetingResponse` (list item) carries `participantCount`, `hasTranscript`, `transcriptStatus`; list endpoints batch-load transcripts (`findByMeetingIdIn`) and participant counts (`MeetingParticipantRepository.countGroupedByMeetingIdIn`), and the 4 list finders fetch project, workspace and organizer with `@EntityGraph` (#41). `MeetingDetailResponse` adds `participants`, `transcript` and `aiSuggestionCount` (`AiSuggestionRepository.countByMeetingTranscriptId`).
 
 ## Endpoints
 `POST/GET /projects/{projectId}/meetings` (`?status=`), `GET /workspaces/{workspaceId}/meetings` (`?status=`), `GET/PUT/DELETE /meetings/{id}` (DELETE = cancel), `POST /meetings/{id}/join` (returns `MeetingJoinResponse`), `POST /meetings/{id}/leave`, `POST /meetings/{id}/end`, `POST/GET /meetings/{id}/transcript`. AI: `POST /meetings/{id}/extract-signals|ai-extract`, `GET /meetings/{id}/suggestions|ai-suggestions` (module `ai`).

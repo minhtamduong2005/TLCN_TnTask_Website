@@ -2,8 +2,6 @@ package com.tntask.modules.sprint.service;
 
 import com.tntask.common.exception.AppException;
 import com.tntask.modules.project.entity.Project;
-import com.tntask.modules.project.entity.ProjectMemberStatus;
-import com.tntask.modules.project.repository.ProjectMemberRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
 import com.tntask.modules.sprint.dto.CompleteSprintRequest;
 import com.tntask.modules.sprint.dto.CreateSprintRequest;
@@ -20,8 +18,8 @@ import com.tntask.modules.sprint.repository.SprintRepository;
 import com.tntask.modules.task.dto.CreateTaskRequest;
 import com.tntask.modules.task.dto.TaskAssigneeResponse;
 import com.tntask.modules.task.dto.TaskDetailResponse;
+import com.tntask.modules.task.dto.TaskStatusCountProjection;
 import com.tntask.modules.task.entity.Task;
-import com.tntask.modules.task.repository.TaskAssigneeRepository;
 import com.tntask.modules.task.repository.TaskRepository;
 import com.tntask.modules.task.service.TaskService;
 import com.tntask.modules.activitylog.entity.ActivityAction;
@@ -35,6 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -50,8 +51,6 @@ public class SprintService {
     private final SprintRepository sprintRepository;
     private final TaskRepository taskRepository;
     private final ProjectSecurityService projectSecurityService;
-    private final TaskAssigneeRepository taskAssigneeRepository;
-    private final ProjectMemberRepository projectMemberRepository;
     private final ActivityLogService activityLogService;
     private final TaskService taskService;
 
@@ -103,8 +102,10 @@ public class SprintService {
             sprints = sprintRepository.findByProjectIdOrderByStartDateAscCreatedAtDesc(projectId);
         }
 
+        Map<UUID, SprintTaskStatsResponse> statsBySprint =
+                computeSprintTaskStats(sprints.stream().map(Sprint::getId).toList());
         return sprints.stream()
-                .map(this::toSummaryResponse)
+                .map(sp -> toSummaryResponse(sp, statsBySprint.get(sp.getId())))
                 .toList();
     }
 
@@ -117,7 +118,7 @@ public class SprintService {
         projectSecurityService.requireProjectMember(sprint.getProject(), currentUserId);
 
         List<Task> tasks = taskRepository.findBySprintIdAndDeletedAtIsNullOrderByCreatedAtDesc(sprintId);
-        List<SprintTaskResponse> taskResponses = tasks.stream().map(this::toTaskResponse).toList();
+        List<SprintTaskResponse> taskResponses = toTaskResponses(tasks);
 
         return toDetailResponse(sprint, taskResponses);
     }
@@ -292,7 +293,7 @@ public class SprintService {
         projectSecurityService.requireProjectMember(project, currentUserId);
 
         List<Task> tasks = taskRepository.findByProjectIdAndSprintIdIsNullAndDeletedAtIsNullOrderByCreatedAtDesc(projectId);
-        return tasks.stream().map(this::toTaskResponse).toList();
+        return toTaskResponses(tasks);
     }
 
     /**
@@ -340,7 +341,7 @@ public class SprintService {
         TaskDetailResponse created = taskService.createTask(projectId, currentUserId, createRequest);
         Task task = taskRepository.findById(created.getId())
                 .orElseThrow(() -> new AppException("Không tìm thấy công việc vừa tạo", HttpStatus.INTERNAL_SERVER_ERROR));
-        return toTaskResponse(task);
+        return toTaskResponses(List.of(task)).get(0);
     }
 
     // =========================================================================
@@ -369,18 +370,36 @@ public class SprintService {
     }
 
     private SprintTaskStatsResponse computeSprintTaskStats(UUID sprintId) {
-        long total = taskRepository.countBySprintIdAndDeletedAtIsNull(sprintId);
-        long todo = taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "TODO");
-        long inProgress = taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "IN_PROGRESS");
-        long review = taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "REVIEW");
-        long done = taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "DONE");
-        long blocked = taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "BLOCKED");
+        return computeSprintTaskStats(List.of(sprintId)).get(sprintId);
+    }
 
-        return SprintTaskStatsResponse.of(total, todo, inProgress, review, done, blocked);
+    /**
+     * #15: thống kê task theo trạng thái cho nhiều sprint bằng một truy vấn GROUP BY.
+     * Sprint không có task nào vẫn có mặt trong map với mọi số bằng 0.
+     */
+    private Map<UUID, SprintTaskStatsResponse> computeSprintTaskStats(Collection<UUID> sprintIds) {
+        Map<UUID, Map<String, Long>> counts = new HashMap<>();
+        if (!sprintIds.isEmpty()) {
+            for (TaskStatusCountProjection c : taskRepository.countByStatusGroupedBySprintIdIn(sprintIds)) {
+                counts.computeIfAbsent(c.getGroupId(), k -> new HashMap<>()).put(c.getStatus(), c.getCount());
+            }
+        }
+        Map<UUID, SprintTaskStatsResponse> result = new HashMap<>();
+        for (UUID id : sprintIds) {
+            Map<String, Long> m = counts.getOrDefault(id, Map.of());
+            long total = m.values().stream().mapToLong(Long::longValue).sum();
+            result.put(id, SprintTaskStatsResponse.of(total,
+                    m.getOrDefault("TODO", 0L), m.getOrDefault("IN_PROGRESS", 0L), m.getOrDefault("REVIEW", 0L),
+                    m.getOrDefault("DONE", 0L), m.getOrDefault("BLOCKED", 0L)));
+        }
+        return result;
     }
 
     private SprintSummaryResponse toSummaryResponse(Sprint sprint) {
-        SprintTaskStatsResponse stats = computeSprintTaskStats(sprint.getId());
+        return toSummaryResponse(sprint, computeSprintTaskStats(sprint.getId()));
+    }
+
+    private SprintSummaryResponse toSummaryResponse(Sprint sprint, SprintTaskStatsResponse stats) {
 
         return SprintSummaryResponse.builder()
                 .id(sprint.getId())
@@ -414,19 +433,18 @@ public class SprintService {
                 .build();
     }
 
-    private SprintTaskResponse toTaskResponse(Task task) {
-        List<TaskAssigneeResponse> assignees = taskAssigneeRepository.findByTaskIdWithUser(task.getId())
-                .stream()
-                .filter(ta -> "DONE".equals(task.getStatus()) || projectMemberRepository.existsByProjectIdAndUserIdAndStatus(task.getProjectId(), ta.getUser().getId(), ProjectMemberStatus.ACTIVE))
-                .map(ta -> TaskAssigneeResponse.builder()
-                        .userId(ta.getUser().getId())
-                        .fullName(ta.getUser().getFullName())
-                        .email(ta.getUser().getEmail())
-                        .avatarUrl(ta.getUser().getAvatarUrl())
-                        .assignedAt(ta.getAssignedAt())
-                        .build())
+    /** #15: assignee nạp theo lô qua TaskService.loadVisibleAssignees (cùng quy tắc ẩn người đã bị loại). */
+    private List<SprintTaskResponse> toTaskResponses(List<Task> tasks) {
+        if (tasks.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<TaskAssigneeResponse>> assigneesByTask = taskService.loadVisibleAssignees(tasks);
+        return tasks.stream()
+                .map(t -> toTaskResponse(t, assigneesByTask.getOrDefault(t.getId(), List.of())))
                 .toList();
+    }
 
+    private SprintTaskResponse toTaskResponse(Task task, List<TaskAssigneeResponse> assignees) {
         return SprintTaskResponse.builder()
                 .id(task.getId())
                 .projectId(task.getProjectId())

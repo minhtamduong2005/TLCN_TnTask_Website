@@ -127,4 +127,20 @@ class ProjectSecurityServiceTest {
         AppException ex = assertThrows(AppException.class, () -> projectSecurityService.requireWorkspaceNotSuspended(ws));
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
     }
+
+    // ===== #58 =====
+
+    @Test
+    void getUserIdsWithProjectAccess_IncludesOwner() {
+        com.tntask.modules.workspace.entity.Workspace ws = com.tntask.modules.workspace.entity.Workspace.builder().name("W").build();
+        ws.setId(UUID.randomUUID());
+        Project p = Project.builder().name("P").workspace(ws).build();
+        p.setId(UUID.randomUUID());
+        UUID u0 = UUID.randomUUID();
+        UUID u1 = UUID.randomUUID();
+        when(projectMemberRepository.findActiveUserIdsByProjectId(p.getId())).thenReturn(java.util.Set.of(u1));
+        when(workspaceSecurityService.getActiveOwnerIds(ws.getId())).thenReturn(java.util.Set.of(u0));
+
+        assertEquals(java.util.Set.of(u0, u1), projectSecurityService.getUserIdsWithProjectAccess(p));
+    }
 }

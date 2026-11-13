@@ -52,7 +52,12 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 6. Quy tắc AI và Chat | `fix/ai-chat-rules` | #27, #28, #29, #30, #33 | BR-AI-02 (gợi ý chat cũng cần PM, sửa trong `requireReviewPermission` của Phiên 1), BR-AI-05 (chặn `REJECTED`, không xóa cứng khi trích xuất lại, chống chuyển đổi đồng thời), guardrail meeting lưu đúng `workRelatedSignals`, chuẩn hóa output Gemini, mention phải là thành viên ACTIVE, giới hạn thread 1 cấp. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-11 |
 | 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55, #56 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log (kể cả #56: query lọc trả 500 khi không có tham số), loại id trùng khi mời họp. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-11 |
 | 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ✅ 2026-11-11 |
-| 9. Bổ sung SRS, hiệu năng, i18n | `fix/srs-gaps` | #15, #24 (N+1), #34, #39 (phần còn lại), #40, #41, #44, #45, #46 (phần còn lại), #47, #48, #58, #60, #61, #62, #74, #75, #76 | Không chặn demo; có thể tách tiếp hoặc ghi vào "Hạn chế" của KLTN. Gồm N+1, log và thông báo còn thiếu, i18n cho meeting/notification/activitylog, trích xuất AI chạy async, audit log cho admin, sửa số liệu admin. | 2, 3 | ⏳ |
+| 9a. Hiệu năng N+1 | `fix/perf-n1` | #15, #24 (N+1), #58, #34 (phần N+1 chat), #41 (phần N+1 meeting), #47 (phần N+1 admin) | Gom truy vấn theo lô cho mọi danh sách: task, sprint, project, chat, meeting, bộ quét hạn chót, admin. Không đổi hành vi, không đổi JSON. **Đã có chi tiết ở dưới.** | 2, 3 | ✅ 2026-11-13 |
+| 9b. Log, thông báo, audit admin | `fix/side-effects` | #41 (log, thông báo, sự kiện WebSocket, `scheduledTime` quá khứ, gỡ người mời), #44, #45 (thông báo còn thiếu, đẩy sau commit), #46 (phần còn lại) | Activity log và thông báo còn thiếu, `@Async` sau commit + executor không làm hỏng nghiệp vụ, audit log + thông báo cho thao tác admin, không còn `SYSTEM_ADMIN` nào. | 9a | ⏳ |
+| 9c. Quy tắc và an toàn còn sót | `fix/leftover-rules` | #47 (phần còn lại), #60, #61, #62, #74, #75, #76 | Xóa user (owner/PM cuối, `meeting_participant`), số liệu tổng quan admin, workspace tạm khóa chặn ghi, khóa hàng trong `requireWritable`, SUBSCRIBE song song xóa project, WebSocket tự làm mới token, refresh lỗi mạng, JWT JaaS không nằm trên URL. | 9a | ⏳ |
+| 9d. i18n | `fix/i18n-leftover` | #41, #44, #45 (phần i18n frontend) | i18n toàn bộ `features/meeting`, `features/notification`, `features/activitylog`. | 9b | ⏳ |
+
+**Ghi vào "Hạn chế" của KLTN, không sửa** (đã chốt 2026-11-13): #40 cả lỗi và #34 phần AI (không tự thu thập recording/transcript, AI chạy đồng bộ, chia chunk cứng); #39 phần còn lại (`DECLINED`, tự kết thúc phòng, `leave` best-effort); #48 cả lỗi (lọc theo thời gian, xuất báo cáo, realtime, quyền xem của Member); #45 phần điều hướng (thông báo sao chép `title`/`content`, bấm thông báo chưa mở đúng đối tượng, thiếu `projectId`). Phiên 9a ghi các phần này vào mục "Hạn chế đã chấp nhận" của `KNOWN_BUGS.md`.
 
 Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng helper của phiên trước. Phiên 5, 6, 7 chỉ cần Phiên 1 xong.
 
@@ -1326,3 +1331,179 @@ export interface MeetingJoinInfo {
   - `admin`: `Phụ thuộc` thêm `config: WebSocketSessionRegistry.closeUserSessions`.
   - Root `CLAUDE.md`: thêm `JAAS_KID`/`JAAS_PRIVATE_KEY` vào câu "meetings use Jitsi JaaS".
 - [ ] **Step 6:** Đánh dấu ✅ Phiên 8 kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên xác thực và phòng họp`. Gộp các commit của `fix/auth-meeting` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 9a: Hiệu năng N+1
+
+> Nhánh `fix/perf-n1` tách từ `bonus/cleanupprj` (đã có Phiên 1–8). Không có migration, không đổi JSON trả về, không đổi frontend. Unit test Mockito không đo được số câu SQL, nên mỗi task kiểm theo hai hướng: hàm lô được gọi **đúng một lần** cho cả danh sách, và hàm theo từng phần tử cũ được gọi **`never()`**. Các test sẵn có đang stub hàm cũ (`ProjectServiceTest`, `SprintServiceTest`, `TaskServiceTest`, `TaskServiceRulesTest`, `ChatServiceTest`, `MeetingServiceTest`, `TaskDeadlineSchedulerTest`, `AdminServiceTest`, `DashboardServiceTest`) phải đổi stub sang hàm lô trong cùng task.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Projection dùng chung:** `com.tntask.common.base.IdCountProjection { UUID getId(); long getCount(); }` cho mọi truy vấn đếm `GROUP BY` một id; `com.tntask.modules.task.dto.TaskStatusCountProjection { UUID getGroupId(); String getStatus(); long getCount(); }` cho đếm task theo trạng thái, gộp theo project hoặc sprint. Theo mẫu `dashboard/dto/*Projection` có sẵn. Mọi hàm lô nhận `Collection<UUID>` và chỉ được gọi khi danh sách không rỗng (danh sách rỗng → trả rỗng, không chạm repository).
+- **Một nguồn cho task response:** `TaskService.toTaskResponses(List<Task>)` thay cho vòng `map(this::toTaskResponse)`; `toTaskResponse(task)` = `toTaskResponses(List.of(task)).get(0)`. Lọc assignee (ẩn người không còn ACTIVE, trừ task `DONE`) tách thành `public Map<UUID, List<TaskAssigneeResponse>> loadVisibleAssignees(Collection<Task> tasks)` để `SprintService` dùng lại thay vì tự gọi `ProjectMemberRepository` (bỏ phụ thuộc đó khỏi sprint). Thành viên ACTIVE nạp một lần cho mỗi project khác nhau trong danh sách (`ProjectMemberRepository.findActiveUserIdsByProjectId`). `buildTaskDetailResponse` / `toSubtaskResponse` dùng cùng tập đó thay cho `isAssigneeActiveInProject` từng người.
+- **Thống kê trạng thái:** `total` = tổng các dòng `GROUP BY status`; trạng thái không có dòng = 0. `ProjectTaskStatsResponse.of` / `SprintTaskStatsResponse.of` giữ nguyên. Các hàm đếm cũ cho một project/sprint (`countBySprintIdAndStatusAndDeletedAtIsNull`, …) **giữ lại** vì dashboard và chỗ khác còn dùng; chỉ đổi đường danh sách. `computeTaskStats(projectId)` / `computeSprintTaskStats(sprintId)` gọi bản lô với một id.
+- **Vai trò trong danh sách project:** `getWorkspaceProjects` đã biết `isWorkspaceOwner`; owner → mọi project `PROJECT_MANAGER`; còn lại lấy từ `ProjectMemberRepository.findByUserIdAndProjectIdInAndStatus(userId, ids, ACTIVE)`. Kết quả đúng như `getCurrentUserRole`, chỉ là không hỏi lại từng project.
+- **Chat:** thêm `@EntityGraph(attributePaths = "sender")` vào các finder lịch sử/thread/tìm kiếm trả về danh sách tin; reply count, mentions (kèm user), attachments nạp theo lô cho cả trang.
+- **Meeting:** `@EntityGraph(attributePaths = {"project", "project.workspace", "organizer"})` cho 4 finder danh sách; `participantCount` lấy từ truy vấn đếm theo lô thay cho `meeting.getParticipants().size()` (không nạp collection). Đường một cuộc họp giữ nguyên.
+- **Bộ quét hạn chót (#58):** query `findTasksApproachingDeadline` đã lọc project/workspace còn dùng được, nên bỏ `findAccessibleById` từng task: nạp `projectRepository.findAllById(distinct projectIds)` một lần. Assignee nạp theo lô. Kiểm "còn quyền trong project" bằng `ProjectSecurityService.getUserIdsWithProjectAccess(Project)` (thành viên ACTIVE ∪ owner ACTIVE của workspace), nhớ theo project trong một lần quét. Kiểm cooldown `existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter` vẫn theo từng cặp (giữ nguyên, vì chỉ chạy với task sắp hạn).
+- **Admin (#47 phần N+1):** đếm và owner theo lô cho trang hiện tại (`page.getContent()` → ids → map → `new PageImpl<>(rows, pageable, total)`), **giữ đúng ngữ nghĩa đếm hiện tại** (đếm cả project của workspace đã xóa…); sửa số liệu sai của #47 ở Phiên 9c.
+
+## Review Focus
+
+- **Danh sách rỗng:** project không có task/sprint, trang chat rỗng, workspace không có project → không gọi hàm lô với `IN ()`. Test `toTaskResponses_EmptyList_NoQueries` (Task 1), `getWorkspaceProjects_NoProjects_NoCountQueries` (Task 3).
+- **Assignee đã bị loại, trên task `DONE` và task chưa `DONE` trong cùng một danh sách:** task `DONE` vẫn hiện, task chưa xong thì ẩn. Test `toTaskResponses_HidesRemovedAssigneeExceptDone` (Task 1), `getSprintDetail_HidesRemovedAssigneeExceptDone` (Task 2).
+- **Trạng thái không có task:** project chỉ có task `TODO` → `done=0`, `completionPercent=0`, không `NullPointerException` khi map thiếu khóa. Test `getWorkspaceProjects_StatsFromGroupedCounts` (Task 3).
+- **Workspace owner không có dòng `project_member`:** vẫn nhận nhắc hạn chót và vẫn là `PROJECT_MANAGER` trong danh sách project. Test `scan_WorkspaceOwnerAssignee_Reminded` (Task 6), `getWorkspaceProjects_OwnerIsManagerEverywhere` (Task 3).
+- **Sự kiện WebSocket cho một task** vẫn ra đúng `TaskResponse` như trước (đi qua `toTaskResponses` một phần tử). Test sẵn có của `createTask`/`updateTaskStatus` trong `TaskServiceTest` phải còn qua sau khi đổi stub (Task 1).
+
+---
+
+### Task 1: Task response theo lô (#24)
+
+**Files:**
+- Create: `tntask-backend/src/main/java/com/tntask/common/base/IdCountProjection.java`
+- Create: `tntask-backend/src/main/java/com/tntask/modules/task/dto/SubtaskCountProjection.java` (`UUID getTaskId(); long getTotal(); long getDone();`)
+- Modify: `modules/task/repository/TaskAssigneeRepository.java` (`findByTaskIdInWithUser(Collection<UUID> taskIds)`, `JOIN FETCH ta.user`)
+- Modify: `modules/task/repository/SubtaskRepository.java` (`countTotalAndDoneByTaskIdIn(Collection<UUID>)`: `SELECT s.task.id AS taskId, COUNT(s) AS total, SUM(CASE WHEN s.status = 'DONE' THEN 1 ELSE 0 END) AS done … GROUP BY s.task.id`)
+- Modify: `modules/task/repository/TaskDependencyRepository.java` (`countByTaskIdIn(Collection<UUID>)` → `List<IdCountProjection>`)
+- Modify: `modules/project/repository/ProjectMemberRepository.java` (`Set<UUID> findActiveUserIdsByProjectId(UUID projectId)`)
+- Modify: `modules/task/service/TaskService.java` (`toTaskResponses`, `loadVisibleAssignees`, `toTaskResponse`, `buildTaskDetailResponse`, `toSubtaskResponse`, `getProjectTasks` và mọi chỗ map danh sách)
+- Test: `TaskServiceTest`, `TaskServiceRulesTest`
+
+**Interfaces:**
+- Produces: `List<TaskResponse> toTaskResponses(List<Task> tasks)` (package-private); `public Map<UUID, List<TaskAssigneeResponse>> loadVisibleAssignees(Collection<Task> tasks)` (khóa = taskId; task không có assignee → danh sách rỗng); `IdCountProjection`; `ProjectMemberRepository.findActiveUserIdsByProjectId`.
+
+- [ ] **Step 1:** Viết test trong `TaskServiceTest`:
+  - `toTaskResponses_BatchesQueries`: 3 task cùng project, 2 task có sprint (cùng id) → `verify(taskAssigneeRepository).findByTaskIdInWithUser(...)` 1 lần, `verify(projectMemberRepository).findActiveUserIdsByProjectId(projectId)` 1 lần, `verify(sprintRepository).findAllById(...)` 1 lần; `never()` cho `findByTaskIdWithUser`, `countByTaskId`, `countByTaskIdAndStatus`, `findByTaskIdWithDependsOnTask`, `existsByProjectIdAndUserIdAndStatus`, `sprintRepository.findById`. Kết quả: `totalSubtasks`/`doneSubtasks`/`dependencyCount`/`sprintName` đúng theo projection đã stub, thứ tự giữ như đầu vào.
+  - `toTaskResponses_HidesRemovedAssigneeExceptDone`: user u2 không thuộc tập ACTIVE; task `TODO` có u1, u2 → chỉ u1; task `DONE` có u2 → u2.
+  - `toTaskResponses_EmptyList_NoQueries` → `verifyNoInteractions(taskAssigneeRepository, subtaskRepository, taskDependencyRepository, sprintRepository)`.
+  - `toTaskResponses_TaskWithoutCounts_Zero`: không có dòng projection → `0`.
+- [ ] **Step 2:** `mvn test -Dtest=TaskServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Một nguồn cho task response". Đổi stub của các test cũ sang hàm lô.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: gom truy vấn khi dựng danh sách task (#24)`.
+
+### Task 2: Sprint theo lô (#15 phần sprint)
+
+**Files:**
+- Create: `modules/task/dto/TaskStatusCountProjection.java`
+- Modify: `modules/task/repository/TaskRepository.java` (`countByStatusGroupedBySprintIdIn(Collection<UUID> sprintIds)`: `SELECT t.sprintId AS groupId, t.status AS status, COUNT(t) AS count … deletedAt IS NULL … GROUP BY t.sprintId, t.status`)
+- Modify: `modules/sprint/service/SprintService.java` (`getProjectSprints`, `getSprintDetail`, `getProjectBacklog`, `toTaskResponse`, `computeSprintTaskStats`; bỏ `ProjectMemberRepository`, `TaskAssigneeRepository`)
+- Test: `SprintServiceTest`
+
+**Interfaces:**
+- Consumes: Task 1 `TaskService.loadVisibleAssignees`.
+- Produces: `TaskStatusCountProjection`; helper riêng `Map<UUID, SprintTaskStatsResponse> computeSprintTaskStats(Collection<UUID> sprintIds)`.
+
+- [ ] **Step 1:** Viết test:
+  - `getProjectSprints_StatsInOneQuery`: 3 sprint → `countByStatusGroupedBySprintIdIn` 1 lần, `never()` `countBySprintIdAndStatusAndDeletedAtIsNull` và `countBySprintIdAndDeletedAtIsNull`; sprint có dòng `TODO=2, DONE=1` → `total=3`, `done=1`; sprint không có dòng → mọi số là 0.
+  - `getSprintDetail_HidesRemovedAssigneeExceptDone`: stub `taskService.loadVisibleAssignees` → assignees trong `SprintTaskResponse` lấy đúng từ map; `verify(taskService).loadVisibleAssignees(...)` 1 lần.
+  - `getProjectBacklog_UsesBatchAssignees`: tương tự cho Backlog.
+- [ ] **Step 2:** `mvn test -Dtest=SprintServiceTest` → FAIL.
+- [ ] **Step 3:** Cài; đổi stub của test cũ.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: gom truy vấn thống kê và assignee của Sprint (#15)`.
+
+### Task 3: Danh sách project theo lô (#15 phần project)
+
+**Files:**
+- Modify: `TaskRepository` (`countByStatusGroupedByProjectIdIn(Collection<UUID>)` → `TaskStatusCountProjection`; `countOverdueGroupedByProjectIdIn(Collection<UUID>, LocalDate)` → `IdCountProjection`, cùng điều kiện với `countOverdueTasksByProjectId`)
+- Modify: `modules/sprint/repository/SprintRepository.java` (`countByStatusGroupedByProjectIdIn(Collection<UUID>, SprintStatus)` → `IdCountProjection`)
+- Modify: `ProjectMemberRepository` (`countActiveGroupedByProjectIdIn(Collection<UUID>)` → `IdCountProjection`; `findByUserIdAndProjectIdInAndStatus(UUID, Collection<UUID>, ProjectMemberStatus)`)
+- Modify: `modules/project/service/ProjectService.java` (`getWorkspaceProjects`, `toSummaryResponse`, `computeTaskStats`)
+- Test: `ProjectServiceTest`
+
+**Interfaces:**
+- Consumes: Task 1 `IdCountProjection`, Task 2 `TaskStatusCountProjection`.
+- Produces: `ProjectMemberRepository.countActiveGroupedByProjectIdIn` (Task 7 dùng lại).
+
+- [ ] **Step 1:** Viết test:
+  - `getWorkspaceProjects_StatsFromGroupedCounts`: 2 project; p1 có `TODO=2, DONE=2`, overdue 1, 1 sprint ACTIVE, 3 member; p2 không có dòng nào → p1 `taskStats.total=4`, `done=2`, `completionPercent=50`, `overdueTasksCount=1`, `activeSprintsCount=1`, `memberCount=3`; p2 toàn 0. Mỗi hàm lô 1 lần; `never()` `countByProjectIdAndStatusAndDeletedAtIsNull`, `countByProjectIdAndStatus`, `projectSecurityService.getCurrentUserRole`.
+  - `getWorkspaceProjects_OwnerIsManagerEverywhere`: owner → mọi `currentUserRole = PROJECT_MANAGER`, không gọi `findByUserIdAndProjectIdInAndStatus`.
+  - `getWorkspaceProjects_MemberRolesFromBatch`: không phải owner, dòng member của p1 là `PROJECT_MEMBER` → p1 `PROJECT_MEMBER`, p2 (không có dòng) `null`.
+  - `getWorkspaceProjects_NoProjects_NoCountQueries` → `verifyNoInteractions(taskRepository, sprintRepository)`.
+- [ ] **Step 2:** `mvn test -Dtest=ProjectServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Thống kê trạng thái" và "Vai trò trong danh sách project". `toDetailResponse` (một project) dùng bản lô với một id.
+- [ ] **Step 4:** `mvn test` → PASS (kể cả `DashboardServiceTest`, vì dashboard dùng `ProjectTaskStatsResponse.of`).
+- [ ] **Step 5:** Commit `perf: gom truy vấn đếm của danh sách project (#15)`.
+
+### Task 4: Lịch sử chat theo lô (#34 phần N+1)
+
+**Files:**
+- Modify: `modules/chat/repository/ChatMessageRepository.java` (`@EntityGraph(attributePaths = "sender")` trên 5 finder `findBy…OrderBySentAt…` và finder tìm kiếm; `countRepliesGroupedByParentIdIn(Collection<UUID>)` → `IdCountProjection`)
+- Modify: `ChatMentionRepository` (`findByChatMessageIdInWithUser(Collection<UUID>)`, `JOIN FETCH m.user`), `FileAttachmentRepository` (`findByChatMessageIdIn(Collection<UUID>)`)
+- Modify: `modules/chat/service/ChatServiceImpl.java` (`mapToChatMessageResponses(List<ChatMessage>)` thay cho mọi `map(this::mapToChatMessageResponse)`; bản một tin dùng bản lô)
+- Test: `ChatServiceTest`
+
+- [ ] **Step 1:** Viết test:
+  - `getProjectMessages_BatchesPerPage`: slice 3 tin; tin 1 có 2 reply, tin 2 có 1 mention, tin 3 có 1 attachment → response đúng `replyCount`/`mentions`/`attachments`; 3 hàm lô mỗi hàm 1 lần; `never()` `countByParentMessageId`, `findByChatMessageId` (cả hai repo).
+  - `getThreadReplies_EmptyThread_NoBatchQueries`.
+- [ ] **Step 2:** `mvn test -Dtest=ChatServiceTest` → FAIL.
+- [ ] **Step 3:** Cài; đổi stub của test cũ.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: gom truy vấn khi tải lịch sử chat (#34)`.
+
+### Task 5: Danh sách cuộc họp theo lô (#41 phần N+1)
+
+**Files:**
+- Modify: `modules/meeting/repository/MeetingRepository.java` (`@EntityGraph(attributePaths = {"project", "project.workspace", "organizer"})` trên `findByProjectIdOrderByScheduledTimeDesc`, `findByProjectIdAndStatusOrderByScheduledTimeDesc`, `findAccessibleByWorkspaceId`, `findAccessibleByWorkspaceIdAndStatus`)
+- Modify: `MeetingParticipantRepository` (`countGroupedByMeetingIdIn(Collection<UUID>)` → `IdCountProjection`)
+- Modify: `MeetingServiceImpl` (`getProjectMeetings`, `getWorkspaceMeetings`, `mapToResponse(Meeting, MeetingTranscript, int participantCount)`)
+- Test: `MeetingServiceTest`
+
+- [ ] **Step 1:** Viết test `getProjectMeetings_ParticipantCountFromBatch`: 2 cuộc họp, `participants` của entity để rỗng, projection trả 3 và 1 → `participantCount` là 3 và 1; `countGroupedByMeetingIdIn` 1 lần. `getWorkspaceMeetings_ParticipantCountFromBatch` tương tự.
+- [ ] **Step 2:** `mvn test -Dtest=MeetingServiceTest` → FAIL.
+- [ ] **Step 3:** Cài. Đường một cuộc họp (`mapToResponse(Meeting)`) giữ `getParticipants().size()`.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: nạp sẵn project/organizer và đếm người tham gia theo lô cho danh sách cuộc họp (#41)`.
+
+### Task 6: Bộ quét hạn chót theo lô (#58)
+
+**Files:**
+- Modify: `modules/task/scheduler/TaskDeadlineScheduler.java`
+- Modify: `modules/project/service/ProjectSecurityService.java` (mới `getUserIdsWithProjectAccess`)
+- Test: `TaskDeadlineSchedulerTest`, `ProjectSecurityServiceTest`
+
+**Interfaces:**
+- Consumes: Task 1 `TaskAssigneeRepository.findByTaskIdInWithUser`, `ProjectMemberRepository.findActiveUserIdsByProjectId`.
+- Produces: `Set<UUID> ProjectSecurityService.getUserIdsWithProjectAccess(Project project)` = thành viên ACTIVE ∪ owner ACTIVE của workspace (dùng cùng truy vấn owner mà `isWorkspaceOwner` đang dùng).
+
+- [ ] **Step 1:** Viết test:
+  - `ProjectSecurityServiceTest.getUserIdsWithProjectAccess_IncludesOwner`: member {u1}, owner u0 → {u0, u1}.
+  - `TaskDeadlineSchedulerTest.scan_BatchesProjectsAndAssignees`: 3 task thuộc 2 project → `projectRepository.findAllById` 1 lần, `findByTaskIdInWithUser` 1 lần, `getUserIdsWithProjectAccess` 1 lần mỗi project; `never()` `findAccessibleById`, `findByTaskIdWithUser`, `getCurrentUserRole`.
+  - `scan_WorkspaceOwnerAssignee_Reminded`: assignee nằm trong tập (là owner) → `createNotification` được gọi.
+  - `scan_RemovedAssignee_Skipped`: assignee ngoài tập → không thông báo, không email.
+- [ ] **Step 2:** `mvn test -Dtest=TaskDeadlineSchedulerTest,ProjectSecurityServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Bộ quét hạn chót"; đổi stub của test cũ.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: bộ quét hạn chót nạp project và assignee theo lô (#58)`.
+
+### Task 7: Danh sách admin theo lô (#47 phần N+1)
+
+**Files:**
+- Modify: `modules/workspace/repository/WorkspaceMemberRepository.java` (`countActiveGroupedByUserIdIn(Collection<UUID>)`, `countActiveGroupedByWorkspaceIdIn(Collection<UUID>)` → `IdCountProjection`; `findByWorkspaceIdInAndRoleAndStatusWithUser(Collection<UUID>, WorkspaceRole, MemberStatus)`)
+- Modify: `ProjectMemberRepository` (`countActiveGroupedByUserIdIn(Collection<UUID>)`)
+- Modify: `modules/project/repository/ProjectRepository.java` (`countNotDeletedGroupedByWorkspaceIdIn(Collection<UUID>)`)
+- Modify: `TaskRepository` (`countNotDeletedGroupedByProjectIdIn(Collection<UUID>)`)
+- Modify: `modules/admin/service/AdminServiceImpl.java` (`getUsers`, `getWorkspaces`, `getProjects`)
+- Test: `AdminServiceTest`
+
+**Interfaces:**
+- Consumes: Task 3 `ProjectMemberRepository.countActiveGroupedByProjectIdIn`.
+
+- [ ] **Step 1:** Viết test:
+  - `getUsers_CountsInBatch`: trang 2 user → `workspaceCount`/`projectCount` đúng theo projection; mỗi hàm lô 1 lần; `never()` `countByUserIdAndStatus` (cả hai repo). `totalElements` giữ nguyên như page gốc.
+  - `getWorkspaces_OwnerAndCountsInBatch`: workspace không có owner → `ownerName = "Chưa có chủ sở hữu"`; `never()` `findFirstByWorkspaceIdAndRoleAndStatus`.
+  - `getProjects_CountsInBatch`.
+- [ ] **Step 2:** `mvn test -Dtest=AdminServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Admin". `getWorkspaceDetail` / `getProjectDetail` (một dòng) giữ nguyên.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: gom truy vấn đếm của danh sách admin (#47)`.
+
+### Task 8: Đóng phiên 9a
+
+- [ ] **Step 1:** `mvn test` và `npm run build` đều qua. Kiểm tay: chạy `mvn spring-boot:run` với `logging.level.org.hibernate.SQL=debug`, mở danh sách project, Kanban, Sprint, chat, cuộc họp, trang admin → số câu SQL mỗi request không tăng theo số dòng.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/perf-n1` so với `bonus/cleanupprj`; sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #15, #24, #58 xuống "Đã sửa" (ngày, `fix/perf-n1`); bỏ phần N+1 khỏi mô tả của #34, #41, #47. Thêm mục **"Hạn chế đã chấp nhận (ghi vào KLTN)"** trước mục "Đã sửa", chuyển vào đó: #40, #48 (cả dòng), phần AI của #34, phần còn lại của #39, phần điều hướng của #45; bỏ các phần này khỏi dòng gốc. Cập nhật "Nhóm lỗi cùng gốc". Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: `sprint` (`Phụ thuộc`: bỏ `ProjectMemberRepository`, `TaskAssigneeRepository`; thêm `TaskService.loadVisibleAssignees`; mục Responses: thống kê bằng một truy vấn gộp), `task` (`Được dùng bởi`: sprint `loadVisibleAssignees`; scheduler dùng `getUserIdsWithProjectAccess`), `project` (bỏ câu "computed with several count queries per project"; `Được dùng bởi` thêm `getUserIdsWithProjectAccess` cho scheduler, `countActiveGroupedByProjectIdIn` cho admin), cùng `admin`, `chat`, `meeting` nếu có câu nói về cách nạp dữ liệu.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 9a kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên hiệu năng N+1`. Gộp các commit của `fix/perf-n1` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

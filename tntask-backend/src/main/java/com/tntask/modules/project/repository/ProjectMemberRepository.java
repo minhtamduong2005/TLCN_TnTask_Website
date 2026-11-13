@@ -1,5 +1,6 @@
 package com.tntask.modules.project.repository;
 
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.modules.project.entity.ProjectMember;
 import com.tntask.modules.project.entity.ProjectMemberStatus;
 import com.tntask.modules.project.entity.ProjectRole;
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.Collection;
 import java.util.UUID;
 
 @Repository
@@ -32,6 +35,22 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
             @Param("status") ProjectMemberStatus status
     );
 
+    /** #24: user id của mọi thành viên ACTIVE trong project (lọc assignee theo lô). */
+    @Query("SELECT pm.user.id FROM ProjectMember pm WHERE pm.project.id = :projectId AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE")
+    Set<UUID> findActiveUserIdsByProjectId(@Param("projectId") UUID projectId);
+
+    /** #15: số thành viên ACTIVE theo project. */
+    @Query("SELECT pm.project.id AS id, COUNT(pm) AS count FROM ProjectMember pm WHERE pm.project.id IN :projectIds AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE GROUP BY pm.project.id")
+    List<IdCountProjection> countActiveGroupedByProjectIdIn(@Param("projectIds") Collection<UUID> projectIds);
+
+    /** #15: dòng thành viên của một user trong nhiều project (vai trò trong danh sách project). */
+    @Query("SELECT pm FROM ProjectMember pm WHERE pm.user.id = :userId AND pm.project.id IN :projectIds AND pm.status = :status")
+    List<ProjectMember> findByUserIdAndProjectIdInAndStatus(
+            @Param("userId") UUID userId,
+            @Param("projectIds") Collection<UUID> projectIds,
+            @Param("status") ProjectMemberStatus status
+    );
+
     long countByProjectIdAndStatus(UUID projectId, ProjectMemberStatus status);
 
     long countByProjectIdAndRoleAndStatus(UUID projectId, ProjectRole role, ProjectMemberStatus status);
@@ -39,6 +58,10 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
     boolean existsByProjectIdAndUserIdAndStatus(UUID projectId, UUID userId, ProjectMemberStatus status);
 
     long countByUserIdAndStatus(UUID userId, ProjectMemberStatus status);
+
+    /** #47: số project ACTIVE của nhiều user (danh sách admin). */
+    @Query("SELECT pm.user.id AS id, COUNT(pm) AS count FROM ProjectMember pm WHERE pm.user.id IN :userIds AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE GROUP BY pm.user.id")
+    List<IdCountProjection> countActiveGroupedByUserIdIn(@Param("userIds") Collection<UUID> userIds);
 
     @Query("""
         SELECT pm FROM ProjectMember pm

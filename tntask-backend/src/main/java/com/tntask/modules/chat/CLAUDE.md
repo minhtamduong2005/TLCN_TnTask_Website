@@ -22,7 +22,7 @@ Every operation calls `ProjectSecurityService.requireProjectMember` on the messa
 - **Upload** (FR-CHAT-05): `POST /projects/{id}/attachments` (multipart, ≤25 MB) uploads to Cloudinary folder `tntask/chat/{projectId}` and returns metadata only; nothing is persisted until the client sends a message with it.
 - **Send with attachments**: `sendMessage` rejects the whole message with 400 "Tệp đính kèm không hợp lệ" (before saving anything) if any `fileUrl` fails `CloudinaryService.isTrustedFileUrl`: it must be a local `/uploads/...` or `/api/v1/uploads/...` path that stays inside `uploadDir` after `normalize()`, or `https://res.cloudinary.com/{cloudName}/...` of the configured account.
 - **Download**: `GET /chat/attachments/{id}/download?inline=` proxies the bytes through `CloudinaryService.downloadFile(fileUrl)` (local file inside `uploadDir`, Cloudinary API, or an HTTPS GET of our own Cloudinary URL) so private Cloudinary assets work. `downloadFile` re-checks `isTrustedFileUrl` and returns 400 for anything else, including old rows already in the DB. This is the only endpoint that accepts `?token=` (see auth).
-- Response mapping runs 3 queries per message (reply count, mentions, attachments).
+- Response mapping loads a whole page at once (#34): sender via `@EntityGraph` on the list finders, then one query each for reply counts (`countRepliesGroupedByParentIdIn`), mentions with user (`findByChatMessageIdInWithUser`) and attachments (`findByChatMessageIdIn`).
 - No activity log is written for chat.
 
 ## Realtime

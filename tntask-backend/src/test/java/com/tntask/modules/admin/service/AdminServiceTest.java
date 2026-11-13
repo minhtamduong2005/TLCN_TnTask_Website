@@ -143,8 +143,10 @@ class AdminServiceTest {
         Page<User> userPage = new PageImpl<>(List.of(targetUser));
         when(userRepository.searchUsers(eq("Nguyen"), eq(UserStatus.ACTIVE), eq(SystemRole.USER), any(Pageable.class)))
                 .thenReturn(userPage);
-        when(workspaceMemberRepository.countByUserIdAndStatus(targetUserId, MemberStatus.ACTIVE)).thenReturn(2L);
-        when(projectMemberRepository.countByUserIdAndStatus(targetUserId, ProjectMemberStatus.ACTIVE)).thenReturn(5L);
+        when(workspaceMemberRepository.countActiveGroupedByUserIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(targetUserId, 2)));
+        when(projectMemberRepository.countActiveGroupedByUserIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(targetUserId, 5)));
 
         Page<AdminUserSummaryResponse> result = adminService.getUsers("Nguyen", UserStatus.ACTIVE, SystemRole.USER, 0, 10);
 
@@ -155,6 +157,8 @@ class AdminServiceTest {
         assertEquals("member@tntask.dev", summary.getEmail());
         assertEquals(2L, summary.getWorkspaceCount());
         assertEquals(5L, summary.getProjectCount());
+        verify(workspaceMemberRepository, never()).countByUserIdAndStatus(any(), any());
+        verify(projectMemberRepository, never()).countByUserIdAndStatus(any(), any());
     }
 
     @Test
@@ -267,10 +271,10 @@ class AdminServiceTest {
     void getWorkspaces_success() {
         Page<Workspace> page = new PageImpl<>(List.of(sampleWorkspace));
         when(workspaceRepository.searchWorkspacesForAdmin(eq("Alpha"), eq(false), any(Pageable.class))).thenReturn(page);
-        when(workspaceMemberRepository.findFirstByWorkspaceIdAndRoleAndStatus(sampleWorkspace.getId(), WorkspaceRole.OWNER, MemberStatus.ACTIVE))
-                .thenReturn(Optional.empty());
-        when(workspaceMemberRepository.countByWorkspaceIdAndStatus(sampleWorkspace.getId(), MemberStatus.ACTIVE)).thenReturn(3L);
-        when(projectRepository.countByWorkspaceIdAndDeletedAtIsNull(sampleWorkspace.getId())).thenReturn(2L);
+        when(workspaceMemberRepository.countActiveGroupedByWorkspaceIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(sampleWorkspace.getId(), 3)));
+        when(projectRepository.countNotDeletedGroupedByWorkspaceIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(sampleWorkspace.getId(), 2)));
 
         Page<AdminWorkspaceSummaryResponse> result = adminService.getWorkspaces("Alpha", false, 0, 10);
 
@@ -280,6 +284,11 @@ class AdminServiceTest {
         assertEquals("Workspace Alpha", result.getContent().get(0).getName());
         assertEquals(3L, result.getContent().get(0).getMembersCount());
         assertEquals(2L, result.getContent().get(0).getProjectsCount());
+        assertEquals("Chưa có chủ sở hữu", result.getContent().get(0).getOwnerName());
+        verify(workspaceMemberRepository, times(1)).findByWorkspaceIdInAndRoleAndStatusWithUser(
+                org.mockito.ArgumentMatchers.anyCollection(), eq(WorkspaceRole.OWNER), eq(MemberStatus.ACTIVE));
+        verify(workspaceMemberRepository, never()).findFirstByWorkspaceIdAndRoleAndStatus(any(), any(), any());
+        verify(workspaceMemberRepository, never()).countByWorkspaceIdAndStatus(any(), any());
     }
 
     @Test
@@ -302,8 +311,10 @@ class AdminServiceTest {
     void getProjects_success() {
         Page<Project> page = new PageImpl<>(List.of(sampleProject));
         when(projectRepository.searchProjectsForAdmin(isNull(), eq("TnTask"), eq(false), any(Pageable.class))).thenReturn(page);
-        when(projectMemberRepository.countByProjectIdAndStatus(sampleProject.getId(), ProjectMemberStatus.ACTIVE)).thenReturn(4L);
-        when(taskRepository.countByProjectIdAndDeletedAtIsNull(sampleProject.getId())).thenReturn(15L);
+        when(projectMemberRepository.countActiveGroupedByProjectIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(sampleProject.getId(), 4)));
+        when(taskRepository.countNotDeletedGroupedByProjectIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(sampleProject.getId(), 15)));
 
         Page<AdminProjectSummaryResponse> result = adminService.getProjects(null, "TnTask", false, 0, 10);
 
@@ -314,6 +325,8 @@ class AdminServiceTest {
         assertEquals("Workspace Alpha", result.getContent().get(0).getWorkspaceName());
         assertEquals(4L, result.getContent().get(0).getMembersCount());
         assertEquals(15L, result.getContent().get(0).getTasksCount());
+        verify(projectMemberRepository, never()).countByProjectIdAndStatus(any(), any());
+        verify(taskRepository, never()).countByProjectIdAndDeletedAtIsNull(any());
     }
 
     @Test
@@ -330,4 +343,5 @@ class AdminServiceTest {
         assertFalse(res2.isSuspended());
         assertNull(res2.getSuspensionReason());
     }
+    record IdCount(UUID getId, long getCount) implements com.tntask.common.base.IdCountProjection {}
 }

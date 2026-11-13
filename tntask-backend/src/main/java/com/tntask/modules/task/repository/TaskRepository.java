@@ -1,5 +1,7 @@
 package com.tntask.modules.task.repository;
 
+import com.tntask.common.base.IdCountProjection;
+import com.tntask.modules.task.dto.TaskStatusCountProjection;
 import com.tntask.modules.dashboard.dto.MemberTaskStatsProjection;
 import com.tntask.modules.dashboard.dto.SprintTaskStatsProjection;
 import com.tntask.modules.task.entity.Task;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 import java.util.UUID;
 
 /**
@@ -77,7 +80,31 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
     long countByProjectIdAndDeletedAtIsNull(UUID projectId);
 
+    /** #47: số task chưa xóa của nhiều project (danh sách admin). */
+    @Query("SELECT t.projectId AS id, COUNT(t) AS count FROM Task t WHERE t.projectId IN :projectIds AND t.deletedAt IS NULL GROUP BY t.projectId")
+    List<IdCountProjection> countNotDeletedGroupedByProjectIdIn(@Param("projectIds") Collection<UUID> projectIds);
+
     long countByProjectIdAndStatusAndDeletedAtIsNull(UUID projectId, String status);
+
+    /** #15: số task chưa xóa theo (project, trạng thái) cho nhiều project. */
+    @Query("""
+        SELECT t.projectId AS groupId, t.status AS status, COUNT(t) AS count
+        FROM Task t WHERE t.projectId IN :projectIds AND t.deletedAt IS NULL
+        GROUP BY t.projectId, t.status
+    """)
+    List<TaskStatusCountProjection> countByStatusGroupedByProjectIdIn(@Param("projectIds") Collection<UUID> projectIds);
+
+    /** #15: số task quá hạn theo project, cùng điều kiện countOverdueTasksByProjectId. */
+    @Query("""
+        SELECT t.projectId AS id, COUNT(t) AS count FROM Task t
+        WHERE t.projectId IN :projectIds AND t.deletedAt IS NULL AND t.status != 'DONE'
+          AND t.deadline IS NOT NULL AND t.deadline < :currentDate
+        GROUP BY t.projectId
+    """)
+    List<IdCountProjection> countOverdueGroupedByProjectIdIn(
+            @Param("projectIds") Collection<UUID> projectIds,
+            @Param("currentDate") LocalDate currentDate
+    );
 
     /**
      * FR-SPR-03: Lấy danh sách Task thuộc Sprint.
@@ -98,6 +125,14 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
      * FR-SPR-08: Thống kê số lượng Task theo trạng thái trong Sprint.
      */
     long countBySprintIdAndStatusAndDeletedAtIsNull(UUID sprintId, String status);
+
+    /** #15: số task chưa xóa theo (sprint, trạng thái) cho nhiều sprint. */
+    @Query("""
+        SELECT t.sprintId AS groupId, t.status AS status, COUNT(t) AS count
+        FROM Task t WHERE t.sprintId IN :sprintIds AND t.deletedAt IS NULL
+        GROUP BY t.sprintId, t.status
+    """)
+    List<TaskStatusCountProjection> countByStatusGroupedBySprintIdIn(@Param("sprintIds") Collection<UUID> sprintIds);
 
     /**
      * FR-SPR-06: Chuyển các Task chưa hoàn thành sang Sprint tiếp theo.

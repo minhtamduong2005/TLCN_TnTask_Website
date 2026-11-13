@@ -16,6 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -83,6 +85,16 @@ public class ProjectSecurityService {
     /**
      * Kiểm tra người dùng có phải là Chủ sở hữu (OWNER) của Workspace chứa Project hay không (BR-ACL-04).
      */
+    /**
+     * #58: tập user có quyền trong project theo getCurrentUserRole != null:
+     * thành viên ACTIVE của project ∪ OWNER ACTIVE của workspace (BR-ACL-04). Dùng khi xét nhiều user một lúc.
+     */
+    public Set<UUID> getUserIdsWithProjectAccess(Project project) {
+        Set<UUID> ids = new HashSet<>(projectMemberRepository.findActiveUserIdsByProjectId(project.getId()));
+        ids.addAll(workspaceSecurityService.getActiveOwnerIds(project.getWorkspace().getId()));
+        return ids;
+    }
+
     public boolean isWorkspaceOwner(Project project, UUID userId) {
         return workspaceSecurityService.getRole(project.getWorkspace().getId(), userId) == WorkspaceRole.OWNER;
     }

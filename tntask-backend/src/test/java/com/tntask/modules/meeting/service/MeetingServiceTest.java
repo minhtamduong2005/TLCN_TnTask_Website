@@ -674,4 +674,47 @@ class MeetingServiceTest {
 
         verify(projectSecurityService, never()).requireWritable(any());
     }
+
+    // ===== #41: danh sách cuộc họp đếm người tham gia theo lô =====
+
+    record IdCount(UUID getId, long getCount) implements com.tntask.common.base.IdCountProjection {}
+
+    private Meeting secondMeeting() {
+        Meeting m = Meeting.builder().project(testProject).organizer(testUser).title("Retro")
+                .scheduledTime(Instant.now()).status(MeetingStatus.SCHEDULED)
+                .roomUrl("https://meet.jit.si/tntask-2").participants(new ArrayList<>()).build();
+        m.setId(UUID.randomUUID());
+        return m;
+    }
+
+    @Test
+    void getProjectMeetings_ParticipantCountFromBatch() {
+        Meeting m2 = secondMeeting();
+        when(meetingRepository.findByProjectIdOrderByScheduledTimeDesc(testProject.getId())).thenReturn(List.of(testMeeting, m2));
+        when(meetingParticipantRepository.countGroupedByMeetingIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(testMeeting.getId(), 3), new IdCount(m2.getId(), 1)));
+
+        List<MeetingResponse> res = meetingService.getProjectMeetings(testProject.getId(), null, testUser.getId());
+
+        assertEquals(3, res.get(0).getParticipantCount());
+        assertEquals(1, res.get(1).getParticipantCount());
+        verify(meetingParticipantRepository, times(1)).countGroupedByMeetingIdIn(org.mockito.ArgumentMatchers.anyCollection());
+    }
+
+    @Test
+    void getWorkspaceMeetings_ParticipantCountFromBatch() {
+        UUID wsId = testWorkspace.getId();
+        UUID userId = testUser.getId();
+        Meeting m2 = secondMeeting();
+        when(workspaceSecurityService.getRole(wsId, userId)).thenReturn(WorkspaceRole.PROJECT_MEMBER);
+        when(meetingRepository.findAccessibleByWorkspaceId(wsId, userId, false)).thenReturn(List.of(testMeeting, m2));
+        when(meetingParticipantRepository.countGroupedByMeetingIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(m2.getId(), 2)));
+
+        List<MeetingResponse> res = meetingService.getWorkspaceMeetings(wsId, null, userId);
+
+        assertEquals(0, res.get(0).getParticipantCount());
+        assertEquals(2, res.get(1).getParticipantCount());
+        verify(meetingParticipantRepository, times(1)).countGroupedByMeetingIdIn(org.mockito.ArgumentMatchers.anyCollection());
+    }
 }

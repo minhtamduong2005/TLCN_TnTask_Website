@@ -223,4 +223,86 @@ class ProjectServiceTest {
 
         verify(webSocketSessionRegistry, never()).closeProjectSessions(any());
     }
+
+    // ===== #15: danh sách project đếm theo lô =====
+
+    record StatusCount(UUID getGroupId, String getStatus, long getCount)
+            implements com.tntask.modules.task.dto.TaskStatusCountProjection {}
+    record IdCount(UUID getId, long getCount) implements com.tntask.common.base.IdCountProjection {}
+
+    private Project secondProject() {
+        Project p2 = Project.builder().name("P2").workspace(workspace).build();
+        p2.setId(UUID.randomUUID());
+        return p2;
+    }
+
+    @Test
+    void getWorkspaceProjects_StatsFromGroupedCounts() {
+        Project p2 = secondProject();
+        when(workspaceSecurityService.getRole(workspace.getId(), actorId)).thenReturn(com.tntask.modules.workspace.entity.WorkspaceRole.PROJECT_MEMBER);
+        when(projectRepository.findAccessibleProjects(workspace.getId(), actorId, false)).thenReturn(java.util.List.of(project, p2));
+        when(taskRepository.countByStatusGroupedByProjectIdIn(org.mockito.ArgumentMatchers.anyCollection())).thenReturn(java.util.List.of(
+                new StatusCount(projectId, "TODO", 2), new StatusCount(projectId, "DONE", 2)));
+        when(taskRepository.countOverdueGroupedByProjectIdIn(org.mockito.ArgumentMatchers.anyCollection(), any()))
+                .thenReturn(java.util.List.of(new IdCount(projectId, 1)));
+        when(sprintRepository.countByStatusGroupedByProjectIdIn(org.mockito.ArgumentMatchers.anyCollection(), eq(com.tntask.modules.sprint.entity.SprintStatus.ACTIVE)))
+                .thenReturn(java.util.List.of(new IdCount(projectId, 1)));
+        when(projectMemberRepository.countActiveGroupedByProjectIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(java.util.List.of(new IdCount(projectId, 3)));
+
+        var res = projectService.getWorkspaceProjects(workspace.getId(), actorId, null);
+
+        var r1 = res.get(0);
+        assertEquals(4, r1.taskStats().total());
+        assertEquals(2, r1.taskStats().done());
+        assertEquals(50, r1.taskStats().completionPercent());
+        assertEquals(1, r1.overdueTasksCount());
+        assertEquals(1, r1.activeSprintsCount());
+        assertEquals(3, r1.memberCount());
+        var r2 = res.get(1);
+        assertEquals(0, r2.taskStats().total());
+        assertEquals(0, r2.taskStats().completionPercent());
+        assertEquals(0, r2.memberCount());
+        verify(taskRepository, times(1)).countByStatusGroupedByProjectIdIn(org.mockito.ArgumentMatchers.anyCollection());
+        verify(taskRepository, never()).countByProjectIdAndStatusAndDeletedAtIsNull(any(), any());
+        verify(sprintRepository, never()).countByProjectIdAndStatus(any(), any());
+        verify(projectSecurityService, never()).getCurrentUserRole(any(), any());
+    }
+
+    @Test
+    void getWorkspaceProjects_OwnerIsManagerEverywhere() {
+        Project p2 = secondProject();
+        when(workspaceSecurityService.getRole(workspace.getId(), actorId)).thenReturn(com.tntask.modules.workspace.entity.WorkspaceRole.OWNER);
+        when(projectRepository.findAccessibleProjects(workspace.getId(), actorId, true)).thenReturn(java.util.List.of(project, p2));
+
+        var res = projectService.getWorkspaceProjects(workspace.getId(), actorId, null);
+
+        assertTrue(res.stream().allMatch(r -> r.currentUserRole() == ProjectRole.PROJECT_MANAGER));
+        verify(projectMemberRepository, never()).findByUserIdAndProjectIdInAndStatus(any(), any(), any());
+    }
+
+    @Test
+    void getWorkspaceProjects_MemberRolesFromBatch() {
+        Project p2 = secondProject();
+        when(workspaceSecurityService.getRole(workspace.getId(), actorId)).thenReturn(com.tntask.modules.workspace.entity.WorkspaceRole.PROJECT_MEMBER);
+        when(projectRepository.findAccessibleProjects(workspace.getId(), actorId, false)).thenReturn(java.util.List.of(project, p2));
+        ProjectMember pm = ProjectMember.builder().project(project).user(removedUser)
+                .role(ProjectRole.PROJECT_MEMBER).status(ProjectMemberStatus.ACTIVE).build();
+        when(projectMemberRepository.findByUserIdAndProjectIdInAndStatus(eq(actorId), org.mockito.ArgumentMatchers.anyCollection(), eq(ProjectMemberStatus.ACTIVE)))
+                .thenReturn(java.util.List.of(pm));
+
+        var res = projectService.getWorkspaceProjects(workspace.getId(), actorId, null);
+
+        assertEquals(ProjectRole.PROJECT_MEMBER, res.get(0).currentUserRole());
+        assertNull(res.get(1).currentUserRole());
+    }
+
+    @Test
+    void getWorkspaceProjects_NoProjects_NoCountQueries() {
+        when(workspaceSecurityService.getRole(workspace.getId(), actorId)).thenReturn(com.tntask.modules.workspace.entity.WorkspaceRole.PROJECT_MEMBER);
+        when(projectRepository.findAccessibleProjects(workspace.getId(), actorId, false)).thenReturn(java.util.List.of());
+
+        assertTrue(projectService.getWorkspaceProjects(workspace.getId(), actorId, null).isEmpty());
+        verifyNoInteractions(taskRepository, sprintRepository);
+    }
 }

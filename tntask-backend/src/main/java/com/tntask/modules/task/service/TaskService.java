@@ -1,5 +1,6 @@
 package com.tntask.modules.task.service;
 
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.common.exception.AppException;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
@@ -15,6 +16,7 @@ import com.tntask.modules.sprint.repository.SprintRepository;
 import com.tntask.modules.task.dto.AssignTaskRequest;
 import com.tntask.modules.task.dto.CreateSubtaskRequest;
 import com.tntask.modules.task.dto.CreateTaskRequest;
+import com.tntask.modules.task.dto.SubtaskCountProjection;
 import com.tntask.modules.task.dto.SubtaskResponse;
 import com.tntask.modules.task.dto.TaskAssigneeResponse;
 import com.tntask.modules.task.dto.TaskDependencyResponse;
@@ -54,6 +56,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.Objects;
+import java.util.LinkedHashMap;
+import java.util.Collection;
 
 /**
  * TaskService — hiện thực nghiệp vụ quản lý Task và Subtask (SRS Mục 3.5, FR-TASK-01 -> FR-TASK-11, FR-SUBTASK-01 -> FR-SUBTASK-05).
@@ -256,7 +263,7 @@ public class TaskService {
         params.forEach(query::setParameter);
         List<Task> tasks = query.getResultList();
 
-        return tasks.stream().map(this::toTaskResponse).toList();
+        return toTaskResponses(tasks);
     }
 
     /**
@@ -803,7 +810,8 @@ public class TaskService {
         projectSecurityService.requireProjectMember(project, currentUserId);
 
         List<Subtask> subtasks = subtaskRepository.findByTaskIdWithAssignee(taskId);
-        return subtasks.stream().map(this::toSubtaskResponse).toList();
+        Set<UUID> activeUserIds = projectMemberRepository.findActiveUserIdsByProjectId(task.getProjectId());
+        return subtasks.stream().map(st -> toSubtaskResponse(st, activeUserIds)).toList();
     }
 
     /**
@@ -1061,57 +1069,108 @@ public class TaskService {
     }
 
     private TaskResponse toTaskResponse(Task task) {
-        List<TaskAssigneeResponse> assignees = taskAssigneeRepository.findByTaskIdWithUser(task.getId())
-                .stream()
-                .filter(ta -> "DONE".equals(task.getStatus()) || isAssigneeActiveInProject(task.getProjectId(), ta.getUser().getId()))
-                .map(this::toAssigneeResponse)
-                .toList();
+        return toTaskResponses(List.of(task)).get(0);
+    }
 
-        int totalSubtasks = (int) subtaskRepository.countByTaskId(task.getId());
-        int doneSubtasks = (int) subtaskRepository.countByTaskIdAndStatus(task.getId(), "DONE");
-        int dependencyCount = taskDependencyRepository.findByTaskIdWithDependsOnTask(task.getId()).size();
+    /**
+     * #24: dựng danh sách TaskResponse với số truy vấn cố định (assignee, thành viên ACTIVE mỗi project,
+     * số subtask, số phụ thuộc, tên sprint), không truy vấn theo từng task.
+     */
+    List<TaskResponse> toTaskResponses(List<Task> tasks) {
+        if (tasks.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> taskIds = tasks.stream().map(Task::getId).toList();
+        Map<UUID, List<TaskAssigneeResponse>> assigneesByTask = loadVisibleAssignees(tasks);
 
-        String sprintName = null;
-        if (task.getSprintId() != null) {
-            sprintName = sprintRepository.findById(task.getSprintId()).map(Sprint::getName).orElse(null);
+        Map<UUID, SubtaskCountProjection> subtaskCounts = new HashMap<>();
+        for (SubtaskCountProjection c : subtaskRepository.countTotalAndDoneByTaskIdIn(taskIds)) {
+            subtaskCounts.put(c.getTaskId(), c);
+        }
+        Map<UUID, Long> dependencyCounts = new HashMap<>();
+        for (IdCountProjection c : taskDependencyRepository.countByTaskIdIn(taskIds)) {
+            dependencyCounts.put(c.getId(), c.getCount());
         }
 
-        boolean isOverdue = task.getDeadline() != null
-                && LocalDate.now().isAfter(task.getDeadline())
-                && !"DONE".equals(task.getStatus());
+        Set<UUID> sprintIds = tasks.stream().map(Task::getSprintId).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        Map<UUID, String> sprintNames = new HashMap<>();
+        if (!sprintIds.isEmpty()) {
+            for (Sprint sp : sprintRepository.findAllById(sprintIds)) {
+                sprintNames.put(sp.getId(), sp.getName());
+            }
+        }
 
-        return TaskResponse.builder()
-                .id(task.getId())
-                .projectId(task.getProjectId())
-                .sprintId(task.getSprintId())
-                .sprintName(sprintName)
-                .title(task.getTitle())
-                .description(task.getDescription())
-                .priority(task.getPriority())
-                .status(task.getStatus())
-                .deadline(task.getDeadline())
-                .label(task.getLabel())
-                .needsReassignment(task.isNeedsReassignment())
-                .isOverdue(isOverdue)
-                .assignees(assignees)
-                .totalSubtasks(totalSubtasks)
-                .doneSubtasks(doneSubtasks)
-                .dependencyCount(dependencyCount)
-                .createdAt(task.getCreatedAt())
-                .updatedAt(task.getUpdatedAt())
-                .build();
+        List<TaskResponse> result = new ArrayList<>(tasks.size());
+        for (Task task : tasks) {
+            SubtaskCountProjection sc = subtaskCounts.get(task.getId());
+            boolean isOverdue = task.getDeadline() != null
+                    && LocalDate.now().isAfter(task.getDeadline())
+                    && !"DONE".equals(task.getStatus());
+
+            result.add(TaskResponse.builder()
+                    .id(task.getId())
+                    .projectId(task.getProjectId())
+                    .sprintId(task.getSprintId())
+                    .sprintName(task.getSprintId() != null ? sprintNames.get(task.getSprintId()) : null)
+                    .title(task.getTitle())
+                    .description(task.getDescription())
+                    .priority(task.getPriority())
+                    .status(task.getStatus())
+                    .deadline(task.getDeadline())
+                    .label(task.getLabel())
+                    .needsReassignment(task.isNeedsReassignment())
+                    .isOverdue(isOverdue)
+                    .assignees(assigneesByTask.getOrDefault(task.getId(), List.of()))
+                    .totalSubtasks(sc != null ? (int) sc.getTotal() : 0)
+                    .doneSubtasks(sc != null ? (int) sc.getDone() : 0)
+                    .dependencyCount(dependencyCounts.getOrDefault(task.getId(), 0L).intValue())
+                    .createdAt(task.getCreatedAt())
+                    .updatedAt(task.getUpdatedAt())
+                    .build());
+        }
+        return result;
+    }
+
+    /**
+     * #24, #15: assignee hiển thị của nhiều task (khóa = taskId). Ẩn người không còn là thành viên ACTIVE
+     * của project, trừ trên task DONE. Thành viên ACTIVE nạp một lần cho mỗi project trong danh sách.
+     */
+    public Map<UUID, List<TaskAssigneeResponse>> loadVisibleAssignees(Collection<Task> tasks) {
+        Map<UUID, List<TaskAssigneeResponse>> result = new HashMap<>();
+        if (tasks.isEmpty()) {
+            return result;
+        }
+        Map<UUID, Task> taskById = new LinkedHashMap<>();
+        for (Task t : tasks) {
+            taskById.put(t.getId(), t);
+            result.put(t.getId(), new ArrayList<>());
+        }
+        Map<UUID, Set<UUID>> activeByProject = new HashMap<>();
+        for (TaskAssignee ta : taskAssigneeRepository.findByTaskIdInWithUser(taskById.keySet())) {
+            Task task = taskById.get(ta.getTask().getId());
+            if (task == null) continue;
+            boolean visible = "DONE".equals(task.getStatus())
+                    || activeByProject.computeIfAbsent(task.getProjectId(), projectMemberRepository::findActiveUserIdsByProjectId)
+                            .contains(ta.getUser().getId());
+            if (visible) {
+                result.get(task.getId()).add(toAssigneeResponse(ta));
+            }
+        }
+        return result;
     }
 
     private TaskDetailResponse buildTaskDetailResponse(Task task, String warningMessage) {
+        Set<UUID> activeUserIds = projectMemberRepository.findActiveUserIdsByProjectId(task.getProjectId());
         List<TaskAssigneeResponse> assignees = taskAssigneeRepository.findByTaskIdWithUser(task.getId())
                 .stream()
-                .filter(ta -> "DONE".equals(task.getStatus()) || isAssigneeActiveInProject(task.getProjectId(), ta.getUser().getId()))
+                .filter(ta -> "DONE".equals(task.getStatus()) || activeUserIds.contains(ta.getUser().getId()))
                 .map(this::toAssigneeResponse)
                 .toList();
 
         List<SubtaskResponse> subtasks = subtaskRepository.findByTaskIdWithAssignee(task.getId())
                 .stream()
-                .map(this::toSubtaskResponse)
+                .map(st -> toSubtaskResponse(st, activeUserIds))
                 .toList();
 
         List<TaskDependencyResponse> dependencies = taskDependencyRepository.findByTaskIdWithDependsOnTask(task.getId())
@@ -1177,9 +1236,16 @@ public class TaskService {
     }
 
     private SubtaskResponse toSubtaskResponse(Subtask s) {
+        Set<UUID> activeUserIds = s.getAssignee() != null && !"DONE".equals(s.getStatus())
+                ? projectMemberRepository.findActiveUserIdsByProjectId(s.getTask().getProjectId())
+                : Set.of();
+        return toSubtaskResponse(s, activeUserIds);
+    }
+
+    private SubtaskResponse toSubtaskResponse(Subtask s, Set<UUID> activeUserIds) {
         TaskAssigneeResponse assignee = null;
         if (s.getAssignee() != null) {
-            boolean isValid = "DONE".equals(s.getStatus()) || isAssigneeActiveInProject(s.getTask().getProjectId(), s.getAssignee().getId());
+            boolean isValid = "DONE".equals(s.getStatus()) || activeUserIds.contains(s.getAssignee().getId());
             if (isValid) {
                 assignee = TaskAssigneeResponse.builder()
                         .userId(s.getAssignee().getId())

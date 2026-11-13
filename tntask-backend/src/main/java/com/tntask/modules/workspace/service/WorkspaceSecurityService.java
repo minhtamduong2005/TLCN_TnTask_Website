@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -51,6 +52,11 @@ public class WorkspaceSecurityService {
             throw new AppException("Chỉ Chủ sở hữu (Owner) mới có quyền thực hiện thao tác này", HttpStatus.FORBIDDEN);
         }
         return member;
+    }
+
+    /** #58: user id của mọi OWNER ACTIVE trong workspace (cùng điều kiện với getRole == OWNER). */
+    public Set<UUID> getActiveOwnerIds(UUID workspaceId) {
+        return workspaceMemberRepository.findActiveOwnerIdsByWorkspaceId(workspaceId);
     }
 
     public WorkspaceRole getRole(UUID workspaceId, UUID userId) {

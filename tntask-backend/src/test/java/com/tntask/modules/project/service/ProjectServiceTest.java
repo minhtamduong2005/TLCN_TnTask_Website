@@ -124,13 +124,33 @@ class ProjectServiceTest {
 
     @Test
     void updateProject_NotWritable_Rejected() {
-        doThrow(forbidden()).when(projectSecurityService).requireWritable(project);
+        doThrow(forbidden()).when(projectSecurityService).requireWritableForUpdate(project);
 
         assertThrows(AppException.class, () -> projectService.updateProject(projectId, actorId,
                 new UpdateProjectRequest("Mới", null, LocalDate.now(), null, null)));
 
         verify(projectRepository, never()).save(any());
         assertEquals("P", project.getName());
+    }
+
+    @Test
+    void updateProject_UsesForUpdateLock() {
+        when(projectRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.updateProject(projectId, actorId, new UpdateProjectRequest("Mới", null, LocalDate.now(), null, null));
+
+        verify(projectSecurityService).requireWritableForUpdate(project);
+        verify(projectSecurityService, never()).requireWritable(any());
+    }
+
+    @Test
+    void archiveProject_UsesForUpdateLock() {
+        when(projectRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.archiveProject(projectId, actorId);
+
+        verify(projectSecurityService).requireNotSuspendedForUpdate(project);
+        verify(projectSecurityService, never()).requireNotSuspended(any());
     }
 
     @Test
@@ -151,14 +171,14 @@ class ProjectServiceTest {
         projectService.unarchiveProject(projectId, actorId);
 
         assertEquals(ProjectStatus.ACTIVE, project.getStatus());
-        verify(projectSecurityService).requireNotSuspended(project);
+        verify(projectSecurityService).requireNotSuspendedForUpdate(project);
         verify(projectSecurityService, never()).requireWritable(any());
     }
 
     @Test
     void unarchiveProject_Suspended_Forbidden() {
         project.setStatus(ProjectStatus.ARCHIVED);
-        doThrow(forbidden()).when(projectSecurityService).requireNotSuspended(project);
+        doThrow(forbidden()).when(projectSecurityService).requireNotSuspendedForUpdate(project);
 
         assertThrows(AppException.class, () -> projectService.unarchiveProject(projectId, actorId));
 
@@ -168,7 +188,7 @@ class ProjectServiceTest {
 
     @Test
     void deleteProject_Suspended_Forbidden() {
-        doThrow(forbidden()).when(projectSecurityService).requireNotSuspended(project);
+        doThrow(forbidden()).when(projectSecurityService).requireNotSuspendedForUpdate(project);
 
         assertThrows(AppException.class, () -> projectService.deleteProject(projectId, actorId));
 
@@ -220,7 +240,7 @@ class ProjectServiceTest {
 
     @Test
     void deleteProject_Suspended_DoesNotCloseSessions() {
-        doThrow(forbidden()).when(projectSecurityService).requireNotSuspended(project);
+        doThrow(forbidden()).when(projectSecurityService).requireNotSuspendedForUpdate(project);
 
         assertThrows(AppException.class, () -> projectService.deleteProject(projectId, actorId));
 

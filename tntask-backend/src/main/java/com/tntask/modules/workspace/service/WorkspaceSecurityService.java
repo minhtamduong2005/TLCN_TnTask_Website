@@ -9,6 +9,9 @@ import com.tntask.modules.workspace.repository.WorkspaceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import com.tntask.modules.workspace.repository.WorkspaceSuspensionState;
 
 import java.util.Set;
 import java.util.UUID;
@@ -30,6 +33,34 @@ public class WorkspaceSecurityService {
         }
         return workspaceMemberRepository.findByWorkspaceIdAndUserIdAndStatus(workspaceId, userId, MemberStatus.ACTIVE)
                 .orElseThrow(() -> new AppException("Bạn không phải là thành viên của Không gian làm việc này", HttpStatus.FORBIDDEN));
+    }
+
+    /**
+     * #60: Workspace bị Quản trị viên hệ thống tạm đình chỉ là chỉ đọc — chặn mọi thao tác ghi cấp workspace.
+     * Đọc trạng thái mới nhất từ DB và khóa FOR SHARE dòng workspace đến hết giao dịch
+     * (tạm khóa chạy UPDATE nên phải chờ thao tác đang ghi commit, và ngược lại).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNotSuspended(UUID workspaceId) {
+        checkSuspension(workspaceRepository.lockSuspensionState(workspaceId));
+    }
+
+    /** #60: như requireNotSuspended nhưng khóa FOR UPDATE — cho thao tác sửa chính dòng workspace (update/delete). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNotSuspendedForUpdate(UUID workspaceId) {
+        checkSuspension(workspaceRepository.lockSuspensionStateForUpdate(workspaceId));
+    }
+
+    private void checkSuspension(java.util.Optional<WorkspaceSuspensionState> state) {
+        WorkspaceSuspensionState s = state.orElseThrow(
+                () -> new AppException("Không tìm thấy không gian làm việc", HttpStatus.NOT_FOUND));
+        if (Boolean.TRUE.equals(s.getSuspended())) {
+            throw new AppException(
+                    "Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: " +
+                    (s.getSuspensionReason() != null ? s.getSuspensionReason() : "Vi phạm quy định"),
+                    HttpStatus.FORBIDDEN
+            );
+        }
     }
 
     /**

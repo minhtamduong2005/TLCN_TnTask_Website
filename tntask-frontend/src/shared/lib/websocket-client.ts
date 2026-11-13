@@ -1,4 +1,5 @@
 import { Client, IFrame, StompSubscription } from '@stomp/stompjs';
+import { forceLogout, getFreshAccessToken, isAuthRefreshFailure, refreshAccessToken } from './api-client';
 
 export type WebSocketStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'ERROR';
 
@@ -21,6 +22,8 @@ class WebSocketManager {
   // Server gửi frame ERROR (giờ chỉ còn khi CONNECT bị từ chối: token sai/hết hạn, tài khoản bị khóa;
   // SUBSCRIBE bị từ chối được server bỏ qua âm thầm, #57): dừng tự kết nối lại để không lặp vô hạn
   private stoppedByError = false;
+  // #74: CONNECT bị từ chối thì refresh token một lần rồi kết nối lại; lần từ chối thứ hai liên tiếp thì dừng
+  private authRetried = false;
 
   public getStatus(): WebSocketStatus {
     return this.status;
@@ -59,15 +62,18 @@ class WebSocketManager {
       connectHeaders: {
         Authorization: `Bearer ${token}`,
       },
-      beforeConnect: () => {
-        const currentToken =
-          localStorage.getItem('tntask_access_token') ||
-          sessionStorage.getItem('tntask_access_token');
-        if (currentToken) {
-          stompClient.connectHeaders = {
-            Authorization: `Bearer ${currentToken}`,
-          };
+      // #74: mỗi lần (kết nối lại) dùng access token còn hạn, làm mới qua /auth/refresh nếu sắp hết hạn
+      beforeConnect: async () => {
+        const currentToken = await getFreshAccessToken();
+        if (!currentToken) {
+          // Phiên hết hiệu lực (đã đăng xuất): dừng hẳn, không thử lại
+          this.stoppedByError = true;
+          await stompClient.deactivate();
+          return;
         }
+        stompClient.connectHeaders = {
+          Authorization: `Bearer ${currentToken}`,
+        };
       },
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
@@ -81,6 +87,7 @@ class WebSocketManager {
         // Bỏ qua callback trễ của client cũ đã bị thay bằng client mới
         if (this.client !== stompClient) return;
         console.log('[WebSocket] ✅ Kết nối STOMP thành công');
+        this.authRetried = false;
         this.setStatus('CONNECTED');
         this.resubscribeAll();
       },
@@ -107,6 +114,25 @@ class WebSocketManager {
         this.stoppedByError = true;
         stompClient.deactivate().catch((err) => console.warn('[WebSocket] Lỗi khi deactivate:', err));
         this.setStatus('ERROR');
+
+        // #74: token có thể vừa bị từ chối (hết hạn, lệch giờ) — refresh một lần rồi kết nối lại.
+        // Refresh lỗi xác thực (refresh token hết hạn, tài khoản bị khóa) thì đăng xuất.
+        if (!this.authRetried && !this.isExplicitlyClosed) {
+          this.authRetried = true;
+          refreshAccessToken()
+            .then(() => {
+              if (this.client === stompClient && !this.isExplicitlyClosed) {
+                this.client = null;
+                this.status = 'DISCONNECTED';
+                this.connect();
+              }
+            })
+            .catch((err) => {
+              if (isAuthRefreshFailure(err)) {
+                forceLogout(frame.headers?.['message'] || 'Unauthorized');
+              }
+            });
+        }
       },
 
       onWebSocketError: (event: any) => {

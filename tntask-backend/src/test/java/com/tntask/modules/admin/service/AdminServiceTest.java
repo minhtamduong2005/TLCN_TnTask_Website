@@ -70,6 +70,9 @@ class AdminServiceTest {
     private TaskRepository taskRepository;
 
     @Mock
+    private com.tntask.modules.meeting.repository.MeetingParticipantRepository meetingParticipantRepository;
+
+    @Mock
     private com.tntask.config.WebSocketSessionRegistry webSocketSessionRegistry;
 
     @Mock
@@ -127,10 +130,10 @@ class AdminServiceTest {
         when(userRepository.countByStatus(UserStatus.LOCKED)).thenReturn(10L);
         when(userRepository.countBySystemRole(SystemRole.SYSTEM_ADMIN)).thenReturn(2L);
         when(workspaceRepository.countByDeletedAtIsNull()).thenReturn(20L);
-        when(projectRepository.countByDeletedAtIsNull()).thenReturn(45L);
-        when(projectRepository.countByStatusAndDeletedAtIsNull(ProjectStatus.ACTIVE)).thenReturn(40L);
-        when(projectRepository.countByStatusAndDeletedAtIsNull(ProjectStatus.ARCHIVED)).thenReturn(5L);
-        when(taskRepository.count()).thenReturn(350L);
+        when(projectRepository.countVisible()).thenReturn(45L);
+        when(projectRepository.countVisibleByStatus(ProjectStatus.ACTIVE)).thenReturn(40L);
+        when(projectRepository.countVisibleByStatus(ProjectStatus.ARCHIVED)).thenReturn(5L);
+        when(taskRepository.countVisible()).thenReturn(350L);
 
         AdminSystemOverviewResponse overview = adminService.getSystemOverview();
 
@@ -258,8 +261,6 @@ class AdminServiceTest {
     void deleteUser_success() {
         when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
         when(workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId)).thenReturn(Collections.emptyList());
-        when(projectMemberRepository.findAllByUserIdWithProject(targetUserId)).thenReturn(Collections.emptyList());
-        when(workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId)).thenReturn(Collections.emptyList());
 
         assertDoesNotThrow(() -> adminService.deleteUser(adminId, targetUserId));
         verify(userRepository, times(1)).delete(targetUser);
@@ -341,7 +342,7 @@ class AdminServiceTest {
     @Test
     @DisplayName("Admin: Vô hiệu hóa và mở khóa project")
     void toggleProjectSuspension_success() {
-        when(projectRepository.findByIdAndDeletedAtIsNull(sampleProject.getId())).thenReturn(Optional.of(sampleProject));
+        when(projectRepository.findAccessibleById(sampleProject.getId())).thenReturn(Optional.of(sampleProject));
         when(projectRepository.save(any(Project.class))).thenAnswer(i -> i.getArgument(0));
 
         AdminProjectSummaryResponse res1 = adminService.toggleProjectSuspension(adminId, sampleProject.getId(), true, "Nghi vấn rò rỉ mã độc");
@@ -360,8 +361,6 @@ class AdminServiceTest {
     void deleteUser_ClosesSessions() {
         when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
         when(workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId)).thenReturn(Collections.emptyList());
-        when(projectMemberRepository.findAllByUserIdWithProject(targetUserId)).thenReturn(Collections.emptyList());
-        when(workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId)).thenReturn(Collections.emptyList());
 
         adminService.deleteUser(adminId, targetUserId);
 
@@ -490,8 +489,6 @@ class AdminServiceTest {
     void deleteUser_WritesAudit() {
         when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
         when(workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId)).thenReturn(Collections.emptyList());
-        when(projectMemberRepository.findAllByUserIdWithProject(targetUserId)).thenReturn(Collections.emptyList());
-        when(workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId)).thenReturn(Collections.emptyList());
 
         adminService.deleteUser(adminId, targetUserId);
 
@@ -504,8 +501,6 @@ class AdminServiceTest {
     void deleteUser_FkViolation_StillBadRequest() {
         when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
         when(workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId)).thenReturn(Collections.emptyList());
-        when(projectMemberRepository.findAllByUserIdWithProject(targetUserId)).thenReturn(Collections.emptyList());
-        when(workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId)).thenReturn(Collections.emptyList());
         doThrow(new org.springframework.dao.DataIntegrityViolationException("fk")).when(userRepository).flush();
 
         AppException ex = assertThrows(AppException.class, () -> adminService.deleteUser(adminId, targetUserId));
@@ -536,7 +531,7 @@ class AdminServiceTest {
     void toggleProjectSuspension_NotifiesProjectUsers() {
         UUID u1 = UUID.randomUUID();
         sampleProject.setSuspendedAt(Instant.now());
-        when(projectRepository.findByIdAndDeletedAtIsNull(sampleProject.getId())).thenReturn(Optional.of(sampleProject));
+        when(projectRepository.findAccessibleById(sampleProject.getId())).thenReturn(Optional.of(sampleProject));
         when(projectSecurityService.getUserIdsWithProjectAccess(sampleProject)).thenReturn(java.util.Set.of(u1));
 
         adminService.toggleProjectSuspension(adminId, sampleProject.getId(), false, null);
@@ -566,5 +561,74 @@ class AdminServiceTest {
         adminService.getAuditLogs(com.tntask.modules.admin.entity.AdminAuditAction.USER_LOCKED, 0, 20);
 
         verify(adminAuditLogRepository).findByActionOrderByCreatedAtDesc(eq(com.tntask.modules.admin.entity.AdminAuditAction.USER_LOCKED), any());
+    }
+
+    // ===== #47: xóa user, số liệu admin =====
+
+    @Test
+    void deleteUser_SoleProjectManager_BadRequest() {
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+        when(workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId)).thenReturn(Collections.emptyList());
+        when(projectMemberRepository.findProjectIdsWhereUserIsSoleManager(targetUserId)).thenReturn(List.of(sampleProject.getId()));
+
+        AppException ex = assertThrows(AppException.class, () -> adminService.deleteUser(adminId, targetUserId));
+
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertTrue(ex.getMessage().contains("Trưởng dự án duy nhất"));
+        verify(userRepository, never()).delete(any());
+        verifyNoInteractions(adminAuditLogRepository);
+    }
+
+    @Test
+    void deleteUser_DeletesAllMemberRows() {
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+        when(workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId)).thenReturn(Collections.emptyList());
+        when(projectMemberRepository.findProjectIdsWhereUserIsSoleManager(targetUserId)).thenReturn(Collections.emptyList());
+
+        adminService.deleteUser(adminId, targetUserId);
+
+        org.mockito.InOrder order = inOrder(meetingParticipantRepository, projectMemberRepository, workspaceMemberRepository, userRepository);
+        order.verify(meetingParticipantRepository).deleteNeverJoinedByUserId(targetUserId);
+        order.verify(projectMemberRepository).deleteAllByUserId(targetUserId);
+        order.verify(workspaceMemberRepository).deleteAllByUserId(targetUserId);
+        order.verify(userRepository).delete(targetUser);
+        verify(projectMemberRepository, never()).findAllByUserIdWithProject(any());
+        verify(workspaceMemberRepository, never()).findAllByUserIdWithWorkspace(any());
+    }
+
+    @Test
+    void deleteUser_SoleOwnerOfDeletedWorkspaceOnly_Deletes() {
+        // Query owner duy nhất đã bỏ workspace xóa mềm nên trả rỗng
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+        when(workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId)).thenReturn(Collections.emptyList());
+        when(projectMemberRepository.findProjectIdsWhereUserIsSoleManager(targetUserId)).thenReturn(Collections.emptyList());
+
+        assertDoesNotThrow(() -> adminService.deleteUser(adminId, targetUserId));
+        verify(userRepository).delete(targetUser);
+    }
+
+    @Test
+    void getSystemOverview_CountsOnlyVisible() {
+        when(projectRepository.countVisible()).thenReturn(5L);
+        when(projectRepository.countVisibleByStatus(ProjectStatus.ACTIVE)).thenReturn(4L);
+        when(projectRepository.countVisibleByStatus(ProjectStatus.ARCHIVED)).thenReturn(1L);
+        when(taskRepository.countVisible()).thenReturn(12L);
+
+        AdminSystemOverviewResponse overview = adminService.getSystemOverview();
+
+        assertEquals(5L, overview.getTotalProjects());
+        assertEquals(4L, overview.getActiveProjects());
+        assertEquals(1L, overview.getArchivedProjects());
+        assertEquals(12L, overview.getTotalTasks());
+        verify(taskRepository, never()).count();
+    }
+
+    @Test
+    void toggleProjectSuspension_ProjectOfDeletedWorkspace_NotFound() {
+        when(projectRepository.findAccessibleById(sampleProject.getId())).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> adminService.toggleProjectSuspension(adminId, sampleProject.getId(), true, "x"));
+        verify(projectRepository, never()).save(any());
     }
 }

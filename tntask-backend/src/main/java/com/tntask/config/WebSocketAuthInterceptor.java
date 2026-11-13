@@ -187,9 +187,9 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
     }
 
     /**
-     * #50/#57: (1) tra project, (2) ghi subscription, (3) kiểm tra thành viên; lỗi thì gỡ subscription.
-     * Ghi trước khi kiểm quyền: lệnh đóng phiên chạy sau commit nên hoặc thấy subscription này,
-     * hoặc bước (3) đã thấy dữ liệu loại thành viên đã commit.
+     * #50/#57/#61: (1) tra project, (2) ghi subscription, (3) kiểm tra thành viên, (4) tra lại project;
+     * lỗi thì gỡ subscription. Ghi trước khi kiểm: lệnh đóng phiên (loại thành viên, xóa project) chạy sau commit
+     * nên hoặc thấy subscription này, hoặc bước (3)/(4) đã thấy dữ liệu đã commit.
      */
     private boolean authorizeProjectTopic(StompHeaderAccessor accessor, UUID userId, String destination,
                                           Supplier<Project> projectResolver) {
@@ -202,6 +202,8 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
             // Chỉ gỡ khi chính lần này đã ghi: id trùng thì bản ghi cũ (topic đang nghe thật) phải được giữ
             recorded = webSocketSessionRegistry.recordSubscription(sessionId, subscriptionId, userId, project.getId(), workspaceId);
             projectSecurityService.requireProjectMember(project, userId);
+            // #61: project có thể vừa bị xóa (và closeProjectSessions đã chạy) giữa bước (1) và (2)
+            projectSecurityService.getAccessibleProject(project.getId());
             return true;
         } catch (AppException e) {
             if (recorded) {

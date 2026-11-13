@@ -86,6 +86,8 @@ public class WorkspaceMemberService {
             WorkspaceRole newRole
     ) {
         workspaceSecurityService.requireOwner(workspaceId, actorId);
+        // #60: workspace bị tạm đình chỉ là chỉ đọc
+        workspaceSecurityService.requireNotSuspended(workspaceId);
 
         WorkspaceMember targetMember = workspaceMemberRepository.findById(memberId)
                 .filter(m -> m.getWorkspace().getId().equals(workspaceId))
@@ -139,6 +141,8 @@ public class WorkspaceMemberService {
     @Transactional
     public void removeMember(UUID workspaceId, UUID actorId, UUID memberId) {
         WorkspaceMember actor = workspaceSecurityService.requireOwnerOrManager(workspaceId, actorId);
+        // #60: workspace bị tạm đình chỉ là chỉ đọc
+        workspaceSecurityService.requireNotSuspended(workspaceId);
 
         WorkspaceMember targetMember = workspaceMemberRepository.findById(memberId)
                 .filter(m -> m.getWorkspace().getId().equals(workspaceId))
@@ -190,6 +194,8 @@ public class WorkspaceMemberService {
     @Transactional
     public void leaveWorkspace(UUID workspaceId, UUID userId) {
         WorkspaceMember member = workspaceSecurityService.requireActiveMember(workspaceId, userId);
+        // #60: workspace bị tạm đình chỉ là chỉ đọc
+        workspaceSecurityService.requireNotSuspended(workspaceId);
 
         // BR-WS-02: Workspace Owner không thể tự rời nếu chưa chuyển quyền sở hữu
         if (member.getRole() == WorkspaceRole.OWNER) {

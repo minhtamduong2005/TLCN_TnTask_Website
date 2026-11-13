@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
+import i18n from '@/i18n';
 
 const ACCESS_TOKEN_KEY = 'tntask_access_token';
 const REFRESH_TOKEN_KEY = 'tntask_refresh_token';
@@ -38,23 +39,39 @@ const PUBLIC_AUTH_PATHS = [
 
 type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 
-/** Một lần refresh dùng chung cho mọi request 401 đồng thời. */
+/** Một lần refresh dùng chung cho mọi request 401 đồng thời (và cho WebSocket, #74). */
 let refreshPromise: Promise<string> | null = null;
 
-function refreshAccessToken(): Promise<string> {
+/** Refresh thất bại vì phiên không còn hợp lệ (không phải lỗi mạng) — #75. */
+export class RefreshAuthError extends Error {}
+
+/**
+ * #75: true khi refresh thất bại vì phiên hết hiệu lực — thiếu refresh token, response không có access token,
+ * hoặc /auth/refresh trả 400/401/403. Lỗi mạng, timeout, 5xx → false (giữ phiên, thử lại sau).
+ */
+export function isAuthRefreshFailure(err: unknown): boolean {
+  if (err instanceof RefreshAuthError) return true;
+  if (axios.isAxiosError(err)) {
+    const status = err.response?.status;
+    return status === 400 || status === 401 || status === 403;
+  }
+  return false;
+}
+
+export function refreshAccessToken(): Promise<string> {
   if (!refreshPromise) {
     // Storage đang giữ refresh token là storage của phiên (ghi nhớ đăng nhập hay không)
     const storage = localStorage.getItem(REFRESH_TOKEN_KEY) ? localStorage : sessionStorage;
     const refreshToken = storage.getItem(REFRESH_TOKEN_KEY);
     refreshPromise = (async () => {
       if (!refreshToken) {
-        throw new Error('missing refresh token');
+        throw new RefreshAuthError('missing refresh token');
       }
       // axios trần, không qua apiClient, để 401 của chính lần refresh không lặp lại interceptor
       const res = await axios.post('/api/v1/auth/refresh', { refreshToken }, { timeout: 15000 });
       const accessToken: string | undefined = res.data?.data?.accessToken;
       if (!accessToken) {
-        throw new Error('refresh returned no access token');
+        throw new RefreshAuthError('refresh returned no access token');
       }
       storage.setItem(ACCESS_TOKEN_KEY, accessToken);
       return accessToken;
@@ -65,7 +82,44 @@ function refreshAccessToken(): Promise<string> {
   return refreshPromise;
 }
 
-function forceLogout(message: string): Error {
+/** Đọc `exp` (giây) trong payload JWT; lỗi giải mã → null (coi như hết hạn). */
+function readJwtExp(token: string): number | null {
+  try {
+    const payload = token.split('.')[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const exp = JSON.parse(atob(padded))?.exp;
+    return typeof exp === 'number' ? exp : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * #74: access token còn hạn ít nhất `minValiditySeconds` (mặc định 30 s), làm mới nếu cần.
+ * Refresh lỗi xác thực → đăng xuất, trả null. Lỗi mạng → trả token cũ (kết nối sẽ thất bại và tự thử lại sau).
+ */
+export async function getFreshAccessToken(minValiditySeconds = 30): Promise<string | null> {
+  const token = localStorage.getItem(ACCESS_TOKEN_KEY) || sessionStorage.getItem(ACCESS_TOKEN_KEY);
+  if (token) {
+    const exp = readJwtExp(token);
+    if (exp !== null && exp - Date.now() / 1000 > minValiditySeconds) {
+      return token;
+    }
+  }
+  try {
+    return await refreshAccessToken();
+  } catch (err) {
+    if (isAuthRefreshFailure(err)) {
+      forceLogout(i18n.t('common:errors.sessionExpired', 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'));
+      return null;
+    }
+    return token;
+  }
+}
+
+export function forceLogout(message: string): Error {
   localStorage.removeItem(ACCESS_TOKEN_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
@@ -107,13 +161,20 @@ apiClient.interceptors.response.use(
       // #7: access token hết hạn → làm mới một lần rồi gửi lại request
       if (original && !original._retry) {
         original._retry = true;
+        let accessToken: string;
         try {
-          const accessToken = await refreshAccessToken();
-          original.headers.Authorization = `Bearer ${accessToken}`;
-          return apiClient(original);
-        } catch {
-          return Promise.reject(forceLogout(customMessage));
+          accessToken = await refreshAccessToken();
+        } catch (refreshError) {
+          // #75: chỉ đăng xuất khi phiên thật sự hết hiệu lực; lỗi mạng/timeout/5xx thì giữ phiên
+          if (isAuthRefreshFailure(refreshError)) {
+            return Promise.reject(forceLogout(customMessage));
+          }
+          return Promise.reject(
+            new Error(i18n.t('common:errors.serverUnreachable', 'Không kết nối được máy chủ, vui lòng thử lại.'))
+          );
         }
+        original.headers.Authorization = `Bearer ${accessToken}`;
+        return apiClient(original);
       }
 
       return Promise.reject(forceLogout(customMessage));

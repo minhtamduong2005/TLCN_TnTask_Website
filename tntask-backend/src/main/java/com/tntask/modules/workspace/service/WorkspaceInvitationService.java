@@ -47,6 +47,8 @@ public class WorkspaceInvitationService {
     @Transactional
     public WorkspaceInvitationResponse inviteMember(UUID workspaceId, UUID inviterId, InviteMemberRequest request) {
         WorkspaceMember inviterMember = workspaceSecurityService.requireOwnerOrManager(workspaceId, inviterId);
+        // #60: workspace bị tạm đình chỉ không mời thêm thành viên
+        workspaceSecurityService.requireNotSuspended(workspaceId);
         Workspace workspace = inviterMember.getWorkspace();
         String targetEmail = request.email().trim().toLowerCase();
 
@@ -174,6 +176,8 @@ public class WorkspaceInvitationService {
 
         Workspace workspace = workspaceRepository.findByIdAndDeletedAtIsNull(invitation.getWorkspace().getId())
                 .orElseThrow(() -> new AppException("Không gian làm việc này không còn tồn tại"));
+        // #60: không vào được workspace đang bị tạm đình chỉ (từ chối lời mời thì vẫn được)
+        workspaceSecurityService.requireNotSuspended(workspace.getId());
 
         // Thêm hoặc kích hoạt lại thành viên
         Optional<WorkspaceMember> existingMemberOpt = workspaceMemberRepository

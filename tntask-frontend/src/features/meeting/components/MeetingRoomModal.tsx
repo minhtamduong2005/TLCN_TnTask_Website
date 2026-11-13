@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { meetingApi } from '../api/meetingApi';
 import { wsManager } from '@/shared/lib/websocket-client';
@@ -40,7 +41,11 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
 
   const [isEnding, setIsEnding] = useState(false);
   const [meetingDuration, setMeetingDuration] = useState(0);
+  const { t } = useTranslation(['meeting', 'common']);
+  // external_api.js không tải được / khởi tạo lỗi. #76: phòng có JWT (JaaS) thì không dùng iframe (JWT sẽ nằm trên URL),
+  // mà hiện khung lỗi + nút thử lại; iframe chỉ còn cho phòng công khai meet.jit.si.
   const [useIframeFallback, setUseIframeFallback] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   // Buộc người dùng rời khỏi phòng họp khi cuộc họp kết thúc
   const forceExitRoom = useCallback(
@@ -246,7 +251,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
         jitsiApiRef.current = null;
       }
     };
-  }, [isOpen, meeting, joinInfo, currentUserName, currentUserEmail]);
+  }, [isOpen, meeting, joinInfo, currentUserName, currentUserEmail, loadAttempt]);
 
   // #39: ghi nhận rời phòng khi modal đóng hoặc unmount (best-effort)
   const meetingId = meeting?.id;
@@ -305,9 +310,17 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
     onClose();
   };
 
-  const fallbackUrl = `${joinInfo.roomUrl}${joinInfo.jwt ? `?jwt=${encodeURIComponent(joinInfo.jwt)}` : ''}#userInfo.displayName="${encodeURIComponent(
+  // #76: không bao giờ đặt JWT lên URL; iframe chỉ dùng cho phòng không cần JWT
+  const fallbackUrl = `${joinInfo.roomUrl}#userInfo.displayName="${encodeURIComponent(
     currentUserName || 'TnTask Member'
   )}"&config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
+
+  const handleRetryLoad = () => {
+    // Gỡ thẻ script lỗi để lần thử sau tải lại từ đầu
+    document.getElementById('jitsi-external-api')?.remove();
+    setUseIframeFallback(false);
+    setLoadAttempt((n) => n + 1);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md animate-fade-in p-2 sm:p-4">
@@ -358,7 +371,24 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
 
         {/* Video Conference Container */}
         <div className="flex-1 w-full h-full relative bg-black/95">
-          {useIframeFallback ? (
+          {useIframeFallback && joinInfo.jwt ? (
+            <div className="w-full h-full flex flex-col items-center justify-center gap-4 p-6 text-center">
+              <span className="material-symbols-outlined text-[40px] text-white/70">wifi_off</span>
+              <p className="max-w-md text-sm text-white/80">
+                {t(
+                  'meeting:room.loadFailed',
+                  'Không tải được trình họp trực tuyến. Kiểm tra kết nối mạng hoặc trình chặn quảng cáo rồi thử lại.'
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={handleRetryLoad}
+                className="px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-semibold motion-press"
+              >
+                {t('meeting:room.retry', 'Thử lại')}
+              </button>
+            </div>
+          ) : useIframeFallback ? (
             <iframe
               src={fallbackUrl}
               allow="camera; microphone; fullscreen; display-capture; autoplay"

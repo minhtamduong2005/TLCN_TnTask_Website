@@ -664,7 +664,7 @@ class AiExtractionServiceTest {
     @Test
     void extractActionItemsFromMessage_NotWritable_Rejected() {
         when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
-        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+        doThrow(notWritable()).when(projectSecurityService).precheckWritable(testProject);
 
         AppException ex = assertThrows(AppException.class,
                 () -> aiExtractionService.extractActionItemsFromMessage(messageId, userId));
@@ -675,12 +675,41 @@ class AiExtractionServiceTest {
     }
 
     @Test
+    void extractFromMessage_RequireWritableAfterAi() {
+        // #62: không giữ khóa hàng trong lúc chờ Gemini; khóa + kiểm tra lại ngay trước khi lưu
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(messageId)).thenReturn(Collections.emptyList());
+        when(geminiAiClient.generate(anyString())).thenReturn(null);
+        lenient().when(aiSuggestionRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        aiExtractionService.extractActionItemsFromMessage(messageId, userId);
+
+        org.mockito.InOrder order = inOrder(projectSecurityService, geminiAiClient, aiSuggestionRepository);
+        order.verify(projectSecurityService).precheckWritable(testProject);
+        order.verify(geminiAiClient).generate(anyString());
+        order.verify(projectSecurityService).requireWritable(testProject);
+        order.verify(aiSuggestionRepository).saveAll(any());
+    }
+
+    @Test
+    void extractFromMessage_SuspendedDuringAi_NotSaved() {
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(messageId)).thenReturn(Collections.emptyList());
+        when(geminiAiClient.generate(anyString())).thenReturn(null);
+        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+
+        assertThrows(AppException.class, () -> aiExtractionService.extractActionItemsFromMessage(messageId, userId));
+
+        verify(aiSuggestionRepository, never()).saveAll(any());
+    }
+
+    @Test
     void extractSignalsFromMeeting_NotWritable_Rejected() {
         UUID meetingId = UUID.randomUUID();
         Meeting meeting = Meeting.builder().project(testProject).organizer(testUser).title("Họp").build();
         meeting.setId(meetingId);
         when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
-        doThrow(notWritable()).when(projectSecurityService).requireWritable(testProject);
+        doThrow(notWritable()).when(projectSecurityService).precheckWritable(testProject);
 
         assertThrows(AppException.class, () -> aiExtractionService.extractSignalsFromMeeting(meetingId, userId));
 

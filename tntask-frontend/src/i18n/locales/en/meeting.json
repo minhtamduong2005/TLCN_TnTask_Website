@@ -35,7 +35,9 @@
     "dismissed": "Suggestion dismissed"
   },
   "room": {
-    "joinFailed": "Could not join the meeting"
+    "joinFailed": "Could not join the meeting",
+    "loadFailed": "Could not load the meeting client. Check your network connection or ad blocker, then try again.",
+    "retry": "Try again"
   },
   "participants": {
     "remove": "Remove from invitees",

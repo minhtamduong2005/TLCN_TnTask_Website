@@ -448,4 +448,39 @@ class WebSocketAuthInterceptorTest {
         assertEquals(org.springframework.http.HttpStatus.UNAUTHORIZED, ex.getStatus());
         verify(webSocketSessionRegistry).unbindUser("sess-race");
     }
+
+    // ===== #61: SUBSCRIBE song song với xóa project =====
+
+    @Test
+    void subscribe_ProjectDeletedAfterRecord_RemovesSubscription() {
+        UUID projectId = UUID.randomUUID();
+        Project project = Project.builder().name("P").build();
+        project.setId(projectId);
+        // Lần 1 (tra project) thấy còn; lần tra lại sau khi ghi subscription thấy đã xóa
+        when(projectSecurityService.getAccessibleProject(projectId))
+                .thenReturn(project)
+                .thenThrow(new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", HttpStatus.NOT_FOUND));
+        when(webSocketSessionRegistry.recordSubscription("sess-1", "sub-0", userId, projectId, null)).thenReturn(true);
+
+        assertNull(interceptor.preSend(subscribeMessageWithSession("/topic/project/" + projectId, "sess-1"), messageChannel));
+
+        InOrder order = inOrder(webSocketSessionRegistry, projectSecurityService);
+        order.verify(projectSecurityService).getAccessibleProject(projectId);
+        order.verify(webSocketSessionRegistry).recordSubscription("sess-1", "sub-0", userId, projectId, null);
+        order.verify(projectSecurityService).getAccessibleProject(projectId);
+        order.verify(webSocketSessionRegistry).removeSubscription("sess-1", "sub-0");
+    }
+
+    @Test
+    void subscribe_Ok_RechecksProject() {
+        UUID projectId = UUID.randomUUID();
+        Project project = Project.builder().name("P").build();
+        project.setId(projectId);
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
+
+        assertNotNull(interceptor.preSend(subscribeMessageWithSession("/topic/project/" + projectId, "sess-1"), messageChannel));
+
+        verify(projectSecurityService, times(2)).getAccessibleProject(projectId);
+        verify(webSocketSessionRegistry, never()).removeSubscription(any(), any());
+    }
 }

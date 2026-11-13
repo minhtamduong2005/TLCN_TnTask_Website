@@ -155,7 +155,7 @@ public class ProjectService {
     public ProjectDetailResponse updateProject(UUID projectId, UUID userId, UpdateProjectRequest request) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
-        projectSecurityService.requireWritable(project);
+        projectSecurityService.requireWritableForUpdate(project);
 
         if (request.endDate() != null && request.endDate().isBefore(request.startDate())) {
             throw new AppException("Ngày kết thúc dự án không thể trước ngày bắt đầu", HttpStatus.BAD_REQUEST);
@@ -192,7 +192,7 @@ public class ProjectService {
     public ProjectDetailResponse archiveProject(UUID projectId, UUID userId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
-        projectSecurityService.requireNotSuspended(project);
+        projectSecurityService.requireNotSuspendedForUpdate(project);
 
         project.setStatus(ProjectStatus.ARCHIVED);
         project = projectRepository.save(project);
@@ -209,7 +209,7 @@ public class ProjectService {
     public ProjectDetailResponse unarchiveProject(UUID projectId, UUID userId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
-        projectSecurityService.requireNotSuspended(project);
+        projectSecurityService.requireNotSuspendedForUpdate(project);
 
         project.setStatus(ProjectStatus.ACTIVE);
         project = projectRepository.save(project);
@@ -226,7 +226,7 @@ public class ProjectService {
     public void deleteProject(UUID projectId, UUID userId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
-        projectSecurityService.requireNotSuspended(project);
+        projectSecurityService.requireNotSuspendedForUpdate(project);
 
         project.setDeletedAt(Instant.now());
         projectRepository.save(project);

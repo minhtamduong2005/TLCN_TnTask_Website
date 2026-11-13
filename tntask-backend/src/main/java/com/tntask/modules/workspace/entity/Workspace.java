@@ -1,5 +1,6 @@
 package com.tntask.modules.workspace.entity;
 
+import org.hibernate.annotations.DynamicUpdate;
 import com.tntask.common.base.BaseEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -12,6 +13,8 @@ import lombok.Setter;
 
 import java.time.Instant;
 
+// Review Phiên 9c (#62): chỉ ghi cột đã đổi, để entity nạp trước khi khóa không ghi đè trạng thái mới (vd. deleted_at, suspended_at)
+@DynamicUpdate
 @Entity
 @Table(name = "workspace")
 @Getter

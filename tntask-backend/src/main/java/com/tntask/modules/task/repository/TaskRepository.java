@@ -80,6 +80,10 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
 
     long countByProjectIdAndDeletedAtIsNull(UUID projectId);
 
+    /** #47: số task chưa xóa thuộc project và workspace chưa xóa (tổng quan admin). */
+    @Query("SELECT COUNT(t) FROM Task t, Project p WHERE p.id = t.projectId AND t.deletedAt IS NULL AND p.deletedAt IS NULL AND p.workspace.deletedAt IS NULL")
+    long countVisible();
+
     /** #47: số task chưa xóa của nhiều project (danh sách admin). */
     @Query("SELECT t.projectId AS id, COUNT(t) AS count FROM Task t WHERE t.projectId IN :projectIds AND t.deletedAt IS NULL GROUP BY t.projectId")
     List<IdCountProjection> countNotDeletedGroupedByProjectIdIn(@Param("projectIds") Collection<UUID> projectIds);

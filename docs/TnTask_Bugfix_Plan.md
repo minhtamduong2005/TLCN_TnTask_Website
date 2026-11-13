@@ -54,7 +54,7 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ✅ 2026-11-11 |
 | 9a. Hiệu năng N+1 | `fix/perf-n1` | #15, #24 (N+1), #58, #34 (phần N+1 chat), #41 (phần N+1 meeting), #47 (phần N+1 admin) | Gom truy vấn theo lô cho mọi danh sách: task, sprint, project, chat, meeting, bộ quét hạn chót, admin. Không đổi hành vi, không đổi JSON. **Đã có chi tiết ở dưới.** | 2, 3 | ✅ 2026-11-13 |
 | 9b. Log, thông báo, audit admin | `fix/side-effects` | #41 (log, thông báo, sự kiện WebSocket, `scheduledTime` quá khứ, gỡ người mời), #44, #45 (thông báo còn thiếu, đẩy sau commit), #46 (phần còn lại) | Activity log và thông báo còn thiếu, `@Async` sau commit + executor không làm hỏng nghiệp vụ, audit log + thông báo cho thao tác admin, không còn `SYSTEM_ADMIN` nào. **Đã có chi tiết ở dưới.** | 9a | ✅ 2026-11-13 |
-| 9c. Quy tắc và an toàn còn sót | `fix/leftover-rules` | #47 (phần còn lại), #60, #61, #62, #74, #75, #76 | Xóa user (owner/PM cuối, `meeting_participant`), số liệu tổng quan admin, workspace tạm khóa chặn ghi, khóa hàng trong `requireWritable`, SUBSCRIBE song song xóa project, WebSocket tự làm mới token, refresh lỗi mạng, JWT JaaS không nằm trên URL. | 9a | ⏳ |
+| 9c. Quy tắc và an toàn còn sót | `fix/leftover-rules` | #47 (phần còn lại), #60, #61, #62, #74, #75, #76 | Xóa user (owner/PM cuối, `meeting_participant`), số liệu tổng quan admin, workspace tạm khóa chặn ghi, khóa hàng trong `requireWritable`, SUBSCRIBE song song xóa project, WebSocket tự làm mới token, refresh lỗi mạng, JWT JaaS không nằm trên URL. | 9a | ✅ 2026-11-14 |
 | 9d. i18n | `fix/i18n-leftover` | #41, #44, #45 (phần i18n frontend) | i18n toàn bộ `features/meeting`, `features/notification`, `features/activitylog`. | 9b | ⏳ |
 
 **Ghi vào "Hạn chế" của KLTN, không sửa** (đã chốt 2026-11-13): #40 cả lỗi và #34 phần AI (không tự thu thập recording/transcript, AI chạy đồng bộ, chia chunk cứng); #39 phần còn lại (`DECLINED`, tự kết thúc phòng, `leave` best-effort); #48 cả lỗi (lọc theo thời gian, xuất báo cáo, realtime, quyền xem của Member); #45 phần điều hướng (thông báo sao chép `title`/`content`, bấm thông báo chưa mở đúng đối tượng, thiếu `projectId`). Phiên 9a ghi các phần này vào mục "Hạn chế đã chấp nhận" của `KNOWN_BUGS.md`.
@@ -1704,3 +1704,152 @@ export interface MeetingJoinInfo {
 - [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #46 xuống "Đã sửa"; #41, #44, #45 chỉ còn phần i18n frontend (Phiên 9d) — sửa mô tả tại dòng; cập nhật "Nhóm lỗi cùng gốc" (bỏ #46). Lỗi mới ghi cuối bảng.
 - [ ] **Step 4:** Cập nhật `CLAUDE.md`: gốc (`currently up to V9`), `activitylog` (bảng "Who logs what", sau commit + `CallerRunsPolicy`, lý do không log chat), `notification` (bảng type, đẩy sau commit, bỏ qua người nhận `LOCKED`, `Phụ thuộc: auth UserRepository`, `Được dùng bởi` thêm admin / ai / workspace / meeting scheduler), `admin` (audit log, admin cuối, thông báo, đóng phiên khi xóa), `meeting` (sự kiện, thông báo, log, giờ quá khứ, gỡ người mời, scheduler nhắc họp), `task` (`TASK_UNASSIGNED`, `TASK_OVERDUE`, assignee khóa), `project`, `workspace`, `ai`, `sprint` — kể cả `Phụ thuộc` / `Được dùng bởi` hai phía (`common/tx/AfterCommit` mới).
 - [ ] **Step 5:** Đánh dấu ✅ Phiên 9b kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên log, thông báo, audit admin`. Gộp các commit của `fix/side-effects` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 9c: Quy tắc và an toàn còn sót
+
+> Nhánh `fix/leftover-rules` tách từ `bonus/cleanupprj` (đã có Phiên 1–9b). Không có migration mới. Chuỗi hiển thị **mới** ở frontend đi qua i18n (namespace `common`, `meeting`).
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Xóa user (#47):**
+  - "Owner duy nhất" chỉ xét workspace chưa xóa: `findWorkspaceIdsWhereUserIsSoleOwner` thêm `w.deletedAt IS NULL`.
+  - **PM duy nhất:** mới `ProjectMemberRepository.findProjectIdsWhereUserIsSoleManager(UUID userId): List<UUID>` (user là `PROJECT_MANAGER` ACTIVE, project chỉ có đúng 1 PM ACTIVE, project và workspace chưa xóa). Khác rỗng → 400 "Không thể xóa tài khoản đang là Trưởng dự án duy nhất của Dự án. Vui lòng chỉ định Trưởng dự án khác trước." (Owner workspace vẫn có quyền PM, nhưng admin không phải owner nên chặn, cùng tinh thần BR-WS-01.)
+  - Xóa **mọi** dòng thành viên của user, kể cả trong workspace/project đã xóa mềm (hiện chỉ xóa dòng của workspace/project còn sống, dòng còn lại làm FK RESTRICT chặn): `@Modifying` JPQL `WorkspaceMemberRepository.deleteAllByUserId(UUID)`, `ProjectMemberRepository.deleteAllByUserId(UUID)`.
+  - `meeting_participant`: **không đổi FK**. Xóa dòng của user **chưa từng vào phòng** (`joinedAt IS NULL`) bằng `MeetingParticipantRepository.deleteNeverJoinedByUserId(UUID)`; dòng đã vào phòng là lịch sử, vẫn chặn (đúng "chỉ tài khoản không có lịch sử mới xóa được").
+  - Thứ tự trong `deleteUser`: tự xóa → tìm user → Owner duy nhất → PM duy nhất → admin cuối (#46) → audit → xóa participant chưa vào → xóa member → xóa user → flush → đóng WebSocket. Bắt `DataIntegrityViolationException` như cũ.
+- **Số liệu admin (#47):** project/task chỉ tính khi chính nó, project và workspace đều chưa xóa. Mới: `ProjectRepository.countVisible()`, `countVisibleByStatus(ProjectStatus)`, `TaskRepository.countVisible()` (JPQL join `project`/`workspace`). `searchProjectsForAdmin` (cả `countQuery`) thêm `w.deletedAt IS NULL`. `countActiveGroupedByUserIdIn` (workspace và project) bỏ dòng thuộc workspace/project đã xóa. `toggleProjectSuspension` tra bằng `findAccessibleById` (project của workspace đã xóa → 404).
+- **Khóa hàng khi kiểm tra ghi (#62):** kiểm tra đọc **trạng thái mới nhất từ DB kèm khóa hàng**, không đọc entity đã nạp (entity trong persistence context không được làm mới bởi query):
+  - Native query (alias trong ngoặc kép để khớp getter): `ProjectRepository.lockWriteState(UUID id): Optional<ProjectWriteState>` = `SELECT p.status AS "status", p.suspended_at IS NOT NULL AS "projectSuspended", p.suspension_reason AS "projectSuspensionReason", w.suspended_at IS NOT NULL AS "workspaceSuspended", w.suspension_reason AS "workspaceSuspensionReason" FROM project p JOIN workspace w ON w.id = p.workspace_id WHERE p.id = :id AND p.deleted_at IS NULL AND w.deleted_at IS NULL FOR SHARE OF p, w`; biến thể `lockWriteStateForUpdate` dùng `FOR UPDATE OF p FOR SHARE OF w`. Projection `project/repository/ProjectWriteState` (5 getter theo alias). Rỗng → 404 "Không tìm thấy Dự án hoặc dự án đã bị xóa".
+  - `ProjectSecurityService.requireWritable(Project)` / `requireNotSuspended(Project)` giữ chữ ký và thông báo lỗi hiện có, đọc từ `lockWriteState(project.getId())`. Mới `requireWritableForUpdate(Project)` / `requireNotSuspendedForUpdate(Project)` dùng `lockWriteStateForUpdate`, dành cho thao tác **sửa chính dòng project** (`updateProject`, `archiveProject`, `unarchiveProject`, `deleteProject`), để hai giao dịch không cùng giữ `FOR SHARE` rồi cùng nâng lên `UPDATE` (deadlock).
+  - Bốn hàm khóa có `@Transactional(propagation = MANDATORY)`: gọi ngoài giao dịch thì lỗi ngay. (Mọi chỗ gọi hiện có đều `@Transactional` ghi — đã kiểm.)
+  - Tạm khóa/lưu trữ chạy `UPDATE` trên dòng project/workspace nên chờ thao tác ghi đang giữ `FOR SHARE` commit; thao tác ghi đến sau thì chờ rồi đọc lại (READ COMMITTED) thấy trạng thái mới → bị chặn.
+  - **AI trích xuất** gọi Gemini trong giao dịch: không giữ khóa trong lúc chờ Gemini. Mới `ProjectSecurityService.precheckWritable(Project)` (kiểm tra trên entity, không khóa — đúng hành vi cũ) ở đầu `extractActionItemsFromMessage` / `extractSignalsFromMeeting`; `requireWritable` chuyển xuống ngay trước bước lưu gợi ý.
+- **Workspace tạm khóa (#60):** mới `WorkspaceRepository.lockSuspensionState(UUID)` / `lockSuspensionStateForUpdate(UUID)` (native, `FOR SHARE` / `FOR UPDATE`, `deleted_at IS NULL`; projection `workspace/repository/WorkspaceSuspensionState { Boolean getSuspended(); String getSuspensionReason(); }`) và `WorkspaceSecurityService.requireNotSuspended(UUID workspaceId)` / `requireNotSuspendedForUpdate(UUID workspaceId)` (`MANDATORY`; rỗng → 404 "Không tìm thấy không gian làm việc"; tạm khóa → 403 "Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: " + lý do, mặc định "Vi phạm quy định"). Gọi ở:
+  - `ForUpdate`: `WorkspaceService.updateWorkspace`, `deleteWorkspace` (thay khối kiểm tra entity hiện có).
+  - Thường: `WorkspaceInvitationService.inviteMember`, `acceptInvitation` (không vào được workspace đang khóa), `WorkspaceMemberService.changeMemberRole`, `removeMember`, `leaveWorkspace`. `rejectInvitation` vẫn được (không ghi vào workspace).
+  - `ProjectSecurityService.requireWorkspaceNotSuspended(Workspace)` (chỉ `createProject` dùng) chuyển thành gọi `workspaceSecurityService.requireNotSuspended(workspace.getId())`.
+- **SUBSCRIBE song song xóa project (#61):** trong `authorizeProjectTopic`, sau `recordSubscription` và `requireProjectMember`, tra lại `projectSecurityService.getAccessibleProject(project.getId())`; lỗi → gỡ subscription, từ chối. Lệnh đóng chạy sau commit của lệnh xóa, nên hoặc nó thấy subscription vừa ghi, hoặc lần tra lại thấy project đã xóa.
+- **Refresh lỗi mạng (#75):** `api-client` export `refreshAccessToken()` (giữ single-flight) và `isAuthRefreshFailure(err: unknown): boolean` = lỗi cục bộ (`RefreshAuthError`: thiếu refresh token, response không có access token) hoặc HTTP 400/401/403 từ `/auth/refresh`. Chỉ khi đó mới `forceLogout`; lỗi mạng, timeout, 5xx → giữ phiên, reject với `i18n.t('common:errors.serverUnreachable', 'Không kết nối được máy chủ, vui lòng thử lại')`.
+- **WebSocket làm mới token (#74):** `api-client` export `getFreshAccessToken(minValiditySeconds = 30): Promise<string | null>`: đọc token, giải mã `exp` (payload base64url; giải mã lỗi coi như hết hạn); còn hạn > 30 s → trả luôn; ngược lại `refreshAccessToken()`; `isAuthRefreshFailure` → `forceLogout`, trả `null`; lỗi mạng → trả token cũ (CONNECT thất bại, stomp tự thử lại sau 5 s). `websocket-client`: `beforeConnect` thành `async`, dùng `getFreshAccessToken()`; `null` → `stoppedByError = true`, `deactivate()`. `onStompError`: lần đầu (cờ `authRetried`, reset ở `onConnect`) gọi `refreshAccessToken()` rồi `connect()` lại thay vì dừng; refresh lỗi xác thực → `forceLogout`; lần thứ hai liên tiếp → dừng như cũ (`ERROR`).
+- **JWT JaaS không lên URL (#76):** khi `joinInfo.jwt` có giá trị mà `external_api.js` không tải được thì **không** dùng iframe; hiện khung lỗi `meeting:room.loadFailed` ("Không tải được trình họp trực tuyến. Kiểm tra kết nối mạng hoặc trình chặn quảng cáo rồi thử lại.") với nút `meeting:room.retry` ("Thử lại"), gỡ thẻ script cũ rồi tải lại. Iframe chỉ còn cho phòng công khai `meet.jit.si` (không JWT); `fallbackUrl` bỏ hẳn phần `?jwt=`.
+
+## Review Focus
+
+- **Hai PM cùng sửa project:** `updateProject` song song không deadlock (dùng `FOR UPDATE`, không nâng khóa). Test `updateProject_UsesForUpdateLock` (Task 2).
+- **Gọi kiểm tra ghi ngoài giao dịch:** hàm khóa có `MANDATORY`. Test `lockingChecks_AreTransactionalMandatory` (Task 2, đọc annotation bằng reflection).
+- **Xóa user từng ở workspace đã xóa:** owner duy nhất của workspace đã xóa, có dòng member trong project đã xóa → xóa được. Test `deleteUser_SoleOwnerOfDeletedWorkspaceOnly_Deletes`, `deleteUser_DeletesAllMemberRows` (Task 1).
+- **Mạng chập chờn:** refresh timeout không đá người dùng ra; refresh 401 thì có. Kiểm tay (Task 5, bước 3b–3c).
+- **WebSocket không lặp vô hạn:** CONNECT bị từ chối hai lần liên tiếp → dừng ở `ERROR`, không refresh lần thứ hai. Kiểm tay (Task 5, bước 3d).
+
+---
+
+### Task 1: Xóa user và số liệu admin (#47)
+
+**Files:**
+- Modify: `modules/admin/service/AdminServiceImpl.java` (`deleteUser`, `getSystemOverview`, `toggleProjectSuspension`)
+- Modify: `modules/workspace/repository/WorkspaceMemberRepository.java` (`findWorkspaceIdsWhereUserIsSoleOwner`, `countActiveGroupedByUserIdIn`, `deleteAllByUserId`)
+- Modify: `modules/project/repository/ProjectMemberRepository.java` (`findProjectIdsWhereUserIsSoleManager`, `countActiveGroupedByUserIdIn`, `deleteAllByUserId`), `ProjectRepository.java` (`countVisible`, `countVisibleByStatus`, `searchProjectsForAdmin`)
+- Modify: `modules/task/repository/TaskRepository.java` (`countVisible`), `modules/meeting/repository/MeetingParticipantRepository.java` (`deleteNeverJoinedByUserId`)
+- Test: `modules/admin/service/AdminServiceTest.java`
+
+**Interfaces:**
+- Produces: `List<UUID> ProjectMemberRepository.findProjectIdsWhereUserIsSoleManager(UUID userId)`; `int WorkspaceMemberRepository.deleteAllByUserId(UUID)`, `int ProjectMemberRepository.deleteAllByUserId(UUID)`, `int MeetingParticipantRepository.deleteNeverJoinedByUserId(UUID)`; `long ProjectRepository.countVisible()`, `long countVisibleByStatus(ProjectStatus)`, `long TaskRepository.countVisible()`.
+
+- [ ] **Step 1:** Viết test trong `AdminServiceTest`:
+  - `deleteUser_SoleProjectManager_BadRequest`: `findProjectIdsWhereUserIsSoleManager` trả `[pid]` → `AppException` 400, message chứa "Trưởng dự án duy nhất", `never()` xóa user, không audit.
+  - `deleteUser_DeletesAllMemberRows`: đường thành công gọi `meetingParticipantRepository.deleteNeverJoinedByUserId(id)`, `projectMemberRepository.deleteAllByUserId(id)`, `workspaceMemberRepository.deleteAllByUserId(id)` rồi `userRepository.delete(user)` (`InOrder`); không còn gọi `findAllByUserIdWithProject` / `findAllByUserIdWithWorkspace`.
+  - `deleteUser_SoleOwnerOfDeletedWorkspaceOnly_Deletes`: `findWorkspaceIdsWhereUserIsSoleOwner` rỗng, không PM duy nhất → xóa thành công.
+  - `getSystemOverview_CountsOnlyVisible`: stub `projectRepository.countVisible()=5`, `countVisibleByStatus(ACTIVE)=4`, `countVisibleByStatus(ARCHIVED)=1`, `taskRepository.countVisible()=12` → response đúng các số đó; `verify(taskRepository, never()).count()`.
+  - `toggleProjectSuspension_ProjectOfDeletedWorkspace_NotFound`: `findAccessibleById` rỗng → 404.
+  - Sửa các test `deleteUser_*` cũ theo repository mới.
+- [ ] **Step 2:** `mvn test -Dtest=AdminServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Xóa user" và "Số liệu admin". Các hàm xóa là `@Modifying(flushAutomatically = true) @Query("DELETE FROM ... x WHERE x.user.id = :userId")` (participant thêm `AND x.joinedAt IS NULL`).
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: xóa user bỏ qua workspace đã xóa, chặn PM duy nhất, số liệu admin đúng (#47)`.
+
+### Task 2: Kiểm tra ghi có khóa hàng ở cấp project (#62)
+
+**Files:**
+- Create: `modules/project/repository/ProjectWriteState.java`
+- Modify: `modules/project/repository/ProjectRepository.java` (`lockWriteState`, `lockWriteStateForUpdate`)
+- Modify: `modules/project/service/ProjectSecurityService.java`, `ProjectService.java` (`updateProject`, `archiveProject`, `unarchiveProject`, `deleteProject` dùng biến thể `ForUpdate`)
+- Modify: `modules/ai/extraction/service/AiExtractionServiceImpl.java`
+- Test: `ProjectSecurityServiceTest`, `ProjectServiceTest`, `AiExtractionServiceTest`
+
+**Interfaces:**
+- Produces: `Optional<ProjectWriteState> ProjectRepository.lockWriteState(UUID)` / `lockWriteStateForUpdate(UUID)`; `ProjectSecurityService.requireWritable(Project)`, `requireNotSuspended(Project)`, `requireWritableForUpdate(Project)`, `requireNotSuspendedForUpdate(Project)`, `precheckWritable(Project)` — tất cả `void`, ném `AppException`.
+
+- [ ] **Step 1:** Viết test:
+  - `ProjectSecurityServiceTest`: test `requireWritable_*` / `requireNotSuspended_*` hiện có chuyển sang stub `lockWriteState` (entity truyền vào luôn ACTIVE, không tạm khóa — chứng minh kết quả lấy từ DB). Thêm `requireWritable_DbSaysSuspended_EntityStale_Forbidden`, `requireWritable_LockStateEmpty_NotFound`, `requireWritableForUpdate_UsesForUpdateQuery` (verify `lockWriteStateForUpdate`, `never()` `lockWriteState`), `precheckWritable_ArchivedEntity_BadRequest` (không gọi query khóa nào), `lockingChecks_AreTransactionalMandatory` (reflection: 4 hàm khóa có `@Transactional(propagation = MANDATORY)`).
+  - `ProjectServiceTest`: `updateProject_UsesForUpdateLock`, `archiveProject_UsesForUpdateLock`.
+  - `AiExtractionServiceTest`: `extractFromMessage_RequireWritableAfterAi` (`InOrder`: `precheckWritable` → AI client → `requireWritable` → `saveAll`).
+- [ ] **Step 2:** `mvn test -Dtest=ProjectSecurityServiceTest,ProjectServiceTest,AiExtractionServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Khóa hàng khi kiểm tra ghi". Thứ tự kiểm tra và thông báo giữ như hiện tại, chỉ đổi nguồn dữ liệu; `precheckWritable` = logic cũ trên entity.
+- [ ] **Step 4:** `mvn test` → PASS. Chạy `mvn spring-boot:run` với Postgres, tạo một task và sửa một project để chắc native query `FOR SHARE OF p, w` / `FOR UPDATE OF p FOR SHARE OF w` và mapping alias chạy được.
+- [ ] **Step 5:** Commit `fix: kiểm tra tạm khóa/lưu trữ đọc trạng thái mới nhất có khóa hàng (#62)`.
+
+### Task 3: Workspace tạm khóa chặn ghi (#60)
+
+**Files:**
+- Create: `modules/workspace/repository/WorkspaceSuspensionState.java`
+- Modify: `modules/workspace/repository/WorkspaceRepository.java`, `modules/workspace/service/WorkspaceSecurityService.java`, `WorkspaceService.java`, `WorkspaceInvitationService.java`, `WorkspaceMemberService.java`
+- Modify: `modules/project/service/ProjectSecurityService.java` (`requireWorkspaceNotSuspended` ủy quyền)
+- Test: `WorkspaceSecurityServiceTest`, `WorkspaceServiceTest`, `WorkspaceInvitationServiceTest`, `WorkspaceMemberServiceTest`, `ProjectSecurityServiceTest`
+
+**Interfaces:**
+- Produces: `WorkspaceSecurityService.requireNotSuspended(UUID workspaceId)`, `requireNotSuspendedForUpdate(UUID workspaceId)` (`void`, `MANDATORY`).
+
+- [ ] **Step 1:** Viết test:
+  - `WorkspaceSecurityServiceTest`: `requireNotSuspended_Suspended_Forbidden` (403, message = "Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: " + lý do), `requireNotSuspended_NoReason_DefaultReason` ("Vi phạm quy định"), `requireNotSuspended_Missing_NotFound`, `requireNotSuspendedForUpdate_UsesForUpdateQuery`.
+  - Service (mock `WorkspaceSecurityService` ném 403 ở hàm tương ứng) → ném 403, không `save`/`delete`: `updateWorkspace_Suspended_Forbidden`, `deleteWorkspace_Suspended_Forbidden` (biến thể `ForUpdate`), `inviteMember_Suspended_Forbidden`, `acceptInvitation_Suspended_Forbidden`, `changeMemberRole_Suspended_Forbidden`, `removeMember_Suspended_Forbidden`, `leaveWorkspace_Suspended_Forbidden`; `rejectInvitation_Suspended_StillAllowed` (`never()` gọi `requireNotSuspended`).
+  - `ProjectSecurityServiceTest.requireWorkspaceNotSuspended_DelegatesToWorkspaceSecurity`.
+- [ ] **Step 2:** `mvn test -Dtest='Workspace*Test,ProjectSecurityServiceTest'` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Workspace tạm khóa". Gọi kiểm tra ngay sau kiểm tra quyền, trước mọi thay đổi.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: workspace bị tạm khóa chặn mọi thao tác ghi cấp workspace (#60)`.
+
+### Task 4: SUBSCRIBE song song với xóa project (#61)
+
+**Files:**
+- Modify: `config/WebSocketAuthInterceptor.java` (`authorizeProjectTopic`)
+- Test: `config/WebSocketAuthInterceptorTest.java`
+
+- [ ] **Step 1:** Viết test `subscribe_ProjectDeletedAfterRecord_RemovesSubscription`: resolver trả project, lần tra lại `getAccessibleProject(pid)` ném `AppException` 404 → SUBSCRIBE bị từ chối, `removeSubscription(sessionId, subId)` được gọi; `InOrder` `recordSubscription` → `getAccessibleProject`. Thêm `subscribe_Ok_RechecksProject` cho đường thành công.
+- [ ] **Step 2:** `mvn test -Dtest=WebSocketAuthInterceptorTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "SUBSCRIBE song song xóa project"; cập nhật javadoc `authorizeProjectTopic` (bước 4: tra lại project).
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: SUBSCRIBE tra lại project sau khi ghi subscription (#61)`.
+
+### Task 5: Refresh token cho HTTP và WebSocket (#74, #75)
+
+**Files:**
+- Modify: `tntask-frontend/src/shared/lib/api-client.ts`, `tntask-frontend/src/shared/lib/websocket-client.ts`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/common.json` (`errors.serverUnreachable`)
+
+**Interfaces:**
+- Produces: `export function refreshAccessToken(): Promise<string>`, `export class RefreshAuthError extends Error`, `export function isAuthRefreshFailure(err: unknown): boolean`, `export function getFreshAccessToken(minValiditySeconds?: number): Promise<string | null>`, `export function forceLogout(message: string): Error` (đã có, export thêm).
+
+- [ ] **Step 1:** Cài theo quyết định "Refresh lỗi mạng" và "WebSocket làm mới token".
+- [ ] **Step 2:** `npm run build` → qua.
+- [ ] **Step 3:** Kiểm tay (`npm run dev` + backend; access token ngắn bằng cách sửa tạm thời hạn access token trong `.env`, trả lại sau): (a) token hết hạn, F5 trang Kanban → WebSocket `CONNECTED`, Network có một `/auth/refresh`; (b) tắt backend, gọi một API → báo lỗi, không về `/login`; (c) sửa refresh token trong storage thành chuỗi sai → về `/login`; (d) khóa tài khoản đang mở Kanban → về `/login`, không lặp CONNECT.
+- [ ] **Step 4:** Commit `fix: WebSocket tự làm mới token, refresh lỗi mạng không đăng xuất (#74, #75)`.
+
+### Task 6: JWT JaaS không nằm trên URL (#76)
+
+**Files:**
+- Modify: `tntask-frontend/src/features/meeting/components/MeetingRoomModal.tsx`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/meeting.json` (`room.loadFailed`, `room.retry`)
+
+- [ ] **Step 1:** Cài theo quyết định "JWT JaaS không lên URL" (`useTranslation(['meeting', 'common'])` chỉ cho chuỗi mới; chuỗi cũ để Phiên 9d). State mới `loadFailed: boolean` dùng khi có JWT; nút "Thử lại" xóa `#jitsi-external-api` khỏi DOM, đặt `loadFailed=false` và chạy lại `loadJitsiScript`.
+- [ ] **Step 2:** `npm run build` → qua.
+- [ ] **Step 3:** Kiểm tay: chặn `external_api.js` trong DevTools (Network request blocking) → thấy khung lỗi, không iframe, URL/lịch sử không chứa `jwt=`; bỏ chặn, bấm "Thử lại" → vào phòng.
+- [ ] **Step 4:** Commit `fix: không đặt JWT JaaS lên URL iframe dự phòng (#76)`.
+
+### Task 7: Đóng phiên 9c
+
+- [ ] **Step 1:** `mvn test` và `npm run build` đều qua.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/leftover-rules` so với `bonus/cleanupprj` (chú ý khóa hàng/deadlock, `MANDATORY`, native query, luồng refresh không lặp); sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #47, #60, #61, #62, #74, #75, #76 xuống "Đã sửa" (ngày, `fix/leftover-rules`); "Nhóm lỗi cùng gốc": WebSocket hết lỗi mở; "Xóa người dùng bị chặn bởi FK RESTRICT" ghi đã sửa (còn lại là chủ ý: lịch sử chặn xóa). Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: `admin` (overview, delete user, `Phụ thuộc` thêm meeting `MeetingParticipantRepository.deleteNeverJoinedByUserId`, `ProjectMemberRepository.findProjectIdsWhereUserIsSoleManager / deleteAllByUserId`, `WorkspaceMemberRepository.deleteAllByUserId`, `ProjectRepository.countVisible*`, `TaskRepository.countVisible`), `project` (`requireWritable` khóa hàng, biến thể `ForUpdate`, `precheckWritable`, `Phụ thuộc` thêm `WorkspaceSecurityService.requireNotSuspended`), `workspace` (tạm khóa chặn ghi, `Được dùng bởi` thêm project), `ai` (precheck + khóa trước khi lưu), `meeting` (`Được dùng bởi` thêm admin; fallback không JWT), `task` (`Được dùng bởi` thêm admin `countVisible`); root `CLAUDE.md` mục frontend: bỏ câu "there is no refresh-token flow" (đã có từ Phiên 8), mô tả refresh dùng chung cho WebSocket.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 9c kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên quy tắc còn sót`. Gộp các commit của `fix/leftover-rules` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

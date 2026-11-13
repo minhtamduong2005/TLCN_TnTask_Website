@@ -1,5 +1,6 @@
 package com.tntask.modules.project.entity;
 
+import org.hibernate.annotations.DynamicUpdate;
 import com.tntask.common.base.BaseEntity;
 import com.tntask.modules.workspace.entity.Workspace;
 import jakarta.persistence.Column;
@@ -22,6 +23,8 @@ import java.time.LocalDate;
 /**
  * Thực thể Project — đơn vị tổ chức công việc cụ thể bên trong Workspace (SRS Mục 3.3).
  */
+// Review Phiên 9c (#62): chỉ ghi cột đã đổi, để entity nạp trước khi khóa không ghi đè trạng thái mới (vd. deleted_at, suspended_at)
+@DynamicUpdate
 @Entity
 @Table(name = "project")
 @Getter

@@ -63,6 +63,7 @@ public class AdminServiceImpl implements AdminService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final TaskRepository taskRepository;
+    private final com.tntask.modules.meeting.repository.MeetingParticipantRepository meetingParticipantRepository;
     private final WebSocketSessionRegistry webSocketSessionRegistry;
     private final AdminAuditLogRepository adminAuditLogRepository;
     private final NotificationService notificationService;
@@ -78,10 +79,11 @@ public class AdminServiceImpl implements AdminService {
         long systemAdmins = userRepository.countBySystemRole(SystemRole.SYSTEM_ADMIN);
 
         long totalWorkspaces = workspaceRepository.countByDeletedAtIsNull();
-        long totalProjects = projectRepository.countByDeletedAtIsNull();
-        long activeProjects = projectRepository.countByStatusAndDeletedAtIsNull(ProjectStatus.ACTIVE);
-        long archivedProjects = projectRepository.countByStatusAndDeletedAtIsNull(ProjectStatus.ARCHIVED);
-        long totalTasks = taskRepository.count();
+        // #47: chỉ tính project/task mà chính nó, project và workspace đều chưa xóa
+        long totalProjects = projectRepository.countVisible();
+        long activeProjects = projectRepository.countVisibleByStatus(ProjectStatus.ACTIVE);
+        long archivedProjects = projectRepository.countVisibleByStatus(ProjectStatus.ARCHIVED);
+        long totalTasks = taskRepository.countVisible();
 
         return AdminSystemOverviewResponse.builder()
                 .totalUsers(totalUsers)
@@ -254,21 +256,21 @@ public class AdminServiceImpl implements AdminService {
         if (!soleOwnerWs.isEmpty()) {
             throw new AppException("Không thể xóa tài khoản đang là chủ sở hữu (Owner) duy nhất của Workspace. Vui lòng chuyển giao quyền sở hữu trước.");
         }
+        // #47: không để project còn sống mất Trưởng dự án cuối cùng
+        if (!projectMemberRepository.findProjectIdsWhereUserIsSoleManager(targetUserId).isEmpty()) {
+            throw new AppException("Không thể xóa tài khoản đang là Trưởng dự án duy nhất của Dự án. Vui lòng chỉ định Trưởng dự án khác trước.");
+        }
         // #46: không xóa admin ACTIVE cuối cùng
         requireAnotherActiveAdmin(user);
         // Ghi audit trước khi xóa (giữ email làm ảnh chụp); lỗi FK rollback cả audit
         audit(currentAdminId, AdminAuditAction.USER_DELETED, "USER", user.getId(), user.getEmail(), user.getFullName());
 
         try {
-            List<ProjectMember> prjMembers = projectMemberRepository.findAllByUserIdWithProject(targetUserId);
-            if (!prjMembers.isEmpty()) {
-                projectMemberRepository.deleteAll(prjMembers);
-            }
-
-            List<WorkspaceMember> wsMembers = workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId);
-            if (!wsMembers.isEmpty()) {
-                workspaceMemberRepository.deleteAll(wsMembers);
-            }
+            // #47: lời mời họp chưa từng vào phòng không phải lịch sử; dòng thành viên xóa hết,
+            // kể cả của workspace/project đã xóa mềm (FK RESTRICT)
+            meetingParticipantRepository.deleteNeverJoinedByUserId(targetUserId);
+            projectMemberRepository.deleteAllByUserId(targetUserId);
+            workspaceMemberRepository.deleteAllByUserId(targetUserId);
 
             userRepository.delete(user);
             userRepository.flush();
@@ -420,7 +422,8 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional
     public AdminProjectSummaryResponse toggleProjectSuspension(UUID currentAdminId, UUID projectId, boolean suspend, String reason) {
-        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
+        // #47: project thuộc workspace đã xóa cũng coi như không tồn tại
+        Project project = projectRepository.findAccessibleById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Dự án"));
 
         if (suspend) {

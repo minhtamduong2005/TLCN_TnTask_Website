@@ -60,8 +60,31 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
     long countByUserIdAndStatus(UUID userId, ProjectMemberStatus status);
 
     /** #47: số project ACTIVE của nhiều user (danh sách admin). */
-    @Query("SELECT pm.user.id AS id, COUNT(pm) AS count FROM ProjectMember pm WHERE pm.user.id IN :userIds AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE GROUP BY pm.user.id")
+    @Query("SELECT pm.user.id AS id, COUNT(pm) AS count FROM ProjectMember pm WHERE pm.user.id IN :userIds AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE AND pm.project.deletedAt IS NULL AND pm.project.workspace.deletedAt IS NULL GROUP BY pm.user.id")
     List<IdCountProjection> countActiveGroupedByUserIdIn(@Param("userIds") Collection<UUID> userIds);
+
+    /** #47: project (và workspace) chưa xóa mà user là PROJECT_MANAGER ACTIVE duy nhất. */
+    @Query("""
+        SELECT pm.project.id FROM ProjectMember pm
+        WHERE pm.project.id IN (
+            SELECT pm2.project.id FROM ProjectMember pm2
+            WHERE pm2.user.id = :userId
+              AND pm2.role = com.tntask.modules.project.entity.ProjectRole.PROJECT_MANAGER
+              AND pm2.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE
+        )
+        AND pm.role = com.tntask.modules.project.entity.ProjectRole.PROJECT_MANAGER
+        AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE
+        AND pm.project.deletedAt IS NULL
+        AND pm.project.workspace.deletedAt IS NULL
+        GROUP BY pm.project.id
+        HAVING COUNT(pm.id) = 1
+    """)
+    List<UUID> findProjectIdsWhereUserIsSoleManager(@Param("userId") UUID userId);
+
+    /** #47: xóa mọi dòng project_member của user (kể cả project đã xóa mềm) khi admin xóa tài khoản. */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM ProjectMember pm WHERE pm.user.id = :userId")
+    int deleteAllByUserId(@Param("userId") UUID userId);
 
     @Query("""
         SELECT pm FROM ProjectMember pm

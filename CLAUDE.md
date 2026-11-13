@@ -64,7 +64,7 @@ Other: meetings use Jitsi JaaS (`JAAS_APP_ID`, `JAAS_KID`, `JAAS_PRIVATE_KEY`; t
 ## Frontend architecture
 
 - `src/features/<feature>/{api,components,hooks,types}` mirrors the backend modules. Routes are in `src/app/router.tsx`. The `@/` alias maps to `src/`.
-- All HTTP calls go through `src/shared/lib/api-client.ts`: an axios instance with base `/api/v1`, a Bearer token read from `localStorage`/`sessionStorage` (`tntask_access_token`), and unwrapping of the backend `message` on errors. A 401 clears storage and redirects to `/login`; there is no refresh-token flow. Responses use the `BaseResponse` shape, so the payload is in `.data.data`.
+- All HTTP calls go through `src/shared/lib/api-client.ts`: an axios instance with base `/api/v1`, a Bearer token read from `localStorage`/`sessionStorage` (`tntask_access_token`), and unwrapping of the backend `message` on errors. A 401 triggers one shared `/auth/refresh` (`refreshAccessToken`, single-flight) and retries the request; only a refresh rejected with 400/401/403 (or a missing token) clears storage and redirects to `/login` — a network error, timeout or 5xx keeps the session (#75). `websocket-client` uses the same refresh: `beforeConnect` calls `getFreshAccessToken()` (refreshes when the token expires within 30 s), and a rejected CONNECT refreshes once then reconnects; a second consecutive rejection stops at `ERROR` (#74). Responses use the `BaseResponse` shape, so the payload is in `.data.data`.
 - Server state uses TanStack React Query. Realtime uses `shared/lib/websocket-client.ts` and `shared/hooks/useWebSocket.ts` (STOMP), with per-feature hooks such as `features/task/hooks/useTaskWebSocket.ts`.
 - `vite.config.ts` defines `global: 'window'`, which `sockjs-client` needs. Keep it.
 

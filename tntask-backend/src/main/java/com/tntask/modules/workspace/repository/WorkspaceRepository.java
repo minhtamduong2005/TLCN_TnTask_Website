@@ -15,6 +15,23 @@ import java.util.UUID;
 @Repository
 public interface WorkspaceRepository extends JpaRepository<Workspace, UUID> {
 
+    /** #60: trạng thái tạm khóa mới nhất, khóa FOR SHARE dòng workspace đến hết giao dịch. */
+    @Query(nativeQuery = true, value = """
+        SELECT w.suspended_at IS NOT NULL AS "suspended", w.suspension_reason AS "suspensionReason"
+        FROM workspace w WHERE w.id = :id AND w.deleted_at IS NULL
+        FOR SHARE
+    """)
+    Optional<WorkspaceSuspensionState> lockSuspensionState(@Param("id") UUID id);
+
+    /** #60: như lockSuspensionState nhưng FOR UPDATE — cho thao tác sửa chính dòng workspace. */
+    @Query(nativeQuery = true, value = """
+        SELECT w.suspended_at IS NOT NULL AS "suspended", w.suspension_reason AS "suspensionReason"
+        FROM workspace w WHERE w.id = :id AND w.deleted_at IS NULL
+        FOR UPDATE
+    """)
+    Optional<WorkspaceSuspensionState> lockSuspensionStateForUpdate(@Param("id") UUID id);
+
+
     Optional<Workspace> findByIdAndDeletedAtIsNull(UUID id);
 
     boolean existsByIdAndDeletedAtIsNull(UUID id);

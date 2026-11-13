@@ -1,5 +1,6 @@
 package com.tntask.modules.workspace.service;
 
+import com.tntask.common.exception.AppException;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.auth.service.EmailService;
@@ -19,9 +20,12 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.http.HttpStatus;
+
 import java.util.Optional;
 import java.util.UUID;
 
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -57,9 +61,9 @@ class WorkspaceInvitationServiceTest {
         User inviter = User.builder().fullName("Inviter").email("i@x").build();
         inviter.setId(inviterId);
         WorkspaceMember inviterMember = WorkspaceMember.builder().workspace(ws).user(inviter).role(WorkspaceRole.OWNER).build();
-        when(workspaceSecurityService.requireOwnerOrManager(workspaceId, inviterId)).thenReturn(inviterMember);
-        when(workspaceInvitationRepository.findByWorkspaceIdAndEmailAndStatus(eq(workspaceId), any(), any())).thenReturn(Optional.empty());
-        when(workspaceInvitationRepository.save(any())).thenAnswer(inv -> {
+        lenient().when(workspaceSecurityService.requireOwnerOrManager(workspaceId, inviterId)).thenReturn(inviterMember);
+        lenient().when(workspaceInvitationRepository.findByWorkspaceIdAndEmailAndStatus(eq(workspaceId), any(), any())).thenReturn(Optional.empty());
+        lenient().when(workspaceInvitationRepository.save(any())).thenAnswer(inv -> {
             WorkspaceInvitation i = inv.getArgument(0);
             i.setId(invitationId);
             return i;
@@ -85,5 +89,58 @@ class WorkspaceInvitationServiceTest {
         service.inviteMember(workspaceId, inviterId, new InviteMemberRequest("ghost@x", WorkspaceRole.PROJECT_MEMBER));
 
         verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    // ===== #60: workspace bị tạm khóa =====
+
+    private AppException suspended() {
+        return new AppException("Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: x", HttpStatus.FORBIDDEN);
+    }
+
+    private WorkspaceInvitation pendingInvitationFor(User invitee) {
+        Workspace ws = Workspace.builder().name("W").build();
+        ws.setId(workspaceId);
+        WorkspaceInvitation inv = WorkspaceInvitation.builder()
+                .workspace(ws).email(invitee.getEmail()).role(WorkspaceRole.PROJECT_MEMBER)
+                .status(com.tntask.modules.workspace.entity.InvitationStatus.PENDING)
+                .token("tok").expiresAt(java.time.Instant.now().plusSeconds(3600)).build();
+        inv.setId(invitationId);
+        when(userRepository.findById(invitee.getId())).thenReturn(Optional.of(invitee));
+        when(workspaceInvitationRepository.findByToken("tok")).thenReturn(Optional.of(inv));
+        return inv;
+    }
+
+    @Test
+    void inviteMember_Suspended_Forbidden() {
+        doThrow(suspended()).when(workspaceSecurityService).requireNotSuspended(workspaceId);
+
+        assertThrows(AppException.class, () -> service.inviteMember(workspaceId, inviterId,
+                new InviteMemberRequest("new@x", WorkspaceRole.PROJECT_MEMBER)));
+        verify(workspaceInvitationRepository, never()).save(any());
+    }
+
+    @Test
+    void acceptInvitation_Suspended_Forbidden() {
+        User invitee = User.builder().fullName("Invitee").email("new@x").build();
+        invitee.setId(UUID.randomUUID());
+        WorkspaceInvitation inv = pendingInvitationFor(invitee);
+        when(workspaceRepository.findByIdAndDeletedAtIsNull(workspaceId)).thenReturn(Optional.of(inv.getWorkspace()));
+        doThrow(suspended()).when(workspaceSecurityService).requireNotSuspended(workspaceId);
+
+        assertThrows(AppException.class, () -> service.acceptInvitation("tok", invitee.getId()));
+        verify(workspaceMemberRepository, never()).save(any());
+        assertEquals(com.tntask.modules.workspace.entity.InvitationStatus.PENDING, inv.getStatus());
+    }
+
+    @Test
+    void rejectInvitation_Suspended_StillAllowed() {
+        User invitee = User.builder().fullName("Invitee").email("new@x").build();
+        invitee.setId(UUID.randomUUID());
+        WorkspaceInvitation inv = pendingInvitationFor(invitee);
+
+        service.rejectInvitation("tok", invitee.getId());
+
+        assertEquals(com.tntask.modules.workspace.entity.InvitationStatus.REJECTED, inv.getStatus());
+        verify(workspaceSecurityService, never()).requireNotSuspended(any());
     }
 }

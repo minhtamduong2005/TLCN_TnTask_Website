@@ -7,6 +7,7 @@ import com.tntask.modules.workspace.entity.WorkspaceRole;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -79,7 +80,7 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
     long countByUserIdAndStatus(UUID userId, MemberStatus status);
 
     /** #47: số workspace ACTIVE của nhiều user (danh sách admin). */
-    @Query("SELECT wm.user.id AS id, COUNT(wm) AS count FROM WorkspaceMember wm WHERE wm.user.id IN :userIds AND wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE GROUP BY wm.user.id")
+    @Query("SELECT wm.user.id AS id, COUNT(wm) AS count FROM WorkspaceMember wm WHERE wm.user.id IN :userIds AND wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE AND wm.workspace.deletedAt IS NULL GROUP BY wm.user.id")
     List<IdCountProjection> countActiveGroupedByUserIdIn(@Param("userIds") Collection<UUID> userIds);
 
     /** #47: số thành viên ACTIVE của nhiều workspace (danh sách admin). */
@@ -113,8 +114,14 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
         )
         AND wm.role = com.tntask.modules.workspace.entity.WorkspaceRole.OWNER
         AND wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE
+        AND wm.workspace.deletedAt IS NULL
         GROUP BY wm.workspace.id
         HAVING COUNT(wm.id) = 1
     """)
     List<UUID> findWorkspaceIdsWhereUserIsSoleOwner(@Param("userId") UUID userId);
+
+    /** #47: xóa mọi dòng workspace_member của user (kể cả workspace đã xóa mềm) khi admin xóa tài khoản. */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM WorkspaceMember wm WHERE wm.user.id = :userId")
+    int deleteAllByUserId(@Param("userId") UUID userId);
 }

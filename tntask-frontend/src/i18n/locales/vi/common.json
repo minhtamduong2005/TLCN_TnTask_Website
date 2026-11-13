@@ -64,6 +64,8 @@
   },
   "errors": {
     "generic": "Đã xảy ra lỗi không xác định, vui lòng thử lại sau.",
-    "network": "Lỗi kết nối mạng, vui lòng kiểm tra lại đường truyền."
+    "network": "Lỗi kết nối mạng, vui lòng kiểm tra lại đường truyền.",
+    "serverUnreachable": "Không kết nối được máy chủ, vui lòng thử lại.",
+    "sessionExpired": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
   }
 }

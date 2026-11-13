@@ -71,8 +71,9 @@ public class AiExtractionServiceImpl implements AiExtractionService {
                 .orElseThrow(() -> new AppException("Không tìm thấy tin nhắn", HttpStatus.NOT_FOUND));
         Project project = projectSecurityService.getAccessibleProject(message.getProject().getId());
         projectSecurityService.requireProjectMember(project, currentUserId);
-        // #8: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không trích xuất gợi ý mới
-        projectSecurityService.requireWritable(project);
+        // #8: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không trích xuất gợi ý mới.
+        // #62: chỉ kiểm tra nhanh (không khóa) trước khi gọi Gemini; khóa và kiểm tra lại trước khi lưu
+        projectSecurityService.precheckWritable(project);
         boolean reviewer = canReview(project, currentUserId);
         // Kiểm tra xem đã có gợi ý nào được tạo từ tin nhắn này chưa
         List<AiSuggestion> existing = aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(messageId);
@@ -112,6 +113,8 @@ public class AiExtractionServiceImpl implements AiExtractionService {
                 .filter(s -> isWorkRelatedActionItem(s.getTitle(), fromGemini ? s.getDescription() : null, null))
                 .toList();
 
+        // #62: tạm khóa/lưu trữ có thể đã commit trong lúc chờ AI
+        projectSecurityService.requireWritable(project);
         List<AiSuggestion> saved = workRelatedSuggestions.isEmpty()
                 ? List.of()
                 : aiSuggestionRepository.saveAll(workRelatedSuggestions);
@@ -226,7 +229,8 @@ public class AiExtractionServiceImpl implements AiExtractionService {
         Project meetingProject = projectSecurityService.getAccessibleProject(meeting.getProject().getId());
         projectSecurityService.requireProjectMember(meetingProject, currentUserId);
         // #8: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không trích xuất gợi ý mới
-        projectSecurityService.requireWritable(meetingProject);
+        // #62: chỉ kiểm tra nhanh (không khóa) trước khi gọi Gemini; khóa và kiểm tra lại trước khi lưu
+        projectSecurityService.precheckWritable(meetingProject);
         boolean reviewer = canReview(meetingProject, currentUserId);
         MeetingTranscript transcript = meetingTranscriptRepository.findByMeetingId(meetingId)
                 .orElseThrow(() -> new AppException("Cuộc họp chưa có biên bản thoại (Transcript) để phân tích", HttpStatus.BAD_REQUEST));
@@ -274,6 +278,8 @@ public class AiExtractionServiceImpl implements AiExtractionService {
                 .filter(s -> !processedKeys.contains(suggestionKey(s)))
                 .toList();
 
+        // #62: tạm khóa/lưu trữ có thể đã commit trong lúc chờ AI (kể cả xóa gợi ý PENDING ở trên)
+        projectSecurityService.requireWritable(meetingProject);
         List<AiSuggestion> saved = List.of();
         if (workRelatedSignals.isEmpty()) {
             log.info("[AI Meeting] Không tìm thấy tín hiệu công việc mới nào trong biên bản cuộc họp {}", meetingId);

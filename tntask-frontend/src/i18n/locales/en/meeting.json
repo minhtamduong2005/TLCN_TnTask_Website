@@ -36,5 +36,10 @@
   },
   "room": {
     "joinFailed": "Could not join the meeting"
+  },
+  "participants": {
+    "remove": "Remove from invitees",
+    "removed": "Invitee removed",
+    "removeFailed": "Could not remove the invitee"
   }
 }

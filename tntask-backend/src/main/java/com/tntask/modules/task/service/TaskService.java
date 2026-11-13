@@ -542,6 +542,17 @@ public class TaskService {
             }
             if (!kept.contains(existingUserId)) {
                 taskAssigneeRepository.deleteByTaskIdAndUserId(taskId, existingUserId);
+                // #44: FR-LOG-01 gỡ assignee
+                User removed = current.get(existingUserId).getUser();
+                activityLogService.log(
+                        currentUserId,
+                        task.getProjectId(),
+                        ActivityAction.TASK_UNASSIGNED,
+                        "TASK",
+                        taskId,
+                        task.getTitle(),
+                        "Gỡ " + (removed != null ? removed.getFullName() : existingUserId) + " khỏi công việc: " + task.getTitle()
+                );
             }
         }
 
@@ -1008,6 +1019,15 @@ public class TaskService {
     }
 
     private User resolveActiveProjectUser(Project project, UUID assigneeId) {
+        User user = findActiveProjectUser(project, assigneeId);
+        // #46: tài khoản bị khóa vẫn là thành viên nhưng không được giao việc mới
+        if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) {
+            throw new AppException("Không thể giao việc cho tài khoản đã bị khóa", HttpStatus.BAD_REQUEST);
+        }
+        return user;
+    }
+
+    private User findActiveProjectUser(Project project, UUID assigneeId) {
         // 1. Kiểm tra trực tiếp theo userId của ProjectMember có status ACTIVE
         if (projectMemberRepository.existsByProjectIdAndUserIdAndStatus(project.getId(), assigneeId, ProjectMemberStatus.ACTIVE)) {
             return userRepository.findById(assigneeId)

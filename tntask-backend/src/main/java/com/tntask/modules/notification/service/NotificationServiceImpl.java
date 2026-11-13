@@ -1,6 +1,10 @@
 package com.tntask.modules.notification.service;
 
 import com.tntask.common.exception.AppException;
+import com.tntask.common.tx.AfterCommit;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.entity.UserStatus;
+import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.notification.dto.NotificationListResponse;
 import com.tntask.modules.notification.dto.NotificationResponse;
 import com.tntask.modules.notification.entity.Notification;
@@ -23,6 +27,7 @@ public class NotificationServiceImpl implements NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final SimpMessagingTemplate messagingTemplate;
+    private final UserRepository userRepository;
 
     @org.springframework.beans.factory.annotation.Value("${app.notification.max-page-size:50}")
     private int maxPageSize;
@@ -37,6 +42,13 @@ public class NotificationServiceImpl implements NotificationService {
             String resourceType,
             UUID resourceId
     ) {
+        // #46: người nhận không còn hoặc bị khóa thì không tạo thông báo
+        User recipient = userRepository.findById(userId).orElse(null);
+        if (recipient == null || recipient.getStatus() == UserStatus.LOCKED) {
+            log.debug("Bỏ qua thông báo {} cho user {}: không tồn tại hoặc bị khóa", type, userId);
+            return null;
+        }
+
         Notification notification = Notification.builder()
                 .userId(userId)
                 .type(type)
@@ -50,12 +62,8 @@ public class NotificationServiceImpl implements NotificationService {
         Notification saved = notificationRepository.save(notification);
         NotificationResponse response = mapToResponse(saved);
 
-        // Phát thông báo thời gian thực qua WebSocket tới kênh riêng của người nhận
-        try {
-            messagingTemplate.convertAndSend("/topic/user/" + userId + "/notifications", response);
-        } catch (Exception e) {
-            log.warn("Không thể gửi thông báo WebSocket tới user {}: {}", userId, e.getMessage());
-        }
+        // #45: chỉ đẩy WebSocket sau khi giao dịch của nơi gọi commit (rollback thì không đẩy)
+        AfterCommit.run(() -> messagingTemplate.convertAndSend("/topic/user/" + userId + "/notifications", response));
 
         return response;
     }

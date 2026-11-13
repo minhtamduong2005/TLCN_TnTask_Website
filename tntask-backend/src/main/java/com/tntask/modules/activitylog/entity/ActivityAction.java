@@ -19,9 +19,25 @@ public enum ActivityAction {
 
     // Sprint
     SPRINT_CREATED,
+    SPRINT_UPDATED,
     SPRINT_STARTED,
     SPRINT_COMPLETED,
     SPRINT_DELETED,
+
+    // Project (#44)
+    PROJECT_CREATED,
+    PROJECT_UPDATED,
+    PROJECT_ARCHIVED,
+    PROJECT_UNARCHIVED,
+    PROJECT_DELETED,
+
+    // Meeting (#41)
+    MEETING_CREATED,
+    MEETING_UPDATED,
+    MEETING_STARTED,
+    MEETING_CANCELLED,
+    MEETING_ENDED,
+    MEETING_TRANSCRIPT_SUBMITTED,
 
     // Project Member
     MEMBER_ADDED,
@@ -29,6 +45,7 @@ public enum ActivityAction {
     MEMBER_REMOVED,
 
     // AI
-    AI_PROPOSAL_CONFIRMED
+    AI_PROPOSAL_CONFIRMED,
+    AI_PROPOSAL_REJECTED
 }
 

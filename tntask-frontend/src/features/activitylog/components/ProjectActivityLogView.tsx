@@ -20,7 +20,7 @@ interface ProjectActivityLogViewProps {
   members?: ProjectMember[];
 }
 
-type CategoryFilter = 'ALL' | 'TASK' | 'SPRINT' | 'MEMBER' | 'AI';
+type CategoryFilter = 'ALL' | 'TASK' | 'SPRINT' | 'MEMBER' | 'AI' | 'PROJECT' | 'MEETING';
 
 /** #54: 'yyyy-mm-dd' (giờ local) -> ISO đầu ngày hoặc cuối ngày */
 const toIsoBoundary = (date: string, endOfDay: boolean): string => {
@@ -63,6 +63,8 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
       else if (category === 'SPRINT') resourceTypeFilter = 'SPRINT';
       else if (category === 'MEMBER') resourceTypeFilter = 'MEMBER';
       else if (category === 'AI') resourceTypeFilter = 'AI_SUGGESTION';
+      else if (category === 'PROJECT') resourceTypeFilter = 'PROJECT';
+      else if (category === 'MEETING') resourceTypeFilter = 'MEETING';
       // #54: action đã xác định loại tài nguyên -> không gửi resourceType để tránh tổ hợp rỗng
       if (selectedAction) resourceTypeFilter = undefined;
 
@@ -216,6 +218,25 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
             <Sparkles className="w-3.5 h-3.5" />
             <span>AI Đề xuất</span>
           </button>
+          {(['PROJECT', 'MEETING'] as const).map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => {
+                setCategory(c);
+                setSelectedAction('');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                category === c
+                  ? 'bg-primary text-white shadow-xs'
+                  : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant'
+              }`}
+            >
+              {c === 'PROJECT'
+                ? t('activitylog:categories.project', 'Dự án')
+                : t('activitylog:categories.meeting', 'Cuộc họp')}
+            </button>
+          ))}
         </div>
 
         {/* #54: Lọc theo người thực hiện và khoảng thời gian (FR-LOG-02) */}
@@ -279,6 +300,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
                 <option value="TASK_UPDATED">Cập nhật công việc</option>
                 <option value="TASK_STATUS_CHANGED">Đổi trạng thái</option>
                 <option value="TASK_ASSIGNED">Phân công người làm</option>
+                <option value="TASK_UNASSIGNED">{t('activitylog:actions.taskUnassigned', 'Gỡ người làm')}</option>
                 <option value="TASK_DELETED">Xóa công việc</option>
                 <option value="SUBTASK_CREATED">Tạo việc con</option>
                 <option value="SUBTASK_STATUS_CHANGED">Cập nhật việc con</option>
@@ -288,6 +310,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
             {category === 'ALL' || category === 'SPRINT' ? (
               <optgroup label="Sprint">
                 <option value="SPRINT_CREATED">Tạo Sprint</option>
+                <option value="SPRINT_UPDATED">{t('activitylog:actions.sprintUpdated', 'Cập nhật Sprint')}</option>
                 <option value="SPRINT_STARTED">Bắt đầu Sprint</option>
                 <option value="SPRINT_COMPLETED">Hoàn thành Sprint</option>
                 <option value="SPRINT_DELETED">Xóa Sprint</option>
@@ -303,6 +326,25 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
             {category === 'ALL' || category === 'AI' ? (
               <optgroup label="AI Intelligence">
                 <option value="AI_PROPOSAL_CONFIRMED">Phê duyệt đề xuất AI</option>
+                <option value="AI_PROPOSAL_REJECTED">{t('activitylog:actions.aiRejected', 'Từ chối đề xuất AI')}</option>
+              </optgroup>
+            ) : null}
+            {category === 'ALL' || category === 'PROJECT' ? (
+              <optgroup label={t('activitylog:categories.project', 'Dự án')}>
+                <option value="PROJECT_CREATED">{t('activitylog:actions.projectCreated', 'Tạo dự án')}</option>
+                <option value="PROJECT_UPDATED">{t('activitylog:actions.projectUpdated', 'Cập nhật dự án')}</option>
+                <option value="PROJECT_ARCHIVED">{t('activitylog:actions.projectArchived', 'Lưu trữ dự án')}</option>
+                <option value="PROJECT_UNARCHIVED">{t('activitylog:actions.projectUnarchived', 'Mở lại dự án')}</option>
+              </optgroup>
+            ) : null}
+            {category === 'ALL' || category === 'MEETING' ? (
+              <optgroup label={t('activitylog:categories.meeting', 'Cuộc họp')}>
+                <option value="MEETING_CREATED">{t('activitylog:actions.meetingCreated', 'Tạo cuộc họp')}</option>
+                <option value="MEETING_UPDATED">{t('activitylog:actions.meetingUpdated', 'Cập nhật cuộc họp')}</option>
+                <option value="MEETING_STARTED">{t('activitylog:actions.meetingStarted', 'Bắt đầu cuộc họp')}</option>
+                <option value="MEETING_CANCELLED">{t('activitylog:actions.meetingCancelled', 'Hủy cuộc họp')}</option>
+                <option value="MEETING_ENDED">{t('activitylog:actions.meetingEnded', 'Kết thúc cuộc họp')}</option>
+                <option value="MEETING_TRANSCRIPT_SUBMITTED">{t('activitylog:actions.transcriptSubmitted', 'Nộp biên bản')}</option>
               </optgroup>
             ) : null}
           </select>

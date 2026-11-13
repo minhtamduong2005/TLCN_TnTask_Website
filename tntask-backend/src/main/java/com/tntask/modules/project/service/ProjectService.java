@@ -115,6 +115,7 @@ public class ProjectService {
 
         log.info("Đã tạo Project mới: id={}, name='{}', workspaceId={}, creatorId={}",
                 project.getId(), project.getName(), workspaceId, userId);
+        logProject(userId, project, ActivityAction.PROJECT_CREATED, "Tạo dự án: " + project.getName());
 
         return toDetailResponse(project, userId);
     }
@@ -165,12 +166,21 @@ public class ProjectService {
         project.setStartDate(request.startDate());
         project.setEndDate(request.endDate());
 
+        ProjectStatus oldStatus = project.getStatus();
         if (request.status() != null) {
             project.setStatus(request.status());
         }
 
         project = projectRepository.save(project);
         log.info("Cập nhật Project: id={}, name='{}', byUserId={}", project.getId(), project.getName(), userId);
+        // #44: đổi trạng thái qua PUT ghi như lưu trữ / mở lại
+        if (oldStatus != project.getStatus() && project.getStatus() == ProjectStatus.ARCHIVED) {
+            logProject(userId, project, ActivityAction.PROJECT_ARCHIVED, "Lưu trữ dự án: " + project.getName());
+        } else if (oldStatus != project.getStatus() && project.getStatus() == ProjectStatus.ACTIVE) {
+            logProject(userId, project, ActivityAction.PROJECT_UNARCHIVED, "Mở lại dự án: " + project.getName());
+        } else {
+            logProject(userId, project, ActivityAction.PROJECT_UPDATED, "Cập nhật thông tin dự án: " + project.getName());
+        }
 
         return toDetailResponse(project, userId);
     }
@@ -187,6 +197,7 @@ public class ProjectService {
         project.setStatus(ProjectStatus.ARCHIVED);
         project = projectRepository.save(project);
         log.info("Lưu trữ Project (Archive): id={}, byUserId={}", project.getId(), userId);
+        logProject(userId, project, ActivityAction.PROJECT_ARCHIVED, "Lưu trữ dự án: " + project.getName());
 
         return toDetailResponse(project, userId);
     }
@@ -203,6 +214,7 @@ public class ProjectService {
         project.setStatus(ProjectStatus.ACTIVE);
         project = projectRepository.save(project);
         log.info("Mở lại Project (Unarchive): id={}, byUserId={}", project.getId(), userId);
+        logProject(userId, project, ActivityAction.PROJECT_UNARCHIVED, "Mở lại dự án: " + project.getName());
 
         return toDetailResponse(project, userId);
     }
@@ -219,6 +231,7 @@ public class ProjectService {
         project.setDeletedAt(Instant.now());
         projectRepository.save(project);
         log.info("Đã xóa mềm Project: id={}, byUserId={}", projectId, userId);
+        logProject(userId, project, ActivityAction.PROJECT_DELETED, "Xóa dự án: " + project.getName());
         // #50: phiên đang nghe topic của project bị đóng sau commit; SUBSCRIBE lại sẽ bị từ chối (404)
         webSocketSessionRegistry.closeProjectSessions(projectId);
     }
@@ -247,6 +260,10 @@ public class ProjectService {
 
         User targetUser = userRepository.findById(request.userId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin người dùng"));
+        // #46: tài khoản bị khóa không được thêm vào dự án
+        if (targetUser.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) {
+            throw new AppException("Không thể thêm tài khoản đã bị khóa vào dự án", HttpStatus.BAD_REQUEST);
+        }
 
         ProjectMember member = projectMemberRepository.findByProjectIdAndUserId(projectId, targetUser.getId())
                 .orElse(null);
@@ -326,9 +343,21 @@ public class ProjectService {
             }
         }
 
+        ProjectRole oldRole = member.getRole();
         member.setRole(request.role());
         member = projectMemberRepository.save(member);
         log.info("Đổi vai trò thành viên Project: projectId={}, memberId={}, newRole={}", projectId, memberId, request.role());
+        // #45: báo cho người bị đổi vai trò
+        if (oldRole != request.role() && !member.getUser().getId().equals(actorId)) {
+            try {
+                notificationService.createNotification(member.getUser().getId(), "PROJECT_ROLE_CHANGED",
+                        "Vai trò trong dự án đã thay đổi",
+                        "Vai trò của bạn trong dự án \"" + project.getName() + "\" đã được đổi thành " + request.role(),
+                        "PROJECT", projectId);
+            } catch (Exception e) {
+                log.warn("Không gửi được thông báo đổi vai trò dự án: {}", e.getMessage());
+            }
+        }
 
         activityLogService.log(
                 actorId,
@@ -552,5 +581,10 @@ public class ProjectService {
                 member.getStatus(),
                 member.getCreatedAt()
         );
+    }
+
+    /** #44: nhật ký thao tác trên chính project (resourceType PROJECT, resourceId = projectId). */
+    private void logProject(UUID actorId, Project project, ActivityAction action, String description) {
+        activityLogService.log(actorId, project.getId(), action, "PROJECT", project.getId(), project.getName(), description);
     }
 }

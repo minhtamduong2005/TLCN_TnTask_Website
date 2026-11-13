@@ -299,4 +299,16 @@ class MeetingControllerTest {
 
         verify(meetingService).cancelMeeting(eq(meetingId), eq(testUserId));
     }
+
+    @Test
+    void removeParticipant_Delegates() throws Exception {
+        UUID meetingId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+
+        mockMvc.perform(delete("/meetings/{meetingId}/participants/{userId}", meetingId, userId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(meetingService).removeParticipant(meetingId, userId, testUserId);
+    }
 }

@@ -126,6 +126,17 @@ public class MeetingController {
         return ResponseEntity.ok(BaseResponse.ok("Đã rời phòng họp", response));
     }
 
+    @DeleteMapping("/meetings/{meetingId}/participants/{userId}")
+    @Operation(summary = "Gỡ người được mời (#41)", description = "Người tổ chức hoặc Trưởng dự án gỡ một người khỏi danh sách mời khi cuộc họp chưa bắt đầu")
+    public ResponseEntity<BaseResponse<Void>> removeParticipant(
+            @PathVariable UUID meetingId,
+            @PathVariable UUID userId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        meetingService.removeParticipant(meetingId, userId, currentUser.getId());
+        return ResponseEntity.ok(BaseResponse.ok("Đã gỡ người khỏi danh sách mời", null));
+    }
+
     @PostMapping("/meetings/{meetingId}/end")
     @Operation(summary = "Kết thúc cuộc họp (FR-MEET-04)", description = "Chuyển trạng thái cuộc họp sang ENDED và ghi nhận thời gian kết thúc thực tế")
     public ResponseEntity<BaseResponse<MeetingResponse>> endMeeting(

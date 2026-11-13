@@ -83,6 +83,11 @@ export const HomePage: React.FC = () => {
           setActiveNav('projects');
         }
         break;
+      // #45: lời mời / thông báo cấp workspace mở trang tổng quan (có PendingInvitationsBanner)
+      case 'WORKSPACE':
+      case 'WORKSPACE_INVITATION':
+        setActiveNav('overview');
+        break;
       default:
         break;
     }

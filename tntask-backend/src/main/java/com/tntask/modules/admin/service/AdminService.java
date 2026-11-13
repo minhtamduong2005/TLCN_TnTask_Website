@@ -65,4 +65,10 @@ public interface AdminService {
      * Đình chỉ hoặc mở khóa Dự án (Suspend / Unsuspend).
      */
     AdminProjectSummaryResponse toggleProjectSuspension(UUID currentAdminId, UUID projectId, boolean suspend, String reason);
+
+    /**
+     * #46: nhật ký thao tác admin, mới nhất trước; action null = mọi loại; size 1..100.
+     */
+    org.springframework.data.domain.Page<com.tntask.modules.admin.dto.AdminAuditLogResponse> getAuditLogs(
+            com.tntask.modules.admin.entity.AdminAuditAction action, int page, int size);
 }

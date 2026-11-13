@@ -61,6 +61,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
     private final GeminiAiClient geminiAiClient;
     private final ObjectMapper objectMapper;
     private final ActivityLogService activityLogService;
+    private final com.tntask.modules.notification.service.NotificationService notificationService;
     /** Loại gợi ý được chuyển thành task; DECISION và RISK chỉ để ghi nhận (#28). */
     private static final Set<String> CONVERTIBLE_TYPES = Set.of("ACTION_ITEM", "REQUIREMENT", "BLOCKER", "DEPENDENCY");
     @Override
@@ -114,6 +115,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
         List<AiSuggestion> saved = workRelatedSuggestions.isEmpty()
                 ? List.of()
                 : aiSuggestionRepository.saveAll(workRelatedSuggestions);
+        notifyManagersPending(project, currentUserId, saved.size(), "CHAT_MESSAGE", messageId, "tin nhắn chat");
         return saved.stream().map(s -> mapToResponse(s, reviewer)).toList();
     }
     @Override
@@ -207,9 +209,10 @@ public class AiExtractionServiceImpl implements AiExtractionService {
                 project.getId(),
                 ActivityAction.AI_PROPOSAL_CONFIRMED,
                 "AI_SUGGESTION",
-                suggestion.getId(),
-                suggestion.getTitle(),
-                "Phê duyệt đề xuất AI và tạo công việc: " + createdTask.getTitle()
+                // #44: resourceId = task mới, để lịch sử task thấy nguồn gốc AI
+                createdTask.getId(),
+                createdTask.getTitle(),
+                "Phê duyệt đề xuất AI " + suggestion.getId() + " và tạo công việc: " + createdTask.getTitle()
         );
 
         log.info("Đã chuyển đổi thành công AiSuggestion {} ({}) thành Task {} cho project {}", suggestion.getId(), sourceType, createdTask.getId(), project.getId());
@@ -277,6 +280,8 @@ public class AiExtractionServiceImpl implements AiExtractionService {
         } else {
             saved = aiSuggestionRepository.saveAll(workRelatedSignals);
         }
+        notifyManagersPending(meeting.getProject(), currentUserId, saved.size(), "MEETING", meetingId,
+                "cuộc họp \"" + meeting.getTitle() + "\"");
         // Gợi ý mới trước, rồi các gợi ý đã xử lý (đã sắp mới nhất trước)
         List<AiSuggestion> all = new ArrayList<>(saved);
         all.addAll(processed);
@@ -399,6 +404,16 @@ public class AiExtractionServiceImpl implements AiExtractionService {
         }
         suggestion.setStatus("REJECTED");
         AiSuggestion saved = aiSuggestionRepository.save(suggestion);
+        // #44
+        activityLogService.log(
+                currentUserId,
+                project.getId(),
+                ActivityAction.AI_PROPOSAL_REJECTED,
+                "AI_SUGGESTION",
+                saved.getId(),
+                saved.getTitle(),
+                "Từ chối đề xuất AI: " + saved.getTitle()
+        );
         return mapToResponse(saved, true);
     }
 
@@ -913,6 +928,25 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
     // HỆ THỐNG ĐỊNH DANH VÀ ÁNH XẠ ASSIGNEE THÔNG MINH TRÁNH NHẦM LẪN THÀNH VIÊN TRÙNG TÊN
     // =========================================================================
 
+    /**
+     * #45 (FR-NOTI-01, 3.10.3): có gợi ý mới chờ duyệt → một thông báo cho mỗi người quản lý, trừ người bấm trích xuất.
+     */
+    private void notifyManagersPending(Project project, UUID actorId, int count, String resourceType, UUID resourceId, String sourceLabel) {
+        if (count <= 0) {
+            return;
+        }
+        for (UUID managerId : projectSecurityService.getManagerUserIds(project)) {
+            if (managerId.equals(actorId)) continue;
+            try {
+                notificationService.createNotification(managerId, "AI_SUGGESTION_PENDING", "Có đề xuất AI chờ duyệt",
+                        count + " đề xuất AI mới từ " + sourceLabel + " trong dự án \"" + project.getName() + "\" đang chờ bạn xác nhận.",
+                        resourceType, resourceId);
+            } catch (Exception e) {
+                log.warn("Không gửi được thông báo AI_SUGGESTION_PENDING cho {}: {}", managerId, e.getMessage());
+            }
+        }
+    }
+
     public UUID resolveAssigneeUserId(AiSuggestion suggestion, Project project, UUID currentUserId, ChatMessage message, MeetingTranscript transcript) {
         if (suggestion.getSuggestedAssignee() == null || suggestion.getSuggestedAssignee().isBlank()) {
             return currentUserId;
@@ -921,6 +955,12 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
         List<ProjectMember> activeMembers = projectMemberRepository.findByProjectIdAndStatusWithUser(
                 project.getId(), ProjectMemberStatus.ACTIVE
         );
+        // #46: tài khoản bị khóa không được chọn làm assignee
+        if (activeMembers != null) {
+            activeMembers = activeMembers.stream()
+                    .filter(pm -> pm.getUser() == null || pm.getUser().getStatus() != com.tntask.modules.auth.entity.UserStatus.LOCKED)
+                    .toList();
+        }
         if (activeMembers == null || activeMembers.isEmpty()) {
             return currentUserId;
         }

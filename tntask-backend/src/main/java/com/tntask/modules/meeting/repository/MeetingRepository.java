@@ -77,4 +77,15 @@ public interface MeetingRepository extends JpaRepository<Meeting, UUID> {
 
     @Query("SELECT m FROM Meeting m LEFT JOIN FETCH m.participants p LEFT JOIN FETCH p.user WHERE m.id = :id")
     Optional<Meeting> findByIdWithParticipants(@Param("id") UUID id);
+
+    /** #45: cuộc họp SCHEDULED bắt đầu trong (from, to], của project/workspace còn dùng được. */
+    @Query("""
+        SELECT m FROM Meeting m JOIN FETCH m.project p JOIN FETCH p.workspace w
+        WHERE m.status = com.tntask.modules.meeting.entity.MeetingStatus.SCHEDULED
+          AND m.scheduledTime > :from AND m.scheduledTime <= :to
+          AND p.deletedAt IS NULL AND w.deletedAt IS NULL
+          AND p.status = com.tntask.modules.project.entity.ProjectStatus.ACTIVE
+          AND p.suspendedAt IS NULL AND w.suspendedAt IS NULL
+    """)
+    List<Meeting> findUpcomingScheduled(@Param("from") Instant from, @Param("to") Instant to);
 }

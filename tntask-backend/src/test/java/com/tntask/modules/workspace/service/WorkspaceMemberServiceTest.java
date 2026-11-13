@@ -49,6 +49,9 @@ class WorkspaceMemberServiceTest {
     @Mock
     private com.tntask.config.WebSocketSessionRegistry webSocketSessionRegistry;
 
+    @Mock
+    private com.tntask.modules.notification.service.NotificationService notificationService;
+
     @InjectMocks
     private WorkspaceMemberService workspaceMemberService;
 
@@ -291,5 +294,18 @@ class WorkspaceMemberServiceTest {
         workspaceMemberService.leaveWorkspace(workspaceId, memberUser.getId());
 
         verify(webSocketSessionRegistry).closeUserWorkspaceSessions(memberUser.getId(), workspaceId);
+    }
+
+    // ===== #45 =====
+
+    @Test
+    void changeMemberRole_NotifiesTarget() {
+        WorkspaceMember normalMember = createMember(memberId, memberUser, WorkspaceRole.PROJECT_MEMBER, MemberStatus.ACTIVE);
+        when(workspaceMemberRepository.findById(memberId)).thenReturn(Optional.of(normalMember));
+        when(workspaceMemberRepository.save(any(WorkspaceMember.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        workspaceMemberService.changeMemberRole(workspaceId, actorId, memberId, WorkspaceRole.PROJECT_MANAGER);
+
+        verify(notificationService).createNotification(eq(memberUser.getId()), eq("WORKSPACE_ROLE_CHANGED"), any(), any(), eq("WORKSPACE"), eq(workspaceId));
     }
 }

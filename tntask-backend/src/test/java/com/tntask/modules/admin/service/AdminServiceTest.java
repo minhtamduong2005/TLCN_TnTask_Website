@@ -72,6 +72,15 @@ class AdminServiceTest {
     @Mock
     private com.tntask.config.WebSocketSessionRegistry webSocketSessionRegistry;
 
+    @Mock
+    private com.tntask.modules.admin.repository.AdminAuditLogRepository adminAuditLogRepository;
+
+    @Mock
+    private com.tntask.modules.notification.service.NotificationService notificationService;
+
+    @Mock
+    private com.tntask.modules.project.service.ProjectSecurityService projectSecurityService;
+
     @InjectMocks
     private AdminServiceImpl adminService;
 
@@ -344,4 +353,218 @@ class AdminServiceTest {
         assertNull(res2.getSuspensionReason());
     }
     record IdCount(UUID getId, long getCount) implements com.tntask.common.base.IdCountProjection {}
+
+    // ===== #46 =====
+
+    @Test
+    void deleteUser_ClosesSessions() {
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+        when(workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId)).thenReturn(Collections.emptyList());
+        when(projectMemberRepository.findAllByUserIdWithProject(targetUserId)).thenReturn(Collections.emptyList());
+        when(workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId)).thenReturn(Collections.emptyList());
+
+        adminService.deleteUser(adminId, targetUserId);
+
+        verify(webSocketSessionRegistry).closeUserSessions(targetUserId);
+    }
+
+    // ===== #46: audit log, admin cuối cùng, thông báo =====
+
+    private User admin(UUID id, UserStatus status) {
+        User u = User.builder().email(id + "@admin").fullName("Admin").passwordHash("x")
+                .status(status).systemRole(SystemRole.SYSTEM_ADMIN).build();
+        u.setId(id);
+        return u;
+    }
+
+    private com.tntask.modules.admin.entity.AdminAuditLog capturedAudit() {
+        org.mockito.ArgumentCaptor<com.tntask.modules.admin.entity.AdminAuditLog> c =
+                org.mockito.ArgumentCaptor.forClass(com.tntask.modules.admin.entity.AdminAuditLog.class);
+        verify(adminAuditLogRepository).save(c.capture());
+        return c.getValue();
+    }
+
+    @Test
+    void updateUserStatus_Lock_WritesAudit() {
+        User actor = admin(adminId, UserStatus.ACTIVE);
+        when(userRepository.findById(adminId)).thenReturn(Optional.of(actor));
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+
+        adminService.updateUserStatus(adminId, targetUserId, UserStatus.LOCKED);
+
+        var audit = capturedAudit();
+        assertEquals(com.tntask.modules.admin.entity.AdminAuditAction.USER_LOCKED, audit.getAction());
+        assertEquals("USER", audit.getTargetType());
+        assertEquals(targetUserId, audit.getTargetId());
+        assertEquals("member@tntask.dev", audit.getTargetName());
+        assertEquals(actor.getEmail(), audit.getAdminEmail());
+        assertEquals(adminId, audit.getAdminId());
+        verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void updateUserStatus_Unlock_NotifiesUser() {
+        targetUser.setStatus(UserStatus.LOCKED);
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+
+        adminService.updateUserStatus(adminId, targetUserId, UserStatus.ACTIVE);
+
+        assertEquals(com.tntask.modules.admin.entity.AdminAuditAction.USER_UNLOCKED, capturedAudit().getAction());
+        verify(notificationService).createNotification(eq(targetUserId), eq("ACCOUNT_UNLOCKED"), any(), any(), eq("USER"), eq(targetUserId));
+    }
+
+    @Test
+    void updateSystemRole_WritesAuditAndNotifies() {
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+
+        adminService.updateSystemRole(adminId, targetUserId, SystemRole.SYSTEM_ADMIN);
+
+        var audit = capturedAudit();
+        assertEquals(com.tntask.modules.admin.entity.AdminAuditAction.USER_ROLE_CHANGED, audit.getAction());
+        assertTrue(audit.getDetail().contains("USER") && audit.getDetail().contains("SYSTEM_ADMIN"));
+        verify(notificationService).createNotification(eq(targetUserId), eq("SYSTEM_ROLE_CHANGED"), any(), any(), eq("USER"), eq(targetUserId));
+    }
+
+    @Test
+    void updateSystemRole_PromoteUser_NoLock() {
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+        adminService.updateSystemRole(adminId, targetUserId, SystemRole.SYSTEM_ADMIN);
+        verify(userRepository, never()).findBySystemRoleForUpdate(any());
+    }
+
+    @Test
+    void updateSystemRole_LastActiveAdmin_Conflict() {
+        User target = admin(targetUserId, UserStatus.ACTIVE);
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(target));
+        // admin gọi vừa bị hạ đồng thời: sau khi chờ khóa chỉ còn target là admin
+        when(userRepository.findBySystemRoleForUpdate(SystemRole.SYSTEM_ADMIN)).thenReturn(List.of(target));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> adminService.updateSystemRole(adminId, targetUserId, SystemRole.USER));
+
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals("Hệ thống phải còn ít nhất một Quản trị viên hệ thống đang hoạt động", ex.getMessage());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void updateSystemRole_OtherAdminRemains_Ok() {
+        User target = admin(targetUserId, UserStatus.ACTIVE);
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(target));
+        when(userRepository.findBySystemRoleForUpdate(SystemRole.SYSTEM_ADMIN))
+                .thenReturn(List.of(admin(adminId, UserStatus.ACTIVE), target));
+
+        adminService.updateSystemRole(adminId, targetUserId, SystemRole.USER);
+
+        assertEquals(SystemRole.USER, target.getSystemRole());
+        verify(userRepository).save(target);
+    }
+
+    @Test
+    void updateUserStatus_LockLastActiveAdmin_Conflict() {
+        User target = admin(targetUserId, UserStatus.ACTIVE);
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(target));
+        when(userRepository.findBySystemRoleForUpdate(SystemRole.SYSTEM_ADMIN))
+                .thenReturn(List.of(admin(adminId, UserStatus.LOCKED), target));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> adminService.updateUserStatus(adminId, targetUserId, UserStatus.LOCKED));
+
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, ex.getStatus());
+        assertEquals(UserStatus.ACTIVE, target.getStatus());
+    }
+
+    @Test
+    void deleteUser_LastActiveAdmin_Conflict() {
+        User target = admin(targetUserId, UserStatus.ACTIVE);
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(target));
+        when(userRepository.findBySystemRoleForUpdate(SystemRole.SYSTEM_ADMIN)).thenReturn(List.of(target));
+
+        AppException ex = assertThrows(AppException.class, () -> adminService.deleteUser(adminId, targetUserId));
+
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, ex.getStatus());
+        verify(userRepository, never()).delete(any());
+    }
+
+    @Test
+    void deleteUser_WritesAudit() {
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+        when(workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId)).thenReturn(Collections.emptyList());
+        when(projectMemberRepository.findAllByUserIdWithProject(targetUserId)).thenReturn(Collections.emptyList());
+        when(workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId)).thenReturn(Collections.emptyList());
+
+        adminService.deleteUser(adminId, targetUserId);
+
+        var audit = capturedAudit();
+        assertEquals(com.tntask.modules.admin.entity.AdminAuditAction.USER_DELETED, audit.getAction());
+        assertEquals("member@tntask.dev", audit.getTargetName());
+    }
+
+    @Test
+    void deleteUser_FkViolation_StillBadRequest() {
+        when(userRepository.findById(targetUserId)).thenReturn(Optional.of(targetUser));
+        when(workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId)).thenReturn(Collections.emptyList());
+        when(projectMemberRepository.findAllByUserIdWithProject(targetUserId)).thenReturn(Collections.emptyList());
+        when(workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId)).thenReturn(Collections.emptyList());
+        doThrow(new org.springframework.dao.DataIntegrityViolationException("fk")).when(userRepository).flush();
+
+        AppException ex = assertThrows(AppException.class, () -> adminService.deleteUser(adminId, targetUserId));
+
+        assertTrue(ex.getMessage().contains("Khóa tài khoản"));
+    }
+
+    @Test
+    void toggleWorkspaceSuspension_NotifiesActiveMembers() {
+        User m1 = User.builder().email("m1@x").build();
+        m1.setId(UUID.randomUUID());
+        User m2 = User.builder().email("m2@x").build();
+        m2.setId(UUID.randomUUID());
+        when(workspaceRepository.findByIdAndDeletedAtIsNull(sampleWorkspace.getId())).thenReturn(Optional.of(sampleWorkspace));
+        when(workspaceMemberRepository.findByWorkspaceIdAndStatus(sampleWorkspace.getId(), MemberStatus.ACTIVE))
+                .thenReturn(List.of(WorkspaceMember.builder().user(m1).build(), WorkspaceMember.builder().user(m2).build()));
+
+        adminService.toggleWorkspaceSuspension(adminId, sampleWorkspace.getId(), true, "Spam");
+
+        verify(notificationService).createNotification(eq(m1.getId()), eq("WORKSPACE_SUSPENDED"), any(), any(), eq("WORKSPACE"), eq(sampleWorkspace.getId()));
+        verify(notificationService).createNotification(eq(m2.getId()), eq("WORKSPACE_SUSPENDED"), any(), any(), eq("WORKSPACE"), eq(sampleWorkspace.getId()));
+        var audit = capturedAudit();
+        assertEquals(com.tntask.modules.admin.entity.AdminAuditAction.WORKSPACE_SUSPENDED, audit.getAction());
+        assertTrue(audit.getDetail().contains("Spam"));
+    }
+
+    @Test
+    void toggleProjectSuspension_NotifiesProjectUsers() {
+        UUID u1 = UUID.randomUUID();
+        sampleProject.setSuspendedAt(Instant.now());
+        when(projectRepository.findByIdAndDeletedAtIsNull(sampleProject.getId())).thenReturn(Optional.of(sampleProject));
+        when(projectSecurityService.getUserIdsWithProjectAccess(sampleProject)).thenReturn(java.util.Set.of(u1));
+
+        adminService.toggleProjectSuspension(adminId, sampleProject.getId(), false, null);
+
+        verify(notificationService).createNotification(eq(u1), eq("PROJECT_UNSUSPENDED"), any(), any(), eq("PROJECT"), eq(sampleProject.getId()));
+        assertEquals(com.tntask.modules.admin.entity.AdminAuditAction.PROJECT_UNSUSPENDED, capturedAudit().getAction());
+    }
+
+    @Test
+    void getAuditLogs_FilterAndClampSize() {
+        when(adminAuditLogRepository.findAllByOrderByCreatedAtDesc(any())).thenReturn(org.springframework.data.domain.Page.empty());
+
+        adminService.getAuditLogs(null, 0, 500);
+
+        org.mockito.ArgumentCaptor<org.springframework.data.domain.Pageable> c =
+                org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+        verify(adminAuditLogRepository).findAllByOrderByCreatedAtDesc(c.capture());
+        assertEquals(100, c.getValue().getPageSize());
+        verify(adminAuditLogRepository, never()).findByActionOrderByCreatedAtDesc(any(), any());
+    }
+
+    @Test
+    void getAuditLogs_ByAction() {
+        when(adminAuditLogRepository.findByActionOrderByCreatedAtDesc(eq(com.tntask.modules.admin.entity.AdminAuditAction.USER_LOCKED), any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+
+        adminService.getAuditLogs(com.tntask.modules.admin.entity.AdminAuditAction.USER_LOCKED, 0, 20);
+
+        verify(adminAuditLogRepository).findByActionOrderByCreatedAtDesc(eq(com.tntask.modules.admin.entity.AdminAuditAction.USER_LOCKED), any());
+    }
 }

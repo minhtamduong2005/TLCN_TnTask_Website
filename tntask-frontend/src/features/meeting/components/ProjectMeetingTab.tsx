@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { authApi } from '@/features/auth/api/authApi';
+import { useSubscription } from '@/shared/hooks/useWebSocket';
 import { ProjectMember } from '@/features/project/types';
 import { meetingApi } from '../api/meetingApi';
 import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
@@ -57,6 +58,11 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
   useEffect(() => {
     fetchMeetings();
   }, [projectId]);
+
+  // #41: cuộc họp được tạo/sửa/bắt đầu/hủy/kết thúc ở phiên khác → tải lại danh sách
+  useSubscription(projectId ? `/topic/project/${projectId}/meetings` : null, () => {
+    fetchMeetings();
+  });
 
   // Lọc cuộc họp
   const filteredMeetings = meetings.filter((m) => {
@@ -379,6 +385,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
         <MeetingDetailModal
           isOpen={true}
           meetingId={selectedDetailMeetingId}
+          canManageInvitees={isPM}
           onClose={() => setSelectedDetailMeetingId(null)}
           onJoinRoom={(detail) => {
             openRoom(detail);

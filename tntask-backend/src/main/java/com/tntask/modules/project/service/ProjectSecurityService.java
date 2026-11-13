@@ -95,6 +95,15 @@ public class ProjectSecurityService {
         return ids;
     }
 
+    /**
+     * #45: người quản lý của project = thành viên ACTIVE vai trò PROJECT_MANAGER ∪ OWNER ACTIVE của workspace.
+     */
+    public Set<UUID> getManagerUserIds(Project project) {
+        Set<UUID> ids = new HashSet<>(projectMemberRepository.findActiveUserIdsByProjectIdAndRole(project.getId(), ProjectRole.PROJECT_MANAGER));
+        ids.addAll(workspaceSecurityService.getActiveOwnerIds(project.getWorkspace().getId()));
+        return ids;
+    }
+
     public boolean isWorkspaceOwner(Project project, UUID userId) {
         return workspaceSecurityService.getRole(project.getWorkspace().getId(), userId) == WorkspaceRole.OWNER;
     }

@@ -270,4 +270,19 @@ public interface TaskRepository extends JpaRepository<Task, UUID> {
             @Param("projectId") UUID projectId,
             @Param("currentDate") LocalDate currentDate
     );
+
+    /** #45: task chưa xong đã quá hạn (deadline < today), cùng bộ lọc project/workspace như findTasksApproachingDeadline. */
+    @Query("""
+        SELECT t FROM Task t
+        WHERE t.deletedAt IS NULL AND t.status != 'DONE'
+          AND t.deadline IS NOT NULL AND t.deadline < :today
+          AND EXISTS (
+              SELECT 1 FROM Project p JOIN p.workspace w
+              WHERE p.id = t.projectId
+                AND p.deletedAt IS NULL AND w.deletedAt IS NULL
+                AND p.status = com.tntask.modules.project.entity.ProjectStatus.ACTIVE
+                AND p.suspendedAt IS NULL AND w.suspendedAt IS NULL
+          )
+    """)
+    List<Task> findOverdueTasks(@Param("today") LocalDate today);
 }

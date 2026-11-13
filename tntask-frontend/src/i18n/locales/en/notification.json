@@ -1,0 +1,15 @@
+{
+  "badge": {
+    "taskOverdue": "Overdue",
+    "meetingSoon": "Starting soon",
+    "meetingCancelled": "Cancelled",
+    "meetingEnded": "Meeting ended",
+    "aiPending": "AI suggestion",
+    "workspaceInvitation": "Invitation",
+    "workspaceRole": "Role",
+    "systemRole": "System role",
+    "suspended": "Suspended",
+    "reinstated": "Reinstated",
+    "accountUnlocked": "Account"
+  }
+}

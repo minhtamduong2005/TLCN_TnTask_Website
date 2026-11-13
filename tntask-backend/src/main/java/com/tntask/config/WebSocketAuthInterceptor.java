@@ -110,7 +110,23 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         accessor.setUser(authentication);
         // #46: ghi chủ phiên để khóa tài khoản đóng được phiên đang mở
         webSocketSessionRegistry.bindUser(accessor.getSessionId(), userId);
+        // #46: khóa/xóa có thể commit giữa bước kiểm ở trên và bindUser (lệnh đóng chạy sau commit nên bỏ sót phiên này).
+        // Kiểm lại sau khi bind: nếu giờ đã khóa hoặc không còn thì gỡ chủ phiên và từ chối.
+        if (!isStillActive(userId)) {
+            webSocketSessionRegistry.unbindUser(accessor.getSessionId());
+            log.warn("WebSocket CONNECT rejected: User {} was locked or deleted during connect", userId);
+            throw new AppException("Tài khoản của bạn đã bị khóa hoặc vô hiệu hóa", HttpStatus.UNAUTHORIZED);
+        }
         log.info("WebSocket user connected: userId={}, email={}", userId, userDetails.getUsername());
+    }
+
+    private boolean isStillActive(UUID userId) {
+        try {
+            UserDetails reloaded = customUserDetailsService.loadUserById(userId);
+            return reloaded.isAccountNonLocked() && reloaded.isEnabled();
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /**

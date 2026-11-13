@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import { NotificationItem } from '../types/notification.types';
 
 interface NotificationItemViewProps {
@@ -7,6 +8,7 @@ interface NotificationItemViewProps {
 }
 
 export const NotificationItemView: React.FC<NotificationItemViewProps> = ({ item, onSelect }) => {
+  const { t } = useTranslation(['notification']);
   const getVisualConfig = () => {
     switch (item.type) {
       case 'TASK_ASSIGNED':
@@ -50,6 +52,84 @@ export const NotificationItemView: React.FC<NotificationItemViewProps> = ({ item
           icon: 'admin_panel_settings',
           iconBg: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20',
           badgeText: 'Vai trò',
+        };
+      case 'TASK_OVERDUE':
+        return {
+          icon: 'event_busy',
+          iconBg: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
+          badgeText: t('notification:badge.taskOverdue', 'Quá hạn'),
+        };
+      case 'MEETING_STARTING_SOON':
+        return {
+          icon: 'schedule',
+          iconBg: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
+          badgeText: t('notification:badge.meetingSoon', 'Sắp họp'),
+        };
+      case 'MEETING_CANCELLED':
+        return {
+          icon: 'event_busy',
+          iconBg: 'bg-surface-container text-on-surface-variant border-outline-variant/30',
+          badgeText: t('notification:badge.meetingCancelled', 'Hủy họp'),
+        };
+      case 'MEETING_ENDED':
+        return {
+          icon: 'videocam_off',
+          iconBg: 'bg-surface-container text-on-surface-variant border-outline-variant/30',
+          badgeText: t('notification:badge.meetingEnded', 'Kết thúc họp'),
+        };
+      case 'AI_SUGGESTION_PENDING':
+        return {
+          icon: 'auto_awesome',
+          iconBg: 'bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 border-fuchsia-500/20',
+          badgeText: t('notification:badge.aiPending', 'Đề xuất AI'),
+        };
+      case 'WORKSPACE_INVITATION':
+        return {
+          icon: 'mail',
+          iconBg: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+          badgeText: t('notification:badge.workspaceInvitation', 'Lời mời'),
+        };
+      case 'WORKSPACE_ROLE_CHANGED':
+        return {
+          icon: 'admin_panel_settings',
+          iconBg: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20',
+          badgeText: t('notification:badge.workspaceRole', 'Vai trò'),
+        };
+      case 'SYSTEM_ROLE_CHANGED':
+        return {
+          icon: 'shield_person',
+          iconBg: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20',
+          badgeText: t('notification:badge.systemRole', 'Vai trò hệ thống'),
+        };
+      case 'WORKSPACE_SUSPENDED':
+        return {
+          icon: 'block',
+          iconBg: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20',
+          badgeText: t('notification:badge.suspended', 'Tạm đình chỉ'),
+        };
+      case 'PROJECT_SUSPENDED':
+        return {
+          icon: 'block',
+          iconBg: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20',
+          badgeText: t('notification:badge.suspended', 'Tạm đình chỉ'),
+        };
+      case 'WORKSPACE_UNSUSPENDED':
+        return {
+          icon: 'lock_open',
+          iconBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+          badgeText: t('notification:badge.reinstated', 'Mở lại'),
+        };
+      case 'PROJECT_UNSUSPENDED':
+        return {
+          icon: 'lock_open',
+          iconBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+          badgeText: t('notification:badge.reinstated', 'Mở lại'),
+        };
+      case 'ACCOUNT_UNLOCKED':
+        return {
+          icon: 'lock_open',
+          iconBg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
+          badgeText: t('notification:badge.accountUnlocked', 'Tài khoản'),
         };
       default:
         return {

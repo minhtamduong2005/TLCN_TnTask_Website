@@ -4,5 +4,25 @@
     "from": "From",
     "to": "To",
     "clearDates": "Clear dates"
+  },
+  "actions": {
+    "sprintUpdated": "Sprint updated",
+    "aiRejected": "AI suggestion rejected",
+    "projectCreated": "Project created",
+    "projectUpdated": "Project updated",
+    "projectArchived": "Project archived",
+    "projectUnarchived": "Project restored",
+    "projectDeleted": "Project deleted",
+    "meetingCreated": "Meeting scheduled",
+    "meetingUpdated": "Meeting updated",
+    "meetingStarted": "Meeting started",
+    "meetingCancelled": "Meeting cancelled",
+    "meetingEnded": "Meeting ended",
+    "transcriptSubmitted": "Transcript submitted",
+    "taskUnassigned": "Assignee removed"
+  },
+  "categories": {
+    "project": "Project",
+    "meeting": "Meeting"
   }
 }

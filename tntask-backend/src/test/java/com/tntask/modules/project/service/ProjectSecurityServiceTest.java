@@ -143,4 +143,21 @@ class ProjectSecurityServiceTest {
 
         assertEquals(java.util.Set.of(u0, u1), projectSecurityService.getUserIdsWithProjectAccess(p));
     }
+
+    // ===== #45 =====
+
+    @Test
+    void getManagerUserIds_PmsAndOwner() {
+        com.tntask.modules.workspace.entity.Workspace ws = com.tntask.modules.workspace.entity.Workspace.builder().name("W").build();
+        ws.setId(UUID.randomUUID());
+        Project p = Project.builder().name("P").workspace(ws).build();
+        p.setId(UUID.randomUUID());
+        UUID owner = UUID.randomUUID();
+        UUID pm = UUID.randomUUID();
+        when(projectMemberRepository.findActiveUserIdsByProjectIdAndRole(p.getId(), com.tntask.modules.project.entity.ProjectRole.PROJECT_MANAGER))
+                .thenReturn(java.util.Set.of(pm));
+        when(workspaceSecurityService.getActiveOwnerIds(ws.getId())).thenReturn(java.util.Set.of(owner));
+
+        assertEquals(java.util.Set.of(owner, pm), projectSecurityService.getManagerUserIds(p));
+    }
 }

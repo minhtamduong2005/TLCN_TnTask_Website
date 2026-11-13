@@ -237,4 +237,18 @@ class WebSocketSessionRegistryTest {
         org.junit.jupiter.api.Assertions.assertTrue(
                 registry.recordSubscription("s1", "sub-1", userA, projectQ, workspaceW));
     }
+
+    // ===== #46 =====
+
+    @Test
+    void unbindUser_RemovesOwnerAndSubscriptions() throws Exception {
+        WebSocketSession s4 = session("s4");
+        registry.bindUser("s4", userA);
+        registry.recordSubscription("s4", "sub-1", userA, projectP, workspaceW);
+
+        registry.unbindUser("s4");
+        registry.closeUserSessions(userA);
+
+        verify(s4, never()).close(any());
+    }
 }

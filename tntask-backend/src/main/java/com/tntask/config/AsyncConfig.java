@@ -6,6 +6,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadPoolExecutor;
 
 /**
  * Cấu hình xử lý bất đồng bộ (Async) cho hệ thống TnTask.
@@ -33,6 +34,8 @@ public class AsyncConfig {
         executor.setMaxPoolSize(10);
         executor.setQueueCapacity(500);
         executor.setThreadNamePrefix("activity-log-exec-");
+        // #44: hàng đợi đầy thì ghi trên luồng gọi (đã sau commit) thay vì ném TaskRejectedException về nghiệp vụ
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.initialize();
         return executor;
     }

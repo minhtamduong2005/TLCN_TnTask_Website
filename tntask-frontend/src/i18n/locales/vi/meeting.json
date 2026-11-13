@@ -36,5 +36,10 @@
   },
   "room": {
     "joinFailed": "Không thể tham gia cuộc họp"
+  },
+  "participants": {
+    "remove": "Gỡ khỏi danh sách mời",
+    "removed": "Đã gỡ người khỏi danh sách mời",
+    "removeFailed": "Không gỡ được người khỏi danh sách mời"
   }
 }

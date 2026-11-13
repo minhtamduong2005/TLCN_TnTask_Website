@@ -235,4 +235,80 @@ class TaskDeadlineSchedulerTest {
         verify(projectSecurityService, never()).getCurrentUserRole(any(), any());
         verify(notificationService, times(1)).createNotification(eq(userId), eq("TASK_DEADLINE_APPROACHING"), any(), any(), eq("TASK"), eq(taskId));
     }
+
+    // ===== #46 =====
+
+    @Test
+    void scan_LockedAssignee_Skipped() {
+        testUser.setStatus(com.tntask.modules.auth.entity.UserStatus.LOCKED);
+        when(taskRepository.findTasksApproachingDeadline(any(LocalDate.class), any(LocalDate.class))).thenReturn(List.of(testTask));
+        when(projectRepository.findAllById(any())).thenReturn(List.of(testProject));
+        when(taskAssigneeRepository.findByTaskIdInWithUser(any())).thenReturn(List.of(testAssignee));
+        lenient().when(notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(any(), any(), any(), any())).thenReturn(false);
+
+        taskDeadlineScheduler.scanAndRemindApproachingDeadlines();
+
+        verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+        verify(emailService, never()).sendTaskDeadlineReminderEmail(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    // ===== #45: task quá hạn =====
+
+    private void stubOverdue() {
+        testTask.setDeadline(LocalDate.now().minusDays(2));
+        when(taskRepository.findOverdueTasks(any(LocalDate.class))).thenReturn(List.of(testTask));
+        when(projectRepository.findAllById(any())).thenReturn(List.of(testProject));
+        when(taskAssigneeRepository.findByTaskIdInWithUser(any())).thenReturn(List.of(testAssignee));
+    }
+
+    @Test
+    void scanOverdue_NotifiesOnce() {
+        stubOverdue();
+        when(notificationRepository.existsByUserIdAndTypeAndResourceId(userId, "TASK_OVERDUE", taskId)).thenReturn(false);
+
+        taskDeadlineScheduler.scanAndNotifyOverdue();
+
+        verify(notificationService).createNotification(eq(userId), eq("TASK_OVERDUE"), any(), any(), eq("TASK"), eq(taskId));
+    }
+
+    @Test
+    void scanOverdue_SecondRun_NoDuplicate() {
+        stubOverdue();
+        when(notificationRepository.existsByUserIdAndTypeAndResourceId(userId, "TASK_OVERDUE", taskId)).thenReturn(true);
+
+        taskDeadlineScheduler.scanAndNotifyOverdue();
+
+        verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void scanOverdue_LockedAssignee_Skipped() {
+        testUser.setStatus(com.tntask.modules.auth.entity.UserStatus.LOCKED);
+        stubOverdue();
+        lenient().when(notificationRepository.existsByUserIdAndTypeAndResourceId(any(), any(), any())).thenReturn(false);
+
+        taskDeadlineScheduler.scanAndNotifyOverdue();
+
+        verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void scanOverdue_NoEmail() {
+        stubOverdue();
+        when(notificationRepository.existsByUserIdAndTypeAndResourceId(userId, "TASK_OVERDUE", taskId)).thenReturn(false);
+
+        taskDeadlineScheduler.scanAndNotifyOverdue();
+
+        verifyNoInteractions(emailService);
+    }
+
+    @Test
+    void scanMethods_UseWritableTransactions() throws Exception {
+        for (String name : List.of("scanAndRemindApproachingDeadlines", "scanAndNotifyOverdue")) {
+            org.springframework.transaction.annotation.Transactional tx = TaskDeadlineScheduler.class.getMethod(name)
+                    .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+            org.junit.jupiter.api.Assertions.assertNotNull(tx, name);
+            org.junit.jupiter.api.Assertions.assertFalse(tx.readOnly(), name + " phải ghi được thông báo");
+        }
+    }
 }

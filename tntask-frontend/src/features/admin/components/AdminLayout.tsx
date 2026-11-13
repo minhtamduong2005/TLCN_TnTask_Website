@@ -93,6 +93,20 @@ export const AdminLayout: React.FC = () => {
               <span className="material-symbols-outlined text-[16px]">corporate_fare</span>
               <span>{t('admin:tabs.workspaces', 'Không gian & Dự án')}</span>
             </NavLink>
+
+            <NavLink
+              to="/admin/audit-logs"
+              className={({ isActive }) =>
+                `flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                  isActive
+                    ? 'bg-primary text-on-primary shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-hover'
+                }`
+              }
+            >
+              <span className="material-symbols-outlined text-[16px]">history</span>
+              <span>{t('admin:tabs.auditLogs', 'Nhật ký quản trị')}</span>
+            </NavLink>
           </nav>
 
           {/* Actions & User Menu */}
@@ -210,6 +224,16 @@ export const AdminLayout: React.FC = () => {
             }
           >
             {t('admin:tabs.workspaces', 'Không gian & Dự án')}
+          </NavLink>
+          <NavLink
+            to="/admin/audit-logs"
+            className={({ isActive }) =>
+              `flex-1 text-center py-1.5 rounded-lg text-xs font-medium transition-all ${
+                isActive ? 'bg-primary text-on-primary' : 'bg-surface-card text-on-surface-variant'
+              }`
+            }
+          >
+            {t('admin:tabs.auditLogs', 'Nhật ký quản trị')}
           </NavLink>
         </div>
       </header>

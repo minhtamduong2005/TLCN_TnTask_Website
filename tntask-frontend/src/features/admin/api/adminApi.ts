@@ -1,6 +1,8 @@
 import { apiClient } from '@/shared/lib/api-client';
 import { BaseResponse } from '@/features/auth/types';
 import {
+  AdminAuditLog,
+  AdminAuditLogsFilterParams,
   AdminProjectSummary,
   AdminProjectsFilterParams,
   AdminSystemOverview,
@@ -15,6 +17,14 @@ import {
 import { UserStatus, SystemRole } from '@/features/auth/types';
 
 export const adminApi = {
+  /**
+   * #46: Nhật ký thao tác của Quản trị viên hệ thống
+   */
+  async getAuditLogs(params?: AdminAuditLogsFilterParams): Promise<PageResponse<AdminAuditLog>> {
+    const res = await apiClient.get<BaseResponse<PageResponse<AdminAuditLog>>>('/admin/audit-logs', { params });
+    return res.data.data;
+  },
+
   /**
    * FR-ADMIN-04: Lấy thống kê tổng quan hệ thống
    */

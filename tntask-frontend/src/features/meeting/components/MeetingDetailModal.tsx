@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { meetingApi } from '../api/meetingApi';
+import { authApi } from '@/features/auth/api/authApi';
 import { MeetingDetail, AiMeetingSuggestion } from '../types/meeting.types';
 
 // #28: DECISION và RISK chỉ để ghi nhận, không chuyển thành task (khớp CONVERTIBLE_TYPES ở backend)
@@ -12,6 +13,8 @@ interface MeetingDetailModalProps {
   onClose: () => void;
   onJoinRoom?: (detail: MeetingDetail) => void;
   onMeetingUpdated?: () => void;
+  /** #41: người xem là Trưởng dự án (được gỡ người mời như người tổ chức) */
+  canManageInvitees?: boolean;
 }
 
 export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
@@ -20,8 +23,11 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   onClose,
   onJoinRoom,
   onMeetingUpdated,
+  canManageInvitees = false,
 }) => {
   const { t } = useTranslation(['meeting', 'common']);
+  const currentUserId = authApi.getStoredUser()?.id;
+  const [removingUserId, setRemovingUserId] = useState<string | null>(null);
 
   const [detail, setDetail] = useState<MeetingDetail | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'transcript' | 'ai'>('overview');
@@ -54,6 +60,23 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
 [14:10] ${host}: Nếu tài khoản Cloudinary hết hạn mức thì tính năng upload avatar có thể bị gián đoạn (RISK)
 [18:00] ${member2}: Tôi sẽ phối hợp cùng ${member1} viết Unit Test cho MeetingService và MeetingController (ACTION_ITEM)`;
     setTranscriptContent(sample);
+  };
+
+  // #41: gỡ người khỏi danh sách mời
+  const handleRemoveParticipant = async (userId: string) => {
+    if (!detail) return;
+    try {
+      setRemovingUserId(userId);
+      setErrorMsg(null);
+      await meetingApi.removeParticipant(detail.id, userId);
+      setSuccessMsg(t('meeting:participants.removed', 'Đã gỡ người khỏi danh sách mời'));
+      await fetchMeetingData(detail.id);
+      onMeetingUpdated?.();
+    } catch (err: any) {
+      setErrorMsg(err?.message || t('meeting:participants.removeFailed', 'Không gỡ được người khỏi danh sách mời'));
+    } finally {
+      setRemovingUserId(null);
+    }
   };
 
   const fetchMeetingData = async (targetMeetingId = meetingId) => {
@@ -419,6 +442,21 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                             </div>
                           </div>
 
+                          <div className="flex items-center gap-1.5">
+                          {detail.status === 'SCHEDULED' &&
+                            p.userId !== detail.organizerId &&
+                            (canManageInvitees || detail.organizerId === currentUserId) && (
+                              <button
+                                type="button"
+                                disabled={removingUserId === p.userId}
+                                onClick={() => handleRemoveParticipant(p.userId)}
+                                title={t('meeting:participants.remove', 'Gỡ khỏi danh sách mời')}
+                                aria-label={t('meeting:participants.remove', 'Gỡ khỏi danh sách mời')}
+                                className="w-6 h-6 rounded-full flex items-center justify-center text-on-surface-variant hover:text-red-600 hover:bg-red-500/10 disabled:opacity-40"
+                              >
+                                <span className="material-symbols-outlined text-[16px]">person_remove</span>
+                              </button>
+                            )}
                           <span
                             className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                               p.status === 'JOINED'
@@ -428,6 +466,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                           >
                             {p.status}
                           </span>
+                          </div>
                         </div>
                       ))}
                     </div>

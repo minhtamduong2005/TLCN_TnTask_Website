@@ -53,7 +53,7 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55, #56 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log (kể cả #56: query lọc trả 500 khi không có tham số), loại id trùng khi mời họp. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-11 |
 | 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ✅ 2026-11-11 |
 | 9a. Hiệu năng N+1 | `fix/perf-n1` | #15, #24 (N+1), #58, #34 (phần N+1 chat), #41 (phần N+1 meeting), #47 (phần N+1 admin) | Gom truy vấn theo lô cho mọi danh sách: task, sprint, project, chat, meeting, bộ quét hạn chót, admin. Không đổi hành vi, không đổi JSON. **Đã có chi tiết ở dưới.** | 2, 3 | ✅ 2026-11-13 |
-| 9b. Log, thông báo, audit admin | `fix/side-effects` | #41 (log, thông báo, sự kiện WebSocket, `scheduledTime` quá khứ, gỡ người mời), #44, #45 (thông báo còn thiếu, đẩy sau commit), #46 (phần còn lại) | Activity log và thông báo còn thiếu, `@Async` sau commit + executor không làm hỏng nghiệp vụ, audit log + thông báo cho thao tác admin, không còn `SYSTEM_ADMIN` nào. | 9a | ⏳ |
+| 9b. Log, thông báo, audit admin | `fix/side-effects` | #41 (log, thông báo, sự kiện WebSocket, `scheduledTime` quá khứ, gỡ người mời), #44, #45 (thông báo còn thiếu, đẩy sau commit), #46 (phần còn lại) | Activity log và thông báo còn thiếu, `@Async` sau commit + executor không làm hỏng nghiệp vụ, audit log + thông báo cho thao tác admin, không còn `SYSTEM_ADMIN` nào. **Đã có chi tiết ở dưới.** | 9a | ✅ 2026-11-13 |
 | 9c. Quy tắc và an toàn còn sót | `fix/leftover-rules` | #47 (phần còn lại), #60, #61, #62, #74, #75, #76 | Xóa user (owner/PM cuối, `meeting_participant`), số liệu tổng quan admin, workspace tạm khóa chặn ghi, khóa hàng trong `requireWritable`, SUBSCRIBE song song xóa project, WebSocket tự làm mới token, refresh lỗi mạng, JWT JaaS không nằm trên URL. | 9a | ⏳ |
 | 9d. i18n | `fix/i18n-leftover` | #41, #44, #45 (phần i18n frontend) | i18n toàn bộ `features/meeting`, `features/notification`, `features/activitylog`. | 9b | ⏳ |
 
@@ -1507,3 +1507,200 @@ export interface MeetingJoinInfo {
 - [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #15, #24, #58 xuống "Đã sửa" (ngày, `fix/perf-n1`); bỏ phần N+1 khỏi mô tả của #34, #41, #47. Thêm mục **"Hạn chế đã chấp nhận (ghi vào KLTN)"** trước mục "Đã sửa", chuyển vào đó: #40, #48 (cả dòng), phần AI của #34, phần còn lại của #39, phần điều hướng của #45; bỏ các phần này khỏi dòng gốc. Cập nhật "Nhóm lỗi cùng gốc". Lỗi mới ghi cuối bảng.
 - [ ] **Step 4:** Cập nhật `CLAUDE.md`: `sprint` (`Phụ thuộc`: bỏ `ProjectMemberRepository`, `TaskAssigneeRepository`; thêm `TaskService.loadVisibleAssignees`; mục Responses: thống kê bằng một truy vấn gộp), `task` (`Được dùng bởi`: sprint `loadVisibleAssignees`; scheduler dùng `getUserIdsWithProjectAccess`), `project` (bỏ câu "computed with several count queries per project"; `Được dùng bởi` thêm `getUserIdsWithProjectAccess` cho scheduler, `countActiveGroupedByProjectIdIn` cho admin), cùng `admin`, `chat`, `meeting` nếu có câu nói về cách nạp dữ liệu.
 - [ ] **Step 5:** Đánh dấu ✅ Phiên 9a kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên hiệu năng N+1`. Gộp các commit của `fix/perf-n1` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 9b: Log, thông báo, audit admin
+
+> Nhánh `fix/side-effects` tách từ `bonus/cleanupprj` (đã có Phiên 1–9a). Một migration mới `V9__admin_audit_log.sql`. Chuỗi hiển thị **mới** ở frontend đi qua i18n; i18n các chuỗi cũ của `features/meeting|notification|activitylog` để Phiên 9d. `title`/`content` thông báo vẫn do backend soạn bằng tiếng Việt (phần 3.10.4 đã ghi vào "Hạn chế").
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Sau commit dùng chung:** `com.tntask.common.tx.AfterCommit.run(Runnable)`: có transaction synchronization thì đăng ký `afterCommit`, không có (unit test, code ngoài giao dịch) thì chạy ngay; lỗi trong action chỉ `log.warn`, không ném ra. Rollback → action không chạy. `WebSocketSessionRegistry.runAfterCommit` chuyển sang dùng nó.
+- **Activity log (#44):** `ActivityLogService.log(...)` giữ chữ ký, bỏ `@Async`/`@Transactional` trên nó; nó gói tham số thành record `ActivityLogCommand` rồi `AfterCommit.run(() -> activityLogExecutor.execute(() -> activityLogWriter.write(cmd)))`. Ghi thật nằm ở bean mới `ActivityLogWriter.write(ActivityLogCommand)` (`@Transactional(propagation = REQUIRES_NEW)`, giữ các kiểm tra null / không thấy user hiện có, bắt mọi exception). `activityLogExecutor` đổi sang `CallerRunsPolicy`: hàng đợi đầy thì ghi trên luồng gọi (đã sau commit, nên không làm hỏng nghiệp vụ, không mất log). `execute` vẫn bọc try/catch `RejectedExecutionException` (executor đã shutdown) → `log.warn`.
+- **Thông báo (#45, #46):** `createNotification` vẫn lưu trong giao dịch của nơi gọi; đẩy WebSocket đi qua `AfterCommit.run`. Người nhận không tồn tại hoặc `LOCKED` → không lưu, không đẩy, trả `null` (nơi gọi hiện không dùng giá trị trả về). Module notification thêm phụ thuộc `UserRepository`.
+- **Tài khoản bị khóa (#46):** vẫn là thành viên ACTIVE (FR-ADMIN-02 giữ dữ liệu), nhưng không được **thêm mới** vào đâu: giao task (`TaskService.resolveActiveProjectUser` → 400 "Không thể giao việc cho tài khoản đã bị khóa"), thêm vào project (`ProjectService.addMember` → 400 "Không thể thêm tài khoản đã bị khóa vào dự án"), mời họp (`MeetingServiceImpl.requireInviteesInProject` → 400 "Không thể mời tài khoản đã bị khóa"), AI chọn assignee (`resolveAssigneeUserId` bỏ ứng viên `LOCKED`). Assignee cũ giữ nguyên. Bộ quét hạn chót bỏ assignee `LOCKED` (không thông báo, không email).
+- **WebSocket khi khóa/xóa (#46):** `deleteUser` gọi `webSocketSessionRegistry.closeUserSessions(targetUserId)` (sau commit). Khe CONNECT: sau `bindUser`, `handleConnect` nạp lại user (`customUserDetailsService.loadUserById`); nếu giờ đã khóa / không còn → `webSocketSessionRegistry.unbindUser(sessionId)` rồi ném 401 như nhánh khóa. Lệnh đóng chạy sau commit, nên CONNECT bind trước lúc đó bị đóng, bind sau lúc đó thấy trạng thái mới.
+- **Audit admin (#46):** bảng `admin_audit_log` (`id UUID PK`, `admin_id UUID NULL REFERENCES users ON DELETE SET NULL`, `admin_email VARCHAR(255) NOT NULL` (ảnh chụp), `action VARCHAR(50) NOT NULL`, `target_type VARCHAR(30) NOT NULL` (`USER|WORKSPACE|PROJECT`), `target_id UUID NOT NULL` (không FK, user có thể đã xóa), `target_name VARCHAR(255)`, `detail TEXT`, `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`, index `(created_at DESC)`). Enum `AdminAuditAction`: `USER_LOCKED, USER_UNLOCKED, USER_ROLE_CHANGED, USER_DELETED, WORKSPACE_SUSPENDED, WORKSPACE_UNSUSPENDED, PROJECT_SUSPENDED, PROJECT_UNSUSPENDED`. Ghi **đồng bộ trong cùng giao dịch** (audit rollback cùng thao tác). `GET /admin/audit-logs?action=&page=&size=` (size 1..100, mặc định 20, mới nhất trước) trả `Page<AdminAuditLogResponse>`.
+- **Luôn còn SYSTEM_ADMIN (#46):** khi hạ quyền, khóa hoặc xóa một user đang là `SYSTEM_ADMIN`: `userRepository.findBySystemRoleForUpdate(SYSTEM_ADMIN)` (`@Lock(PESSIMISTIC_WRITE)`, `ORDER BY id`) rồi đếm admin `ACTIVE` khác target; 0 → 409 "Hệ thống phải còn ít nhất một Quản trị viên hệ thống đang hoạt động". Hai admin hạ nhau cùng lúc: giao dịch sau chờ khóa, đọc lại (READ COMMITTED) thấy chỉ còn target → bị từ chối. Thăng quyền / mở khóa không khóa hàng.
+- **Thông báo cho người bị ảnh hưởng bởi admin:** đổi vai trò hệ thống → `SYSTEM_ROLE_CHANGED` cho target; mở khóa → `ACCOUNT_UNLOCKED`; tạm khóa/mở workspace → `WORKSPACE_SUSPENDED|WORKSPACE_UNSUSPENDED` cho mọi thành viên ACTIVE của workspace (`resourceType WORKSPACE`); project → `PROJECT_SUSPENDED|PROJECT_UNSUSPENDED` cho `getUserIdsWithProjectAccess` (`resourceType PROJECT`). Khóa và xóa không thông báo (người đó không đăng nhập được).
+- **Activity log còn thiếu (#44):** thêm `PROJECT_CREATED, PROJECT_UPDATED, PROJECT_ARCHIVED, PROJECT_UNARCHIVED, PROJECT_DELETED` (`PROJECT` / projectId), `SPRINT_UPDATED`, `AI_PROPOSAL_REJECTED` (`AI_SUGGESTION` / id gợi ý), `MEETING_CREATED, MEETING_UPDATED, MEETING_STARTED, MEETING_CANCELLED, MEETING_ENDED, MEETING_TRANSCRIPT_SUBMITTED` (`MEETING` / meetingId). Dùng `TASK_UNASSIGNED` cho mỗi người bị gỡ trong `updateTaskAssignees`. `AI_PROPOSAL_CONFIRMED` giữ `resourceType AI_SUGGESTION` (chip "AI" vẫn lọc được) nhưng `resourceId` = **id task mới tạo**, `description` ghi id gợi ý, nên lịch sử task thấy nguồn gốc (dòng cũ giữ nguyên). **Không** log từng tin nhắn chat (FR-LOG-01 không liệt kê, quá nhiều dòng); ghi lý do vào CLAUDE.md của activitylog. Gán task vào sprint và dependency đã có log (Phiên 5).
+- **Meeting (#41):** `scheduledTime` trước `now − 5 phút` → 400 "Thời gian cuộc họp không được ở quá khứ" (create, và update khi có gửi `scheduledTime`; 5 phút dành cho "họp ngay"). Gỡ người mời: `DELETE /meetings/{id}/participants/{userId}`, `requireOrganizerOrManager` + `requireWritable`, chỉ khi `SCHEDULED` (khác → 400 "Chỉ gỡ được người mời khi cuộc họp chưa bắt đầu"), không gỡ organizer (400 "Không thể gỡ người tổ chức khỏi cuộc họp"), không có dòng → 404 "Người này không có trong danh sách mời". WebSocket `/topic/project/{pid}/meetings` thêm `MEETING_CREATED, MEETING_UPDATED, MEETING_STARTED` (lần join đầu `SCHEDULED → ONGOING`), dạng `{eventType, meetingId, projectId}`; mọi sự kiện meeting (cả 2 cái cũ) gửi qua `AfterCommit.run`. Thông báo: người mời thêm khi update → `MEETING_INVITATION`; hủy → `MEETING_CANCELLED`, kết thúc → `MEETING_ENDED` cho mọi participant trừ người thao tác.
+- **Thông báo còn thiếu (#45):**
+  - `AI_SUGGESTION_PENDING`: sau khi trích xuất (chat hoặc meeting) lưu ≥ 1 gợi ý `PENDING`, gửi **một** thông báo cho mỗi người quản lý (thành viên ACTIVE vai trò `PROJECT_MANAGER` ∪ OWNER ACTIVE của workspace) trừ người bấm trích xuất; `resourceType CHAT_MESSAGE` / `MEETING`, `resourceId` = id tin / cuộc họp. Helper mới `ProjectSecurityService.getManagerUserIds(Project): Set<UUID>`.
+  - `WORKSPACE_INVITATION`: `inviteMember` khi email thuộc user đã đăng ký; `resourceType WORKSPACE_INVITATION`, `resourceId` = id lời mời.
+  - `PROJECT_ROLE_CHANGED` (`ProjectService.updateMemberRole`, `resourceType PROJECT`) và `WORKSPACE_ROLE_CHANGED` (`WorkspaceMemberService.changeMemberRole`, `resourceType WORKSPACE`) cho người bị đổi.
+  - `TASK_OVERDUE`: `TaskDeadlineScheduler.scanAndNotifyOverdue` dùng `taskRepository.findOverdueTasks(today)` (deadline < today, chưa `DONE`, cùng bộ lọc project/workspace như `findTasksApproachingDeadline`); mỗi (user, task) **một lần duy nhất** (`NotificationRepository.existsByUserIdAndTypeAndResourceId`); chỉ in-app, không email.
+  - `MEETING_STARTING_SOON`: scheduler mới `modules/meeting/scheduler/MeetingReminderScheduler` (cron `app.scheduling.meeting-reminder.cron`, mặc định `0 */5 * * * *`; `app.scheduling.meeting-reminder.minutes-ahead` mặc định 15; `app.scheduling.meeting-reminder.enabled` mặc định true; biến môi trường `MEETING_REMINDER_*` theo kiểu `DEADLINE_REMINDER_*`). Lấy cuộc họp `SCHEDULED` có `scheduledTime ∈ (now, now + minutesAhead]` của project không xóa/lưu trữ/tạm khóa; gửi cho participant còn trong `getUserIdsWithProjectAccess`, mỗi (user, meeting) một lần.
+  - Các phương thức quét ghi thông báo dùng `@Transactional` (không `readOnly`), vì `createNotification` tham gia giao dịch của scheduler. Nếu `scanAndRemindApproachingDeadlines` đang `readOnly` mà thông báo không được lưu thì sửa luôn và ghi vào `KNOWN_BUGS.md` như lỗi phát hiện trong phiên.
+- **Frontend:** `NotificationType` + icon cho type mới; `HomePage.handleNotificationNavigate`: `WORKSPACE` / `WORKSPACE_INVITATION` → `overview` (nơi có `PendingInvitationsBanner`). `ActivityAction` + nhãn/icon cho action mới, chip lọc thêm `PROJECT`, `MEETING`. `ProjectMeetingTab` nghe `/topic/project/{pid}/meetings` và tải lại danh sách khi có sự kiện (`WorkspaceMeetingHub` không nghe — một hook mỗi topic, số project thay đổi; ghi vào CLAUDE.md). `MeetingDetailModal`: nút gỡ người mời. Admin: trang `AdminAuditLogPage` (route `/admin/audit-logs`, mục menu trong `AdminLayout`), bảng thời gian / admin / hành động / đối tượng / chi tiết, lọc theo action, phân trang. Mọi chuỗi mới qua i18n (`notification`, `activitylog`, `meeting`, `admin`).
+
+## Review Focus
+
+- **Rollback sau khi đã gọi log / thông báo:** thao tác ném lỗi sau `activityLogService.log` / `createNotification` → không có dòng log, không có push. Test `log_RollbackDoesNotWrite`, `createNotification_PushOnlyAfterCommit` (Task 1).
+- **Hàng đợi log đầy:** `execute` không bao giờ ném về nơi gọi; với `CallerRunsPolicy` log vẫn được ghi. Test `log_ExecutorRejects_DoesNotThrow`, `activityLogExecutor_UsesCallerRuns` (Task 1).
+- **Hai admin hạ quyền nhau / admin cuối bị admin khác khóa:** luôn còn ≥ 1 `SYSTEM_ADMIN` ACTIVE. Test `updateSystemRole_LastActiveAdmin_Conflict`, `updateUserStatus_LockLastActiveAdmin_Conflict`, `deleteUser_LastActiveAdmin_Conflict`, `updateSystemRole_OtherAdminRemains_Ok` (Task 3).
+- **"Họp ngay":** `scheduledTime` vài giây trước lúc server nhận vẫn được; 10 phút trước thì 400; update không gửi `scheduledTime` thì không kiểm. Test `createMeeting_ScheduledJustNow_Ok`, `createMeeting_ScheduledInPast_BadRequest`, `updateMeeting_NoScheduledTime_SkipsPastCheck` (Task 6).
+- **Thông báo không trùng, không gửi cho người hết quyền:** quét quá hạn / sắp họp hai lần không gửi lại; assignee/participant đã bị loại hoặc `LOCKED` không nhận; người bấm trích xuất không tự nhận `AI_SUGGESTION_PENDING`. Test `scanOverdue_SecondRun_NoDuplicate`, `scanOverdue_LockedAssignee_Skipped`, `remind_RemovedParticipant_Skipped`, `extract_NotifiesManagersExceptActor` (Task 7).
+
+---
+
+### Task 1: Hạ tầng sau commit cho log và thông báo (#44, #45 phần đẩy sau commit)
+
+**Files:**
+- Create: `tntask-backend/src/main/java/com/tntask/common/tx/AfterCommit.java`
+- Create: `modules/activitylog/service/ActivityLogCommand.java` (record `userId, projectId, action, resourceType, resourceId, resourceName, description`), `modules/activitylog/service/ActivityLogWriter.java`
+- Modify: `modules/activitylog/service/ActivityLogServiceImpl.java`, `config/AsyncConfig.java`, `config/WebSocketSessionRegistry.java` (`runAfterCommit` → `AfterCommit.run`)
+- Modify: `modules/notification/service/NotificationServiceImpl.java`
+- Test: `common/tx/AfterCommitTest` (mới), `ActivityLogServiceTest`, `ActivityLogWriterTest` (mới), `config/AsyncConfigTest` (mới), `NotificationServiceTest`, `WebSocketSessionRegistryTest` (phải còn qua)
+
+**Interfaces:**
+- Produces: `public static void AfterCommit.run(Runnable action)`; `ActivityLogWriter.write(ActivityLogCommand)`; `NotificationService.createNotification` trả `null` khi người nhận không tồn tại / `LOCKED`.
+
+- [ ] **Step 1:** Viết test (synchronization giả: `TransactionSynchronizationManager.initSynchronization()` trong `@BeforeEach`, `clearSynchronization()` trong `@AfterEach`; "commit" = gọi `afterCommit()` của mọi `getSynchronizations()`, "rollback" = chỉ `afterCompletion(STATUS_ROLLED_BACK)`):
+  - `AfterCommitTest`: `run_NoSynchronization_RunsNow`, `run_WithSynchronization_RunsOnlyAfterCommit`, `run_Rollback_NeverRuns`, `run_ActionThrows_Swallowed`.
+  - `ActivityLogServiceTest`: `log_WritesAfterCommit` (executor giả chạy đồng bộ; trước commit `verifyNoInteractions(writer)`, sau commit `writer.write(cmd)` đúng 7 trường), `log_RollbackDoesNotWrite`, `log_ExecutorRejects_DoesNotThrow` (executor ném `TaskRejectedException`). Test cũ về nhánh null / không thấy user chuyển sang `ActivityLogWriterTest`.
+  - `AsyncConfigTest.activityLogExecutor_UsesCallerRuns`: `getThreadPoolExecutor().getRejectedExecutionHandler()` là `ThreadPoolExecutor.CallerRunsPolicy`.
+  - `NotificationServiceTest`: `createNotification_PushOnlyAfterCommit` (lưu ngay, `convertAndSend` chỉ sau commit), `createNotification_LockedRecipient_Skipped`, `createNotification_UnknownRecipient_Skipped` (`never()` save / push, trả `null`).
+- [ ] **Step 2:** `mvn test -Dtest=AfterCommitTest,ActivityLogServiceTest,ActivityLogWriterTest,AsyncConfigTest,NotificationServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Sau commit dùng chung", "Activity log", "Thông báo". `ActivityLogServiceImpl` nhận `@Qualifier("activityLogExecutor") Executor`. Test của các module khác mock `ActivityLogService` / `NotificationService` nên không đổi.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: ghi log và đẩy thông báo sau commit, executor không làm hỏng nghiệp vụ (#44, #45)`.
+
+### Task 2: Tài khoản bị khóa và khe WebSocket (#46)
+
+**Files:**
+- Modify: `modules/task/service/TaskService.java` (`resolveActiveProjectUser`), `modules/project/service/ProjectService.java` (`addMember`), `modules/meeting/service/MeetingServiceImpl.java` (`requireInviteesInProject`), `modules/ai/extraction/service/AiExtractionServiceImpl.java` (`resolveAssigneeUserId`), `modules/task/scheduler/TaskDeadlineScheduler.java`
+- Modify: `modules/admin/service/AdminServiceImpl.java` (`deleteUser`), `config/WebSocketAuthInterceptor.java` (`handleConnect`), `config/WebSocketSessionRegistry.java` (`unbindUser`)
+- Test: `TaskServiceRulesTest`, `ProjectServiceTest`, `MeetingServiceTest`, `AiExtractionServiceTest`, `TaskDeadlineSchedulerTest`, `AdminServiceTest`, `WebSocketAuthInterceptorTest`, `WebSocketSessionRegistryTest`
+
+**Interfaces:**
+- Produces: `WebSocketSessionRegistry.unbindUser(String sessionId)` (bỏ chủ phiên và subscription của phiên, không đóng socket).
+
+- [ ] **Step 1:** Viết test:
+  - `createTask_LockedAssignee_BadRequest`, `updateTaskAssignees_AddLockedUser_BadRequest` ("Không thể giao việc cho tài khoản đã bị khóa"); `updateTaskAssignees_KeepsExistingLockedAssignee` (đã có dòng → giữ, không lỗi).
+  - `addMember_LockedUser_BadRequest`; `createMeeting_LockedInvitee_BadRequest`.
+  - `resolveAssigneeUserId_SkipsLockedCandidate`: tên chỉ khớp một user `LOCKED` → rơi về người chuyển đổi.
+  - `scan_LockedAssignee_Skipped`: `never()` `createNotification` và email.
+  - `deleteUser_ClosesSessions`: `verify(webSocketSessionRegistry).closeUserSessions(targetId)`.
+  - `connect_LockedBetweenCheckAndBind_Rejected`: `loadUserById` lần 1 trả user mở, lần 2 trả user khóa → `AppException` 401, `verify(registry).unbindUser(sessionId)`.
+  - `unbindUser_RemovesOwnerAndSubscriptions`: sau `unbindUser`, `closeUserSessions(userId)` không đóng phiên đó.
+- [ ] **Step 2:** `mvn test -Dtest=TaskServiceRulesTest,ProjectServiceTest,MeetingServiceTest,AiExtractionServiceTest,TaskDeadlineSchedulerTest,AdminServiceTest,WebSocketAuthInterceptorTest,WebSocketSessionRegistryTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Tài khoản bị khóa" và "WebSocket khi khóa/xóa". Trong `updateTaskAssignees`, lỗi khóa **không** bị nuốt như lỗi "không phải thành viên".
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: không giao việc/mời tài khoản bị khóa, đóng khe WebSocket khi khóa và xóa (#46)`.
+
+### Task 3: Audit log admin, admin cuối cùng, thông báo người bị ảnh hưởng — backend (#46)
+
+**Files:**
+- Create: `tntask-backend/src/main/resources/db/migration/V9__admin_audit_log.sql`
+- Create: `modules/admin/entity/AdminAuditLog.java` (không kế thừa `BaseEntity`, `@CreationTimestamp createdAt`), `modules/admin/entity/AdminAuditAction.java`, `modules/admin/repository/AdminAuditLogRepository.java` (`findByActionOrderByCreatedAtDesc(AdminAuditAction, Pageable)`, `findAllByOrderByCreatedAtDesc(Pageable)`), `modules/admin/dto/AdminAuditLogResponse.java` (`id, adminId, adminEmail, action, targetType, targetId, targetName, detail, createdAt`)
+- Modify: `modules/auth/repository/UserRepository.java` (`@Lock(PESSIMISTIC_WRITE) @Query("SELECT u FROM User u WHERE u.systemRole = :role ORDER BY u.id") List<User> findBySystemRoleForUpdate(SystemRole role)`)
+- Modify: `AdminServiceImpl` (`updateUserStatus`, `updateSystemRole`, `deleteUser`, `toggleWorkspaceSuspension`, `toggleProjectSuspension`, `getAuditLogs`), `AdminService`, `AdminController` (`GET /admin/audit-logs`), `WorkspaceMemberRepository` (`findUserIdsByWorkspaceIdAndStatus(UUID, MemberStatus)` nếu chưa có)
+- Test: `AdminServiceTest`
+
+**Interfaces:**
+- Consumes: Task 1 `createNotification` (người nhận `LOCKED` tự bị bỏ qua).
+- Produces: `Page<AdminAuditLogResponse> AdminService.getAuditLogs(AdminAuditAction action, int page, int size)`; JSON `Page` như các danh sách admin khác.
+
+- [ ] **Step 1:** Viết test:
+  - `updateUserStatus_Lock_WritesAudit` (`USER_LOCKED`, `targetName` = email target, `adminEmail` đúng); `updateUserStatus_Unlock_NotifiesUser` (`ACCOUNT_UNLOCKED` + audit `USER_UNLOCKED`).
+  - `updateSystemRole_WritesAuditAndNotifies` (`detail` chứa vai trò cũ → mới; thông báo `SYSTEM_ROLE_CHANGED`).
+  - `deleteUser_WritesAudit` (`USER_DELETED`, `targetName` = email); `deleteUser_FkViolation_StillBadRequest` (thông báo 400 cũ giữ nguyên; audit rollback cùng giao dịch).
+  - `updateSystemRole_LastActiveAdmin_Conflict`: target là admin, `findBySystemRoleForUpdate` trả [target] → 409, `never()` save user. `updateSystemRole_OtherAdminRemains_Ok`: trả [actor ACTIVE, target] → OK. `updateUserStatus_LockLastActiveAdmin_Conflict`: trả [actor `LOCKED`, target] → 409. `deleteUser_LastActiveAdmin_Conflict`. `updateSystemRole_PromoteUser_NoLock` → `never()` `findBySystemRoleForUpdate`.
+  - `toggleWorkspaceSuspension_NotifiesActiveMembers` (`WORKSPACE_SUSPENDED` cho mỗi thành viên ACTIVE; audit với lý do trong `detail`); `toggleProjectSuspension_NotifiesProjectUsers` (`PROJECT_UNSUSPENDED` khi mở).
+  - `getAuditLogs_FilterAndClampSize`: `action` null → `findAllByOrderByCreatedAtDesc`; size 500 → 100.
+- [ ] **Step 2:** `mvn test -Dtest=AdminServiceTest` → FAIL.
+- [ ] **Step 3:** Viết migration, cài theo quyết định "Audit admin", "Luôn còn SYSTEM_ADMIN", "Thông báo cho người bị ảnh hưởng bởi admin".
+- [ ] **Step 4:** `mvn test` → PASS; `mvn spring-boot:run` khởi động được (Flyway chạy V9, `ddl-auto: validate` qua).
+- [ ] **Step 5:** Commit `fix: audit log và thông báo cho thao tác admin, luôn còn một quản trị viên (#46)`.
+
+### Task 4: Trang audit log admin — frontend (#46)
+
+**Files:**
+- Create: `tntask-frontend/src/features/admin/components/AdminAuditLogPage.tsx`
+- Modify: `features/admin/api/adminApi.ts` (`getAuditLogs({action, page, size})`), `features/admin/types/index.ts` (`AdminAuditAction`, `AdminAuditLog`), `features/admin/components/AdminLayout.tsx` (mục menu), `src/app/router.tsx` (`/admin/audit-logs`), `src/i18n/locales/{vi,en}/admin.json` (`admin.audit.*`, nhãn 8 action)
+
+- [ ] **Step 1:** Cài trang theo quyết định "Frontend" (bảng, dropdown action, "Trước/Sau" theo `first`/`last` của `PageResponse`). Lỗi tải hiện bằng chuỗi i18n.
+- [ ] **Step 2:** `npm run build` → PASS.
+- [ ] **Step 3:** Commit `feat: trang nhật ký quản trị hệ thống (#46)`.
+
+### Task 5: Activity log còn thiếu (#44)
+
+**Files:**
+- Modify: `modules/activitylog/entity/ActivityAction.java`, `ProjectService` (`createProject`, `updateProject`, `archiveProject`, `unarchiveProject`, `deleteProject`), `SprintService.updateSprint`, `TaskService.updateTaskAssignees`, `AiExtractionServiceImpl` (`convertSuggestionToTask`, `rejectSuggestion`)
+- Test: `ProjectServiceTest`, `SprintServiceTest`, `TaskServiceTest`, `AiExtractionServiceTest`
+
+**Interfaces:**
+- Produces: các giá trị `ActivityAction` mới ở quyết định "Activity log còn thiếu" (Task 6, 8 dùng).
+
+- [ ] **Step 1:** Viết test (`verify(activityLogService).log(eq(actor), eq(projectId), eq(ActivityAction.X), eq(type), eq(id), any(), any())`):
+  - `createProject_Logs`, `updateProject_Logs`, `archiveProject_Logs`, `unarchiveProject_Logs`, `deleteProject_Logs` (`PROJECT` / projectId); `updateProject_StatusArchived_LogsArchived` (`PUT` đổi `status` sang `ARCHIVED` → `PROJECT_ARCHIVED`, không phải `PROJECT_UPDATED`).
+  - `updateSprint_Logs` (`SPRINT_UPDATED`).
+  - `updateTaskAssignees_LogsUnassignedPerRemovedUser`: gỡ 2 người → 2 lần `TASK_UNASSIGNED` (`resourceName` = tên task, `description` chứa tên người bị gỡ); không ai bị gỡ → `never()`.
+  - `convertSuggestionToTask_LogsTaskIdAsResource` (`AI_PROPOSAL_CONFIRMED`, `AI_SUGGESTION`, `resourceId` = id task); `rejectSuggestion_Logs` (`AI_PROPOSAL_REJECTED`, id gợi ý).
+- [ ] **Step 2:** `mvn test -Dtest=ProjectServiceTest,SprintServiceTest,TaskServiceTest,AiExtractionServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Activity log còn thiếu".
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: ghi nhật ký cho project, sprint, gỡ assignee và gợi ý AI (#44)`.
+
+### Task 6: Meeting: log, thông báo, sự kiện, giờ quá khứ, gỡ người mời — backend (#41)
+
+**Files:**
+- Modify: `MeetingServiceImpl`, `MeetingService`, `modules/meeting/controller/MeetingController.java` (`DELETE /meetings/{id}/participants/{userId}`), `MeetingParticipantRepository` (`deleteByMeetingIdAndUserId` nếu chưa có)
+- Test: `MeetingServiceTest`, `MeetingControllerTest`
+
+**Interfaces:**
+- Consumes: Task 1 `AfterCommit.run`; Task 5 `ActivityAction.MEETING_*`.
+- Produces: `void MeetingService.removeParticipant(UUID meetingId, UUID userId, UUID currentUserId)`; sự kiện `MEETING_CREATED | MEETING_UPDATED | MEETING_STARTED` trên topic meetings.
+
+- [ ] **Step 1:** Viết test:
+  - `createMeeting_ScheduledJustNow_Ok` (now − 30 s), `createMeeting_ScheduledInPast_BadRequest` (now − 10 phút), `updateMeeting_ScheduledInPast_BadRequest`, `updateMeeting_NoScheduledTime_SkipsPastCheck` (cuộc họp có `scheduledTime` cũ, chỉ đổi tiêu đề → OK).
+  - `createMeeting_LogsAndBroadcastsCreated`; `updateMeeting_NewInvitee_NotifiedAndLogged` (chỉ người mới nhận `MEETING_INVITATION`); `joinMeeting_FirstJoin_LogsStartedAndBroadcasts`, `joinMeeting_AlreadyOngoing_NoStartedEvent`; `cancelMeeting_NotifiesParticipantsExceptActor`; `endMeeting_NotifiesParticipantsExceptActor`; `submitTranscript_Logs`.
+  - `removeParticipant_Ok` (xóa dòng, log `MEETING_UPDATED`, sự kiện `MEETING_UPDATED`), `removeParticipant_Organizer_BadRequest`, `removeParticipant_NotScheduled_BadRequest`, `removeParticipant_NotInvited_NotFound`, `removeParticipant_NotManager_Forbidden`.
+  - `MeetingControllerTest.removeParticipant_Delegates`.
+- [ ] **Step 2:** `mvn test -Dtest=MeetingServiceTest,MeetingControllerTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Meeting". Thứ tự kiểm trong `removeParticipant`: `getAccessibleMeeting` → `requireOrganizerOrManager` → `requireWritable` → trạng thái → organizer → tồn tại dòng.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: log, thông báo và sự kiện realtime cho cuộc họp, chặn giờ quá khứ, gỡ người mời (#41)`.
+
+### Task 7: Thông báo còn thiếu (#45)
+
+**Files:**
+- Create: `modules/meeting/scheduler/MeetingReminderScheduler.java`
+- Modify: `ProjectSecurityService` (`getManagerUserIds(Project)`), `ProjectMemberRepository` (`findActiveUserIdsByProjectIdAndRole(UUID, ProjectRole)` nếu chưa có), `AiExtractionServiceImpl` (`extractActionItemsFromMessage`, `extractSignalsFromMeeting`), `WorkspaceInvitationService.inviteMember`, `ProjectService.updateMemberRole`, `WorkspaceMemberService.changeMemberRole`, `TaskDeadlineScheduler` (`scanAndNotifyOverdue`), `TaskRepository` (`findOverdueTasks(LocalDate today)`), `NotificationRepository` (`existsByUserIdAndTypeAndResourceId`), `MeetingRepository` (`findUpcomingScheduled(Instant from, Instant to)`: `SCHEDULED`, project không xóa/lưu trữ/tạm khóa, workspace không xóa/tạm khóa, `JOIN FETCH` project + workspace), `src/main/resources/application.yml` (`app.scheduling.meeting-reminder.*`)
+- Test: `ProjectSecurityServiceTest`, `AiExtractionServiceTest`, `WorkspaceInvitationServiceTest` (mới), `ProjectServiceTest`, `WorkspaceMemberServiceTest`, `TaskDeadlineSchedulerTest`, `MeetingReminderSchedulerTest` (mới)
+
+**Interfaces:**
+- Produces: `Set<UUID> ProjectSecurityService.getManagerUserIds(Project)`; `void TaskDeadlineScheduler.scanAndNotifyOverdue()` (`@Scheduled` cùng cron nhắc hạn); `void MeetingReminderScheduler.remindUpcomingMeetings()`.
+
+- [ ] **Step 1:** Viết test:
+  - `getManagerUserIds_PmsAndOwner`.
+  - `extract_NotifiesManagersExceptActor` (chat: 2 PM + owner, actor là 1 PM → 2 thông báo `AI_SUGGESTION_PENDING`, `CHAT_MESSAGE` / messageId, một thông báo mỗi người dù có 3 gợi ý); `extractMeeting_NotifiesManagers` (`MEETING` / meetingId); `extract_NoPendingSaved_NoNotification`.
+  - `inviteMember_RegisteredUser_Notified` (`WORKSPACE_INVITATION`, id lời mời), `inviteMember_UnregisteredEmail_NoNotification`.
+  - `updateMemberRole_NotifiesTarget` (`PROJECT_ROLE_CHANGED`), `changeMemberRole_NotifiesTarget` (`WORKSPACE_ROLE_CHANGED`).
+  - `scanOverdue_NotifiesOnce`, `scanOverdue_SecondRun_NoDuplicate` (`existsByUserIdAndTypeAndResourceId` = true → `never()`), `scanOverdue_LockedAssignee_Skipped`, `scanOverdue_NoEmail` (`verifyNoInteractions(emailService)`).
+  - `MeetingReminderSchedulerTest`: `remind_NotifiesParticipants`, `remind_RemovedParticipant_Skipped`, `remind_AlreadyNotified_Skipped`, `remind_Disabled_NoQuery`.
+- [ ] **Step 2:** `mvn test -Dtest=ProjectSecurityServiceTest,AiExtractionServiceTest,WorkspaceInvitationServiceTest,ProjectServiceTest,WorkspaceMemberServiceTest,TaskDeadlineSchedulerTest,MeetingReminderSchedulerTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Thông báo còn thiếu". Mỗi lời gọi `createNotification` mới bọc try/catch như các chỗ có sẵn (best-effort).
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: thông báo gợi ý AI chờ duyệt, lời mời workspace, đổi vai trò, task quá hạn, cuộc họp sắp diễn ra (#45)`.
+
+### Task 8: Frontend cho thông báo, nhật ký, cuộc họp (#41, #44, #45)
+
+**Files:**
+- Modify: `features/notification/types/notification.types.ts`, `features/notification/components/NotificationItemView.tsx` (icon type mới), `features/workspace/components/HomePage.tsx` (`handleNotificationNavigate`)
+- Modify: `features/activitylog/types/index.ts`, `features/activitylog/components/ActivityTimelineItem.tsx` (nhãn/icon action mới qua i18n), `ProjectActivityLogView.tsx` (chip `PROJECT`, `MEETING`)
+- Modify: `features/meeting/api/meetingApi.ts` (`removeParticipant(meetingId, userId)`), `features/meeting/components/ProjectMeetingTab.tsx` (`useSubscription` topic meetings → tải lại), `MeetingDetailModal.tsx` (nút gỡ người mời)
+- Modify: `src/i18n/locales/{vi,en}/{notification,activitylog,meeting}.json`
+
+- [ ] **Step 1:** Cài theo quyết định "Frontend". Nút gỡ hiện khi người xem là organizer/PM (cùng điều kiện nút sửa hiện có), cuộc họp `SCHEDULED`, dòng không phải organizer; lỗi API hiện thông báo từ server.
+- [ ] **Step 2:** `npm run build` → PASS.
+- [ ] **Step 3:** Commit `feat: hiển thị thông báo, nhật ký và sự kiện cuộc họp mới (#41, #44, #45)`.
+
+### Task 9: Đóng phiên 9b
+
+- [ ] **Step 1:** `mvn test` và `npm run build` đều qua. Kiểm tay: tạo/hủy cuộc họp ở một tab, tab người kia tự cập nhật; khóa user rồi giao task cho họ → 400; hạ quyền admin cuối → 409; xem `/admin/audit-logs`.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/side-effects` so với `bonus/cleanupprj` (chú ý giao dịch / sau commit và khóa hàng admin); sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #46 xuống "Đã sửa"; #41, #44, #45 chỉ còn phần i18n frontend (Phiên 9d) — sửa mô tả tại dòng; cập nhật "Nhóm lỗi cùng gốc" (bỏ #46). Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: gốc (`currently up to V9`), `activitylog` (bảng "Who logs what", sau commit + `CallerRunsPolicy`, lý do không log chat), `notification` (bảng type, đẩy sau commit, bỏ qua người nhận `LOCKED`, `Phụ thuộc: auth UserRepository`, `Được dùng bởi` thêm admin / ai / workspace / meeting scheduler), `admin` (audit log, admin cuối, thông báo, đóng phiên khi xóa), `meeting` (sự kiện, thông báo, log, giờ quá khứ, gỡ người mời, scheduler nhắc họp), `task` (`TASK_UNASSIGNED`, `TASK_OVERDUE`, assignee khóa), `project`, `workspace`, `ai`, `sprint` — kể cả `Phụ thuộc` / `Được dùng bởi` hai phía (`common/tx/AfterCommit` mới).
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 9b kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên log, thông báo, audit admin`. Gộp các commit của `fix/side-effects` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

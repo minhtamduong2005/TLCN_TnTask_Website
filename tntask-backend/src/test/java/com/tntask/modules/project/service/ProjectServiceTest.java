@@ -52,6 +52,9 @@ class ProjectServiceTest {
     @Mock private WorkspaceRepository workspaceRepository;
     @Mock private WorkspaceSecurityService workspaceSecurityService;
     @Mock private SprintRepository sprintRepository;
+    @Mock private com.tntask.modules.workspace.repository.WorkspaceMemberRepository workspaceMemberRepository;
+    @Mock private com.tntask.modules.auth.repository.UserRepository userRepository;
+    @Mock private com.tntask.modules.notification.service.NotificationService notificationService;
 
     @InjectMocks
     private ProjectService projectService;
@@ -304,5 +307,95 @@ class ProjectServiceTest {
 
         assertTrue(projectService.getWorkspaceProjects(workspace.getId(), actorId, null).isEmpty());
         verifyNoInteractions(taskRepository, sprintRepository);
+    }
+
+    // ===== #46 =====
+
+    @Test
+    void addMember_LockedUser_BadRequest() {
+        User locked = User.builder().fullName("K").email("k@x").status(com.tntask.modules.auth.entity.UserStatus.LOCKED).build();
+        locked.setId(UUID.randomUUID());
+        when(workspaceMemberRepository.findByWorkspaceIdAndUserIdAndStatus(workspace.getId(), locked.getId(), com.tntask.modules.workspace.entity.MemberStatus.ACTIVE))
+                .thenReturn(Optional.of(new com.tntask.modules.workspace.entity.WorkspaceMember()));
+        when(userRepository.findById(locked.getId())).thenReturn(Optional.of(locked));
+
+        AppException ex = assertThrows(AppException.class, () -> projectService.addMember(projectId, actorId,
+                new AddProjectMemberRequest(locked.getId(), null)));
+
+        assertEquals("Không thể thêm tài khoản đã bị khóa vào dự án", ex.getMessage());
+        verify(projectMemberRepository, never()).save(any());
+    }
+
+    // ===== #44: nhật ký project =====
+
+    private void verifyProjectLog(com.tntask.modules.activitylog.entity.ActivityAction action) {
+        verify(activityLogService).log(eq(actorId), eq(projectId), eq(action), eq("PROJECT"), eq(projectId), any(), any());
+    }
+
+    @Test
+    void createProject_Logs() {
+        when(workspaceRepository.findByIdAndDeletedAtIsNull(workspace.getId())).thenReturn(Optional.of(workspace));
+        User creator = User.builder().fullName("C").build();
+        creator.setId(actorId);
+        when(userRepository.findById(actorId)).thenReturn(Optional.of(creator));
+        when(projectRepository.save(any())).thenAnswer(inv -> {
+            Project p = inv.getArgument(0);
+            p.setId(projectId);
+            return p;
+        });
+
+        projectService.createProject(workspace.getId(), actorId,
+                new com.tntask.modules.project.dto.CreateProjectRequest("Dự án mới", null, LocalDate.now(), null));
+
+        verifyProjectLog(com.tntask.modules.activitylog.entity.ActivityAction.PROJECT_CREATED);
+    }
+
+    @Test
+    void updateProject_Logs() {
+        when(projectRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        projectService.updateProject(projectId, actorId, new UpdateProjectRequest("Tên mới", null, LocalDate.now(), null, null));
+        verifyProjectLog(com.tntask.modules.activitylog.entity.ActivityAction.PROJECT_UPDATED);
+    }
+
+    @Test
+    void updateProject_StatusArchived_LogsArchived() {
+        when(projectRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        projectService.updateProject(projectId, actorId, new UpdateProjectRequest("P", null, LocalDate.now(), null, ProjectStatus.ARCHIVED));
+        verifyProjectLog(com.tntask.modules.activitylog.entity.ActivityAction.PROJECT_ARCHIVED);
+        verify(activityLogService, never()).log(any(), any(), eq(com.tntask.modules.activitylog.entity.ActivityAction.PROJECT_UPDATED), any(), any(), any(), any());
+    }
+
+    @Test
+    void archiveProject_Logs() {
+        when(projectRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        projectService.archiveProject(projectId, actorId);
+        verifyProjectLog(com.tntask.modules.activitylog.entity.ActivityAction.PROJECT_ARCHIVED);
+    }
+
+    @Test
+    void unarchiveProject_Logs() {
+        project.setStatus(ProjectStatus.ARCHIVED);
+        when(projectRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        projectService.unarchiveProject(projectId, actorId);
+        verifyProjectLog(com.tntask.modules.activitylog.entity.ActivityAction.PROJECT_UNARCHIVED);
+    }
+
+    @Test
+    void deleteProject_Logs() {
+        projectService.deleteProject(projectId, actorId);
+        verifyProjectLog(com.tntask.modules.activitylog.entity.ActivityAction.PROJECT_DELETED);
+    }
+
+    // ===== #45 =====
+
+    @Test
+    void updateMemberRole_NotifiesTarget() {
+        ProjectMember m = member(ProjectRole.PROJECT_MEMBER);
+        when(projectMemberRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        projectService.updateMemberRole(projectId, actorId, m.getId(),
+                new com.tntask.modules.project.dto.UpdateProjectMemberRoleRequest(ProjectRole.PROJECT_MANAGER));
+
+        verify(notificationService).createNotification(eq(removedUser.getId()), eq("PROJECT_ROLE_CHANGED"), any(), any(), eq("PROJECT"), eq(projectId));
     }
 }

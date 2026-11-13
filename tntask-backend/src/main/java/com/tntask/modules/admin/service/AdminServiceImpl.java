@@ -15,6 +15,14 @@ import com.tntask.modules.admin.dto.AdminUserDetailResponse;
 import com.tntask.modules.admin.dto.AdminUserSummaryResponse;
 import com.tntask.modules.admin.dto.AdminWorkspaceAuditDto;
 import com.tntask.config.WebSocketSessionRegistry;
+import com.tntask.modules.admin.dto.AdminAuditLogResponse;
+import com.tntask.modules.admin.entity.AdminAuditAction;
+import com.tntask.modules.admin.entity.AdminAuditLog;
+import com.tntask.modules.admin.repository.AdminAuditLogRepository;
+import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import org.springframework.http.HttpStatus;
+import java.util.Collection;
 import com.tntask.modules.auth.entity.SystemRole;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.entity.UserStatus;
@@ -56,6 +64,11 @@ public class AdminServiceImpl implements AdminService {
     private final ProjectMemberRepository projectMemberRepository;
     private final TaskRepository taskRepository;
     private final WebSocketSessionRegistry webSocketSessionRegistry;
+    private final AdminAuditLogRepository adminAuditLogRepository;
+    private final NotificationService notificationService;
+    private final ProjectSecurityService projectSecurityService;
+
+    static final String LAST_ADMIN_MESSAGE = "Hệ thống phải còn ít nhất một Quản trị viên hệ thống đang hoạt động";
 
     @Override
     public AdminSystemOverviewResponse getSystemOverview() {
@@ -172,11 +185,26 @@ public class AdminServiceImpl implements AdminService {
         User user = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người dùng"));
 
+        UserStatus oldStatus = user.getStatus();
+        if (newStatus == UserStatus.LOCKED && oldStatus != UserStatus.LOCKED) {
+            // #46: không khóa admin ACTIVE cuối cùng
+            requireAnotherActiveAdmin(user);
+        }
+
         user.setStatus(newStatus);
         userRepository.save(user);
         if (newStatus == UserStatus.LOCKED) {
             // #46: phiên WebSocket đang mở không qua lại bộ lọc JWT, nên phải đóng chủ động (sau commit)
             webSocketSessionRegistry.closeUserSessions(targetUserId);
+        }
+        if (oldStatus != newStatus) {
+            boolean locked = newStatus == UserStatus.LOCKED;
+            audit(currentAdminId, locked ? AdminAuditAction.USER_LOCKED : AdminAuditAction.USER_UNLOCKED,
+                    "USER", user.getId(), user.getEmail(), oldStatus + " → " + newStatus);
+            if (!locked) {
+                notify(List.of(user.getId()), "ACCOUNT_UNLOCKED", "Tài khoản đã được mở khóa",
+                        "Quản trị viên hệ thống đã mở khóa tài khoản của bạn.", "USER", user.getId());
+            }
         }
         log.info("System Admin {} updated user {} status to {}", currentAdminId, targetUserId, newStatus);
 
@@ -193,8 +221,20 @@ public class AdminServiceImpl implements AdminService {
         User user = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người dùng"));
 
+        SystemRole oldRole = user.getSystemRole();
+        if (oldRole == SystemRole.SYSTEM_ADMIN && newRole != SystemRole.SYSTEM_ADMIN) {
+            // #46: hai admin hạ quyền nhau cùng lúc không được làm hệ thống mất admin
+            requireAnotherActiveAdmin(user);
+        }
+
         user.setSystemRole(newRole);
         userRepository.save(user);
+        if (oldRole != newRole) {
+            audit(currentAdminId, AdminAuditAction.USER_ROLE_CHANGED, "USER", user.getId(), user.getEmail(),
+                    oldRole + " → " + newRole);
+            notify(List.of(user.getId()), "SYSTEM_ROLE_CHANGED", "Vai trò hệ thống đã thay đổi",
+                    "Vai trò hệ thống của bạn đã được đổi thành " + newRole + ".", "USER", user.getId());
+        }
         log.info("System Admin {} updated user {} system_role to {}", currentAdminId, targetUserId, newRole);
 
         return getUserDetail(targetUserId);
@@ -214,6 +254,10 @@ public class AdminServiceImpl implements AdminService {
         if (!soleOwnerWs.isEmpty()) {
             throw new AppException("Không thể xóa tài khoản đang là chủ sở hữu (Owner) duy nhất của Workspace. Vui lòng chuyển giao quyền sở hữu trước.");
         }
+        // #46: không xóa admin ACTIVE cuối cùng
+        requireAnotherActiveAdmin(user);
+        // Ghi audit trước khi xóa (giữ email làm ảnh chụp); lỗi FK rollback cả audit
+        audit(currentAdminId, AdminAuditAction.USER_DELETED, "USER", user.getId(), user.getEmail(), user.getFullName());
 
         try {
             List<ProjectMember> prjMembers = projectMemberRepository.findAllByUserIdWithProject(targetUserId);
@@ -228,6 +272,8 @@ public class AdminServiceImpl implements AdminService {
 
             userRepository.delete(user);
             userRepository.flush();
+            // #46: phiên WebSocket đang mở của user đã xóa phải đóng (sau commit)
+            webSocketSessionRegistry.closeUserSessions(targetUserId);
             log.info("System Admin {} permanently deleted user {}", currentAdminId, targetUserId);
         } catch (DataIntegrityViolationException ex) {
             log.warn("Cannot delete user {} due to foreign key constraints: {}", targetUserId, ex.getMessage());
@@ -299,6 +345,18 @@ public class AdminServiceImpl implements AdminService {
         }
 
         workspaceRepository.save(workspace);
+        audit(currentAdminId, suspend ? AdminAuditAction.WORKSPACE_SUSPENDED : AdminAuditAction.WORKSPACE_UNSUSPENDED,
+                "WORKSPACE", workspace.getId(), workspace.getName(), suspend ? workspace.getSuspensionReason() : null);
+        List<UUID> memberIds = workspaceMemberRepository.findByWorkspaceIdAndStatus(workspace.getId(), MemberStatus.ACTIVE).stream()
+                .map(m -> m.getUser().getId())
+                .toList();
+        notify(memberIds,
+                suspend ? "WORKSPACE_SUSPENDED" : "WORKSPACE_UNSUSPENDED",
+                suspend ? "Không gian làm việc bị tạm đình chỉ" : "Không gian làm việc đã được mở lại",
+                suspend
+                        ? "Không gian làm việc \"" + workspace.getName() + "\" bị Quản trị viên hệ thống tạm đình chỉ: " + workspace.getSuspensionReason()
+                        : "Không gian làm việc \"" + workspace.getName() + "\" đã được mở lại.",
+                "WORKSPACE", workspace.getId());
 
         var ownerOpt = workspaceMemberRepository.findFirstByWorkspaceIdAndRoleAndStatus(
                 workspace.getId(), WorkspaceRole.OWNER, MemberStatus.ACTIVE
@@ -376,6 +434,15 @@ public class AdminServiceImpl implements AdminService {
         }
 
         projectRepository.save(project);
+        audit(currentAdminId, suspend ? AdminAuditAction.PROJECT_SUSPENDED : AdminAuditAction.PROJECT_UNSUSPENDED,
+                "PROJECT", project.getId(), project.getName(), suspend ? project.getSuspensionReason() : null);
+        notify(projectSecurityService.getUserIdsWithProjectAccess(project),
+                suspend ? "PROJECT_SUSPENDED" : "PROJECT_UNSUSPENDED",
+                suspend ? "Dự án bị tạm đình chỉ" : "Dự án đã được mở lại",
+                suspend
+                        ? "Dự án \"" + project.getName() + "\" bị Quản trị viên hệ thống tạm đình chỉ: " + project.getSuspensionReason()
+                        : "Dự án \"" + project.getName() + "\" đã được mở lại.",
+                "PROJECT", project.getId());
 
         long membersCount = projectMemberRepository.countByProjectIdAndStatus(project.getId(), ProjectMemberStatus.ACTIVE);
         long tasksCount = taskRepository.countByProjectIdAndDeletedAtIsNull(project.getId());
@@ -404,5 +471,65 @@ public class AdminServiceImpl implements AdminService {
             map.put(r.getId(), r.getCount());
         }
         return map;
+    }
+
+    @Override
+    public Page<AdminAuditLogResponse> getAuditLogs(AdminAuditAction action, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)));
+        Page<AdminAuditLog> logs = action == null
+                ? adminAuditLogRepository.findAllByOrderByCreatedAtDesc(pageable)
+                : adminAuditLogRepository.findByActionOrderByCreatedAtDesc(action, pageable);
+        return logs.map(l -> AdminAuditLogResponse.builder()
+                .id(l.getId())
+                .adminId(l.getAdminId())
+                .adminEmail(l.getAdminEmail())
+                .action(l.getAction())
+                .targetType(l.getTargetType())
+                .targetId(l.getTargetId())
+                .targetName(l.getTargetName())
+                .detail(l.getDetail())
+                .createdAt(l.getCreatedAt())
+                .build());
+    }
+
+    /**
+     * #46: hạ quyền / khóa / xóa một SYSTEM_ADMIN chỉ được khi còn admin ACTIVE khác.
+     * Khóa hàng mọi admin (thứ tự id) để hai admin thao tác lên nhau cùng lúc phải xếp hàng;
+     * giao dịch sau đọc lại sau khi chờ khóa nên thấy kết quả của giao dịch trước.
+     */
+    private void requireAnotherActiveAdmin(User target) {
+        if (target.getSystemRole() != SystemRole.SYSTEM_ADMIN) {
+            return;
+        }
+        boolean anotherActive = userRepository.findBySystemRoleForUpdate(SystemRole.SYSTEM_ADMIN).stream()
+                .anyMatch(a -> !a.getId().equals(target.getId()) && a.getStatus() == UserStatus.ACTIVE);
+        if (!anotherActive) {
+            throw new AppException(LAST_ADMIN_MESSAGE, HttpStatus.CONFLICT);
+        }
+    }
+
+    /** #46: ghi audit đồng bộ trong giao dịch của thao tác. */
+    private void audit(UUID adminId, AdminAuditAction action, String targetType, UUID targetId, String targetName, String detail) {
+        String adminEmail = userRepository.findById(adminId).map(User::getEmail).orElse(String.valueOf(adminId));
+        adminAuditLogRepository.save(AdminAuditLog.builder()
+                .adminId(adminId)
+                .adminEmail(adminEmail)
+                .action(action)
+                .targetType(targetType)
+                .targetId(targetId)
+                .targetName(targetName)
+                .detail(detail)
+                .build());
+    }
+
+    /** Thông báo best-effort cho người bị ảnh hưởng; lỗi không làm hỏng thao tác admin. */
+    private void notify(Collection<UUID> userIds, String type, String title, String content, String resourceType, UUID resourceId) {
+        for (UUID userId : userIds) {
+            try {
+                notificationService.createNotification(userId, type, title, content, resourceType, resourceId);
+            } catch (Exception e) {
+                log.warn("Không gửi được thông báo {} cho user {}: {}", type, userId, e.getMessage());
+            }
+        }
     }
 }

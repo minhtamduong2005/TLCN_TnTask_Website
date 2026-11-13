@@ -1,0 +1,15 @@
+{
+  "badge": {
+    "taskOverdue": "Quá hạn",
+    "meetingSoon": "Sắp họp",
+    "meetingCancelled": "Hủy họp",
+    "meetingEnded": "Kết thúc họp",
+    "aiPending": "Đề xuất AI",
+    "workspaceInvitation": "Lời mời",
+    "workspaceRole": "Vai trò",
+    "systemRole": "Vai trò hệ thống",
+    "suspended": "Tạm đình chỉ",
+    "reinstated": "Mở lại",
+    "accountUnlocked": "Tài khoản"
+  }
+}

@@ -275,4 +275,20 @@ class SprintServiceTest {
         verify(taskService, times(1)).loadVisibleAssignees(anyCollection());
         verify(taskAssigneeRepository, never()).findByTaskIdWithUser(any());
     }
+
+    // ===== #44 =====
+
+    @Test
+    void updateSprint_Logs() {
+        projectAccessible();
+        when(sprintRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        com.tntask.modules.sprint.dto.UpdateSprintRequest req = new com.tntask.modules.sprint.dto.UpdateSprintRequest();
+        req.setName("S1 mới");
+        req.setStartDate(java.time.LocalDate.now());
+        req.setEndDate(java.time.LocalDate.now().plusDays(7));
+
+        sprintService.updateSprint(sprintId, userId, req);
+
+        verify(activityLogService).log(eq(userId), eq(projectId), eq(com.tntask.modules.activitylog.entity.ActivityAction.SPRINT_UPDATED), eq("SPRINT"), eq(sprintId), any(), any());
+    }
 }

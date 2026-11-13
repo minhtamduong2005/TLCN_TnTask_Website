@@ -86,6 +86,9 @@ class AiExtractionServiceTest {
     @Mock
     private com.tntask.modules.activitylog.service.ActivityLogService activityLogService;
 
+    @Mock
+    private com.tntask.modules.notification.service.NotificationService notificationService;
+
     @InjectMocks
     private AiExtractionServiceImpl aiExtractionService;
 
@@ -1023,5 +1026,107 @@ class AiExtractionServiceTest {
         AppException ex = assertThrows(AppException.class, () -> aiExtractionService.rejectSuggestion(s.getId(), userId));
         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
         verify(aiSuggestionRepository, never()).save(any());
+    }
+
+    // ===== #46 =====
+
+    @Test
+    void resolveAssignee_SkipsLockedCandidate() {
+        User locked = User.builder().fullName("Bị Khóa").email("locked@x.com")
+                .status(com.tntask.modules.auth.entity.UserStatus.LOCKED).build();
+        locked.setId(UUID.randomUUID());
+        ChatMessage msg = ChatMessage.builder().id(messageId).project(testProject).sender(testUser)
+                .content("Bị Khóa làm báo cáo nhé").build();
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        s.setSuggestedAssignee("Bị Khóa");
+        List<UUID> ids = convertAndCaptureAssignees(s, msg,
+                List.of(ProjectMember.builder().project(testProject).user(locked).build()));
+        assertEquals(List.of(userId), ids);
+    }
+
+    // ===== #44 =====
+
+    @Test
+    void convertSuggestionToTask_LogsTaskIdAsResource() {
+        UUID taskId = UUID.randomUUID();
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        when(aiSuggestionRepository.findById(s.getId())).thenReturn(Optional.of(s));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(aiSuggestionRepository.markAcceptedIfPending(any())).thenReturn(1);
+        when(taskService.createTask(eq(projectId), eq(userId), any()))
+                .thenReturn(TaskDetailResponse.builder().id(taskId).projectId(projectId).title("Fix lỗi tải ảnh").build());
+        when(aiSuggestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        aiExtractionService.convertSuggestionToTask(s.getId(), userId);
+
+        verify(activityLogService).log(eq(userId), eq(projectId), eq(com.tntask.modules.activitylog.entity.ActivityAction.AI_PROPOSAL_CONFIRMED), eq("AI_SUGGESTION"),
+                eq(taskId), any(), contains(s.getId().toString()));
+    }
+
+    @Test
+    void rejectSuggestion_Logs() {
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        when(aiSuggestionRepository.findById(s.getId())).thenReturn(Optional.of(s));
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(aiSuggestionRepository.markRejectedIfPending(any())).thenReturn(1);
+        when(aiSuggestionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        aiExtractionService.rejectSuggestion(s.getId(), userId);
+
+        verify(activityLogService).log(eq(userId), eq(projectId), eq(com.tntask.modules.activitylog.entity.ActivityAction.AI_PROPOSAL_REJECTED), eq("AI_SUGGESTION"),
+                eq(s.getId()), eq(s.getTitle()), any());
+    }
+
+    // ===== #45: AI_SUGGESTION_PENDING =====
+
+    @Test
+    void extract_NotifiesManagersExceptActor() {
+        UUID pm2 = UUID.randomUUID();
+        UUID owner = UUID.randomUUID();
+        when(chatMessageRepository.findById(messageId)).thenReturn(Optional.of(testMessage));
+        when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(messageId)).thenReturn(Collections.emptyList());
+        when(aiSuggestionRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(projectSecurityService.getManagerUserIds(testProject)).thenReturn(java.util.Set.of(userId, pm2, owner));
+
+        List<AiSuggestionResponse> saved = aiExtractionService.extractActionItemsFromMessage(messageId, userId);
+
+        assertTrue(saved.size() >= 2);
+        verify(notificationService).createNotification(eq(pm2), eq("AI_SUGGESTION_PENDING"), any(), any(), eq("CHAT_MESSAGE"), eq(messageId));
+        verify(notificationService).createNotification(eq(owner), eq("AI_SUGGESTION_PENDING"), any(), any(), eq("CHAT_MESSAGE"), eq(messageId));
+        verify(notificationService, never()).createNotification(eq(userId), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void extract_NoPendingSaved_NoNotification() {
+        ChatMessage casual = ChatMessage.builder().id(UUID.randomUUID()).project(testProject).sender(testUser)
+                .content("đi ăn tối với tôi không Ara").sentAt(java.time.Instant.now()).build();
+        when(chatMessageRepository.findById(casual.getId())).thenReturn(Optional.of(casual));
+        when(aiSuggestionRepository.findByChatMessageIdOrderByCreatedAtDesc(casual.getId())).thenReturn(Collections.emptyList());
+        lenient().when(projectSecurityService.getManagerUserIds(testProject)).thenReturn(java.util.Set.of(UUID.randomUUID()));
+
+        aiExtractionService.extractActionItemsFromMessage(casual.getId(), userId);
+
+        verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void extractMeeting_NotifiesManagers() {
+        UUID pm2 = UUID.randomUUID();
+        UUID meetingId = UUID.randomUUID();
+        Meeting meeting = Meeting.builder().project(testProject).organizer(testUser).title("Họp").build();
+        meeting.setId(meetingId);
+        MeetingTranscript transcript = MeetingTranscript.builder().meeting(meeting)
+                .content("[05:45] Minh: Cần hoàn thành API Meeting trước thứ Sáu")
+                .processingStatus(com.tntask.modules.meeting.entity.TranscriptStatus.COMPLETED).build();
+        transcript.setId(UUID.randomUUID());
+        when(meetingRepository.findById(meetingId)).thenReturn(Optional.of(meeting));
+        when(meetingTranscriptRepository.findByMeetingId(meetingId)).thenReturn(Optional.of(transcript));
+        lenient().when(aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(transcript.getId())).thenReturn(Collections.emptyList());
+        when(aiSuggestionRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(projectSecurityService.getManagerUserIds(testProject)).thenReturn(java.util.Set.of(pm2));
+
+        aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
+
+        verify(notificationService).createNotification(eq(pm2), eq("AI_SUGGESTION_PENDING"), any(), any(), eq("MEETING"), eq(meetingId));
     }
 }

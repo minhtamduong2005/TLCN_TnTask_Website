@@ -35,6 +35,7 @@ public class WorkspaceMemberService {
     private final SubtaskRepository subtaskRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final WebSocketSessionRegistry webSocketSessionRegistry;
+    private final com.tntask.modules.notification.service.NotificationService notificationService;
 
     /**
      * FR-WS-08: Quản lý danh sách thành viên Workspace.
@@ -105,8 +106,20 @@ public class WorkspaceMemberService {
             }
         }
 
+        WorkspaceRole oldRole = targetMember.getRole();
         targetMember.setRole(newRole);
         targetMember = workspaceMemberRepository.save(targetMember);
+        // #45: báo cho người bị đổi vai trò
+        if (oldRole != newRole && !targetMember.getUser().getId().equals(actorId)) {
+            try {
+                notificationService.createNotification(targetMember.getUser().getId(), "WORKSPACE_ROLE_CHANGED",
+                        "Vai trò trong Không gian làm việc đã thay đổi",
+                        "Vai trò của bạn trong \"" + targetMember.getWorkspace().getName() + "\" đã được đổi thành " + newRole,
+                        "WORKSPACE", workspaceId);
+            } catch (Exception e) {
+                log.warn("Không gửi được thông báo đổi vai trò workspace: {}", e.getMessage());
+            }
+        }
 
         return new WorkspaceMemberResponse(
                 targetMember.getId(),

@@ -88,4 +88,8 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
           AND pm.project.id IN (SELECT p.id FROM Project p WHERE p.workspace.id = :workspaceId)
     """)
     int removeAllActiveByUserIdAndWorkspaceId(@Param("userId") UUID userId, @Param("workspaceId") UUID workspaceId);
+
+    /** #45: user id của thành viên ACTIVE có vai trò cho trước. */
+    @Query("SELECT pm.user.id FROM ProjectMember pm WHERE pm.project.id = :projectId AND pm.role = :role AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE")
+    Set<UUID> findActiveUserIdsByProjectIdAndRole(@Param("projectId") UUID projectId, @Param("role") com.tntask.modules.project.entity.ProjectRole role);
 }

@@ -61,8 +61,9 @@ public class TaskDeadlineScheduler {
      * Chạy định kỳ để kiểm tra các task sắp đến hạn chót trong vòng 24 giờ.
      * Mặc định quét mỗi 1 tiếng ("0 0 * * * *").
      */
+    // readOnly làm Hibernate không flush thông báo do createNotification lưu (tham gia giao dịch này)
     @Scheduled(cron = "${app.scheduling.deadline-reminder.cron:0 0 * * * *}")
-    @Transactional(readOnly = true)
+    @Transactional
     public void scanAndRemindApproachingDeadlines() {
         if (!reminderEnabled) {
             log.debug("[DeadlineScheduler] Bộ quét hạn chót công việc đang tắt (disabled).");
@@ -104,6 +105,8 @@ public class TaskDeadlineScheduler {
                 for (TaskAssignee ta : assignees) {
                     User user = ta.getUser();
                     if (user == null || user.getId() == null) continue;
+                    // #46: không nhắc tài khoản bị khóa
+                    if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) continue;
                     // #19: không nhắc người không còn là thành viên project (Workspace OWNER vẫn được tính)
                     Set<UUID> allowed = accessByProject.computeIfAbsent(project.getId(),
                             id -> projectSecurityService.getUserIdsWithProjectAccess(project));
@@ -151,5 +154,52 @@ public class TaskDeadlineScheduler {
             log.error("[DeadlineScheduler] Lỗi trong quá trình quét hạn chót: {}", e.getMessage(), e);
         }
     }
-}
 
+    /**
+     * #45 (FR-NOTI-01): báo task đã quá hạn cho assignee còn quyền, mỗi (user, task) một lần; chỉ in-app.
+     */
+    @Scheduled(cron = "${app.scheduling.deadline-reminder.cron:0 0 * * * *}")
+    @Transactional
+    public void scanAndNotifyOverdue() {
+        if (!reminderEnabled) {
+            return;
+        }
+        try {
+            List<Task> overdue = taskRepository.findOverdueTasks(LocalDate.now());
+            if (overdue.isEmpty()) {
+                return;
+            }
+            Map<UUID, Project> projects = new HashMap<>();
+            for (Project p : projectRepository.findAllById(overdue.stream().map(Task::getProjectId).collect(Collectors.toSet()))) {
+                projects.put(p.getId(), p);
+            }
+            Map<UUID, List<TaskAssignee>> assigneesByTask = taskAssigneeRepository
+                    .findByTaskIdInWithUser(overdue.stream().map(Task::getId).toList())
+                    .stream()
+                    .collect(Collectors.groupingBy(ta -> ta.getTask().getId()));
+            Map<UUID, Set<UUID>> accessByProject = new HashMap<>();
+            int sent = 0;
+
+            for (Task task : overdue) {
+                Project project = projects.get(task.getProjectId());
+                if (project == null) continue;
+                Set<UUID> allowed = accessByProject.computeIfAbsent(project.getId(),
+                        id -> projectSecurityService.getUserIdsWithProjectAccess(project));
+                for (TaskAssignee ta : assigneesByTask.getOrDefault(task.getId(), List.of())) {
+                    User user = ta.getUser();
+                    if (user == null || user.getId() == null) continue;
+                    if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) continue;
+                    if (!allowed.contains(user.getId())) continue;
+                    if (notificationRepository.existsByUserIdAndTypeAndResourceId(user.getId(), "TASK_OVERDUE", task.getId())) continue;
+                    notificationService.createNotification(user.getId(), "TASK_OVERDUE", "Công việc đã quá hạn",
+                            "Công việc \"" + task.getTitle() + "\" thuộc dự án \"" + project.getName() + "\" đã quá hạn từ " + task.getDeadline() + ".",
+                            "TASK", task.getId());
+                    sent++;
+                }
+            }
+            log.info("[DeadlineScheduler] Đã gửi {} thông báo task quá hạn.", sent);
+        } catch (Exception e) {
+            log.error("[DeadlineScheduler] Lỗi khi quét task quá hạn: {}", e.getMessage(), e);
+        }
+    }
+}

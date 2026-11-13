@@ -26,7 +26,7 @@ Checks go through `ProjectSecurityService` (see `modules/project/CLAUDE.md`).
 `assignTaskToSprint` and `removeTaskFromSprint` call `TaskService.moveTaskToSprint` (PM only, sprint rules, log + WS; see `modules/task/CLAUDE.md`). `removeTaskFromSprint` first checks the task is in that sprint (400).
 
 ## Side effects
-Activity log: `SPRINT_CREATED`, `SPRINT_STARTED`, `SPRINT_COMPLETED`, `SPRINT_DELETED`. Updating a sprint writes no log. Quick-create and assign/remove log and push WebSocket events through `TaskService`; this module itself sends no notifications and pushes no WebSocket messages.
+Activity log: `SPRINT_CREATED`, `SPRINT_UPDATED` (#44), `SPRINT_STARTED`, `SPRINT_COMPLETED`, `SPRINT_DELETED`. Quick-create and assign/remove log and push WebSocket events through `TaskService`; this module itself sends no notifications and pushes no WebSocket messages.
 
 ## Responses
 - `SprintSummaryResponse` and `SprintDetailResponse` include `stats`, task counts per status. Lists compute them for every sprint in one `GROUP BY` query (`TaskRepository.countByStatusGroupedBySprintIdIn`, #15). The detail also lists its tasks.

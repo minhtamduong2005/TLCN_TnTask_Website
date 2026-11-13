@@ -4,5 +4,25 @@
     "from": "Từ ngày",
     "to": "Đến ngày",
     "clearDates": "Xóa khoảng ngày"
+  },
+  "actions": {
+    "sprintUpdated": "Cập nhật Sprint",
+    "aiRejected": "Từ chối đề xuất AI",
+    "projectCreated": "Tạo dự án",
+    "projectUpdated": "Cập nhật dự án",
+    "projectArchived": "Lưu trữ dự án",
+    "projectUnarchived": "Mở lại dự án",
+    "projectDeleted": "Xóa dự án",
+    "meetingCreated": "Tạo cuộc họp",
+    "meetingUpdated": "Cập nhật cuộc họp",
+    "meetingStarted": "Bắt đầu cuộc họp",
+    "meetingCancelled": "Hủy cuộc họp",
+    "meetingEnded": "Kết thúc cuộc họp",
+    "transcriptSubmitted": "Nộp biên bản",
+    "taskUnassigned": "Gỡ người làm"
+  },
+  "categories": {
+    "project": "Dự án",
+    "meeting": "Cuộc họp"
   }
 }

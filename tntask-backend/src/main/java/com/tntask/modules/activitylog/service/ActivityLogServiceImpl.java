@@ -4,65 +4,59 @@ import com.tntask.modules.activitylog.dto.ActivityLogPageResponse;
 import com.tntask.modules.activitylog.dto.ActivityLogResponse;
 import com.tntask.modules.activitylog.entity.ActivityAction;
 import com.tntask.modules.activitylog.entity.ActivityLog;
+import com.tntask.common.tx.AfterCommit;
 import com.tntask.modules.activitylog.repository.ActivityLogRepository;
 import com.tntask.modules.activitylog.repository.ActivityLogSpecifications;
 import com.tntask.modules.auth.entity.User;
-import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.service.ProjectSecurityService;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ActivityLogServiceImpl implements ActivityLogService {
 
     private final ActivityLogRepository activityLogRepository;
-    private final UserRepository userRepository;
     private final ProjectSecurityService projectSecurityService;
+    private final ActivityLogWriter activityLogWriter;
+    private final Executor activityLogExecutor;
 
+    public ActivityLogServiceImpl(ActivityLogRepository activityLogRepository,
+                                  ProjectSecurityService projectSecurityService,
+                                  ActivityLogWriter activityLogWriter,
+                                  @Qualifier("activityLogExecutor") Executor activityLogExecutor) {
+        this.activityLogRepository = activityLogRepository;
+        this.projectSecurityService = projectSecurityService;
+        this.activityLogWriter = activityLogWriter;
+        this.activityLogExecutor = activityLogExecutor;
+    }
+
+    /**
+     * #44: không ghi ngay — chỉ sau khi giao dịch của nơi gọi commit mới đẩy sang executor.
+     * Rollback thì không có log; executor đầy thì CallerRunsPolicy ghi trên luồng gọi (đã sau commit).
+     */
     @Override
-    @Async("activityLogExecutor")
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void log(UUID userId, UUID projectId, ActivityAction action, String resourceType, UUID resourceId, String resourceName, String description) {
-        try {
-            if (userId == null || projectId == null || action == null) {
-                log.warn("Cannot record activity log: missing mandatory identifiers (userId={}, projectId={}, action={})", userId, projectId, action);
-                return;
+        ActivityLogCommand command = new ActivityLogCommand(userId, projectId, action, resourceType, resourceId, resourceName, description);
+        AfterCommit.run(() -> {
+            try {
+                activityLogExecutor.execute(() -> activityLogWriter.write(command));
+            } catch (RejectedExecutionException e) {
+                log.warn("Bỏ qua nhật ký {} của project {}: executor từ chối ({})", action, projectId, e.getMessage());
             }
-
-            User user = userRepository.findById(userId).orElse(null);
-            if (user == null) {
-                log.warn("Cannot record activity log: User {} not found", userId);
-                return;
-            }
-
-            ActivityLog activityLog = ActivityLog.builder()
-                    .user(user)
-                    .projectId(projectId)
-                    .action(action)
-                    .resourceType(resourceType != null ? resourceType : "UNKNOWN")
-                    .resourceId(resourceId != null ? resourceId : projectId)
-                    .resourceName(resourceName)
-                    .description(description)
-                    .build();
-
-            activityLogRepository.save(activityLog);
-        } catch (Exception e) {
-            log.error("Failed to asynchronously record activity log for project {}: {}", projectId, e.getMessage(), e);
-        }
+        });
     }
 
     @Override

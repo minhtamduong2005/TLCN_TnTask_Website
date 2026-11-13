@@ -144,6 +144,16 @@ public class SprintService {
         sprint.setEndDate(request.getEndDate());
 
         Sprint updated = sprintRepository.save(sprint);
+        // #44
+        activityLogService.log(
+                currentUserId,
+                updated.getProject().getId(),
+                ActivityAction.SPRINT_UPDATED,
+                "SPRINT",
+                updated.getId(),
+                updated.getName(),
+                "Cập nhật Sprint: " + updated.getName()
+        );
         return toSummaryResponse(updated);
     }
 

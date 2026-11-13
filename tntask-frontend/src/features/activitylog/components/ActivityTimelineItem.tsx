@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   CheckCircle2,
   Clock,
@@ -12,6 +13,12 @@ import {
   UserCheck,
   UserMinus,
   UserPlus,
+  Archive,
+  ArchiveRestore,
+  FileText,
+  FolderPlus,
+  Video,
+  VideoOff,
 } from 'lucide-react';
 import { ActivityAction, ActivityLogItem } from '../types';
 
@@ -24,6 +31,7 @@ export const ActivityTimelineItem: React.FC<ActivityTimelineItemProps> = ({
   item,
   compact = false,
 }) => {
+  const { t } = useTranslation(['activitylog']);
   const getActionConfig = (action: ActivityAction) => {
     switch (action) {
       case 'TASK_CREATED':
@@ -126,6 +134,97 @@ export const ActivityTimelineItem: React.FC<ActivityTimelineItemProps> = ({
           bgColor: 'bg-fuchsia-50 dark:bg-fuchsia-950/40 border-fuchsia-200 dark:border-fuchsia-800/40',
           textColor: 'text-fuchsia-700 dark:text-fuchsia-300',
           badgeText: 'Đề xuất AI',
+        };
+      case 'SPRINT_UPDATED':
+        return {
+          icon: <Edit3 className="w-4 h-4 text-sky-600 dark:text-sky-400" />,
+          bgColor: 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/40',
+          textColor: 'text-sky-700 dark:text-sky-300',
+          badgeText: t('activitylog:actions.sprintUpdated', 'Cập nhật Sprint'),
+        };
+      case 'AI_PROPOSAL_REJECTED':
+        return {
+          icon: <Sparkles className="w-4 h-4 text-slate-600 dark:text-slate-400" />,
+          bgColor: 'bg-slate-50 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800/40',
+          textColor: 'text-slate-700 dark:text-slate-300',
+          badgeText: t('activitylog:actions.aiRejected', 'Từ chối đề xuất AI'),
+        };
+      case 'PROJECT_CREATED':
+        return {
+          icon: <FolderPlus className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+          bgColor: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/40',
+          textColor: 'text-emerald-700 dark:text-emerald-300',
+          badgeText: t('activitylog:actions.projectCreated', 'Tạo dự án'),
+        };
+      case 'PROJECT_UPDATED':
+        return {
+          icon: <Edit3 className="w-4 h-4 text-sky-600 dark:text-sky-400" />,
+          bgColor: 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/40',
+          textColor: 'text-sky-700 dark:text-sky-300',
+          badgeText: t('activitylog:actions.projectUpdated', 'Cập nhật dự án'),
+        };
+      case 'PROJECT_ARCHIVED':
+        return {
+          icon: <Archive className="w-4 h-4 text-amber-600 dark:text-amber-400" />,
+          bgColor: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/40',
+          textColor: 'text-amber-700 dark:text-amber-300',
+          badgeText: t('activitylog:actions.projectArchived', 'Lưu trữ dự án'),
+        };
+      case 'PROJECT_UNARCHIVED':
+        return {
+          icon: <ArchiveRestore className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />,
+          bgColor: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/40',
+          textColor: 'text-emerald-700 dark:text-emerald-300',
+          badgeText: t('activitylog:actions.projectUnarchived', 'Mở lại dự án'),
+        };
+      case 'PROJECT_DELETED':
+        return {
+          icon: <Trash2 className="w-4 h-4 text-red-600 dark:text-red-400" />,
+          bgColor: 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/40',
+          textColor: 'text-red-700 dark:text-red-300',
+          badgeText: t('activitylog:actions.projectDeleted', 'Xóa dự án'),
+        };
+      case 'MEETING_CREATED':
+        return {
+          icon: <Video className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
+          bgColor: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/40',
+          textColor: 'text-indigo-700 dark:text-indigo-300',
+          badgeText: t('activitylog:actions.meetingCreated', 'Tạo cuộc họp'),
+        };
+      case 'MEETING_UPDATED':
+        return {
+          icon: <Edit3 className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
+          bgColor: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/40',
+          textColor: 'text-indigo-700 dark:text-indigo-300',
+          badgeText: t('activitylog:actions.meetingUpdated', 'Cập nhật cuộc họp'),
+        };
+      case 'MEETING_STARTED':
+        return {
+          icon: <Play className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
+          bgColor: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/40',
+          textColor: 'text-indigo-700 dark:text-indigo-300',
+          badgeText: t('activitylog:actions.meetingStarted', 'Bắt đầu cuộc họp'),
+        };
+      case 'MEETING_CANCELLED':
+        return {
+          icon: <VideoOff className="w-4 h-4 text-slate-600 dark:text-slate-400" />,
+          bgColor: 'bg-slate-50 dark:bg-slate-950/40 border-slate-200 dark:border-slate-800/40',
+          textColor: 'text-slate-700 dark:text-slate-300',
+          badgeText: t('activitylog:actions.meetingCancelled', 'Hủy cuộc họp'),
+        };
+      case 'MEETING_ENDED':
+        return {
+          icon: <VideoOff className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
+          bgColor: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/40',
+          textColor: 'text-indigo-700 dark:text-indigo-300',
+          badgeText: t('activitylog:actions.meetingEnded', 'Kết thúc cuộc họp'),
+        };
+      case 'MEETING_TRANSCRIPT_SUBMITTED':
+        return {
+          icon: <FileText className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />,
+          bgColor: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-800/40',
+          textColor: 'text-indigo-700 dark:text-indigo-300',
+          badgeText: t('activitylog:actions.transcriptSubmitted', 'Nộp biên bản'),
         };
       default:
         return {

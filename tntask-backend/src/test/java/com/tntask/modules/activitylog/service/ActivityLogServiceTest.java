@@ -12,6 +12,7 @@ import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.repository.ProjectRepository;
 import com.tntask.modules.project.service.ProjectSecurityService;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,9 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
+import org.springframework.core.task.TaskRejectedException;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.util.List;
@@ -33,6 +37,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -51,7 +56,9 @@ class ActivityLogServiceTest {
     @Mock
     private ProjectSecurityService projectSecurityService;
 
-    @InjectMocks
+    @Mock
+    private ActivityLogWriter activityLogWriter;
+
     private ActivityLogServiceImpl activityLogService;
 
     private UUID projectId;
@@ -59,8 +66,18 @@ class ActivityLogServiceTest {
     private Project project;
     private User user;
 
+    @AfterEach
+    void clearSync() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
     @BeforeEach
     void setUp() {
+        // Executor chạy đồng bộ để kiểm tra trong cùng luồng
+        activityLogService = new ActivityLogServiceImpl(activityLogRepository, projectSecurityService,
+                activityLogWriter, Runnable::run);
         projectId = UUID.randomUUID();
         userId = UUID.randomUUID();
 
@@ -77,60 +94,44 @@ class ActivityLogServiceTest {
     }
 
     @Test
-    @DisplayName("log() - Lưu bản ghi ActivityLog thành công vào database")
-    void testLog_Success() {
-        when(userRepository.findById(userId)).thenReturn(Optional.of(user));
-
+    @DisplayName("log() - Chỉ ghi sau commit, đúng 7 trường")
+    void log_WritesAfterCommit() {
+        TransactionSynchronizationManager.initSynchronization();
         UUID taskId = UUID.randomUUID();
-        activityLogService.log(
-                userId,
-                projectId,
-                ActivityAction.TASK_CREATED,
-                "TASK",
-                taskId,
-                "Lập trình backend",
-                "Tạo công việc: Lập trình backend"
-        );
+        activityLogService.log(userId, projectId, ActivityAction.TASK_CREATED, "TASK", taskId, "Lập trình", "Tạo task");
 
-        ArgumentCaptor<ActivityLog> captor = ArgumentCaptor.forClass(ActivityLog.class);
-        verify(activityLogRepository).save(captor.capture());
+        verifyNoInteractions(activityLogWriter);
+        commitSynchronizations();
 
-        ActivityLog saved = captor.getValue();
-        assertThat(saved.getProjectId()).isEqualTo(projectId);
-        assertThat(saved.getUser().getId()).isEqualTo(userId);
-        assertThat(saved.getAction()).isEqualTo(ActivityAction.TASK_CREATED);
-        assertThat(saved.getResourceType()).isEqualTo("TASK");
-        assertThat(saved.getResourceId()).isEqualTo(taskId);
-        assertThat(saved.getResourceName()).isEqualTo("Lập trình backend");
-        assertThat(saved.getDescription()).isEqualTo("Tạo công việc: Lập trình backend");
+        verify(activityLogWriter).write(new ActivityLogCommand(
+                userId, projectId, ActivityAction.TASK_CREATED, "TASK", taskId, "Lập trình", "Tạo task"));
     }
 
     @Test
-    @DisplayName("log() - Không lưu nếu không tìm thấy User")
-    void testLog_UserNotFound_DoesNotSave() {
-        when(userRepository.findById(userId)).thenReturn(Optional.empty());
+    @DisplayName("log() - Rollback thì không ghi")
+    void log_RollbackDoesNotWrite() {
+        TransactionSynchronizationManager.initSynchronization();
+        activityLogService.log(userId, projectId, ActivityAction.TASK_CREATED, "TASK", UUID.randomUUID(), "T", "D");
 
-        activityLogService.log(
-                userId,
-                projectId,
-                ActivityAction.TASK_CREATED,
-                "TASK",
-                UUID.randomUUID(),
-                "Lập trình",
-                "Tạo task"
-        );
+        TransactionSynchronizationManager.getSynchronizations()
+                .forEach(s -> s.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
 
-        verify(activityLogRepository, never()).save(any());
+        verifyNoInteractions(activityLogWriter);
     }
 
     @Test
-    @DisplayName("log() - Bỏ qua nếu thiếu trường định danh bắt buộc (userId / projectId / action)")
-    void testLog_MissingIdentifiers_DoesNotSave() {
-        activityLogService.log(null, projectId, ActivityAction.TASK_CREATED, "TASK", UUID.randomUUID(), "T", "D");
-        activityLogService.log(userId, null, ActivityAction.TASK_CREATED, "TASK", UUID.randomUUID(), "T", "D");
-        activityLogService.log(userId, projectId, null, "TASK", UUID.randomUUID(), "T", "D");
+    @DisplayName("log() - Executor từ chối thì không ném về nơi gọi")
+    void log_ExecutorRejects_DoesNotThrow() {
+        ActivityLogServiceImpl rejecting = new ActivityLogServiceImpl(activityLogRepository, projectSecurityService,
+                activityLogWriter, command -> { throw new TaskRejectedException("đầy"); });
 
-        verify(activityLogRepository, never()).save(any());
+        assertThatCode(() -> rejecting.log(userId, projectId, ActivityAction.TASK_CREATED, "TASK", null, "T", "D"))
+                .doesNotThrowAnyException();
+        verifyNoInteractions(activityLogWriter);
+    }
+
+    private static void commitSynchronizations() {
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
     }
 
     @Test

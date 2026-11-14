@@ -94,7 +94,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
         (data?.eventType === 'MEETING_ENDED' || data?.eventType === 'MEETING_CANCELLED') &&
         data?.meetingId === meeting.id
       ) {
-        forceExitRoom(data.message || 'Cuộc họp đã được kết thúc bởi chủ phòng.');
+        forceExitRoom(data.message || t('meeting:room.endedByHost', 'Cuộc họp đã được kết thúc bởi chủ phòng.'));
       }
     });
 
@@ -111,11 +111,11 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
       try {
         const detail = await meetingApi.getMeetingDetail(meeting.id);
         if (detail.status === 'ENDED' || detail.status === 'CANCELLED') {
-          forceExitRoom('Cuộc họp đã kết thúc. Bạn đã được chuyển ra ngoài phòng họp.');
+          forceExitRoom(t('meeting:room.endedRedirect', 'Cuộc họp đã kết thúc. Bạn đã được chuyển ra ngoài phòng họp.'));
         }
       } catch (err: any) {
         if (err?.response?.status === 404) {
-          forceExitRoom('Cuộc họp không còn tồn tại.');
+          forceExitRoom(t('meeting:room.notFound', 'Cuộc họp không còn tồn tại.'));
         }
       }
     }, 3000);
@@ -267,7 +267,10 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
   const handleEndMeeting = async () => {
     if (
       !window.confirm(
-        'Bạn có chắc chắn muốn kết thúc cuộc họp này cho tất cả thành viên không? Mọi người trong phòng sẽ tự động rời khỏi phòng họp.'
+        t(
+          'meeting:room.confirmEnd',
+          'Bạn có chắc chắn muốn kết thúc cuộc họp này cho tất cả thành viên không? Mọi người trong phòng sẽ tự động rời khỏi phòng họp.'
+        )
       )
     ) {
       return;
@@ -293,7 +296,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
       onClose();
     } catch (err: any) {
       hasExitedRef.current = false;
-      alert(err?.response?.data?.message || err?.message || 'Không thể kết thúc cuộc họp');
+      alert(err?.response?.data?.message || err?.message || t('meeting:room.endFailed', 'Không thể kết thúc cuộc họp'));
     } finally {
       setIsEnding(false);
     }
@@ -354,7 +357,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
                 className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
               >
                 <span className="material-symbols-outlined text-[16px]">call_end</span>
-                <span>{isEnding ? 'Đang kết thúc...' : 'Kết thúc cuộc họp'}</span>
+                <span>{isEnding ? t('meeting:room.ending', 'Đang kết thúc...') : t('meeting:endMeeting', 'Kết thúc cuộc họp')}</span>
               </button>
             )}
 
@@ -364,7 +367,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
               className="px-3.5 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold transition-colors flex items-center gap-1.5 motion-press"
             >
               <span className="material-symbols-outlined text-[16px]">logout</span>
-              <span>Rời phòng</span>
+              <span>{t('meeting:leaveMeeting', 'Rời phòng')}</span>
             </button>
           </div>
         </div>

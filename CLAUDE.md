@@ -27,6 +27,7 @@ Frontend (`tntask-frontend/`):
 ```
 npm run dev      # http://localhost:3000, proxies /api, /ws, /uploads to localhost:8080
 npm run build    # tsc -b && vite build — this is the only type check/lint; no ESLint or test runner is configured
+npm run check:i18n   # vi/en key parity + no hard-coded Vietnamese in features/meeting|notification|activitylog
 ```
 
 ## Backend architecture
@@ -68,7 +69,7 @@ Other: meetings use Jitsi JaaS (`JAAS_APP_ID`, `JAAS_KID`, `JAAS_PRIVATE_KEY`; t
 - Server state uses TanStack React Query. Realtime uses `shared/lib/websocket-client.ts` and `shared/hooks/useWebSocket.ts` (STOMP), with per-feature hooks such as `features/task/hooks/useTaskWebSocket.ts`.
 - `vite.config.ts` defines `global: 'window'`, which `sockjs-client` needs. Keep it.
 
-**i18n is mandatory for UI text** (`docs/TnTask_i18n_Guide.md`). Never hard-code display strings. Use `const { t } = useTranslation(['task', 'common'])` with `t('ns:key.path', 'Vietnamese fallback')`. Every key must exist in both `src/i18n/locales/vi/<ns>.json` and `en/<ns>.json`. Keys are lowercase and dot-separated (`feature.section.action`). Fixed enum labels go through a central mapper such as `shared/utils/taskStatusLabel.ts`.
+**i18n is mandatory for UI text** (`docs/TnTask_i18n_Guide.md`). Never hard-code display strings. Use `const { t } = useTranslation(['task', 'common'])` with `t('ns:key.path', 'Vietnamese fallback')`. Every key must exist in both `src/i18n/locales/vi/<ns>.json` and `en/<ns>.json`. Keys are lowercase and dot-separated (`feature.section.action`). Fixed enum labels go through a central mapper such as `shared/utils/taskStatusLabel.ts`. Dates use `getDateLocale(i18n.language)` (`shared/utils/dateLocale.ts`), relative times `formatRelativeTime` (`shared/utils/relativeTime.ts`). Run `npm run check:i18n` after adding keys.
 
 UI styling follows the "warm minimal brown" mockups in `stitch_tntask_project_workspace_platform/`. Repo-local design skills are in `.agents/skills/`.
 

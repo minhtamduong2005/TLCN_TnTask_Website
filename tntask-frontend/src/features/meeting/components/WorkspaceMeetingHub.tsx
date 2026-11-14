@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getMeetingStatusLabel } from '@/shared/utils/meetingLabel';
+import { getDateLocale } from '@/shared/utils/dateLocale';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectSummary } from '@/features/project/types';
 import { authApi } from '@/features/auth/api/authApi';
@@ -35,7 +37,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const { t } = useTranslation(['meeting', 'common']);
+  const { t, i18n } = useTranslation(['meeting', 'common']);
   const [activeRoomMeeting, setActiveRoomMeeting] = useState<MeetingItem | null>(null);
   const [activeJoinInfo, setActiveJoinInfo] = useState<MeetingJoinInfo | null>(null);
   const [selectedDetailMeetingId, setSelectedDetailMeetingId] = useState<string | null>(null);
@@ -54,7 +56,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
       setMeetings(meetingList);
       setProjects(projectList);
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách cuộc họp');
+      setError(err?.response?.data?.message || err?.message || t('meeting:list.errors.load', 'Không thể tải danh sách cuộc họp'));
     } finally {
       setIsLoading(false);
     }
@@ -107,12 +109,12 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
   };
 
   const handleCancelMeeting = async (meetingId: string) => {
-    if (!window.confirm('Bạn có chắc chắn muốn hủy cuộc họp này không?')) return;
+    if (!window.confirm(t('meeting:confirm.cancel', 'Bạn có chắc chắn muốn hủy cuộc họp này không?'))) return;
     try {
       await meetingApi.cancelMeeting(meetingId);
       fetchWorkspaceData();
     } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể hủy cuộc họp');
+      alert(err?.response?.data?.message || err?.message || t('meeting:list.errors.cancelFailed', 'Không thể hủy cuộc họp'));
     }
   };
 
@@ -127,17 +129,20 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
           <div>
             <div className="flex items-center gap-2.5">
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-on-surface">
-                Quản lý Cuộc họp & Biên bản AI
+                {t('meeting:list.hubTitle', 'Quản lý Cuộc họp & Biên bản AI')}
               </h1>
               {ongoingCount > 0 && (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/30">
                   <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-                  <span>{ongoingCount} phòng đang họp</span>
+                  <span>{t('meeting:list.ongoingCount', '{{count}} phòng đang họp', { count: ongoingCount })}</span>
                 </span>
               )}
             </div>
             <p className="text-xs sm:text-sm text-on-surface-variant mt-1 leading-relaxed">
-              Họp trực tuyến nhúng JaaS/Jitsi Meet, kết nối Audio/Video và tự động trích xuất biên bản công việc với Trợ lý AI.
+              {t(
+                'meeting:list.hubSubtitle',
+                'Họp trực tuyến nhúng JaaS/Jitsi Meet, kết nối Audio/Video và tự động trích xuất biên bản công việc với Trợ lý AI.'
+              )}
             </p>
           </div>
         </div>
@@ -148,7 +153,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
           className="px-5 py-2.5 rounded-2xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold shadow-sm transition-all flex items-center gap-2 shrink-0 self-start md:self-auto motion-press"
         >
           <span className="material-symbols-outlined text-[18px]">add</span>
-          <span>Lên lịch cuộc họp mới</span>
+          <span>{t('meeting:list.scheduleNew', 'Lên lịch cuộc họp mới')}</span>
         </button>
       </div>
 
@@ -172,7 +177,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
               }`}
           >
             <span className="material-symbols-outlined text-[16px]">event</span>
-            <span>Sắp tới</span>
+            <span>{t('meeting:list.tabUpcoming', 'Sắp tới')}</span>
             <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-container-high text-on-surface-variant font-bold">
               {upcomingCount}
             </span>
@@ -187,7 +192,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
               }`}
           >
             <span className="material-symbols-outlined text-[16px] text-rose-500">sensors</span>
-            <span>Đang diễn ra</span>
+            <span>{t('meeting:list.tabOngoing', 'Đang diễn ra')}</span>
             {ongoingCount > 0 && (
               <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500/20 text-rose-600 font-bold">
                 {ongoingCount}
@@ -204,7 +209,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
               }`}
           >
             <span className="material-symbols-outlined text-[16px]">history</span>
-            <span>Lịch sử & Biên bản</span>
+            <span>{t('meeting:list.tabHistory', 'Lịch sử & Biên bản')}</span>
 
           </button>
         </div>
@@ -217,7 +222,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
             onChange={(e) => setSelectedProjectId(e.target.value)}
             className="px-3 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium focus:ring-2 focus:ring-primary/40 shrink-0"
           >
-            <option value="ALL">Tất cả dự án</option>
+            <option value="ALL">{t('meeting:list.allProjects', 'Tất cả dự án')}</option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -234,7 +239,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Tìm kiếm cuộc họp..."
+              placeholder={t('meeting:list.searchHub', 'Tìm kiếm cuộc họp...')}
               className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs focus:ring-2 focus:ring-primary/40"
             />
           </div>
@@ -245,7 +250,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
       {isLoading ? (
         <div className="py-20 flex flex-col items-center justify-center gap-3 text-on-surface-variant">
           <span className="material-symbols-outlined text-[40px] animate-spin text-primary">progress_activity</span>
-          <p className="text-xs font-medium">Đang tải danh sách cuộc họp...</p>
+          <p className="text-xs font-medium">{t('meeting:list.loading', 'Đang tải danh sách cuộc họp...')}</p>
         </div>
       ) : filteredMeetings.length === 0 ? (
         <div className="py-20 px-4 rounded-3xl border border-dashed border-outline-variant/50 flex flex-col items-center justify-center text-center gap-3 bg-surface/50">
@@ -253,13 +258,13 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
             <span className="material-symbols-outlined text-[36px]">event_busy</span>
           </div>
           <div>
-            <h3 className="text-sm font-bold text-on-surface">Không có cuộc họp nào</h3>
+            <h3 className="text-sm font-bold text-on-surface">{t('meeting:list.empty', 'Không có cuộc họp nào')}</h3>
             <p className="text-xs text-on-surface-variant mt-1 max-w-sm">
               {activeTab === 'ongoing'
-                ? 'Hiện tại không có phòng họp nào đang diễn ra.'
+                ? t('meeting:list.emptyOngoing', 'Hiện tại không có phòng họp nào đang diễn ra.')
                 : activeTab === 'upcoming'
-                  ? 'Bạn chưa có cuộc họp nào được lên lịch sắp tới.'
-                  : 'Chưa có lịch sử cuộc họp đã kết thúc.'}
+                  ? t('meeting:list.emptyUpcoming', 'Bạn chưa có cuộc họp nào được lên lịch sắp tới.')
+                  : t('meeting:list.emptyHistory', 'Chưa có lịch sử cuộc họp đã kết thúc.')}
             </p>
           </div>
           {activeTab !== 'past' && (
@@ -269,7 +274,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
               className="mt-2 px-4 py-2 rounded-xl bg-primary text-on-primary text-xs font-semibold shadow-xs motion-press flex items-center gap-1.5"
             >
               <span className="material-symbols-outlined text-[16px]">add</span>
-              <span>Lên lịch cuộc họp ngay</span>
+              <span>{t('meeting:list.scheduleNow', 'Lên lịch cuộc họp ngay')}</span>
             </button>
           )}
         </div>
@@ -309,7 +314,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
                               : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
                         }`}
                     >
-                      {m.status}
+                      {getMeetingStatusLabel(m.status, t)}
                     </span>
                   </div>
 
@@ -320,18 +325,21 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
                   <div className="flex flex-col gap-1.5 mt-3 text-xs text-on-surface-variant">
                     <div className="flex items-center gap-2">
                       <span className="material-symbols-outlined text-[16px] text-outline">schedule</span>
-                      <span>{new Date(m.scheduledTime).toLocaleString('vi-VN')}</span>
+                      <span>{new Date(m.scheduledTime).toLocaleString(getDateLocale(i18n.language))}</span>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <span className="material-symbols-outlined text-[16px] text-outline">person</span>
-                      <span>Người tạo: <span className="font-medium text-on-surface">{m.organizerName}</span></span>
+                      <span>
+                        {t('meeting:list.organizer', 'Người tạo:')}{' '}
+                        <span className="font-medium text-on-surface">{m.organizerName}</span>
+                      </span>
                     </div>
 
                     {m.hasTranscript && (
                       <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium">
                         <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
-                        <span>Đã có biên bản thoại (Transcript)</span>
+                        <span>{t('meeting:list.hasTranscript', 'Đã có biên bản thoại (Transcript)')}</span>
                       </div>
                     )}
                   </div>
@@ -344,7 +352,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
                     onClick={() => setSelectedDetailMeetingId(m.id)}
                     className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
                   >
-                    <span>Chi tiết & Biên bản</span>
+                    <span>{t('meeting:list.detail', 'Chi tiết & Biên bản')}</span>
                     <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
                   </button>
 
@@ -354,7 +362,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
                       <button
                         type="button"
                         onClick={() => handleCancelMeeting(m.id)}
-                        title="Hủy cuộc họp"
+                        title={t('meeting:list.cancel', 'Hủy cuộc họp')}
                         className="p-1.5 rounded-xl hover:bg-error/10 text-outline hover:text-error transition-colors"
                       >
                         <span className="material-symbols-outlined text-[18px]">delete</span>
@@ -372,7 +380,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
                           }`}
                       >
                         <span className="material-symbols-outlined text-[16px]">video_call</span>
-                        <span>{isOngoing ? 'Vào phòng ngay' : 'Mở phòng'}</span>
+                        <span>{isOngoing ? t('meeting:list.enterNow', 'Vào phòng ngay') : t('meeting:list.openRoom', 'Mở phòng')}</span>
                       </button>
                     )}
                   </div>

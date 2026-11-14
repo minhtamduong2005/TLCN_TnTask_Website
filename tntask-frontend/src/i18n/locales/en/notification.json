@@ -10,6 +10,34 @@
     "systemRole": "System role",
     "suspended": "Suspended",
     "reinstated": "Reinstated",
-    "accountUnlocked": "Account"
+    "accountUnlocked": "Account",
+    "taskAssigned": "Assigned",
+    "taskStatusChanged": "Status",
+    "taskDeadline": "Due (24h)",
+    "chatMention": "Mention",
+    "meetingInvitation": "Meeting",
+    "projectMemberAdded": "Project",
+    "projectRole": "Role",
+    "default": "Notification"
+  },
+  "bell": {
+    "title": "Notifications"
+  },
+  "item": {
+    "unread": "Unread"
+  },
+  "popover": {
+    "title": "Notifications",
+    "unreadCount": "{{count}} unread",
+    "allRead": "All caught up",
+    "markAllRead": "Mark all as read",
+    "markAllReadShort": "Mark all read",
+    "tabAll": "All ({{count}})",
+    "tabUnread": "Unread ({{count}})",
+    "loading": "Loading notifications...",
+    "emptyUnread": "No unread notifications",
+    "empty": "You have no notifications yet",
+    "emptyHint": "Notifications about new tasks, progress updates and meetings will appear here.",
+    "footer": "TnTask realtime notification center"
   }
 }

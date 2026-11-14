@@ -5,7 +5,7 @@ Append-only project history. Other modules call `ActivityLogService.log(userId, 
 ## Data
 - `ActivityLog` (does not extend `BaseEntity`): `user` (`@ManyToOne` LAZY, FK `ON DELETE RESTRICT` — a user with any log row cannot be hard-deleted), `projectId` (raw UUID, no FK relation), `action` (`ActivityAction` enum as string), `timestamp` (`@CreationTimestamp`), `resourceType` (free string, NOT NULL), `resourceId` (NOT NULL), `resourceName` (snapshot of the name at log time), `description` (Vietnamese free text written by the caller).
 - Indexes: `project_id`, `(project_id, timestamp DESC)`, `(resource_type, resource_id, timestamp DESC)`.
-- To add an action: add it to `ActivityAction` (stored as string, no migration needed) and to the frontend union in `types/index.ts` plus its label in `ActivityTimelineItem`.
+- To add an action: add it to `ActivityAction` (stored as string, no migration needed) and to the frontend union in `types/index.ts` plus its key in `shared/utils/activityActionLabel.ts` (`ACTION_KEYS`, `activitylog:actions.*` in both `vi/` and `en/`), its icon/colour in `ActivityTimelineItem`, and its group in `ACTION_GROUPS` of `ProjectActivityLogView`.
 
 ## Who logs what
 | caller | actions | resourceType / resourceId |
@@ -33,8 +33,8 @@ Chat messages are not logged (decided in Phiên 9b: FR-LOG-01 does not list them
 `GET /projects/{projectId}/activity-logs`, `GET /projects/{projectId}/tasks/{taskId}/activity-logs`.
 
 ## Frontend
-- `api/activityLogApi.ts` 1:1. `ProjectActivityLogView` (project tab `activity`): category chips map to `resourceType` (`TASK | SPRINT | MEMBER | AI_SUGGESTION | PROJECT | MEETING`), plus an action dropdown and "load more" paging (size 20). Filters by actor (dropdown of the `members` prop, passed by `ProjectDetailPage` from `project.members`) and by date range (`<input type="date">`, start/end of the local day sent as ISO `fromTime`/`toTime`; a reversed range is swapped in the request only) (#54). When an action is selected, `resourceType` is not sent, since the action already fixes it. New strings (filters, the PROJECT/MEETING chips and the labels of actions added in Phiên 9b) use the `activitylog` i18n namespace; the rest is still hard-coded Vietnamese (#44, Phiên 9d). `TaskActivityHistoryTab` is used inside the task detail modal. `ActivityTimelineItem` renders icon/label per action.
-- No React Query, no WebSocket (history is not realtime, per SRS 3.13.1). Apart from the #54 filters, components hard-code Vietnamese strings.
+- `api/activityLogApi.ts` 1:1. `ProjectActivityLogView` (project tab `activity`): category chips map to `resourceType` (`TASK | SPRINT | MEMBER | AI_SUGGESTION | PROJECT | MEETING`), plus an action dropdown and "load more" paging (size 20). Filters by actor (dropdown of the `members` prop, passed by `ProjectDetailPage` from `project.members`) and by date range (`<input type="date">`, start/end of the local day sent as ISO `fromTime`/`toTime`; a reversed range is swapped in the request only) (#54). When an action is selected, `resourceType` is not sent, since the action already fixes it. All UI strings use the `activitylog` i18n namespace (#44, Phiên 9d); action labels come from one mapper, `getActivityActionLabel`, shared by the badge and the action dropdown, and relative times from `formatRelativeTime`. `description` is composed by the backend in Vietnamese and shown as is. `TaskActivityHistoryTab` is used inside the task detail modal. `ActivityTimelineItem` renders icon/label per action.
+- No React Query, no WebSocket (history is not realtime, per SRS 3.13.1).
 
 Phụ thuộc: project: `ProjectSecurityService.getAccessibleProject / requireProjectMember`, frontend `features/project/types` (`ProjectMember`); auth: `UserRepository.findById` (`ActivityLogWriter`); config: `AsyncConfig` (`activityLogExecutor`); common: `tx/AfterCommit`.
 

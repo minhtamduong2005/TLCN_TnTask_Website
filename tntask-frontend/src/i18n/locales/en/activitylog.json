@@ -3,7 +3,8 @@
     "allUsers": "All members",
     "from": "From",
     "to": "To",
-    "clearDates": "Clear dates"
+    "clearDates": "Clear dates",
+    "allActions": "All actions"
   },
   "actions": {
     "sprintUpdated": "Sprint updated",
@@ -19,10 +20,58 @@
     "meetingCancelled": "Meeting cancelled",
     "meetingEnded": "Meeting ended",
     "transcriptSubmitted": "Transcript submitted",
-    "taskUnassigned": "Assignee removed"
+    "taskUnassigned": "Assignee removed",
+    "taskCreated": "Task created",
+    "taskUpdated": "Task updated",
+    "taskStatusChanged": "Status changed",
+    "taskAssigned": "Assignee added",
+    "taskDeleted": "Task deleted",
+    "subtaskCreated": "Subtask created",
+    "subtaskStatusChanged": "Subtask updated",
+    "subtaskDeleted": "Subtask deleted",
+    "sprintCreated": "Sprint created",
+    "sprintStarted": "Sprint started",
+    "sprintCompleted": "Sprint completed",
+    "sprintDeleted": "Sprint deleted",
+    "memberAdded": "Member added",
+    "memberRoleChanged": "Member role changed",
+    "memberRemoved": "Member removed",
+    "aiConfirmed": "AI suggestion approved",
+    "fallback": "Activity"
   },
   "categories": {
     "project": "Project",
-    "meeting": "Meeting"
+    "meeting": "Meeting",
+    "all": "All",
+    "task": "Tasks",
+    "sprint": "Sprint",
+    "member": "Members",
+    "ai": "AI suggestions"
+  },
+  "timeline": {
+    "unknownUser": "Member",
+    "target": "Target: {{name}}"
+  },
+  "view": {
+    "title": "Activity log",
+    "subtitle": "A complete, transparent history of changes in this project",
+    "total": "Total: <b>{{count}}</b> events",
+    "refresh": "Refresh",
+    "loadFailed": "Could not load the project activity log",
+    "appendOnlyTitle": "System rule (BR-LOG-01):",
+    "appendOnlyBody": "Log entries are append-only and cannot be edited or deleted, to keep the history complete and transparent.",
+    "loading": "Loading activity log...",
+    "empty": "No matching activity yet",
+    "emptyHint": "Actions taken by project members are recorded here in real time.",
+    "loadingMore": "Loading more...",
+    "loadMore": "Show older activity"
+  },
+  "taskHistory": {
+    "title": "Change history ({{count}})",
+    "reload": "Reload",
+    "loading": "Loading activity history...",
+    "empty": "No activity recorded yet",
+    "emptyHint": "Creating the task, assigning people and status changes are recorded here",
+    "loadFailed": "Could not load the task's activity history"
   }
 }

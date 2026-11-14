@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   Activity,
   Filter,
@@ -13,6 +13,7 @@ import { activityLogApi } from '../api/activityLogApi';
 import { ActivityAction, ActivityLogItem } from '../types';
 import { ActivityTimelineItem } from './ActivityTimelineItem';
 import type { ProjectMember } from '@/features/project/types';
+import { getActivityActionLabel } from '@/shared/utils/activityActionLabel';
 
 interface ProjectActivityLogViewProps {
   projectId: string;
@@ -21,6 +22,42 @@ interface ProjectActivityLogViewProps {
 }
 
 type CategoryFilter = 'ALL' | 'TASK' | 'SPRINT' | 'MEMBER' | 'AI' | 'PROJECT' | 'MEETING';
+
+// Nhóm action cho bộ lọc; nhãn dịch lúc render để đổi ngôn ngữ là đổi theo.
+const ACTION_GROUPS: { category: Exclude<CategoryFilter, 'ALL'>; actions: ActivityAction[] }[] = [
+  {
+    category: 'TASK',
+    actions: [
+      'TASK_CREATED',
+      'TASK_UPDATED',
+      'TASK_STATUS_CHANGED',
+      'TASK_ASSIGNED',
+      'TASK_UNASSIGNED',
+      'TASK_DELETED',
+      'SUBTASK_CREATED',
+      'SUBTASK_STATUS_CHANGED',
+      'SUBTASK_DELETED',
+    ],
+  },
+  {
+    category: 'SPRINT',
+    actions: ['SPRINT_CREATED', 'SPRINT_UPDATED', 'SPRINT_STARTED', 'SPRINT_COMPLETED', 'SPRINT_DELETED'],
+  },
+  { category: 'MEMBER', actions: ['MEMBER_ADDED', 'MEMBER_ROLE_CHANGED', 'MEMBER_REMOVED'] },
+  { category: 'AI', actions: ['AI_PROPOSAL_CONFIRMED', 'AI_PROPOSAL_REJECTED'] },
+  { category: 'PROJECT', actions: ['PROJECT_CREATED', 'PROJECT_UPDATED', 'PROJECT_ARCHIVED', 'PROJECT_UNARCHIVED'] },
+  {
+    category: 'MEETING',
+    actions: [
+      'MEETING_CREATED',
+      'MEETING_UPDATED',
+      'MEETING_STARTED',
+      'MEETING_CANCELLED',
+      'MEETING_ENDED',
+      'MEETING_TRANSCRIPT_SUBMITTED',
+    ],
+  },
+];
 
 /** #54: 'yyyy-mm-dd' (giờ local) -> ISO đầu ngày hoặc cuối ngày */
 const toIsoBoundary = (date: string, endOfDay: boolean): string => {
@@ -34,6 +71,24 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
   members = [],
 }) => {
   const { t } = useTranslation(['activitylog', 'common']);
+  const getCategoryLabel = (c: CategoryFilter): string => {
+    switch (c) {
+      case 'TASK':
+        return t('activitylog:categories.task', 'Công việc');
+      case 'SPRINT':
+        return t('activitylog:categories.sprint', 'Sprint');
+      case 'MEMBER':
+        return t('activitylog:categories.member', 'Thành viên');
+      case 'AI':
+        return t('activitylog:categories.ai', 'AI Đề xuất');
+      case 'PROJECT':
+        return t('activitylog:categories.project', 'Dự án');
+      case 'MEETING':
+        return t('activitylog:categories.meeting', 'Cuộc họp');
+      default:
+        return t('activitylog:categories.all', 'Tất cả');
+    }
+  };
   const [logs, setLogs] = useState<ActivityLogItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -94,7 +149,8 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
       setTotalElements(response.totalElements);
     } catch (err: any) {
       setError(
-        err.response?.data?.message || 'Không thể tải nhật ký hoạt động của dự án'
+        err.response?.data?.message ||
+          t('activitylog:view.loadFailed', 'Không thể tải nhật ký hoạt động của dự án')
       );
     } finally {
       setIsLoading(false);
@@ -117,10 +173,10 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-on-surface">
-                Nhật ký hoạt động (Activity Log)
+                {t('activitylog:view.title', 'Nhật ký hoạt động')}
               </h2>
               <p className="text-xs text-on-surface-variant">
-                Theo dõi đầy đủ, minh bạch lịch sử thay đổi của dự án (SRS Mục 3.13)
+                {t('activitylog:view.subtitle', 'Theo dõi đầy đủ, minh bạch lịch sử thay đổi của dự án')}
               </p>
             </div>
           </div>
@@ -129,7 +185,12 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
         {/* Refresh and total count */}
         <div className="flex items-center gap-3 self-end md:self-auto">
           <span className="text-xs font-medium text-outline">
-            Tổng cộng: <strong className="text-on-surface">{totalElements}</strong> sự kiện
+            <Trans
+              i18nKey="activitylog:view.total"
+              defaults="Tổng cộng: <b>{{count}}</b> sự kiện"
+              values={{ count: totalElements }}
+              components={{ b: <strong className="text-on-surface" /> }}
+            />
           </span>
           <button
             type="button"
@@ -138,7 +199,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Làm mới</span>
+            <span>{t('activitylog:view.refresh', 'Làm mới')}</span>
           </button>
         </div>
       </div>
@@ -159,7 +220,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
                 : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant'
             }`}
           >
-            Tất cả
+            {getCategoryLabel('ALL')}
           </button>
           <button
             type="button"
@@ -173,7 +234,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
                 : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant'
             }`}
           >
-            Công việc
+            {getCategoryLabel('TASK')}
           </button>
           <button
             type="button"
@@ -187,7 +248,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
                 : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant'
             }`}
           >
-            Sprint
+            {getCategoryLabel('SPRINT')}
           </button>
           <button
             type="button"
@@ -201,7 +262,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
                 : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant'
             }`}
           >
-            Thành viên
+            {getCategoryLabel('MEMBER')}
           </button>
           <button
             type="button"
@@ -216,7 +277,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>AI Đề xuất</span>
+            <span>{getCategoryLabel('AI')}</span>
           </button>
           {(['PROJECT', 'MEETING'] as const).map((c) => (
             <button
@@ -232,9 +293,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
                   : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant'
               }`}
             >
-              {c === 'PROJECT'
-                ? t('activitylog:categories.project', 'Dự án')
-                : t('activitylog:categories.meeting', 'Cuộc họp')}
+              {getCategoryLabel(c)}
             </button>
           ))}
         </div>
@@ -293,60 +352,16 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
             onChange={(e) => setSelectedAction(e.target.value as ActivityAction | '')}
             className="text-xs bg-surface-container border border-outline-variant/40 rounded-lg px-2.5 py-1.5 text-on-surface focus:outline-hidden focus:border-primary"
           >
-            <option value="">Tất cả hành động</option>
-            {category === 'ALL' || category === 'TASK' ? (
-              <optgroup label="Công việc">
-                <option value="TASK_CREATED">Tạo công việc</option>
-                <option value="TASK_UPDATED">Cập nhật công việc</option>
-                <option value="TASK_STATUS_CHANGED">Đổi trạng thái</option>
-                <option value="TASK_ASSIGNED">Phân công người làm</option>
-                <option value="TASK_UNASSIGNED">{t('activitylog:actions.taskUnassigned', 'Gỡ người làm')}</option>
-                <option value="TASK_DELETED">Xóa công việc</option>
-                <option value="SUBTASK_CREATED">Tạo việc con</option>
-                <option value="SUBTASK_STATUS_CHANGED">Cập nhật việc con</option>
-                <option value="SUBTASK_DELETED">Xóa việc con</option>
+            <option value="">{t('activitylog:filters.allActions', 'Tất cả hành động')}</option>
+            {ACTION_GROUPS.filter((g) => category === 'ALL' || category === g.category).map((g) => (
+              <optgroup key={g.category} label={getCategoryLabel(g.category)}>
+                {g.actions.map((a) => (
+                  <option key={a} value={a}>
+                    {getActivityActionLabel(a, t)}
+                  </option>
+                ))}
               </optgroup>
-            ) : null}
-            {category === 'ALL' || category === 'SPRINT' ? (
-              <optgroup label="Sprint">
-                <option value="SPRINT_CREATED">Tạo Sprint</option>
-                <option value="SPRINT_UPDATED">{t('activitylog:actions.sprintUpdated', 'Cập nhật Sprint')}</option>
-                <option value="SPRINT_STARTED">Bắt đầu Sprint</option>
-                <option value="SPRINT_COMPLETED">Hoàn thành Sprint</option>
-                <option value="SPRINT_DELETED">Xóa Sprint</option>
-              </optgroup>
-            ) : null}
-            {category === 'ALL' || category === 'MEMBER' ? (
-              <optgroup label="Thành viên">
-                <option value="MEMBER_ADDED">Thêm thành viên</option>
-                <option value="MEMBER_ROLE_CHANGED">Đổi vai trò thành viên</option>
-                <option value="MEMBER_REMOVED">Loại thành viên</option>
-              </optgroup>
-            ) : null}
-            {category === 'ALL' || category === 'AI' ? (
-              <optgroup label="AI Intelligence">
-                <option value="AI_PROPOSAL_CONFIRMED">Phê duyệt đề xuất AI</option>
-                <option value="AI_PROPOSAL_REJECTED">{t('activitylog:actions.aiRejected', 'Từ chối đề xuất AI')}</option>
-              </optgroup>
-            ) : null}
-            {category === 'ALL' || category === 'PROJECT' ? (
-              <optgroup label={t('activitylog:categories.project', 'Dự án')}>
-                <option value="PROJECT_CREATED">{t('activitylog:actions.projectCreated', 'Tạo dự án')}</option>
-                <option value="PROJECT_UPDATED">{t('activitylog:actions.projectUpdated', 'Cập nhật dự án')}</option>
-                <option value="PROJECT_ARCHIVED">{t('activitylog:actions.projectArchived', 'Lưu trữ dự án')}</option>
-                <option value="PROJECT_UNARCHIVED">{t('activitylog:actions.projectUnarchived', 'Mở lại dự án')}</option>
-              </optgroup>
-            ) : null}
-            {category === 'ALL' || category === 'MEETING' ? (
-              <optgroup label={t('activitylog:categories.meeting', 'Cuộc họp')}>
-                <option value="MEETING_CREATED">{t('activitylog:actions.meetingCreated', 'Tạo cuộc họp')}</option>
-                <option value="MEETING_UPDATED">{t('activitylog:actions.meetingUpdated', 'Cập nhật cuộc họp')}</option>
-                <option value="MEETING_STARTED">{t('activitylog:actions.meetingStarted', 'Bắt đầu cuộc họp')}</option>
-                <option value="MEETING_CANCELLED">{t('activitylog:actions.meetingCancelled', 'Hủy cuộc họp')}</option>
-                <option value="MEETING_ENDED">{t('activitylog:actions.meetingEnded', 'Kết thúc cuộc họp')}</option>
-                <option value="MEETING_TRANSCRIPT_SUBMITTED">{t('activitylog:actions.transcriptSubmitted', 'Nộp biên bản')}</option>
-              </optgroup>
-            ) : null}
+            ))}
           </select>
         </div>
       </div>
@@ -355,7 +370,11 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
       <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs text-on-surface-variant">
         <Info className="w-4 h-4 text-primary shrink-0" />
         <span>
-          <strong>Ràng buộc hệ thống (BR-LOG-01):</strong> Dữ liệu nhật ký là chỉ ghi (Append-Only), không cho phép chỉnh sửa hoặc xóa nhằm bảo đảm tính toàn vẹn và minh bạch.
+          <strong>{t('activitylog:view.appendOnlyTitle', 'Ràng buộc hệ thống (BR-LOG-01):')}</strong>{' '}
+          {t(
+            'activitylog:view.appendOnlyBody',
+            'Dữ liệu nhật ký là chỉ ghi (Append-Only), không cho phép chỉnh sửa hoặc xóa nhằm bảo đảm tính toàn vẹn và minh bạch.'
+          )}
         </span>
       </div>
 
@@ -364,7 +383,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-16 text-outline">
             <Loader2 className="w-8 h-8 animate-spin mb-3 text-primary" />
-            <p className="text-sm font-medium">Đang tải nhật ký hoạt động...</p>
+            <p className="text-sm font-medium">{t('activitylog:view.loading', 'Đang tải nhật ký hoạt động...')}</p>
           </div>
         ) : error ? (
           <div className="p-4 rounded-xl bg-error-container/20 border border-error/20 text-error text-sm">
@@ -373,9 +392,14 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
         ) : logs.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center text-outline">
             <Activity className="w-12 h-12 opacity-30 mb-3" />
-            <p className="text-sm font-medium text-on-surface">Chưa có hoạt động nào phù hợp</p>
+            <p className="text-sm font-medium text-on-surface">
+              {t('activitylog:view.empty', 'Chưa có hoạt động nào phù hợp')}
+            </p>
             <p className="text-xs text-outline max-w-sm mt-1">
-              Các thao tác của thành viên trong dự án sẽ được tự động ghi nhận tại đây theo thời gian thực.
+              {t(
+                'activitylog:view.emptyHint',
+                'Các thao tác của thành viên trong dự án sẽ được tự động ghi nhận tại đây theo thời gian thực.'
+              )}
             </p>
           </div>
         ) : (
@@ -401,10 +425,10 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
                   {isLoadingMore ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin text-primary" />
-                      <span>Đang tải thêm...</span>
+                      <span>{t('activitylog:view.loadingMore', 'Đang tải thêm...')}</span>
                     </>
                   ) : (
-                    <span>Xem thêm hoạt động cũ hơn</span>
+                    <span>{t('activitylog:view.loadMore', 'Xem thêm hoạt động cũ hơn')}</span>
                   )}
                 </button>
               </div>

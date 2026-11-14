@@ -40,7 +40,7 @@ FR-NOTI-06 (per-type opt-out) is not implemented.
 ## Frontend
 - `api/notificationApi.ts` (1:1 with endpoints). `hooks/useNotifications.ts`: plain `useState`, loads page 0 size 30 once, subscribes to `/topic/user/{id}/notifications` via the shared `useSubscription` (`WebSocketAuthInterceptor` only allows a user to subscribe to their own id), prepends incoming items (dedup by id) and bumps the unread count; mark-read is optimistic, errors are only logged.
 - `NotificationBell` → `NotificationPopover` (all/unread filter) → `NotificationItemView`. `onNavigate(resourceType, resourceId)` is supplied by `HomePage` (switches the sidebar section; `PROJECT` also selects the project) and `ProjectDetailPage` (switches tab). Neither opens the specific task/message/meeting.
-- Components hard-code Vietnamese strings, except the badges of the types added in Phiên 9b (`notification` i18n namespace, `badge.*`) (#45, Phiên 9d). `HomePage.handleNotificationNavigate` sends `WORKSPACE` / `WORKSPACE_INVITATION` to the overview (where `PendingInvitationsBanner` is).
+- All UI strings go through the `notification` i18n namespace (`badge.*`, `bell.*`, `popover.*`, `item.*`); relative times use the shared `shared/utils/relativeTime.ts` (`formatRelativeTime`, keys `common:time.*`) (#45, Phiên 9d). `title`/`content` are composed by the backend in Vietnamese and shown as is. `HomePage.handleNotificationNavigate` sends `WORKSPACE` / `WORKSPACE_INVITATION` to the overview (where `PendingInvitationsBanner` is).
 
 Phụ thuộc: auth: `UserRepository.findById` (recipient status); common: `tx/AfterCommit`; `SimpMessagingTemplate`.
 

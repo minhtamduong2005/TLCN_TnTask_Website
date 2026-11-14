@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useNotifications } from '../hooks/useNotifications';
 import { NotificationPopover } from './NotificationPopover';
 import { NotificationItem } from '../types/notification.types';
@@ -9,6 +10,7 @@ export interface NotificationBellProps {
 }
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate, className = '' }) => {
+  const { t } = useTranslation(['notification']);
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -61,7 +63,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({ onNavigate, 
             ? 'bg-primary/10 text-primary border border-primary/30'
             : 'text-outline hover:text-on-surface hover:bg-surface-hover border border-crisp'
           }`}
-        title="Thông báo"
+        title={t('notification:bell.title', 'Thông báo')}
       >
         <span
           className={`material-symbols-outlined text-[18px] transition-transform ${unreadCount > 0 ? 'text-primary' : ''

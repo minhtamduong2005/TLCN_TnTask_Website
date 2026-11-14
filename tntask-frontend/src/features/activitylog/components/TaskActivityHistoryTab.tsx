@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { History, Loader2, RefreshCw } from 'lucide-react';
 import { activityLogApi } from '../api/activityLogApi';
 import { ActivityLogItem } from '../types';
@@ -13,6 +14,7 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
   projectId,
   taskId,
 }) => {
+  const { t } = useTranslation(['activitylog']);
   const [logs, setLogs] = useState<ActivityLogItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +28,7 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
     } catch (err: any) {
       setError(
         err.response?.data?.message ||
-          'Không thể tải lịch sử hoạt động của công việc'
+          t('activitylog:taskHistory.loadFailed', 'Không thể tải lịch sử hoạt động của công việc')
       );
     } finally {
       setIsLoading(false);
@@ -43,14 +45,14 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
       <div className="flex items-center justify-between pb-3 mb-3 border-b border-outline-variant/20 dark:border-white/10">
         <div className="flex items-center gap-2 text-xs font-semibold text-on-surface">
           <History className="w-4 h-4 text-primary" />
-          <span>Lịch sử thay đổi ({logs.length})</span>
+          <span>{t('activitylog:taskHistory.title', 'Lịch sử thay đổi ({{count}})', { count: logs.length })}</span>
         </div>
         <button
           type="button"
           onClick={fetchLogs}
           disabled={isLoading}
           className="p-1.5 text-outline hover:text-on-surface hover:bg-surface-container rounded-lg transition-colors"
-          title="Tải lại"
+          title={t('activitylog:taskHistory.reload', 'Tải lại')}
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
         </button>
@@ -59,7 +61,7 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
       {isLoading ? (
         <div className="flex-1 flex flex-col items-center justify-center py-10 text-outline">
           <Loader2 className="w-6 h-6 animate-spin mb-2 text-primary" />
-          <p className="text-xs">Đang tải lịch sử hoạt động...</p>
+          <p className="text-xs">{t('activitylog:taskHistory.loading', 'Đang tải lịch sử hoạt động...')}</p>
         </div>
       ) : error ? (
         <div className="p-4 rounded-xl bg-error-container/20 border border-error/20 text-error text-xs">
@@ -68,9 +70,12 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
       ) : logs.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center py-12 text-center text-outline">
           <History className="w-8 h-8 opacity-40 mb-2" />
-          <p className="text-xs font-medium">Chưa có bản ghi hoạt động nào</p>
+          <p className="text-xs font-medium">{t('activitylog:taskHistory.empty', 'Chưa có bản ghi hoạt động nào')}</p>
           <p className="text-[11px] text-outline/80 mt-0.5">
-            Các thao tác tạo, gán người thực hiện, sửa đổi trạng thái sẽ được ghi nhận tại đây
+            {t(
+              'activitylog:taskHistory.emptyHint',
+              'Các thao tác tạo, gán người thực hiện, sửa đổi trạng thái sẽ được ghi nhận tại đây'
+            )}
           </p>
         </div>
       ) : (

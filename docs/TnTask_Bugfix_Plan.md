@@ -55,7 +55,7 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 9a. Hiệu năng N+1 | `fix/perf-n1` | #15, #24 (N+1), #58, #34 (phần N+1 chat), #41 (phần N+1 meeting), #47 (phần N+1 admin) | Gom truy vấn theo lô cho mọi danh sách: task, sprint, project, chat, meeting, bộ quét hạn chót, admin. Không đổi hành vi, không đổi JSON. **Đã có chi tiết ở dưới.** | 2, 3 | ✅ 2026-11-13 |
 | 9b. Log, thông báo, audit admin | `fix/side-effects` | #41 (log, thông báo, sự kiện WebSocket, `scheduledTime` quá khứ, gỡ người mời), #44, #45 (thông báo còn thiếu, đẩy sau commit), #46 (phần còn lại) | Activity log và thông báo còn thiếu, `@Async` sau commit + executor không làm hỏng nghiệp vụ, audit log + thông báo cho thao tác admin, không còn `SYSTEM_ADMIN` nào. **Đã có chi tiết ở dưới.** | 9a | ✅ 2026-11-13 |
 | 9c. Quy tắc và an toàn còn sót | `fix/leftover-rules` | #47 (phần còn lại), #60, #61, #62, #74, #75, #76 | Xóa user (owner/PM cuối, `meeting_participant`), số liệu tổng quan admin, workspace tạm khóa chặn ghi, khóa hàng trong `requireWritable`, SUBSCRIBE song song xóa project, WebSocket tự làm mới token, refresh lỗi mạng, JWT JaaS không nằm trên URL. | 9a | ✅ 2026-11-14 |
-| 9d. i18n | `fix/i18n-leftover` | #41, #44, #45 (phần i18n frontend) | i18n toàn bộ `features/meeting`, `features/notification`, `features/activitylog`. | 9b | ⏳ |
+| 9d. i18n | `fix/i18n-leftover` | #41, #44, #45 (phần i18n frontend) | i18n toàn bộ `features/meeting`, `features/notification`, `features/activitylog`. **Đã có chi tiết ở dưới.** | 9b | ✅ 2026-11-14 |
 
 **Ghi vào "Hạn chế" của KLTN, không sửa** (đã chốt 2026-11-13): #40 cả lỗi và #34 phần AI (không tự thu thập recording/transcript, AI chạy đồng bộ, chia chunk cứng); #39 phần còn lại (`DECLINED`, tự kết thúc phòng, `leave` best-effort); #48 cả lỗi (lọc theo thời gian, xuất báo cáo, realtime, quyền xem của Member); #45 phần điều hướng (thông báo sao chép `title`/`content`, bấm thông báo chưa mở đúng đối tượng, thiếu `projectId`). Phiên 9a ghi các phần này vào mục "Hạn chế đã chấp nhận" của `KNOWN_BUGS.md`.
 
@@ -1853,3 +1853,133 @@ export interface MeetingJoinInfo {
 - [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #47, #60, #61, #62, #74, #75, #76 xuống "Đã sửa" (ngày, `fix/leftover-rules`); "Nhóm lỗi cùng gốc": WebSocket hết lỗi mở; "Xóa người dùng bị chặn bởi FK RESTRICT" ghi đã sửa (còn lại là chủ ý: lịch sử chặn xóa). Lỗi mới ghi cuối bảng.
 - [ ] **Step 4:** Cập nhật `CLAUDE.md`: `admin` (overview, delete user, `Phụ thuộc` thêm meeting `MeetingParticipantRepository.deleteNeverJoinedByUserId`, `ProjectMemberRepository.findProjectIdsWhereUserIsSoleManager / deleteAllByUserId`, `WorkspaceMemberRepository.deleteAllByUserId`, `ProjectRepository.countVisible*`, `TaskRepository.countVisible`), `project` (`requireWritable` khóa hàng, biến thể `ForUpdate`, `precheckWritable`, `Phụ thuộc` thêm `WorkspaceSecurityService.requireNotSuspended`), `workspace` (tạm khóa chặn ghi, `Được dùng bởi` thêm project), `ai` (precheck + khóa trước khi lưu), `meeting` (`Được dùng bởi` thêm admin; fallback không JWT), `task` (`Được dùng bởi` thêm admin `countVisible`); root `CLAUDE.md` mục frontend: bỏ câu "there is no refresh-token flow" (đã có từ Phiên 8), mô tả refresh dùng chung cho WebSocket.
 - [ ] **Step 5:** Đánh dấu ✅ Phiên 9c kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên quy tắc còn sót`. Gộp các commit của `fix/leftover-rules` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 9d: i18n
+
+> Nhánh `fix/i18n-leftover` tách từ `bonus/cleanupprj` (đã có Phiên 1–9c). Chỉ frontend, không đổi backend, không migration. Phạm vi: mọi chuỗi hiển thị trong `src/features/meeting`, `src/features/notification`, `src/features/activitylog` (6 + 3 + 3 component). Kiểm bằng `npm run build` (khóa `t()` được type-check theo `vi/*.json` qua `i18n/i18next.d.ts`) và script mới `npm run check:i18n`.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Không dịch** (giữ nguyên, ghi vào "Hạn chế" đã có): chuỗi do backend soạn — `description` của activity log, `title`/`content` thông báo, `err.response.data.message`, `data.message` của sự kiện WebSocket meeting. Chuỗi mặc định khi backend không gửi message thì qua `t()`.
+- **Không dịch:** `console.error/warn` (log cho dev) và comment.
+- **Mẫu thoại demo** (`MeetingDetailModal` dòng 55–61) giữ **tiếng Việt** ở cả hai ngôn ngữ, vì bộ trích xuất dự phòng chỉ hiểu từ khóa tiếng Việt (`parseDeadlineToDate`, `detectPriority`); chuyển sang hằng `buildDemoTranscript(host, member1, member2): string` trong file mới `features/meeting/constants/demoTranscript.ts` (file này được script bỏ qua). Placeholder của ô transcript thì dịch (`meeting:transcript.placeholder`, xuống dòng bằng `\n` trong JSON).
+- **Tiêu đề họp nhanh** `Họp nhanh: {{projectName}} - {{time}}` đi qua `t('meeting:quick.title')` theo ngôn ngữ người tạo (được lưu vào DB như dữ liệu).
+- **Ngày giờ theo ngôn ngữ:** helper `getDateLocale(language?: string): 'vi-VN' | 'en-US'` (`'en'*` → `en-US`, còn lại `vi-VN`), thay mọi `'vi-VN'` cứng trong 3 feature bằng `getDateLocale(i18n.language)`.
+- **Thời gian tương đối dùng chung** cho notification và activitylog: `formatRelativeTime`, ngưỡng theo bản của notification (`< 45s` vừa xong, `< 60 phút`, `< 24 giờ`, `1 ngày` hôm qua, `< 7 ngày`), quá 7 ngày dùng `toLocaleDateString(locale, fallbackFormat)` (mỗi nơi truyền định dạng hiện có của nó). Không dùng plural của i18next: bản en viết dạng không cần số nhiều (`{{count}} min ago`, `{{count}} h ago`, `{{count}} d ago`).
+- **Nhãn action activity log một nơi:** `getActivityActionLabel(action, t)` dùng cho cả badge của `ActivityTimelineItem` và `<option>` của bộ lọc; mỗi action một nhãn, lấy theo chữ của bộ lọc (cụ thể hơn — `TASK_UPDATED` = "Cập nhật công việc", `MEMBER_REMOVED` = "Loại thành viên", ba action subtask tách riêng thay vì chung "Việc con"). Action lạ → `activitylog:actions.fallback` "Hoạt động".
+- **Nhãn meeting:** `getMeetingStatusLabel(status, t)` (dùng key có sẵn `meeting:status.*`, thay chỗ đang in thô `{m.status}`) và `getMeetingSignalTypeLabel(type, t)` (`meeting:ai.type.<lower>`: action_item, decision, blocker, risk, dependency, requirement).
+- **Không tính nhãn ở phạm vi module** (mảng hằng ngoài component): mọi mảng tab/bộ lọc có chữ phải dựng trong render để đổi ngôn ngữ là đổi theo.
+- Key mới camelCase theo đúng kiểu đang dùng của 3 namespace (`meeting:room.joinFailed`, `activitylog:actions.sprintUpdated`); key thời gian chung ở `common:time.*`.
+
+## Review Focus
+
+- **Đổi ngôn ngữ khi popover/modal đang mở:** nhãn tab, bộ lọc, badge, thời gian tương đối đổi ngay, không cần tải lại. Kiểm tay ở Task 7 bước 1 (chuyển `LanguageSwitcher` khi đang mở popover thông báo và trang nhật ký).
+- **Bản en dùng mẫu thoại demo:** bấm "Demo transcript" → lưu → trích xuất AI (không có Gemini key) vẫn ra gợi ý, vì mẫu vẫn là tiếng Việt. Kiểm tay ở Task 6 bước 4.
+- **Thiếu key ở `en/`:** `npm run build` chỉ bắt key thiếu ở `vi/`; key thiếu ở `en/` hiện chữ fallback tiếng Việt mà không báo lỗi. `check:i18n` phải so cả hai chiều (Task 1).
+- **Interpolation có tên/tiêu đề do người dùng nhập** (`{{title}}` trong confirm hủy họp, `{{title}}` khi chuyển gợi ý thành task): `escapeValue: false` đã đặt toàn cục, React tự escape khi render; `window.confirm`/`alert` là text thuần. Không dùng `dangerouslySetInnerHTML` cho các chuỗi này.
+- **`<optgroup label>` và `title`/`placeholder`/`aria-label`:** là thuộc tính, dễ sót khi chỉ tìm text trong JSX; `check:i18n` quét theo dòng nên bắt được cả thuộc tính.
+
+---
+
+### Task 1: Script kiểm i18n và helper dùng chung
+
+**Files:**
+- Create: `tntask-frontend/scripts/check-i18n.mjs`
+- Modify: `tntask-frontend/package.json` (script `"check:i18n": "node scripts/check-i18n.mjs"`)
+- Create: `tntask-frontend/src/shared/utils/dateLocale.ts`
+- Create: `tntask-frontend/src/shared/utils/relativeTime.ts`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/common.json` (nhóm `time`)
+
+**Interfaces:**
+- Produces: `getDateLocale(language?: string): 'vi-VN' | 'en-US'`; `formatRelativeTime(isoString: string | undefined, t: TFunction, locale: string, fallbackFormat: Intl.DateTimeFormatOptions): string`; key `common:time.justNow | minutesAgo | hoursAgo | yesterday | daysAgo` (ba key có `{{count}}`).
+
+- [ ] **Step 1:** Viết `check-i18n.mjs` (Node thuần, không thêm dependency), thoát mã 1 nếu có lỗi, in từng lỗi một dòng:
+  - (a) với mỗi file trong `src/i18n/locales/vi/`, so tập key phẳng (`a.b.c`) với file cùng tên ở `en/`, báo key thiếu ở mỗi bên;
+  - (b) quét `.ts/.tsx` trong `src/features/{meeting,notification,activitylog}` (bỏ `constants/demoTranscript.ts`), báo `file:dòng` cho dòng có ký tự tiếng Việt có dấu (`/[À-ỹ]/u`, gồm `đ/Đ`) **trừ** khi dòng đó là comment (`//`, `*`, `/*`, `{/*` ở đầu), là `console.` , hoặc chữ tiếng Việt chỉ nằm trong đối số thứ hai của `t(` (đơn giản: xóa mọi đoạn `t('...', '...')` / `t("...", "...")` / `defaultValue: '...'` trên dòng rồi kiểm lại).
+- [ ] **Step 2:** Chạy `npm run check:i18n` trong `tntask-frontend/` → FAIL, liệt kê các dòng của 12 component (dự kiến ~250 dòng); phần (a) không báo lỗi.
+- [ ] **Step 3:** Cài `dateLocale.ts`, `relativeTime.ts` và nhóm `common.time` (vi: "Vừa xong", "{{count}} phút trước", "{{count}} giờ trước", "Hôm qua", "{{count}} ngày trước"; en: "Just now", "{{count}} min ago", "{{count}} h ago", "Yesterday", "{{count}} d ago").
+- [ ] **Step 4:** `npm run build` qua.
+- [ ] **Step 5:** Commit `chore: thêm script kiểm i18n và helper ngày giờ theo ngôn ngữ`.
+
+### Task 2: Mapper nhãn enum
+
+**Files:**
+- Create: `tntask-frontend/src/shared/utils/activityActionLabel.ts`
+- Create: `tntask-frontend/src/shared/utils/meetingLabel.ts`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/activitylog.json`, `{vi,en}/meeting.json`
+
+**Interfaces:**
+- Produces: `getActivityActionLabel(action: string, t: TFunction): string` — bảng `Record<ActivityAction, string>` ánh xạ action → key `activitylog:actions.<key>` (giữ các key đã có: `sprintUpdated`, `aiRejected`, `taskUnassigned`, `project*`, `meeting*`, `transcriptSubmitted`; thêm `taskCreated, taskUpdated, taskStatusChanged, taskAssigned, taskDeleted, subtaskCreated, subtaskStatusChanged, subtaskDeleted, sprintCreated, sprintStarted, sprintCompleted, sprintDeleted, memberAdded, memberRoleChanged, memberRemoved, aiConfirmed, fallback`), chữ vi lấy đúng theo `<option>` hiện tại của `ProjectActivityLogView` dòng 299–328.
+- Produces: `getMeetingStatusLabel(status: string, t: TFunction): string` (`meeting:status.<lower>`, fallback chính `status`); `getMeetingSignalTypeLabel(type: string, t: TFunction): string` (`meeting:ai.type.<lower>`, chữ vi theo `MeetingDetailModal` dòng 219–249, fallback chính `type`).
+
+- [ ] **Step 1:** Cài hai file và thêm key vào cả `vi/` và `en/`.
+- [ ] **Step 2:** `npm run build` và `npm run check:i18n` — phần (a) qua (phần (b) vẫn FAIL cho tới Task 6).
+- [ ] **Step 3:** Commit `feat: mapper nhãn action nhật ký và trạng thái cuộc họp qua i18n`.
+
+### Task 3: Notification (#45)
+
+**Files:**
+- Modify: `features/notification/components/NotificationBell.tsx`, `NotificationItemView.tsx`, `NotificationPopover.tsx`
+- Modify: `src/i18n/locales/{vi,en}/notification.json`
+
+**Interfaces:**
+- Consumes: `formatRelativeTime`, `getDateLocale` (Task 1).
+- Produces: key `notification:badge.{taskAssigned, taskStatusChanged, taskDeadline, chatMention, meetingInvitation, project, role, default}` (theo các `badgeText` còn cứng, đặt tên theo `case` tương ứng), `notification:bell.title`, `notification:item.unread`, `notification:popover.{title, unreadCount ({{count}}), allRead, markAllRead, markAllReadShort, close, tabAll ({{count}}), tabUnread ({{count}}), loading, emptyUnread, empty, emptyHint, footer}`.
+
+- [ ] **Step 1:** Thay chuỗi cứng bằng `t('notification:…', 'fallback vi')`; `NotificationItemView` bỏ hàm `formatRelativeTime` nội bộ, gọi helper với `{ day: '2-digit', month: '2-digit' }`. `NotificationBell`/`NotificationPopover` thêm `useTranslation(['notification', 'common'])`; nút đóng dùng `common:actions.close`.
+- [ ] **Step 2:** `npm run check:i18n` không còn dòng nào của `features/notification`; `npm run build` qua.
+- [ ] **Step 3:** Commit `fix: i18n trung tâm thông báo (#45)`.
+
+### Task 4: Activity log (#44)
+
+**Files:**
+- Modify: `features/activitylog/components/ActivityTimelineItem.tsx`, `ProjectActivityLogView.tsx`, `TaskActivityHistoryTab.tsx`
+- Modify: `src/i18n/locales/{vi,en}/activitylog.json`
+
+**Interfaces:**
+- Consumes: `getActivityActionLabel` (Task 2), `formatRelativeTime`, `getDateLocale` (Task 1).
+- Produces: key `activitylog:timeline.{unknownUser, target ({{name}})}`, `activitylog:view.{title, subtitle, total ({{count}}), refresh, loadFailed, appendOnlyTitle, appendOnlyBody, loading, empty, emptyHint, loadingMore, loadMore}`, `activitylog:categories.{all, task, sprint, member, ai}` (thêm vào `project`, `meeting` đã có; chữ theo chip hiện tại), `activitylog:filters.allActions`, `activitylog:taskHistory.{title ({{count}}), reload, loading, empty, emptyHint, loadFailed}`.
+
+- [ ] **Step 1:** `ActivityTimelineItem`: `getVisualConfig` chỉ còn chọn icon/màu, `badgeText = getActivityActionLabel(item.action, t)`; thời gian dùng `formatRelativeTime` với định dạng hiện có (`hour, minute, day, month: '2-digit', year: 'numeric'`). `ProjectActivityLogView`: mọi `<option>` action dùng `getActivityActionLabel`, `<optgroup label>` dùng `activitylog:categories.*`. Dòng "Tổng cộng: <strong>…</strong> sự kiện" dùng `Trans` (`react-i18next`) với `<strong>` hoặc tách 2 key trước/sau — chọn `Trans` với key `view.total` = `"Tổng cộng: <1>{{count}}</1> sự kiện"`.
+- [ ] **Step 2:** `npm run check:i18n` không còn dòng nào của `features/activitylog`; `npm run build` qua.
+- [ ] **Step 3:** Commit `fix: i18n nhật ký hoạt động (#44)`.
+
+### Task 5: Meeting — danh sách và tạo cuộc họp (#41)
+
+**Files:**
+- Modify: `features/meeting/components/CreateMeetingModal.tsx`, `ProjectMeetingTab.tsx`, `WorkspaceMeetingHub.tsx`
+- Modify: `src/i18n/locales/{vi,en}/meeting.json`
+
+**Interfaces:**
+- Consumes: `getMeetingStatusLabel` (Task 2), `getDateLocale` (Task 1); key có sẵn `meeting:tabs.*`, `createMeeting`, `instantMeeting`, `joinMeeting`, `room.joinFailed`.
+- Produces: key `meeting:create.{title, subtitle, project, titleLabel, titlePlaceholder, startTime, invite ({{count}}), selectAll, deselectAll, loadingMembers, creatorDefault, you, noOtherMembers, submit, submitting, errors.{loadProjects, titleRequired, projectRequired, timeRequired, createFailed}}`, `meeting:list.{projectTitle, projectSubtitle, hubTitle, hubSubtitle, ongoingCount ({{count}}), search, searchHub, loading, empty, emptyFiltered, emptyProject, emptyOngoing, emptyUpcoming, emptyHistory, scheduleNow, instant, createdBy ({{name}}), organizer, hasTranscript, detail, detailShort, enterNow, openRoom, cancel, cancelDelete, allProjects, tabUpcoming, tabOngoing, tabHistory, scheduleNew, retry, errors.{load, loadProject, instantFailed, cancelFailed}}`, `meeting:quick.title ({{projectName}}, {{time}})`, `meeting:confirm.{cancelNamed ({{title}}), cancel}`.
+
+- [ ] **Step 1:** Thay chuỗi cứng; mảng tab của `ProjectMeetingTab` (dòng 164–167) dựng trong render bằng `meeting:tabs.*`; badge trạng thái (dòng 277) dùng `getMeetingStatusLabel`; `CreateMeetingModal` thêm `useTranslation(['meeting', 'common'])`, nút Hủy dùng `common:actions.cancel`. Mọi `toLocale*('vi-VN', …)` đổi sang `getDateLocale(i18n.language)`. Nếu hai file dùng chung chữ (ví dụ "Vào phòng ngay"), dùng chung một key `list.*`.
+- [ ] **Step 2:** `npm run check:i18n` không còn dòng nào của 3 file; `npm run build` qua.
+- [ ] **Step 3:** Commit `fix: i18n danh sách và tạo cuộc họp (#41)`.
+
+### Task 6: Meeting — chi tiết và phòng họp (#41)
+
+**Files:**
+- Create: `features/meeting/constants/demoTranscript.ts`
+- Modify: `features/meeting/components/MeetingDetailModal.tsx`, `MeetingRoomModal.tsx`
+- Modify: `src/i18n/locales/{vi,en}/meeting.json`
+
+**Interfaces:**
+- Consumes: `getMeetingStatusLabel`, `getMeetingSignalTypeLabel` (Task 2), `getDateLocale` (Task 1); key có sẵn `meeting:ai.*`, `room.*`, `participants.*`, `leaveMeeting`, `endMeeting`.
+- Produces: `buildDemoTranscript(host: string, member1: string, member2: string): string`; key `meeting:detail.{fallbackTitle, projectLine ({{project}}, {{organizer}}), tabOverview, tabTranscript, tabAi, loading, status, scheduledAt, startedAt, endedAt, notStarted, notEnded, participants ({{count}}), errors.load}`, `meeting:transcript.{title, hint, demo, save, saving, placeholder, required, saved, saveFailed}`, `meeting:ai.{panelTitle, panelHint, needTranscript, run, rerun, analyzing, analyzingTitle, analyzingBody, noTranscript, noTranscriptHint, noSignals, noSignalsHint, filterAll, filterActionItem, filterDecision, filterRiskBlocker, filterRequirement, priority ({{value}}), assignee ({{name}}), noAssignee, deadline ({{value}}), creating, createTask, converted, extractedCount ({{count}}), convertedNamed ({{title}}), errors.{extract, convert, reject}}` (dùng lại `ai.reject` cho nút "Bỏ qua"), `meeting:room.{endedByHost, endedRedirect, notFound, confirmEnd, endFailed, ending}`.
+
+- [ ] **Step 1:** Chuyển mẫu thoại demo sang `buildDemoTranscript` (giữ nguyên chữ tiếng Việt, comment giải thích lý do), `MeetingDetailModal` gọi hàm này.
+- [ ] **Step 2:** Thay chuỗi cứng còn lại; bảng nhãn loại tín hiệu (dòng 219–255) dùng `getMeetingSignalTypeLabel`, giữ icon/màu tại chỗ; mảng bộ lọc (dòng 585–589) dựng trong render. `forceExitRoom(data.message || t('meeting:room.endedByHost', …))`.
+- [ ] **Step 3:** `npm run check:i18n` → PASS toàn bộ (cả (a) và (b)); `npm run build` qua.
+- [ ] **Step 4:** Kiểm tay (`docker compose up -d`, `mvn spring-boot:run`, `npm run dev`): chuyển sang English, mở chi tiết cuộc họp → "Demo transcript" → lưu → trích xuất AI vẫn ra gợi ý; vào phòng họp, kết thúc → thông báo kết thúc hiện theo ngôn ngữ.
+- [ ] **Step 5:** Commit `fix: i18n chi tiết cuộc họp và phòng họp (#41)`.
+
+### Task 7: Đóng phiên 9d
+
+- [ ] **Step 1:** `mvn test`, `npm run build`, `npm run check:i18n` đều qua. Kiểm tay đổi ngôn ngữ khi đang mở popover thông báo và trang nhật ký (Review Focus dòng 1).
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/i18n-leftover` so với `bonus/cleanupprj` (chú ý: key sót/sai namespace, chữ en tự nhiên, interpolation đúng tên biến, nhãn tính ở phạm vi module, đổi hành vi ngoài ý muốn như ngưỡng thời gian); sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #41, #44, #45 xuống "Đã sửa" (ngày, `fix/i18n-leftover`); cập nhật "Nhóm lỗi cùng gốc" nếu có nhóm i18n. Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: `meeting`, `notification`, `activitylog` (frontend dùng i18n, mapper `getMeetingStatusLabel`/`getMeetingSignalTypeLabel`/`getActivityActionLabel`, `formatRelativeTime`; mẫu thoại demo cố ý tiếng Việt); root `CLAUDE.md` mục Commands frontend thêm `npm run check:i18n`, mục i18n thêm `getDateLocale` cho ngày giờ. `docs/TnTask_i18n_Guide.md` mục 7: ngày giờ đã xử lý bằng `getDateLocale`.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 9d kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên i18n`. Gộp các commit của `fix/i18n-leftover` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

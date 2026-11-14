@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { NotificationItem } from '../types/notification.types';
 import { NotificationItemView } from './NotificationItemView';
 
@@ -19,6 +20,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
   onMarkAllAsRead,
   onClose,
 }) => {
+  const { t } = useTranslation(['notification', 'common']);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
 
   const displayedNotifications = notifications.filter((n) => {
@@ -35,9 +37,11 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
             <span className="material-symbols-outlined text-[18px]">notifications</span>
           </div>
           <div>
-            <h3 className="text-xs font-bold text-on-surface leading-none">Thông báo</h3>
+            <h3 className="text-xs font-bold text-on-surface leading-none">{t('notification:popover.title', 'Thông báo')}</h3>
             <span className="text-[10px] text-outline font-medium">
-              {unreadCount > 0 ? `${unreadCount} chưa đọc` : 'Đã xem hết'}
+              {unreadCount > 0
+                ? t('notification:popover.unreadCount', '{{count}} chưa đọc', { count: unreadCount })
+                : t('notification:popover.allRead', 'Đã xem hết')}
             </span>
           </div>
         </div>
@@ -48,10 +52,10 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
               type="button"
               onClick={onMarkAllAsRead}
               className="text-[11px] text-primary hover:text-primary/80 font-medium px-2 py-1 rounded-lg hover:bg-primary/10 transition-colors flex items-center gap-1"
-              title="Đánh dấu tất cả là đã đọc"
+              title={t('notification:popover.markAllRead', 'Đánh dấu tất cả là đã đọc')}
             >
               <span className="material-symbols-outlined text-[14px]">done_all</span>
-              <span className="hidden sm:inline">Đã đọc tất cả</span>
+              <span className="hidden sm:inline">{t('notification:popover.markAllReadShort', 'Đã đọc tất cả')}</span>
             </button>
           )}
 
@@ -59,7 +63,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
             type="button"
             onClick={onClose}
             className="w-7 h-7 rounded-lg flex items-center justify-center text-outline hover:text-on-surface hover:bg-surface-hover transition-colors"
-            title="Đóng"
+            title={t('common:actions.close', 'Đóng')}
           >
             <span className="material-symbols-outlined text-[16px]">close</span>
           </button>
@@ -76,7 +80,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
               : 'text-outline hover:text-on-surface'
             }`}
         >
-          Tất cả ({notifications.length})
+          {t('notification:popover.tabAll', 'Tất cả ({{count}})', { count: notifications.length })}
         </button>
         <button
           type="button"
@@ -86,7 +90,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
               : 'text-outline hover:text-on-surface'
             }`}
         >
-          Chưa đọc ({unreadCount})
+          {t('notification:popover.tabUnread', 'Chưa đọc ({{count}})', { count: unreadCount })}
         </button>
       </div>
 
@@ -95,7 +99,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
         {isLoading && notifications.length === 0 ? (
           <div className="py-12 flex flex-col items-center justify-center gap-2 text-outline">
             <span className="material-symbols-outlined text-[28px] animate-spin">progress_activity</span>
-            <span className="text-xs">Đang tải thông báo...</span>
+            <span className="text-xs">{t('notification:popover.loading', 'Đang tải thông báo...')}</span>
           </div>
         ) : displayedNotifications.length === 0 ? (
           <div className="py-12 flex flex-col items-center justify-center gap-2 text-outline text-center px-4">
@@ -103,10 +107,15 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
               <span className="material-symbols-outlined text-[24px]">notifications_paused</span>
             </div>
             <p className="text-xs font-semibold text-on-surface">
-              {filter === 'unread' ? 'Không có thông báo chưa đọc nào' : 'Bạn chưa có thông báo nào'}
+              {filter === 'unread'
+                ? t('notification:popover.emptyUnread', 'Không có thông báo chưa đọc nào')
+                : t('notification:popover.empty', 'Bạn chưa có thông báo nào')}
             </p>
             <p className="text-[11px] text-outline max-w-[240px]">
-              Các thông báo khi có công việc mới, cập nhật tiến độ hoặc cuộc họp sẽ xuất hiện tại đây.
+              {t(
+                'notification:popover.emptyHint',
+                'Các thông báo khi có công việc mới, cập nhật tiến độ hoặc cuộc họp sẽ xuất hiện tại đây.'
+              )}
             </p>
           </div>
         ) : (
@@ -120,7 +129,7 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
 
       {/* Footer Info */}
       <div className="p-2 border-t border-crisp text-center text-[10px] text-outline bg-surface-container-lowest/30">
-        TnTask Realtime Notification Center (Mục 3.10)
+        {t('notification:popover.footer', 'Trung tâm thông báo thời gian thực TnTask')}
       </div>
     </div>
   );

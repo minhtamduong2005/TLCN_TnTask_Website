@@ -67,5 +67,12 @@
     "network": "Lỗi kết nối mạng, vui lòng kiểm tra lại đường truyền.",
     "serverUnreachable": "Không kết nối được máy chủ, vui lòng thử lại.",
     "sessionExpired": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+  },
+  "time": {
+    "justNow": "Vừa xong",
+    "minutesAgo": "{{count}} phút trước",
+    "hoursAgo": "{{count}} giờ trước",
+    "yesterday": "Hôm qua",
+    "daysAgo": "{{count}} ngày trước"
   }
 }

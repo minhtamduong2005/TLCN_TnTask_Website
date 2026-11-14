@@ -1,8 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { meetingApi } from '../api/meetingApi';
 import { authApi } from '@/features/auth/api/authApi';
 import { MeetingDetail, AiMeetingSuggestion } from '../types/meeting.types';
+import { buildDemoTranscript } from '../constants/demoTranscript';
+import { getMeetingSignalTypeLabel, getMeetingStatusLabel } from '@/shared/utils/meetingLabel';
+import { getTaskPriorityLabel } from '@/shared/utils/taskStatusLabel';
+import { getDateLocale } from '@/shared/utils/dateLocale';
 
 // #28: DECISION và RISK chỉ để ghi nhận, không chuyển thành task (khớp CONVERTIBLE_TYPES ở backend)
 const CONVERTIBLE_TYPES = ['ACTION_ITEM', 'REQUIREMENT', 'BLOCKER', 'DEPENDENCY'];
@@ -25,7 +29,8 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   onMeetingUpdated,
   canManageInvitees = false,
 }) => {
-  const { t } = useTranslation(['meeting', 'common']);
+  const { t, i18n } = useTranslation(['meeting', 'common', 'task']);
+  const dateLocale = getDateLocale(i18n.language);
   const currentUserId = authApi.getStoredUser()?.id;
   const [removingUserId, setRemovingUserId] = useState<string | null>(null);
 
@@ -52,13 +57,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
     const member1 = detail?.participants?.find(p => p.fullName && p.fullName !== host)?.fullName || 'Minh';
     const member2 = detail?.participants?.find(p => p.fullName && p.fullName !== host && p.fullName !== member1)?.fullName || 'Nam';
 
-    const sample = `[00:05] ${host}: Bắt đầu cuộc họp sprint planning cho phân hệ Quản lý Cuộc họp và Meeting Intelligence.
-[02:15] ${member2}: Chúng ta thống nhất dùng mô hình Modular Monolith và Spring Boot 3.3.4 (DECISION)
-[05:40] ${member1}: Tôi sẽ hoàn thiện API tạo phòng họp và tích hợp Jitsi Meet trước thứ Sáu (ACTION_ITEM)
-[08:20] ${member2}: Cần bổ sung thêm bộ lọc theo 4 trạng thái cuộc họp trên giao diện Hub (REQUIREMENT)
-[10:30] ${member1}: WebSocket đang bị timeout nếu người dùng để tab chạy ngầm quá 15 phút (BLOCKER)
-[14:10] ${host}: Nếu tài khoản Cloudinary hết hạn mức thì tính năng upload avatar có thể bị gián đoạn (RISK)
-[18:00] ${member2}: Tôi sẽ phối hợp cùng ${member1} viết Unit Test cho MeetingService và MeetingController (ACTION_ITEM)`;
+    const sample = buildDemoTranscript(host, member1, member2);
     setTranscriptContent(sample);
   };
 
@@ -104,7 +103,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
         setSuggestions([]);
       }
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể tải thông tin cuộc họp');
+      setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:detail.errors.load', 'Không thể tải thông tin cuộc họp'));
     } finally {
       setIsLoading(false);
     }
@@ -136,19 +135,19 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
 
   const handleSaveTranscript = async () => {
     if (!transcriptContent.trim()) {
-      setErrorMsg('Vui lòng nhập nội dung biên bản thoại');
+      setErrorMsg(t('meeting:transcript.required', 'Vui lòng nhập nội dung biên bản thoại'));
       return;
     }
     try {
       setIsSavingTranscript(true);
       setErrorMsg(null);
       await meetingApi.submitTranscript(meetingId, { content: transcriptContent.trim() });
-      setSuccessMsg('Đã lưu biên bản thoại thành công!');
+      setSuccessMsg(t('meeting:transcript.saved', 'Đã lưu biên bản thoại thành công!'));
       autoExtractedMeetingIdRef.current = null;
       await fetchMeetingData(meetingId);
       onMeetingUpdated?.();
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể lưu biên bản');
+      setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:transcript.saveFailed', 'Không thể lưu biên bản'));
     } finally {
       setIsSavingTranscript(false);
     }
@@ -161,12 +160,16 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       const extracted = await meetingApi.extractSignals(meetingId);
       setSuggestions(extracted);
       if (extracted.length > 0) {
-        setSuccessMsg(`Đã trích xuất thành công ${extracted.length} tín hiệu nghiệp vụ từ cuộc họp!`);
+        setSuccessMsg(
+          t('meeting:ai.extractedCount', 'Đã trích xuất thành công {{count}} tín hiệu nghiệp vụ từ cuộc họp!', {
+            count: extracted.length,
+          })
+        );
       }
       await fetchMeetingData(meetingId);
       onMeetingUpdated?.();
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err?.message || 'Không thể trích xuất tín hiệu AI');
+      setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:ai.errors.extract', 'Không thể trích xuất tín hiệu AI'));
     } finally {
       setIsExtractingAi(false);
     }
@@ -186,14 +189,18 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
     try {
       setConvertingSuggestionId(suggestion.id);
       await meetingApi.convertSuggestionToTask(suggestion.id);
-      setSuccessMsg(`Đã chuyển đổi gợi ý "${suggestion.title}" thành Task chính thức trên Kanban!`);
+      setSuccessMsg(
+        t('meeting:ai.convertedNamed', 'Đã chuyển đổi gợi ý "{{title}}" thành Task chính thức trên Kanban!', {
+          title: suggestion.title,
+        })
+      );
       // Update local state
       setSuggestions((prev) =>
         prev.map((s) => (s.id === suggestion.id ? { ...s, status: 'ACCEPTED' } : s))
       );
       onMeetingUpdated?.();
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err?.message || 'Lỗi khi chuyển thành công việc');
+      setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:ai.errors.convert', 'Lỗi khi chuyển thành công việc'));
     } finally {
       setConvertingSuggestionId(null);
     }
@@ -206,7 +213,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
         prev.map((s) => (s.id === suggestionId ? { ...s, status: 'REJECTED' } : s))
       );
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err?.message || 'Lỗi khi từ chối gợi ý');
+      setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:ai.errors.reject', 'Lỗi khi từ chối gợi ý'));
     }
   };
 
@@ -216,43 +223,36 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
         return {
           bg: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30',
           icon: 'task_alt',
-          label: 'Việc cần làm (Action Item)',
         };
       case 'DECISION':
         return {
           bg: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
           icon: 'verified',
-          label: 'Quyết định (Decision)',
         };
       case 'BLOCKER':
         return {
           bg: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30',
           icon: 'block',
-          label: 'Điểm nghẽn (Blocker)',
         };
       case 'RISK':
         return {
           bg: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
           icon: 'warning',
-          label: 'Cảnh báo rủi ro (Risk)',
         };
       case 'DEPENDENCY':
         return {
           bg: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30',
           icon: 'hub',
-          label: 'Phụ thuộc (Dependency)',
         };
       case 'REQUIREMENT':
         return {
           bg: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30',
           icon: 'assignment',
-          label: 'Yêu cầu mới (Requirement)',
         };
       default:
         return {
           bg: 'bg-surface-container text-on-surface border-outline-variant/30',
           icon: 'info',
-          label: type,
         };
     }
   };
@@ -268,10 +268,12 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-on-surface truncate max-w-lg">
-                {detail?.title || 'Chi tiết cuộc họp'}
+                {detail?.title || t('meeting:detail.fallbackTitle', 'Chi tiết cuộc họp')}
               </h2>
               <p className="text-xs text-on-surface-variant">
-                Dự án: <span className="font-semibold text-primary">{detail?.projectName}</span> • Tạo bởi {detail?.organizerName}
+                {t('meeting:detail.project', 'Dự án:')}{' '}
+                <span className="font-semibold text-primary">{detail?.projectName}</span> •{' '}
+                {t('meeting:list.createdBy', 'Tạo bởi {{name}}', { name: detail?.organizerName })}
               </p>
             </div>
           </div>
@@ -287,7 +289,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                 className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press"
               >
                 <span className="material-symbols-outlined text-[16px]">video_call</span>
-                <span>Vào phòng họp</span>
+                <span>{t('meeting:joinMeeting', 'Vào phòng họp')}</span>
               </button>
             )}
             <button
@@ -337,7 +339,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
             }`}
           >
             <span className="material-symbols-outlined text-[16px]">info</span>
-            <span>Tổng quan & Thành viên</span>
+            <span>{t('meeting:detail.tabOverview', 'Tổng quan & Thành viên')}</span>
           </button>
 
           <button
@@ -350,7 +352,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
             }`}
           >
             <span className="material-symbols-outlined text-[16px]">transcribe</span>
-            <span>Biên bản đàm thoại (Transcript)</span>
+            <span>{t('meeting:detail.tabTranscript', 'Biên bản đàm thoại (Transcript)')}</span>
             {hasTranscript && (
               <span className="w-2 h-2 rounded-full bg-emerald-500" />
             )}
@@ -366,7 +368,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
             }`}
           >
             <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
-            <span>Biên bản AI (Meeting Intelligence)</span>
+            <span>{t('meeting:detail.tabAi', 'Biên bản AI (Meeting Intelligence)')}</span>
             {suggestions.length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-primary/20 text-primary font-bold">
                 {suggestions.length}
@@ -380,7 +382,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
           {isLoading ? (
             <div className="py-12 flex flex-col items-center justify-center gap-2 text-on-surface-variant">
               <span className="material-symbols-outlined text-[32px] animate-spin text-primary">progress_activity</span>
-              <p className="text-xs">Đang tải thông tin cuộc họp...</p>
+              <p className="text-xs">{t('meeting:detail.loading', 'Đang tải thông tin cuộc họp...')}</p>
             </div>
           ) : detail ? (
             <>
@@ -389,30 +391,34 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                 <div className="flex flex-col gap-5 animate-fade-in">
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div className="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/30 flex flex-col gap-1">
-                      <span className="text-[11px] text-on-surface-variant font-medium">Trạng thái</span>
+                      <span className="text-[11px] text-on-surface-variant font-medium">{t('meeting:detail.status', 'Trạng thái')}</span>
                       <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                        {detail.status}
+                        {getMeetingStatusLabel(detail.status, t)}
                       </span>
                     </div>
 
                     <div className="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/30 flex flex-col gap-1">
-                      <span className="text-[11px] text-on-surface-variant font-medium">Thời gian lên lịch</span>
+                      <span className="text-[11px] text-on-surface-variant font-medium">{t('meeting:detail.scheduledAt', 'Thời gian lên lịch')}</span>
                       <span className="text-xs font-semibold text-on-surface">
-                        {new Date(detail.scheduledTime).toLocaleString('vi-VN')}
+                        {new Date(detail.scheduledTime).toLocaleString(dateLocale)}
                       </span>
                     </div>
 
                     <div className="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/30 flex flex-col gap-1">
-                      <span className="text-[11px] text-on-surface-variant font-medium">Bắt đầu thực tế</span>
+                      <span className="text-[11px] text-on-surface-variant font-medium">{t('meeting:detail.startedAt', 'Bắt đầu thực tế')}</span>
                       <span className="text-xs font-semibold text-on-surface">
-                        {detail.startedAt ? new Date(detail.startedAt).toLocaleTimeString('vi-VN') : 'Chưa bắt đầu'}
+                        {detail.startedAt
+                          ? new Date(detail.startedAt).toLocaleTimeString(dateLocale)
+                          : t('meeting:detail.notStarted', 'Chưa bắt đầu')}
                       </span>
                     </div>
 
                     <div className="p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/30 flex flex-col gap-1">
-                      <span className="text-[11px] text-on-surface-variant font-medium">Kết thúc thực tế</span>
+                      <span className="text-[11px] text-on-surface-variant font-medium">{t('meeting:detail.endedAt', 'Kết thúc thực tế')}</span>
                       <span className="text-xs font-semibold text-on-surface">
-                        {detail.endedAt ? new Date(detail.endedAt).toLocaleTimeString('vi-VN') : 'Chưa kết thúc'}
+                        {detail.endedAt
+                          ? new Date(detail.endedAt).toLocaleTimeString(dateLocale)
+                          : t('meeting:detail.notEnded', 'Chưa kết thúc')}
                       </span>
                     </div>
                   </div>
@@ -420,7 +426,9 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                   {/* Participants List */}
                   <div className="flex flex-col gap-2">
                     <h3 className="text-xs font-bold text-on-surface">
-                      Thành viên tham gia ({detail.participants.length})
+                      {t('meeting:detail.participants', 'Thành viên tham gia ({{count}})', {
+                        count: detail.participants.length,
+                      })}
                     </h3>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       {detail.participants.map((p) => (
@@ -479,9 +487,14 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                 <div className="flex flex-col gap-4 animate-fade-in">
                   <div className="flex items-center justify-between">
                     <div>
-                      <h3 className="text-xs font-bold text-on-surface">Biên bản thoại cuộc họp (Transcript)</h3>
+                      <h3 className="text-xs font-bold text-on-surface">
+                        {t('meeting:transcript.title', 'Biên bản thoại cuộc họp (Transcript)')}
+                      </h3>
                       <p className="text-[11px] text-on-surface-variant">
-                        Nhập hoặc cập nhật nội dung đàm thoại có mốc thời gian dạng <span className="font-mono text-primary">[mm:ss] Speaker: nội dung</span>
+                        {t('meeting:transcript.hint', 'Nhập hoặc cập nhật nội dung đàm thoại có mốc thời gian dạng')}{' '}
+                        <span className="font-mono text-primary">
+                          {t('meeting:transcript.format', '[mm:ss] Người nói: nội dung')}
+                        </span>
                       </p>
                     </div>
 
@@ -492,7 +505,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                         className="px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-medium flex items-center gap-1.5 transition-colors motion-press border border-outline-variant/30"
                       >
                         <span className="material-symbols-outlined text-[16px] text-primary">auto_fix_high</span>
-                        <span>Mẫu thoại demo</span>
+                        <span>{t('meeting:transcript.demo', 'Mẫu thoại demo')}</span>
                       </button>
 
                       <button
@@ -502,7 +515,11 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                         className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
                       >
                         <span className="material-symbols-outlined text-[16px]">save</span>
-                        <span>{isSavingTranscript ? 'Đang lưu...' : 'Lưu biên bản'}</span>
+                        <span>
+                          {isSavingTranscript
+                            ? t('meeting:transcript.saving', 'Đang lưu...')
+                            : t('meeting:transcript.save', 'Lưu biên bản')}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -511,11 +528,10 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                     rows={12}
                     value={transcriptContent}
                     onChange={(e) => setTranscriptContent(e.target.value)}
-                    placeholder={`[00:05] PM: Bắt đầu cuộc họp sprint planning
-[02:15] Nam: Chúng ta thống nhất dùng mô hình Modular Monolith (DECISION)
-[05:40] Minh: Tôi sẽ hoàn thành API Meeting trước thứ Sáu (ACTION_ITEM)
-[10:20] Lan: Phần WebSocket đang gặp lỗi handshake 1006 khi chạy proxy (BLOCKER)
-[14:30] PM: Nếu Cloudinary hết quota upload ảnh có thể bị gián đoạn (RISK)`}
+                    placeholder={t(
+                      'meeting:transcript.placeholder',
+                      '[00:05] PM: Bắt đầu cuộc họp sprint planning\n[02:15] Nam: Chúng ta thống nhất dùng mô hình Modular Monolith (DECISION)\n[05:40] Minh: Tôi sẽ hoàn thành API Meeting trước thứ Sáu (ACTION_ITEM)'
+                    )}
                     className="w-full p-4 rounded-2xl border border-outline-variant bg-surface text-on-surface font-mono text-xs leading-relaxed focus:ring-2 focus:ring-primary/40 focus:outline-hidden"
                   />
                 </div>
@@ -528,10 +544,13 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                     <div>
                       <h3 className="text-xs font-bold text-on-surface flex items-center gap-1.5">
                         <span className="material-symbols-outlined text-primary text-[18px]">auto_awesome</span>
-                        <span>Trợ lý AI phân tích cuộc họp (Meeting Intelligence)</span>
+                        <span>{t('meeting:ai.panelTitle', 'Trợ lý AI phân tích cuộc họp (Meeting Intelligence)')}</span>
                       </h3>
                       <p className="text-[11px] text-on-surface-variant">
-                        Tự động nhận diện 6 nhóm tín hiệu nghiệp vụ (Action Item, Quyết định, Điểm nghẽn, Rủi ro...) kèm mốc thời gian
+                        {t(
+                          'meeting:ai.panelHint',
+                          'Tự động nhận diện 6 nhóm tín hiệu nghiệp vụ (Action Item, Quyết định, Điểm nghẽn, Rủi ro...) kèm mốc thời gian'
+                        )}
                       </p>
                     </div>
 
@@ -539,13 +558,19 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                       type="button"
                       onClick={handleExtractSignals}
                       disabled={isExtractingAi || !hasTranscript}
-                      title={!hasTranscript ? 'Cần có biên bản transcript trước khi trích xuất' : undefined}
+                      title={!hasTranscript ? t('meeting:ai.needTranscript', 'Cần có biên bản transcript trước khi trích xuất') : undefined}
                       className="px-4 py-2 rounded-xl bg-linear-to-r from-primary to-indigo-600 hover:opacity-90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
                     >
                       <span className={`material-symbols-outlined text-[16px] ${isExtractingAi ? 'animate-spin' : ''}`}>
                         {isExtractingAi ? 'progress_activity' : 'psychology'}
                       </span>
-                      <span>{isExtractingAi ? 'Đang phân tích...' : suggestions.length > 0 ? 'Phân tích lại AI' : 'Kích hoạt AI trích xuất'}</span>
+                      <span>
+                        {isExtractingAi
+                          ? t('meeting:ai.analyzing', 'Đang phân tích...')
+                          : suggestions.length > 0
+                            ? t('meeting:ai.rerun', 'Phân tích lại AI')
+                            : t('meeting:ai.run', 'Kích hoạt AI trích xuất')}
+                      </span>
                     </button>
                   </div>
 
@@ -555,26 +580,43 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                         <span className="material-symbols-outlined text-[30px] animate-spin">progress_activity</span>
                       </div>
                       <div className="flex flex-col gap-1 max-w-md">
-                        <h4 className="text-sm font-bold text-on-surface">Gemini AI đang tự động phân tích biên bản thoại...</h4>
+                        <h4 className="text-sm font-bold text-on-surface">
+                          {t('meeting:ai.analyzingTitle', 'Gemini AI đang tự động phân tích biên bản thoại...')}
+                        </h4>
                         <p className="text-xs text-on-surface-variant leading-relaxed">
-                          Đang bóc tách 6 nhóm tín hiệu nghiệp vụ: Việc cần làm (Action Items), Quyết định (Decisions), Điểm nghẽn (Blockers), Rủi ro (Risks), Phụ thuộc (Dependencies), và Yêu cầu mới (Requirements).
+                          {t(
+                            'meeting:ai.analyzingBody',
+                            'Đang bóc tách 6 nhóm tín hiệu nghiệp vụ: Việc cần làm (Action Items), Quyết định (Decisions), Điểm nghẽn (Blockers), Rủi ro (Risks), Phụ thuộc (Dependencies), và Yêu cầu mới (Requirements).'
+                          )}
                         </p>
                       </div>
                     </div>
                   ) : !hasTranscript ? (
                     <div className="p-8 rounded-2xl border border-dashed border-outline-variant flex flex-col items-center justify-center gap-2 text-center text-on-surface-variant">
                       <span className="material-symbols-outlined text-[36px] text-outline">description</span>
-                      <p className="text-xs font-semibold">Chưa có dữ liệu biên bản thoại (Transcript)</p>
+                      <p className="text-xs font-semibold">
+                        {t('meeting:ai.noTranscript', 'Chưa có dữ liệu biên bản thoại (Transcript)')}
+                      </p>
                       <p className="text-[11px] max-w-sm">
-                        Hãy chuyển qua tab <b>Biên bản đàm thoại</b> để nhập nội dung cuộc họp trước khi chạy trợ lý AI phân tích.
+                        <Trans
+                          i18nKey="meeting:ai.noTranscriptHint"
+                          defaults="Hãy chuyển qua tab <b>Biên bản đàm thoại</b> để nhập nội dung cuộc họp trước khi chạy trợ lý AI phân tích."
+                          components={{ b: <b /> }}
+                        />
                       </p>
                     </div>
                   ) : suggestions.length === 0 ? (
                     <div className="p-8 rounded-2xl border border-dashed border-outline-variant flex flex-col items-center justify-center gap-2 text-center text-on-surface-variant">
                       <span className="material-symbols-outlined text-[36px] text-primary">auto_awesome</span>
-                      <p className="text-xs font-semibold">Chưa phát hiện việc cần làm hoặc quyết định nào</p>
+                      <p className="text-xs font-semibold">
+                        {t('meeting:ai.noSignals', 'Chưa phát hiện việc cần làm hoặc quyết định nào')}
+                      </p>
                       <p className="text-[11px] max-w-sm">
-                        Biên bản thoại hiện tại không chứa công việc hoặc quyết định rõ ràng. Bạn có thể bấm nút <b>"Phân tích lại AI"</b> phía trên để chạy lại.
+                        <Trans
+                          i18nKey="meeting:ai.noSignalsHint"
+                          defaults='Biên bản thoại hiện tại không chứa công việc hoặc quyết định rõ ràng. Bạn có thể bấm nút <b>"Phân tích lại AI"</b> phía trên để chạy lại.'
+                          components={{ b: <b /> }}
+                        />
                       </p>
                     </div>
                   ) : (
@@ -582,11 +624,11 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                       {/* Signal Filter Chips */}
                       <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-surface-container border border-outline-variant/20 overflow-x-auto">
                         {[
-                          { id: 'ALL', label: 'Tất cả', count: suggestions.length },
-                          { id: 'ACTION_ITEM', label: 'Việc cần làm', count: suggestions.filter((s) => s.type === 'ACTION_ITEM').length },
-                          { id: 'DECISION', label: 'Quyết định', count: suggestions.filter((s) => s.type === 'DECISION').length },
-                          { id: 'RISK_BLOCKER', label: 'Rủi ro & Điểm nghẽn', count: suggestions.filter((s) => s.type === 'BLOCKER' || s.type === 'RISK' || s.type === 'DEPENDENCY').length },
-                          { id: 'REQUIREMENT', label: 'Yêu cầu mới', count: suggestions.filter((s) => s.type === 'REQUIREMENT').length },
+                          { id: 'ALL', label: t('meeting:ai.filterAll', 'Tất cả'), count: suggestions.length },
+                          { id: 'ACTION_ITEM', label: t('meeting:ai.filterActionItem', 'Việc cần làm'), count: suggestions.filter((s) => s.type === 'ACTION_ITEM').length },
+                          { id: 'DECISION', label: t('meeting:ai.filterDecision', 'Quyết định'), count: suggestions.filter((s) => s.type === 'DECISION').length },
+                          { id: 'RISK_BLOCKER', label: t('meeting:ai.filterRiskBlocker', 'Rủi ro & Điểm nghẽn'), count: suggestions.filter((s) => s.type === 'BLOCKER' || s.type === 'RISK' || s.type === 'DEPENDENCY').length },
+                          { id: 'REQUIREMENT', label: t('meeting:ai.filterRequirement', 'Yêu cầu mới'), count: suggestions.filter((s) => s.type === 'REQUIREMENT').length },
                         ].map((chip) => (
                           <button
                             key={chip.id}
@@ -635,7 +677,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${badge.bg}`}>
                                   <span className="material-symbols-outlined text-[12px]">{badge.icon}</span>
-                                  <span>{badge.label}</span>
+                                  <span>{getMeetingSignalTypeLabel(item.type, t)}</span>
                                 </span>
 
                                 <span className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-on-surface font-semibold border border-outline-variant/30">
@@ -644,29 +686,33 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
 
                                 {item.suggestedPriority && (
                                   <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300 font-semibold border border-amber-500/30">
-                                    Ưu tiên: {item.suggestedPriority}
+                                    {t('meeting:ai.priority', 'Ưu tiên: {{value}}', {
+                                      value: getTaskPriorityLabel(item.suggestedPriority, t),
+                                    })}
                                   </span>
                                 )}
 
                                 {item.suggestedAssignee ? (
                                   <span
                                     className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 font-semibold border border-blue-500/30 max-w-full"
-                                    title={`Người phụ trách: ${item.suggestedAssignee}`}
+                                    title={t('meeting:ai.assignee', 'Người phụ trách: {{name}}', { name: item.suggestedAssignee })}
                                   >
                                     <span className="material-symbols-outlined text-[12px] shrink-0">person</span>
-                                    <span className="truncate">Giao cho: {item.suggestedAssignee}</span>
+                                    <span className="truncate">
+                                      {t('meeting:ai.assignedTo', 'Giao cho: {{name}}', { name: item.suggestedAssignee })}
+                                    </span>
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant/30">
                                     <span className="material-symbols-outlined text-[12px]">person_off</span>
-                                    <span>Chưa chỉ định người nhận</span>
+                                    <span>{t('meeting:ai.noAssignee', 'Chưa chỉ định người nhận')}</span>
                                   </span>
                                 )}
 
                                 {item.suggestedDeadline && (
                                   <span className="inline-flex items-center gap-1 text-[10px] px-2.5 py-0.5 rounded-full bg-purple-500/10 text-purple-700 dark:text-purple-300 font-semibold border border-purple-500/30">
                                     <span className="material-symbols-outlined text-[12px]">calendar_today</span>
-                                    <span>Hạn chót: {item.suggestedDeadline}</span>
+                                    <span>{t('meeting:ai.deadline', 'Hạn chót: {{value}}', { value: item.suggestedDeadline })}</span>
                                   </span>
                                 )}
                               </div>
@@ -697,7 +743,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                                   onClick={() => handleRejectSuggestion(item.id)}
                                   className="px-3 py-1 rounded-xl text-on-surface-variant hover:bg-surface-container text-xs font-medium transition-colors"
                                 >
-                                  Bỏ qua
+                                  {t('meeting:ai.reject', 'Bỏ qua')}
                                 </button>
 
                                 {CONVERTIBLE_TYPES.includes(item.type) ? (
@@ -710,7 +756,11 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                                   <span className="material-symbols-outlined text-[14px]">
                                     {convertingSuggestionId === item.id ? 'progress_activity' : 'add_task'}
                                   </span>
-                                  <span>{convertingSuggestionId === item.id ? 'Đang tạo...' : 'Tạo Task trên Kanban'}</span>
+                                  <span>
+                                    {convertingSuggestionId === item.id
+                                      ? t('meeting:ai.creating', 'Đang tạo...')
+                                      : t('meeting:ai.createTask', 'Tạo Task trên Kanban')}
+                                  </span>
                                 </button>
                                 ) : (
                                   <span className="text-xs text-outline italic">
@@ -729,7 +779,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                             {isAccepted && (
                               <div className="flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
                                 <span className="material-symbols-outlined text-[16px]">check_circle</span>
-                                <span>Đã chuyển đổi thành công việc chính thức trên Kanban (AiTraceLink)</span>
+                                <span>{t('meeting:ai.converted', 'Đã chuyển đổi thành công việc chính thức trên Kanban')}</span>
                               </div>
                             )}
                           </div>

@@ -28,7 +28,12 @@
     "dismiss": "Bỏ qua",
     "dismissed": "Đã bỏ qua",
     "suggestedDeadline": "Hạn chót đề xuất: {{deadline}}",
-    "awaitingManagerReview": "Chờ Trưởng dự án duyệt"
+    "awaitingManagerReview": "Chờ Trưởng dự án duyệt",
+    "processed": "Đã xử lý",
+    "errors": {
+      "convert": "Không tạo được công việc từ gợi ý",
+      "reject": "Không bỏ qua được gợi ý"
+    }
   },
   "attachment": {
     "download": "Tải xuống",

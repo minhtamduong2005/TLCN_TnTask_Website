@@ -92,6 +92,10 @@ public class ChatServiceImpl implements ChatService {
                 throw new AppException("Phản hồi phải cùng công việc với tin nhắn gốc", HttpStatus.BAD_REQUEST);
             }
             task = parentMessage.getTask();
+            // #70: không gắn phản hồi vào công việc đã xóa mềm
+            if (task != null && task.getDeletedAt() != null) {
+                throw new AppException("Công việc của tin nhắn gốc đã bị xóa", HttpStatus.BAD_REQUEST);
+            }
         } else if (request.getTaskId() != null) {
             task = taskRepository.findByIdAndDeletedAtIsNull(request.getTaskId())
                     .orElseThrow(() -> new AppException("Không tìm thấy Task", HttpStatus.NOT_FOUND));

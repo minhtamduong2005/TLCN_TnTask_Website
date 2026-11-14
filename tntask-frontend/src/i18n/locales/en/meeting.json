@@ -72,7 +72,8 @@
       "extract": "Could not extract AI signals",
       "convert": "Could not convert into a task",
       "reject": "Could not dismiss the suggestion"
-    }
+    },
+    "processed": "Processed"
   },
   "room": {
     "joinFailed": "Could not join the meeting",

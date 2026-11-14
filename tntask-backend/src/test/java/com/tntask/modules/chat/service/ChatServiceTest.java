@@ -798,6 +798,23 @@ class ChatServiceTest {
     }
 
     @Test
+    void sendMessage_ReplyToMessageOfDeletedTask_BadRequest() {
+        // #70: tin gốc gắn với task đã xóa mềm thì không trả lời vào thread được
+        Task deletedTask = taskOfProject();
+        deletedTask.setDeletedAt(Instant.now());
+        ChatMessage parent = parentMessage(deletedTask, null);
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        when(chatMessageRepository.findById(parent.getId())).thenReturn(Optional.of(parent));
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId).parentMessageId(parent.getId()).content("trả lời").build();
+        AppException ex = assertThrows(AppException.class, () -> chatService.sendMessage(userId, request));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, ex.getStatus());
+        assertEquals("Công việc của tin nhắn gốc đã bị xóa", ex.getMessage());
+        verify(chatMessageRepository, never()).save(any());
+    }
+
+    @Test
     void searchMessages_EscapesWildcards() {
         when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
         when(chatMessageRepository.searchChannelMessages(eq(projectId), anyString(), any(Pageable.class)))

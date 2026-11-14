@@ -11,11 +11,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.converter.MessageConversionException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -30,6 +36,9 @@ class ChatWebSocketControllerTest {
 
     @Mock
     private SimpMessagingTemplate messagingTemplate;
+
+    @Spy
+    private ObjectMapper objectMapper = new ObjectMapper();
 
     @InjectMocks
     private ChatWebSocketController controller;
@@ -69,5 +78,45 @@ class ChatWebSocketControllerTest {
 
         verify(messagingTemplate).convertAndSendToUser(principal.getName(), "/queue/errors",
                 new ChatSendErrorResponse("c-1", "Không gửi được tin nhắn, vui lòng thử lại"));
+    }
+
+    // ===== #72: lỗi xảy ra ngoài khối try (chuyển đổi payload, @Valid, danh tính) =====
+
+    private Message<byte[]> rawFrame(String body) {
+        return MessageBuilder.withPayload(body.getBytes(StandardCharsets.UTF_8)).build();
+    }
+
+    @Test
+    void handleUnhandledException_ConversionError_SendsInvalidPayloadWithClientId() {
+        controller.handleUnhandledException(new MessageConversionException("bad uuid"), principal,
+                rawFrame("{\"clientMessageId\":\"c-9\",\"projectId\":\"khong-phai-uuid\"}"));
+
+        verify(messagingTemplate).convertAndSendToUser(principal.getName(), "/queue/errors",
+                new ChatSendErrorResponse("c-9", "Dữ liệu tin nhắn không hợp lệ"));
+    }
+
+    @Test
+    void handleUnhandledException_NonJsonPayload_SendsErrorWithNullClientId() {
+        controller.handleUnhandledException(new MessageConversionException("bad json"), principal, rawFrame("abc"));
+
+        verify(messagingTemplate).convertAndSendToUser(principal.getName(), "/queue/errors",
+                new ChatSendErrorResponse(null, "Dữ liệu tin nhắn không hợp lệ"));
+    }
+
+    @Test
+    void handleUnhandledException_AppException_UsesItsMessage() {
+        controller.handleUnhandledException(
+                new AppException("Không thể nhận diện danh tính người gửi", HttpStatus.UNAUTHORIZED), principal,
+                rawFrame("{\"clientMessageId\":\"c-2\"}"));
+
+        verify(messagingTemplate).convertAndSendToUser(principal.getName(), "/queue/errors",
+                new ChatSendErrorResponse("c-2", "Không thể nhận diện danh tính người gửi"));
+    }
+
+    @Test
+    void handleUnhandledException_NoPrincipal_SendsNothing() {
+        controller.handleUnhandledException(new MessageConversionException("bad"), null, rawFrame("{}"));
+
+        verifyNoInteractions(messagingTemplate);
     }
 }

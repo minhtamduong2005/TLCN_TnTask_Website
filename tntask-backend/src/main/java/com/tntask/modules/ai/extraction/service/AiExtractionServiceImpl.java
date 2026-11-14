@@ -62,6 +62,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
     private final ObjectMapper objectMapper;
     private final ActivityLogService activityLogService;
     private final com.tntask.modules.notification.service.NotificationService notificationService;
+    private final com.tntask.modules.auth.repository.UserRepository userRepository;
     /** Loại gợi ý được chuyển thành task; DECISION và RISK chỉ để ghi nhận (#28). */
     private static final Set<String> CONVERTIBLE_TYPES = Set.of("ACTION_ITEM", "REQUIREMENT", "BLOCKER", "DEPENDENCY");
     @Override
@@ -246,23 +247,8 @@ public class AiExtractionServiceImpl implements AiExtractionService {
                     HttpStatus.BAD_REQUEST
             );
         }
-        // Kiểm tra xem đã có gợi ý nào được tạo từ Transcript này chưa
-        List<AiSuggestion> existing = aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(transcript.getId());
-        // BR-AI-05 / FR-AI-19: giữ gợi ý đã xử lý (ACCEPTED/EDITED/REJECTED), chỉ xóa gợi ý còn chờ rồi trích xuất lại (#28)
-        List<AiSuggestion> processed = existing.stream()
-                .filter(s -> !"PENDING".equalsIgnoreCase(s.getStatus()))
-                .toList();
-        List<AiSuggestion> pending = existing.stream()
-                .filter(s -> "PENDING".equalsIgnoreCase(s.getStatus()))
-                .toList();
-        if (!pending.isEmpty()) {
-            aiSuggestionRepository.deleteAll(pending);
-        }
-        Set<String> processedKeys = processed.stream()
-                .map(this::suggestionKey)
-                .collect(java.util.stream.Collectors.toSet());
-
-        // 1. Thử gọi Gemini AI thật trước (#14, FR-AI-06 -> FR-AI-09)
+        // 1. Thử gọi Gemini AI thật trước (#14, FR-AI-06 -> FR-AI-09).
+        // Chưa đụng tới gợi ý cũ trong lúc chờ AI, để không giữ khóa hàng làm treo convert/reject.
         List<AiSuggestion> extractedSignals = tryExtractWithGemini(content, transcript, meeting);
 
         // 2. Fallback về rule-based nếu Gemini chưa có API key hoặc gặp sự cố
@@ -271,6 +257,27 @@ public class AiExtractionServiceImpl implements AiExtractionService {
             extractedSignals = parseSignalsFromMeetingTranscript(content, transcript);
         }
 
+        // #62: tạm khóa/lưu trữ có thể đã commit trong lúc chờ AI; khóa project trước khi đụng gợi ý (cùng thứ tự với convert)
+        projectSecurityService.requireWritable(meetingProject);
+        // Hai lần trích xuất đồng thời cho cùng biên bản chạy lần lượt từ đây: lần sau thấy và thay gợi ý PENDING của lần trước
+        meetingTranscriptRepository.lockById(transcript.getId());
+
+        // #78: khóa của gợi ý còn chờ lần trước, để chỉ báo cho PM gợi ý thật sự mới
+        Set<String> previousPendingKeys = aiSuggestionRepository.findPendingKeysByMeetingTranscriptId(transcript.getId())
+                .stream()
+                .map(k -> suggestionKey(k.getType(), k.getTitle()))
+                .collect(java.util.stream.Collectors.toSet());
+        // BR-AI-05 / FR-AI-19 (#28): giữ gợi ý đã xử lý (ACCEPTED/EDITED/REJECTED), chỉ xóa gợi ý còn chờ rồi trích xuất lại.
+        // #68: DELETE có điều kiện trên DB, rồi mới đọc phần còn lại, để gợi ý vừa được chấp nhận không bị xóa và vẫn chặn trùng
+        aiSuggestionRepository.deletePendingByMeetingTranscriptId(transcript.getId());
+        List<AiSuggestion> processed = aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(transcript.getId())
+                .stream()
+                .filter(s -> !"PENDING".equalsIgnoreCase(s.getStatus()))
+                .toList();
+        Set<String> processedKeys = processed.stream()
+                .map(this::suggestionKey)
+                .collect(java.util.stream.Collectors.toSet());
+
         // 3. Lớp bảo vệ Guardrail 2 lớp: lọc bỏ triệt để các câu tán gẫu, rủ rê ăn uống, ngoài lề
         // Gợi ý trùng (type, title) với gợi ý đã xử lý thì bỏ, để gợi ý đã từ chối không quay lại hàng chờ
         List<AiSuggestion> workRelatedSignals = extractedSignals.stream()
@@ -278,15 +285,17 @@ public class AiExtractionServiceImpl implements AiExtractionService {
                 .filter(s -> !processedKeys.contains(suggestionKey(s)))
                 .toList();
 
-        // #62: tạm khóa/lưu trữ có thể đã commit trong lúc chờ AI (kể cả xóa gợi ý PENDING ở trên)
-        projectSecurityService.requireWritable(meetingProject);
         List<AiSuggestion> saved = List.of();
         if (workRelatedSignals.isEmpty()) {
             log.info("[AI Meeting] Không tìm thấy tín hiệu công việc mới nào trong biên bản cuộc họp {}", meetingId);
         } else {
             saved = aiSuggestionRepository.saveAll(workRelatedSignals);
         }
-        notifyManagersPending(meeting.getProject(), currentUserId, saved.size(), "MEETING", meetingId,
+        // #78: trích xuất lại ra đúng các gợi ý cũ thì không gửi thêm thông báo
+        int newCount = (int) saved.stream()
+                .filter(s -> !previousPendingKeys.contains(suggestionKey(s)))
+                .count();
+        notifyManagersPending(meeting.getProject(), currentUserId, newCount, "MEETING", meetingId,
                 "cuộc họp \"" + meeting.getTitle() + "\"");
         // Gợi ý mới trước, rồi các gợi ý đã xử lý (đã sắp mới nhất trước)
         List<AiSuggestion> all = new ArrayList<>(saved);
@@ -726,7 +735,11 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
         return result;
     }
     private String suggestionKey(AiSuggestion s) {
-        return s.getType() + "|" + (s.getTitle() == null ? "" : s.getTitle().trim().toLowerCase(java.util.Locale.ROOT));
+        return suggestionKey(s.getType(), s.getTitle());
+    }
+
+    private String suggestionKey(String type, String title) {
+        return type + "|" + (title == null ? "" : title.trim().toLowerCase(java.util.Locale.ROOT));
     }
     /** Cắt chuỗi về tối đa max ký tự (BR-AI-04: khớp độ dài cột). */
     private static String truncate(String s, int max) {
@@ -953,21 +966,44 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
         }
     }
 
+    /**
+     * Ứng viên assignee: thành viên ACTIVE của dự án, cộng Owner ACTIVE của workspace chưa có dòng project_member (#71),
+     * vì Owner được mention và được giao việc như PM (BR-ACL-04). Owner được bọc thành ProjectMember tạm, không lưu.
+     * Bỏ tài khoản bị khóa (#46).
+     */
+    private List<ProjectMember> loadAssigneeCandidates(Project project) {
+        List<ProjectMember> members = projectMemberRepository.findByProjectIdAndStatusWithUser(
+                project.getId(), ProjectMemberStatus.ACTIVE
+        );
+        List<ProjectMember> candidates = new ArrayList<>(members == null ? List.of() : members);
+        Set<UUID> memberIds = candidates.stream()
+                .filter(pm -> pm.getUser() != null)
+                .map(pm -> pm.getUser().getId())
+                .collect(java.util.stream.Collectors.toSet());
+        Set<UUID> ownerIds = new java.util.HashSet<>(projectSecurityService.getUserIdsWithProjectAccess(project));
+        ownerIds.removeAll(memberIds);
+        if (!ownerIds.isEmpty()) {
+            for (User owner : userRepository.findAllById(ownerIds)) {
+                candidates.add(ProjectMember.builder()
+                        .project(project)
+                        .user(owner)
+                        .role(ProjectRole.PROJECT_MANAGER)
+                        .status(ProjectMemberStatus.ACTIVE)
+                        .build());
+            }
+        }
+        return candidates.stream()
+                .filter(pm -> pm.getUser() == null || pm.getUser().getStatus() != com.tntask.modules.auth.entity.UserStatus.LOCKED)
+                .toList();
+    }
+
     public UUID resolveAssigneeUserId(AiSuggestion suggestion, Project project, UUID currentUserId, ChatMessage message, MeetingTranscript transcript) {
         if (suggestion.getSuggestedAssignee() == null || suggestion.getSuggestedAssignee().isBlank()) {
             return currentUserId;
         }
 
-        List<ProjectMember> activeMembers = projectMemberRepository.findByProjectIdAndStatusWithUser(
-                project.getId(), ProjectMemberStatus.ACTIVE
-        );
-        // #46: tài khoản bị khóa không được chọn làm assignee
-        if (activeMembers != null) {
-            activeMembers = activeMembers.stream()
-                    .filter(pm -> pm.getUser() == null || pm.getUser().getStatus() != com.tntask.modules.auth.entity.UserStatus.LOCKED)
-                    .toList();
-        }
-        if (activeMembers == null || activeMembers.isEmpty()) {
+        List<ProjectMember> activeMembers = loadAssigneeCandidates(project);
+        if (activeMembers.isEmpty()) {
             return currentUserId;
         }
 

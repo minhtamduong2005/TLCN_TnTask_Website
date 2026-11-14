@@ -56,8 +56,16 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 9b. Log, thông báo, audit admin | `fix/side-effects` | #41 (log, thông báo, sự kiện WebSocket, `scheduledTime` quá khứ, gỡ người mời), #44, #45 (thông báo còn thiếu, đẩy sau commit), #46 (phần còn lại) | Activity log và thông báo còn thiếu, `@Async` sau commit + executor không làm hỏng nghiệp vụ, audit log + thông báo cho thao tác admin, không còn `SYSTEM_ADMIN` nào. **Đã có chi tiết ở dưới.** | 9a | ✅ 2026-11-13 |
 | 9c. Quy tắc và an toàn còn sót | `fix/leftover-rules` | #47 (phần còn lại), #60, #61, #62, #74, #75, #76 | Xóa user (owner/PM cuối, `meeting_participant`), số liệu tổng quan admin, workspace tạm khóa chặn ghi, khóa hàng trong `requireWritable`, SUBSCRIBE song song xóa project, WebSocket tự làm mới token, refresh lỗi mạng, JWT JaaS không nằm trên URL. | 9a | ✅ 2026-11-14 |
 | 9d. i18n | `fix/i18n-leftover` | #41, #44, #45 (phần i18n frontend) | i18n toàn bộ `features/meeting`, `features/notification`, `features/activitylog`. **Đã có chi tiết ở dưới.** | 9b | ✅ 2026-11-14 |
+| 10a. AI và Chat còn sót | `fix/ai-chat-leftover` | #68, #69, #70, #71, #72, #78 | Trích xuất lại Meeting: xóa gợi ý `PENDING` bằng một câu `DELETE ... WHERE status = 'PENDING'` (không đụng gợi ý vừa `ACCEPTED`), chỉ gửi `AI_SUGGESTION_PENDING` cho gợi ý **mới** so với lần trước. Owner workspace được tính vào ứng viên assignee của AI. Trả lời thread của task đã xóa mềm → 400. `@MessageExceptionHandler` cho lỗi ngoài `try` của `/app/chat.send` + timeout phía client cho tin `isPending`. Frontend chat/meeting hiện lỗi convert/reject và ẩn nút với gợi ý `EDITED`. **Đã có chi tiết ở dưới.** | 9d | ✅ 2026-11-14 |
+| 10b. Meeting và scheduler | `fix/meeting-scheduler` | #73, #79, #80, #81, #82, #83 | `invitedUserIds` có `null` → 400. Lần join đầu đổi `SCHEDULED → ONGOING` bằng cập nhật có điều kiện (một lần log/sự kiện). `updateMeeting` chỉ kiểm giờ quá khứ khi `scheduledTime` đổi. Giờ trong nhắc họp theo `Asia/Ho_Chi_Minh` (cấu hình `app.timezone`). `scanAndNotifyOverdue` chỉ quét task quá hạn trong N ngày gần nhất và mỗi thông báo chạy trong giao dịch riêng (`REQUIRES_NEW`), lỗi một dòng không làm hỏng cả lượt. Tạm khóa/mở workspace, project bỏ qua khi trạng thái không đổi (không audit, không thông báo). | — | ⏳ |
+| 10c. Task và Sprint còn sót | `fix/task-sprint-leftover` | #64, #65, #66 | `TaskDetailModal` hiện option cho Sprint `COMPLETED` đang gán (chỉ đọc). Lỗi chuyển trạng thái dùng nhãn tiếng Việt thay mã enum; Kanban kiểm `canTransition` trước khi kéo thả lạc quan. `removeTaskFromSprint` kiểm quyền trước khi kiểm "task thuộc sprint". | — | ⏳ |
+| 10d. Frontend realtime và i18n còn sót | `fix/fe-leftover` | #84, #85, #86, #87, #88, #89, #90, #91, #92 | WebSocket: refresh lỗi 5xx/timeout thì lên lịch kết nối lại; `beforeConnect` nhận `null` thì đặt trạng thái `DISCONNECTED`. Phòng họp: xóa thẻ script lỗi khi đóng modal; `t` vào deps của hai effect. Banner lỗi/thành công lưu key + tham số thay vì chuỗi đã dịch. Placeholder transcript bản en ghi rõ bộ trích xuất offline cần tiếng Việt. Vá lỗ hổng `check:i18n`. Thêm dạng `_one` và sửa chữ en. | 10a | ⏳ |
 
 **Ghi vào "Hạn chế" của KLTN, không sửa** (đã chốt 2026-11-13): #40 cả lỗi và #34 phần AI (không tự thu thập recording/transcript, AI chạy đồng bộ, chia chunk cứng); #39 phần còn lại (`DECLINED`, tự kết thúc phòng, `leave` best-effort); #48 cả lỗi (lọc theo thời gian, xuất báo cáo, realtime, quyền xem của Member); #45 phần điều hướng (thông báo sao chép `title`/`content`, bấm thông báo chưa mở đúng đối tượng, thiếu `projectId`). Phiên 9a ghi các phần này vào mục "Hạn chế đã chấp nhận" của `KNOWN_BUGS.md`.
+
+**Đề xuất không sửa (chờ chốt):** #63 (migration V8 lỗi khi DB có 2 Sprint `ACTIVE`): chỉ xảy ra với DB dev sửa tay, V8 đã chạy ở mọi DB nên không sửa được file cũ (đổi checksum Flyway). Ghi vào "Hạn chế đã chấp nhận" kèm câu SQL dọn dữ liệu trước khi migrate.
+
+Phiên 10a phải xong trước 10d vì cả hai sửa `MeetingDetailModal` (#69 và #88). 10b và 10c độc lập, làm thứ tự nào cũng được.
 
 Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng helper của phiên trước. Phiên 5, 6, 7 chỉ cần Phiên 1 xong.
 
@@ -1983,3 +1991,129 @@ export interface MeetingJoinInfo {
 - [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #41, #44, #45 xuống "Đã sửa" (ngày, `fix/i18n-leftover`); cập nhật "Nhóm lỗi cùng gốc" nếu có nhóm i18n. Lỗi mới ghi cuối bảng.
 - [ ] **Step 4:** Cập nhật `CLAUDE.md`: `meeting`, `notification`, `activitylog` (frontend dùng i18n, mapper `getMeetingStatusLabel`/`getMeetingSignalTypeLabel`/`getActivityActionLabel`, `formatRelativeTime`; mẫu thoại demo cố ý tiếng Việt); root `CLAUDE.md` mục Commands frontend thêm `npm run check:i18n`, mục i18n thêm `getDateLocale` cho ngày giờ. `docs/TnTask_i18n_Guide.md` mục 7: ngày giờ đã xử lý bằng `getDateLocale`.
 - [ ] **Step 5:** Đánh dấu ✅ Phiên 9d kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên i18n`. Gộp các commit của `fix/i18n-leftover` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 10a: AI và Chat còn sót
+
+> Nhánh `fix/ai-chat-leftover` tách từ `bonus/cleanupprj` (đã có Phiên 1–9d). Không migration. Lỗi: #68, #69, #70, #71, #72, #78. Backend kiểm bằng `mvn test` (Mockito), frontend bằng `npm run build` và `npm run check:i18n`.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **#68 thứ tự trong `extractSignalsFromMeeting`:** (1) đọc khóa `(type, lower(title))` của gợi ý `PENDING` bằng projection (không nạp entity vào persistence context), (2) `DELETE ... WHERE meetingTranscriptId = :id AND status = 'PENDING'` (JPQL bulk), (3) **sau đó** mới đọc danh sách gợi ý còn lại (= đã xử lý). Nhờ vậy gợi ý được PM chấp nhận ngay trước câu DELETE không bị xóa (Postgres đánh giá lại `status` của hàng vừa bị UPDATE), có trong danh sách trả về, và vẫn chặn trùng. Không cần `clearAutomatically` vì trước câu DELETE không có entity `AiSuggestion` nào được nạp.
+- **#78 "mới":** gợi ý vừa lưu có khóa `(type, lower(title))` **không** nằm trong tập khóa `PENDING` của lần trước. `notifyManagersPending` nhận số gợi ý mới này; bằng 0 thì không gửi. Response vẫn trả mọi gợi ý vừa lưu.
+- **#71:** ứng viên assignee = thành viên ACTIVE ∪ OWNER ACTIVE của workspace chưa có dòng `project_member` ACTIVE (lấy từ `ProjectSecurityService.getUserIdsWithProjectAccess(project)` trừ id thành viên, nạp `User` bằng `UserRepository.findAllById`), bỏ tài khoản `LOCKED`. Owner được bọc thành `ProjectMember` tạm (không lưu) với `role = PROJECT_MANAGER` để dùng lại toàn bộ các bước so khớp. `TaskService.createTask` đã chấp nhận owner làm assignee (`findActiveProjectUser` bước 3). Chỉ sửa `resolveAssigneeUserId`; `disambiguate*Assignee` giữ nguyên.
+- **#70:** phản hồi vào thread có tin gốc gắn task đã xóa mềm → 400 "Công việc của tin nhắn gốc đã bị xóa".
+- **#72 backend:** `@MessageExceptionHandler` trong `ChatWebSocketController` bắt mọi lỗi lọt ra ngoài `try` (chuyển đổi payload, `@Valid`, không nhận diện được người gửi). Có principal → gửi `ChatSendErrorResponse` về `/user/queue/errors`, `clientMessageId` đọc best-effort từ payload thô (JSON `byte[]`/`String`, lỗi đọc → `null`). Không có principal → chỉ log (không có đích để gửi). Thông báo: `AppException` → message của nó; `MessageConversionException` hoặc `MethodArgumentNotValidException` (messaging) → "Dữ liệu tin nhắn không hợp lệ"; còn lại → `GENERIC_SEND_ERROR`.
+- **#72 frontend:** sau khi gửi STOMP thành công, `setTimeout(PENDING_SEND_TIMEOUT_MS = 15000)` gọi `markFailed(tempId)` (hàm này chỉ đụng tin còn `isPending`, nên vô hại khi echo đã về). Lỗi STOMP có `clientMessageId = null` vẫn bị bỏ qua, timeout lo phần đó.
+- **#69:** `api-client` trả `Error` thuần (mất mã HTTP), nên không phân biệt 409: mọi lỗi convert/reject đều (a) hiện thông báo lỗi (message backend hoặc fallback i18n) và (b) tải lại danh sách gợi ý từ server để trạng thái/nút khớp thực tế. Nút thao tác chỉ hiện khi `status === 'PENDING'`; `EDITED` hiện nhãn "Đã xử lý" (`chat:ai.processed`, `meeting:ai.processed`). Chuỗi cứng có sẵn trong `MessageItem` ngoài phần này giữ nguyên (thuộc phạm vi khác); chuỗi mới đều qua `t()`.
+
+## Review Focus
+
+- **PM chuyển đổi gợi ý đúng lúc người khác bấm trích xuất lại:** gợi ý `ACCEPTED` và `ai_trace_link` còn nguyên, có trong response, và không bị tạo lại thành `PENDING` trùng. Test Task 1 kiểm thứ tự gọi (DELETE có điều kiện trước, đọc danh sách sau) và không bao giờ gọi `deleteAll`.
+- **Trích xuất lại cho ra đúng các gợi ý cũ:** không có thông báo nào; thêm một gợi ý mới → thông báo ghi đúng "1 đề xuất". Test Task 1.
+- **Owner cũng có dòng `project_member` ACTIVE:** không bị thêm hai lần; owner `LOCKED` không được chọn. Test Task 2.
+- **STOMP frame có payload không phải JSON / UUID sai:** client vẫn thoát trạng thái "đang gửi" (lỗi kèm `clientMessageId` nếu đọc được, nếu không thì timeout 15 s). Test Task 4 cho cả hai trường hợp payload.
+- **Bấm "Tạo Task" trên gợi ý vừa bị người khác từ chối:** thấy thông báo lỗi và gợi ý chuyển sang "Đã bỏ qua", không còn nút. Kiểm tay Task 5.
+
+---
+
+### Task 1: Trích xuất lại Meeting — DELETE có điều kiện, chỉ báo gợi ý mới (#68, #78)
+
+**Files:**
+- Create: `tntask-backend/src/main/java/com/tntask/modules/ai/suggestion/repository/AiSuggestionKeyView.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/suggestion/repository/AiSuggestionRepository.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java:249-290` (`extractSignalsFromMeeting`), `:728` (`suggestionKey`)
+- Test: `tntask-backend/src/test/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces:**
+- Produces: `interface AiSuggestionKeyView { String getType(); String getTitle(); }`; trong `AiSuggestionRepository`:
+  - `@Query("SELECT s.type AS type, s.title AS title FROM AiSuggestion s WHERE s.meetingTranscriptId = :id AND s.status = 'PENDING'") List<AiSuggestionKeyView> findPendingKeysByMeetingTranscriptId(@Param("id") UUID meetingTranscriptId)`
+  - `@Modifying(flushAutomatically = true) @Query("DELETE FROM AiSuggestion s WHERE s.meetingTranscriptId = :id AND s.status = 'PENDING'") int deletePendingByMeetingTranscriptId(@Param("id") UUID meetingTranscriptId)`
+- Produces: `private String suggestionKey(String type, String title)` (bản `suggestionKey(AiSuggestion)` gọi lại hàm này).
+
+- [ ] **Step 1: Sửa test cũ và viết test mới**
+  - Sửa `extractSignalsFromMeeting_Rerun_KeepsProcessedDeletesPending`: stub `findPendingKeysByMeetingTranscriptId(tid)` → khóa của "Cũ đang chờ"; `findByMeetingTranscriptIdOrderByCreatedAtDesc(tid)` → chỉ 3 gợi ý đã xử lý; `verify(aiSuggestionRepository).deletePendingByMeetingTranscriptId(tid)`, `verify(aiSuggestionRepository, never()).deleteAll(any())`; giữ các assert cũ (1 gợi ý lưu, `result.size() == 4`).
+  - `extractSignalsFromMeeting_DeletesPendingBeforeReadingProcessed`: `InOrder` trên `aiSuggestionRepository`: `findPendingKeysByMeetingTranscriptId` → `deletePendingByMeetingTranscriptId` → `findByMeetingTranscriptIdOrderByCreatedAtDesc`. Lần đọc sau DELETE trả về một gợi ý `ACCEPTED` tên "Viết API meeting" (giả lập PM vừa chấp nhận) và Gemini trả lại đúng gợi ý đó → `saveAll` không được gọi, response chứa gợi ý `ACCEPTED`.
+  - `extractSignalsFromMeeting_SameSuggestionsAsBefore_NoNotification`: khóa PENDING cũ = `ACTION_ITEM|viết api meeting`, Gemini trả "Viết API meeting" → `saveAll` có 1 phần tử, `verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any())`.
+  - `extractSignalsFromMeeting_OneNewSuggestion_NotifiesCountOne`: khóa cũ như trên, Gemini trả "Viết API meeting" + "Sửa lỗi đăng nhập", `getManagerUserIds` → `{pm2}` → `createNotification(eq(pm2), eq("AI_SUGGESTION_PENDING"), any(), argThat(c -> c.startsWith("1 đề xuất AI mới")), eq("MEETING"), eq(meetingId))`.
+  - Test #45 meeting hiện có (dòng ~1155) stub thêm `findPendingKeysByMeetingTranscriptId` → `List.of()` nếu strict stubs đòi.
+- [ ] **Step 2:** `mvn test -Dtest=AiExtractionServiceTest` → FAIL (chưa có hai hàm repository).
+- [ ] **Step 3:** Cài projection, hai hàm repository, `suggestionKey(String, String)`, và viết lại đoạn đầu `extractSignalsFromMeeting` theo thứ tự (1) khóa PENDING → `Set<String> previousPendingKeys`, (2) `deletePendingByMeetingTranscriptId`, (3) `processed = findByMeetingTranscriptIdOrderByCreatedAtDesc(...)` (lọc thêm `!PENDING` cho chắc). Sau `saveAll`: `int newCount = (int) saved.stream().filter(s -> !previousPendingKeys.contains(suggestionKey(s))).count()` truyền vào `notifyManagersPending`. Cập nhật comment `#68/#78`.
+- [ ] **Step 4:** `mvn test -Dtest=AiExtractionServiceTest` → PASS.
+- [ ] **Step 5:** Commit `fix: trích xuất lại cuộc họp chỉ xóa gợi ý PENDING bằng DELETE có điều kiện, chỉ báo gợi ý mới (#68, #78)`.
+
+### Task 2: Owner workspace là ứng viên assignee của AI (#71)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java:956-972` (`resolveAssigneeUserId`, thêm field `UserRepository userRepository`)
+- Test: `tntask-backend/src/test/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceTest.java` (thêm `@Mock UserRepository userRepository`)
+
+**Interfaces:**
+- Consumes: `ProjectSecurityService.getUserIdsWithProjectAccess(Project): Set<UUID>`, `UserRepository.findAllById(Iterable<UUID>): List<User>`.
+- Produces: `private List<ProjectMember> loadAssigneeCandidates(Project project)` — thành viên ACTIVE không `LOCKED` + owner tạm như mô tả ở "Quyết định".
+
+- [ ] **Step 1: Viết test** (dùng helper `convertAndCaptureAssignees`)
+  - `resolveAssignee_WorkspaceOwnerWithoutMemberRow_Matched`: thành viên = `other`; `getUserIdsWithProjectAccess(testProject)` → `{other.id, owner.id}`; `userRepository.findAllById` → `[owner]` (tên "Chủ Workspace"); gợi ý "Chủ Workspace" → assignee `[owner.id]`.
+  - `resolveAssignee_LockedOwner_FallsBackToConverter`: như trên nhưng owner `LOCKED` → `[userId]`.
+  - `resolveAssignee_OwnerAlsoMember_NotLoadedTwice`: `getUserIdsWithProjectAccess` → `{other.id}` (owner chính là `other`) → `verify(userRepository, never()).findAllById(any())`, assignee `[other.id]`.
+- [ ] **Step 2:** `mvn test -Dtest=AiExtractionServiceTest` → FAIL ở test đầu.
+- [ ] **Step 3:** Cài `loadAssigneeCandidates`, gọi ở đầu `resolveAssigneeUserId` thay cho đoạn nạp/lọc `activeMembers`; chỉ gọi `findAllById` khi tập id owner thiếu dòng không rỗng.
+- [ ] **Step 4:** `mvn test -Dtest=AiExtractionServiceTest` → PASS.
+- [ ] **Step 5:** Commit `fix: AI chọn được owner workspace làm assignee (#71)`.
+
+### Task 3: Trả lời thread của task đã xóa → 400 (#70)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/service/ChatServiceImpl.java:94`
+- Test: `tntask-backend/src/test/java/com/tntask/modules/chat/service/ChatServiceTest.java`
+
+- [ ] **Step 1:** Test `sendMessage_ReplyToMessageOfDeletedTask_BadRequest`: tin gốc thuộc project, `parentMessage = null`, `task` có `deletedAt = now`; request có `parentMessageId` → `AppException` 400 "Công việc của tin nhắn gốc đã bị xóa", `verify(chatMessageRepository, never()).save(any())`.
+- [ ] **Step 2:** `mvn test -Dtest=ChatServiceTest` → FAIL.
+- [ ] **Step 3:** Sau `task = parentMessage.getTask();`: `task != null && task.getDeletedAt() != null` → ném lỗi trên.
+- [ ] **Step 4:** `mvn test -Dtest=ChatServiceTest` → PASS.
+- [ ] **Step 5:** Commit `fix: chặn trả lời thread của công việc đã xóa (#70)`.
+
+### Task 4: Lỗi STOMP ngoài `try` và timeout tin đang gửi (#72)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/controller/ChatWebSocketController.java`
+- Test: `tntask-backend/src/test/java/com/tntask/modules/chat/controller/ChatWebSocketControllerTest.java` (thêm `@Spy ObjectMapper objectMapper = new ObjectMapper()`)
+- Modify: `tntask-frontend/src/features/chat/hooks/useChatMessages.ts:288-305`
+
+**Interfaces:**
+- Produces: `static final String INVALID_PAYLOAD_ERROR = "Dữ liệu tin nhắn không hợp lệ"`; `@MessageExceptionHandler public void handleUnhandledException(Exception e, Principal principal, Message<?> message)`; `private String readClientMessageId(Object payload)` (`byte[]` hoặc `String` → `objectMapper.readTree(...).path("clientMessageId")`, text hoặc `null`; mọi lỗi → `null`).
+
+- [ ] **Step 1: Viết test**
+  - `handleUnhandledException_ConversionError_SendsInvalidPayloadWithClientId`: `MessageBuilder.withPayload("{\"clientMessageId\":\"c-9\",\"projectId\":\"khong-phai-uuid\"}".getBytes(UTF_8)).build()`, ngoại lệ `new MessageConversionException("bad")` → `convertAndSendToUser(principal.getName(), "/queue/errors", new ChatSendErrorResponse("c-9", "Dữ liệu tin nhắn không hợp lệ"))`.
+  - `handleUnhandledException_NonJsonPayload_SendsErrorWithNullClientId`: payload `"abc".getBytes()` → `ChatSendErrorResponse(null, "Dữ liệu tin nhắn không hợp lệ")`.
+  - `handleUnhandledException_AppException_UsesItsMessage`: `AppException("Không thể nhận diện danh tính người gửi", UNAUTHORIZED)` → gửi đúng message đó.
+  - `handleUnhandledException_NoPrincipal_SendsNothing`: principal `null` → `verifyNoInteractions(messagingTemplate)`.
+- [ ] **Step 2:** `mvn test -Dtest=ChatWebSocketControllerTest` → FAIL (chưa có hàm).
+- [ ] **Step 3:** Cài handler và `readClientMessageId`; thêm field `ObjectMapper objectMapper`. Sửa comment class (#72).
+- [ ] **Step 4:** `mvn test -Dtest=ChatWebSocketControllerTest` → PASS.
+- [ ] **Step 5:** Frontend: hằng `PENDING_SEND_TIMEOUT_MS = 15000` ở đầu `useChatMessages.ts`; khi `sendWsMessage` trả `true` thì `setTimeout(() => markFailed(tempId), PENDING_SEND_TIMEOUT_MS)`. `npm run build` qua.
+- [ ] **Step 6:** Commit `fix: báo lỗi STOMP ngoài try và hết giờ chờ tin đang gửi (#72)`.
+
+### Task 5: Frontend hiện lỗi convert/reject, ẩn nút với gợi ý đã xử lý (#69)
+
+**Files:**
+- Modify: `tntask-frontend/src/features/chat/components/MessageItem.tsx:75-121`, `:531-597`
+- Modify: `tntask-frontend/src/features/meeting/components/MeetingDetailModal.tsx:188-218`, `:662-760`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/chat.json`, `{vi,en}/meeting.json`
+
+**Interfaces:**
+- Produces: key `chat:ai.processed` ("Đã xử lý" / "Processed"), `chat:ai.errors.convert` ("Không tạo được công việc từ gợi ý" / "Could not create a task from this suggestion"), `chat:ai.errors.reject` ("Không bỏ qua được gợi ý" / "Could not dismiss this suggestion"), `meeting:ai.processed` (như chat).
+
+- [ ] **Step 1: Chat.** State `actionError: { id: string; message: string } | null`. `catch` của convert/reject: `setActionError({ id, message: err?.message || t('chat:ai.errors.convert'|'reject', …) })` rồi `chatApi.getSuggestionsForMessage(message.id).then(setSuggestions).catch(() => {})`; bấm lại thì xóa lỗi. Hiện lỗi một dòng chữ đỏ (`text-[11px] text-error`) dưới gợi ý có `id` trùng. Nhánh hiển thị: `ACCEPTED` → như cũ, `REJECTED` → như cũ, `status !== 'PENDING'` → `t('chat:ai.processed', 'Đã xử lý')`, `!canReview` → như cũ, còn lại → nút.
+- [ ] **Step 2: Meeting.** `const isPending = item.status === 'PENDING'`; hai khối "Chờ Trưởng dự án duyệt" và nút thao tác đổi điều kiện `!isAccepted && !isRejected` → `isPending`; `EDITED` dùng kiểu thẻ của `isRejected` và hiện `t('meeting:ai.processed', 'Đã xử lý')` ở dải dưới. `catch` của convert/reject giữ `setErrorMsg`, thêm tải lại `meetingApi.getSuggestions(meetingId).then(setSuggestions).catch(() => {})`.
+- [ ] **Step 3:** `npm run build` và `npm run check:i18n` qua.
+- [ ] **Step 4:** Kiểm tay (`docker compose up -d`, `mvn spring-boot:run`, `npm run dev`): hai tab cùng PM, tab A bỏ qua một gợi ý chat, tab B bấm "Tạo Task" trên gợi ý đó → thấy lỗi ("Chỉ có thể chuyển đổi gợi ý đang chờ duyệt" hoặc "Gợi ý này vừa được người khác xử lý"), gợi ý chuyển sang "Đã bỏ qua". Lặp lại trong chi tiết cuộc họp. Gợi ý `EDITED` (sửa tay trong DB: `UPDATE ai_suggestion SET status='EDITED' WHERE id=…`) không có nút.
+- [ ] **Step 5:** Commit `fix: hiện lỗi chuyển đổi/từ chối gợi ý AI, ẩn nút với gợi ý đã xử lý (#69)`.
+
+### Task 6: Đóng phiên 10a
+
+- [ ] **Step 1:** `mvn test`, `npm run build`, `npm run check:i18n` đều qua.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/ai-chat-leftover` so với `bonus/cleanupprj` (chú ý: thứ tự đọc/xóa và persistence context ở Task 1, owner tạm không bị lưu nhầm ở Task 2, `@MessageExceptionHandler` không nuốt lỗi của các `@MessageMapping` khác, timeout không đánh dấu nhầm tin đã về); sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #68, #69, #70, #71, #72, #78 xuống "Đã sửa" (ngày, `fix/ai-chat-leftover`); cập nhật "Nhóm lỗi cùng gốc". Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: `ai` (trích xuất lại: DELETE có điều kiện + thông báo chỉ cho gợi ý mới, bỏ câu "Re-extracting a meeting notifies again"; assignee gồm owner; frontend ẩn nút khi không `PENDING`, tải lại khi lỗi; `Phụ thuộc` thêm `ProjectSecurityService.getUserIdsWithProjectAccess`, auth `UserRepository.findAllById`), `chat` (thread của task đã xóa → 400; `@MessageExceptionHandler` thay câu "#72 still not reported"; timeout 15 s ở `useChatMessages`), `project` (`Được dùng bởi` ai thêm `getUserIdsWithProjectAccess`), `auth` (`Được dùng bởi` thêm ai `UserRepository.findAllById` nếu file có dòng đó).
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 10a kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên 10a`. Gộp các commit của `fix/ai-chat-leftover` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

@@ -185,6 +185,14 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
     }
   }, [activeTab, detail, suggestions.length, isExtractingAi, meetingId]);
 
+  // #69: sau lỗi convert/reject (ví dụ người khác vừa xử lý) tải lại gợi ý để trạng thái và nút khớp server
+  const reloadSuggestions = () => {
+    meetingApi
+      .getSuggestions(meetingId)
+      .then((items) => setSuggestions(items || []))
+      .catch(() => {});
+  };
+
   const handleConvertToTask = async (suggestion: AiMeetingSuggestion) => {
     try {
       setConvertingSuggestionId(suggestion.id);
@@ -201,6 +209,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       onMeetingUpdated?.();
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:ai.errors.convert', 'Lỗi khi chuyển thành công việc'));
+      reloadSuggestions();
     } finally {
       setConvertingSuggestionId(null);
     }
@@ -214,6 +223,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       );
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:ai.errors.reject', 'Lỗi khi từ chối gợi ý'));
+      reloadSuggestions();
     }
   };
 
@@ -661,6 +671,9 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                         const badge = getSignalBadge(item.type);
                         const isAccepted = item.status === 'ACCEPTED';
                         const isRejected = item.status === 'REJECTED';
+                        // #69: chỉ gợi ý PENDING còn thao tác được; EDITED hiển thị như đã xử lý
+                        const isPending = item.status === 'PENDING';
+                        const isOtherProcessed = !isPending && !isAccepted && !isRejected;
 
                         return (
                           <div
@@ -668,7 +681,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                             className={`p-4 rounded-2xl border transition-all flex flex-col gap-3 ${
                               isAccepted
                                 ? 'bg-emerald-500/5 border-emerald-500/30'
-                                : isRejected
+                                : isRejected || isOtherProcessed
                                 ? 'bg-surface-container-lowest/50 border-outline-variant/20 opacity-60'
                                 : 'bg-surface border-outline-variant/40 hover:border-primary/40 shadow-xs'
                             }`}
@@ -729,14 +742,20 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                               </p>
                             </div>
 
-                            {!isAccepted && !isRejected && !item.canReview && (
+                            {isOtherProcessed && (
+                              <div className="pt-2 border-t border-outline-variant/20 text-xs text-outline italic">
+                                {t('meeting:ai.processed', 'Đã xử lý')}
+                              </div>
+                            )}
+
+                            {isPending && !item.canReview && (
                               <div className="pt-2 border-t border-outline-variant/20 text-xs text-outline italic">
                                 {t('meeting:ai.awaitingManagerReview', 'Chờ Trưởng dự án duyệt')}
                               </div>
                             )}
 
                             {/* Actions for ACTION_ITEM */}
-                            {!isAccepted && !isRejected && item.canReview && (
+                            {isPending && item.canReview && (
                               <div className="flex items-center justify-end gap-2 pt-2 border-t border-outline-variant/20">
                                 <button
                                   type="button"

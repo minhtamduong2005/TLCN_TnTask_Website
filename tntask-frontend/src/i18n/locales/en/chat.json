@@ -28,7 +28,12 @@
     "dismiss": "Dismiss",
     "dismissed": "Dismissed",
     "suggestedDeadline": "Suggested deadline: {{deadline}}",
-    "awaitingManagerReview": "Awaiting project manager review"
+    "awaitingManagerReview": "Awaiting project manager review",
+    "processed": "Processed",
+    "errors": {
+      "convert": "Could not create a task from this suggestion",
+      "reject": "Could not dismiss this suggestion"
+    }
   },
   "attachment": {
     "download": "Download",

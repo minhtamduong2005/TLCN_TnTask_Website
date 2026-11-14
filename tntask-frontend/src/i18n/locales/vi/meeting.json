@@ -72,7 +72,8 @@
       "extract": "Không thể trích xuất tín hiệu AI",
       "convert": "Lỗi khi chuyển thành công việc",
       "reject": "Lỗi khi từ chối gợi ý"
-    }
+    },
+    "processed": "Đã xử lý"
   },
   "room": {
     "joinFailed": "Không thể tham gia cuộc họp",

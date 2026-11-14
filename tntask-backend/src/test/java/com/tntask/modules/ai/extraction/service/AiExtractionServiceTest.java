@@ -89,6 +89,9 @@ class AiExtractionServiceTest {
     @Mock
     private com.tntask.modules.notification.service.NotificationService notificationService;
 
+    @Mock
+    private com.tntask.modules.auth.repository.UserRepository userRepository;
+
     @InjectMocks
     private AiExtractionServiceImpl aiExtractionService;
 
@@ -931,23 +934,21 @@ class AiExtractionServiceTest {
         MeetingTranscript[] t = new MeetingTranscript[1];
         meetingWithTranscript(meetingId, t, "[00:10] Minh: cần viết API meeting");
         UUID tid = t[0].getId();
-        List<AiSuggestion> existing = List.of(
+        // Sau câu DELETE có điều kiện chỉ còn các gợi ý đã xử lý (#68)
+        List<AiSuggestion> processed = List.of(
                 AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(tid).type("ACTION_ITEM").title("Đã nhận").status("ACCEPTED").build(),
                 AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(tid).type("ACTION_ITEM").title("Việc cần làm: sửa lỗi đăng nhập").status("REJECTED").build(),
-                AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(tid).type("RISK").title("Đã sửa tay").status("EDITED").build(),
-                AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(tid).type("ACTION_ITEM").title("Cũ đang chờ").status("PENDING").build());
-        when(aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(tid)).thenReturn(existing);
+                AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(tid).type("RISK").title("Đã sửa tay").status("EDITED").build());
+        when(aiSuggestionRepository.findPendingKeysByMeetingTranscriptId(tid)).thenReturn(List.of(keyView("ACTION_ITEM", "Cũ đang chờ")));
+        when(aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(tid)).thenReturn(processed);
         stubGemini(List.of(
                 geminiItem("ACTION_ITEM", "VIỆC CẦN LÀM: SỬA LỖI ĐĂNG NHẬP", "Sửa lỗi đăng nhập", "[00:10] Minh: sửa lỗi"),
                 geminiItem("ACTION_ITEM", "Viết API meeting", "Viết API cho module meeting", "[00:10] Minh: cần viết API meeting")));
         org.mockito.ArgumentCaptor<List<AiSuggestion>> saved = org.mockito.ArgumentCaptor.forClass(List.class);
         when(aiSuggestionRepository.saveAll(saved.capture())).thenAnswer(inv -> inv.getArgument(0));
         List<AiSuggestionResponse> result = aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
-        verify(aiSuggestionRepository).deleteAll(argThat(l -> {
-            List<AiSuggestion> list = new java.util.ArrayList<>();
-            l.forEach(list::add);
-            return list.size() == 1 && "PENDING".equals(list.get(0).getStatus());
-        }));
+        verify(aiSuggestionRepository).deletePendingByMeetingTranscriptId(tid);
+        verify(aiSuggestionRepository, never()).deleteAll(any());
         assertEquals(1, saved.getValue().size());
         assertEquals("Viết API meeting", saved.getValue().get(0).getTitle());
         assertEquals(4, result.size()); // 1 mới + 3 đã xử lý
@@ -1029,6 +1030,56 @@ class AiExtractionServiceTest {
         List<UUID> ids = convertAndCaptureAssignees(s, msg,
                 List.of(ProjectMember.builder().project(testProject).user(other).build()));
         assertEquals(List.of(userId), ids);
+    }
+
+    // ===== Phiên 10a (#71): owner workspace là ứng viên assignee =====
+
+    @Test
+    void resolveAssignee_WorkspaceOwnerWithoutMemberRow_Matched() {
+        User other = User.builder().fullName("Thành Viên Khác").email("other@x.com").build();
+        other.setId(UUID.randomUUID());
+        User owner = User.builder().fullName("Chủ Workspace").email("owner@x.com").build();
+        owner.setId(UUID.randomUUID());
+        when(projectSecurityService.getUserIdsWithProjectAccess(testProject)).thenReturn(java.util.Set.of(other.getId(), owner.getId()));
+        when(userRepository.findAllById(argThat(ids -> {
+            List<UUID> list = new java.util.ArrayList<>();
+            ids.forEach(list::add);
+            return list.equals(List.of(owner.getId()));
+        }))).thenReturn(List.of(owner));
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        s.setSuggestedAssignee("Chủ Workspace");
+        List<UUID> ids = convertAndCaptureAssignees(s, testMessage,
+                List.of(ProjectMember.builder().project(testProject).user(other).build()));
+        assertEquals(List.of(owner.getId()), ids);
+    }
+
+    @Test
+    void resolveAssignee_LockedOwner_FallsBackToConverter() {
+        User other = User.builder().fullName("Thành Viên Khác").email("other@x.com").build();
+        other.setId(UUID.randomUUID());
+        User owner = User.builder().fullName("Chủ Workspace").email("owner@x.com")
+                .status(com.tntask.modules.auth.entity.UserStatus.LOCKED).build();
+        owner.setId(UUID.randomUUID());
+        when(projectSecurityService.getUserIdsWithProjectAccess(testProject)).thenReturn(java.util.Set.of(other.getId(), owner.getId()));
+        when(userRepository.findAllById(any())).thenReturn(List.of(owner));
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        s.setSuggestedAssignee("Chủ Workspace");
+        List<UUID> ids = convertAndCaptureAssignees(s, testMessage,
+                List.of(ProjectMember.builder().project(testProject).user(other).build()));
+        assertEquals(List.of(userId), ids);
+    }
+
+    @Test
+    void resolveAssignee_OwnerAlsoMember_NotLoadedTwice() {
+        User other = User.builder().fullName("Thành Viên Khác").email("other@x.com").build();
+        other.setId(UUID.randomUUID());
+        when(projectSecurityService.getUserIdsWithProjectAccess(testProject)).thenReturn(java.util.Set.of(other.getId()));
+        AiSuggestion s = pendingChatSuggestion(UUID.randomUUID());
+        s.setSuggestedAssignee("Thành Viên Khác");
+        List<UUID> ids = convertAndCaptureAssignees(s, testMessage,
+                List.of(ProjectMember.builder().project(testProject).user(other).build()));
+        assertEquals(List.of(other.getId()), ids);
+        verify(userRepository, never()).findAllById(any());
     }
 
     // ===== Phiên 6, review cuối: guardrail theo từng gợi ý, từ chối nguyên tử =====
@@ -1157,5 +1208,115 @@ class AiExtractionServiceTest {
         aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
 
         verify(notificationService).createNotification(eq(pm2), eq("AI_SUGGESTION_PENDING"), any(), any(), eq("MEETING"), eq(meetingId));
+    }
+
+    // ===== Phiên 10a (#68, #78): trích xuất lại cuộc họp =====
+
+    private com.tntask.modules.ai.suggestion.repository.AiSuggestionKeyView keyView(String type, String title) {
+        return new com.tntask.modules.ai.suggestion.repository.AiSuggestionKeyView() {
+            @Override public String getType() { return type; }
+            @Override public String getTitle() { return title; }
+        };
+    }
+
+    @Test
+    void extractSignalsFromMeeting_DeletesPendingBeforeReadingProcessed() throws Exception {
+        UUID meetingId = UUID.randomUUID();
+        MeetingTranscript[] t = new MeetingTranscript[1];
+        meetingWithTranscript(meetingId, t, "[00:10] Minh: cần viết API meeting");
+        UUID tid = t[0].getId();
+        // PM vừa chấp nhận gợi ý ngay trước câu DELETE: hàng còn lại, trạng thái ACCEPTED
+        AiSuggestion accepted = AiSuggestion.builder().id(UUID.randomUUID()).meetingTranscriptId(tid)
+                .type("ACTION_ITEM").title("Viết API meeting").status("ACCEPTED").build();
+        when(aiSuggestionRepository.findPendingKeysByMeetingTranscriptId(tid)).thenReturn(List.of(keyView("ACTION_ITEM", "Viết API meeting")));
+        when(aiSuggestionRepository.findByMeetingTranscriptIdOrderByCreatedAtDesc(tid)).thenReturn(List.of(accepted));
+        stubGemini(List.of(geminiItem("ACTION_ITEM", "Viết API meeting", "Viết API cho module meeting", "[00:10] Minh: cần viết API meeting")));
+
+        List<AiSuggestionResponse> result = aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
+
+        org.mockito.InOrder order = inOrder(aiSuggestionRepository);
+        order.verify(aiSuggestionRepository).findPendingKeysByMeetingTranscriptId(tid);
+        order.verify(aiSuggestionRepository).deletePendingByMeetingTranscriptId(tid);
+        order.verify(aiSuggestionRepository).findByMeetingTranscriptIdOrderByCreatedAtDesc(tid);
+        verify(aiSuggestionRepository, never()).saveAll(any());
+        verify(aiSuggestionRepository, never()).deleteAll(any());
+        assertEquals(1, result.size());
+        assertEquals("ACCEPTED", result.get(0).getStatus());
+    }
+
+    @Test
+    void extractSignalsFromMeeting_DeletesPendingOnlyAfterGeminiCall() throws Exception {
+        // Review cuối 10a: không giữ khóa hàng gợi ý PENDING trong lúc chờ Gemini (convert/reject sẽ bị treo)
+        UUID meetingId = UUID.randomUUID();
+        MeetingTranscript[] t = new MeetingTranscript[1];
+        meetingWithTranscript(meetingId, t, "[00:10] Minh: cần viết API meeting");
+        UUID tid = t[0].getId();
+        stubGemini(List.of(geminiItem("ACTION_ITEM", "Viết API meeting", "Viết API cho module meeting", "[00:10] Minh: cần viết API meeting")));
+        when(aiSuggestionRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
+
+        org.mockito.InOrder order = inOrder(geminiAiClient, aiSuggestionRepository);
+        order.verify(geminiAiClient).generate(anyString());
+        order.verify(aiSuggestionRepository).findPendingKeysByMeetingTranscriptId(tid);
+        order.verify(aiSuggestionRepository).deletePendingByMeetingTranscriptId(tid);
+    }
+
+    @Test
+    void extractSignalsFromMeeting_LocksTranscriptBeforeDeleting() throws Exception {
+        // Review cuối 10a: hai lần trích xuất đồng thời phải chạy lần lượt, không lưu gợi ý trùng
+        UUID meetingId = UUID.randomUUID();
+        MeetingTranscript[] t = new MeetingTranscript[1];
+        meetingWithTranscript(meetingId, t, "[00:10] Minh: cần viết API meeting");
+        UUID tid = t[0].getId();
+        stubGemini(List.of(geminiItem("ACTION_ITEM", "Viết API meeting", "Viết API cho module meeting", "[00:10] Minh: cần viết API meeting")));
+        when(aiSuggestionRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
+
+        org.mockito.InOrder order = inOrder(projectSecurityService, meetingTranscriptRepository, aiSuggestionRepository);
+        order.verify(projectSecurityService).requireWritable(testProject);
+        order.verify(meetingTranscriptRepository).lockById(tid);
+        order.verify(aiSuggestionRepository).findPendingKeysByMeetingTranscriptId(tid);
+        order.verify(aiSuggestionRepository).deletePendingByMeetingTranscriptId(tid);
+        order.verify(aiSuggestionRepository).findByMeetingTranscriptIdOrderByCreatedAtDesc(tid);
+    }
+
+    @Test
+    void extractSignalsFromMeeting_SameSuggestionsAsBefore_NoNotification() throws Exception {
+        UUID meetingId = UUID.randomUUID();
+        MeetingTranscript[] t = new MeetingTranscript[1];
+        meetingWithTranscript(meetingId, t, "[00:10] Minh: cần viết API meeting");
+        UUID tid = t[0].getId();
+        when(aiSuggestionRepository.findPendingKeysByMeetingTranscriptId(tid)).thenReturn(List.of(keyView("ACTION_ITEM", "Viết API meeting")));
+        stubGemini(List.of(geminiItem("ACTION_ITEM", "Viết API meeting", "Viết API cho module meeting", "[00:10] Minh: cần viết API meeting")));
+        when(aiSuggestionRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(projectSecurityService.getManagerUserIds(testProject)).thenReturn(java.util.Set.of(UUID.randomUUID()));
+
+        List<AiSuggestionResponse> result = aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
+
+        assertEquals(1, result.size());
+        verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void extractSignalsFromMeeting_OneNewSuggestion_NotifiesCountOne() throws Exception {
+        UUID meetingId = UUID.randomUUID();
+        UUID pm2 = UUID.randomUUID();
+        MeetingTranscript[] t = new MeetingTranscript[1];
+        meetingWithTranscript(meetingId, t, "[00:10] Minh: cần viết API meeting");
+        UUID tid = t[0].getId();
+        when(aiSuggestionRepository.findPendingKeysByMeetingTranscriptId(tid)).thenReturn(List.of(keyView("ACTION_ITEM", "Viết API meeting")));
+        stubGemini(List.of(
+                geminiItem("ACTION_ITEM", "Viết API meeting", "Viết API cho module meeting", "[00:10] Minh: cần viết API meeting"),
+                geminiItem("ACTION_ITEM", "Sửa lỗi đăng nhập", "Sửa lỗi đăng nhập của API", "[00:20] Minh: sửa lỗi đăng nhập")));
+        when(aiSuggestionRepository.saveAll(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(projectSecurityService.getManagerUserIds(testProject)).thenReturn(java.util.Set.of(pm2));
+
+        List<AiSuggestionResponse> result = aiExtractionService.extractSignalsFromMeeting(meetingId, userId);
+
+        assertEquals(2, result.size());
+        verify(notificationService).createNotification(eq(pm2), eq("AI_SUGGESTION_PENDING"), any(),
+                argThat(c -> c != null && c.startsWith("1 đề xuất AI mới")), eq("MEETING"), eq(meetingId));
     }
 }

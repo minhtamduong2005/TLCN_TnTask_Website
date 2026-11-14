@@ -1,5 +1,7 @@
 package com.tntask.modules.chat.controller;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tntask.common.exception.AppException;
 import com.tntask.common.security.UserPrincipal;
 import com.tntask.modules.chat.dto.ChatSendErrorResponse;
@@ -9,8 +11,12 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.converter.MessageConversionException;
+import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
@@ -28,9 +34,11 @@ public class ChatWebSocketController {
 
     static final String ERROR_QUEUE = "/queue/errors";
     static final String GENERIC_SEND_ERROR = "Không gửi được tin nhắn, vui lòng thử lại";
+    static final String INVALID_PAYLOAD_ERROR = "Dữ liệu tin nhắn không hợp lệ";
 
     private final ChatService chatService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final ObjectMapper objectMapper;
 
     @MessageMapping("/chat.send")
     public void handleSendMessage(@Payload @Valid SendMessageRequest request, Principal principal) {
@@ -48,6 +56,48 @@ public class ChatWebSocketController {
         } catch (RuntimeException e) {
             log.error("STOMP /chat.send lỗi bất ngờ của user {}: {}", senderId, e.getMessage(), e);
             sendError(principal, request, GENERIC_SEND_ERROR);
+        }
+    }
+
+    /**
+     * #72: lỗi lọt ra ngoài khối try của handleSendMessage (chuyển đổi payload như UUID sai, @Valid,
+     * không nhận diện được người gửi) vẫn được báo cho người gửi, kèm clientMessageId nếu đọc được từ payload thô.
+     * Không có principal thì không có đích để gửi, chỉ ghi log; client tự hết giờ chờ.
+     */
+    @MessageExceptionHandler
+    public void handleUnhandledException(Exception e, Principal principal, Message<?> message) {
+        if (principal == null) {
+            log.warn("STOMP lỗi khi chưa xác thực: {}", e.getMessage());
+            return;
+        }
+        String errorMessage;
+        if (e instanceof AppException appException) {
+            errorMessage = appException.getMessage();
+        } else if (e instanceof MessageConversionException || e instanceof MethodArgumentNotValidException) {
+            errorMessage = INVALID_PAYLOAD_ERROR;
+        } else {
+            log.error("STOMP lỗi bất ngờ ngoài khối xử lý: {}", e.getMessage(), e);
+            errorMessage = GENERIC_SEND_ERROR;
+        }
+        String clientMessageId = message != null ? readClientMessageId(message.getPayload()) : null;
+        messagingTemplate.convertAndSendToUser(principal.getName(), ERROR_QUEUE,
+                new ChatSendErrorResponse(clientMessageId, errorMessage));
+    }
+
+    private String readClientMessageId(Object payload) {
+        try {
+            JsonNode node;
+            if (payload instanceof byte[] bytes) {
+                node = objectMapper.readTree(bytes);
+            } else if (payload instanceof String text) {
+                node = objectMapper.readTree(text);
+            } else {
+                return null;
+            }
+            JsonNode id = node == null ? null : node.get("clientMessageId");
+            return id != null && id.isTextual() ? id.asText() : null;
+        } catch (Exception ex) {
+            return null;
         }
     }
 

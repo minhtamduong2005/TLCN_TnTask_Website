@@ -81,6 +81,10 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       hasExitedRef.current = false;
+    } else {
+      // #86: modal luôn được mount (cha chỉ đổi isOpen), nên khung lỗi tải script phải được gỡ khi đóng;
+      // không đặt lại lúc mở vì initJitsi chạy đồng bộ có thể gặp container chưa render
+      setUseIframeFallback(false);
     }
   }, [isOpen]);
 
@@ -101,7 +105,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
     return () => {
       unsubscribe();
     };
-  }, [isOpen, meeting, forceExitRoom]);
+  }, [isOpen, meeting, forceExitRoom, t]);
 
   // 2. Heartbeat polling dự phòng: kiểm tra mỗi 3 giây
   useEffect(() => {
@@ -121,7 +125,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [isOpen, meeting, forceExitRoom]);
+  }, [isOpen, meeting, forceExitRoom, t]);
 
   // Timer đếm thời gian cuộc họp
   useEffect(() => {
@@ -147,6 +151,16 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
 
     // #36: tên phòng, domain và JWT lấy từ API join thay vì cắt chuỗi roomUrl
     const roomName = joinInfo.roomName;
+    // Listener của lần chạy cũ (đóng modal, Thử lại) không được khởi tạo Jitsi hay đổi state nữa
+    let cancelled = false;
+
+    // #86: script tải lỗi thì gỡ thẻ khỏi DOM, để lần mở sau tải lại từ đầu thay vì chờ `load` không bao giờ đến
+    const handleScriptError = (script: HTMLElement) => {
+      script.remove();
+      if (cancelled) return;
+      console.warn('[Meeting] Jitsi external_api.js blocked or offline, using iframe fallback');
+      setUseIframeFallback(true);
+    };
 
     const loadJitsiScript = () => {
       if (window.JitsiMeetExternalAPI) {
@@ -161,17 +175,17 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
         script.src = joinInfo.externalApiUrl;
         script.async = true;
         script.onload = () => initJitsi(roomName);
-        script.onerror = () => {
-          console.warn('[Meeting] Jitsi external_api.js blocked or offline, using iframe fallback');
-          setUseIframeFallback(true);
-        };
+        script.onerror = () => handleScriptError(script);
         document.body.appendChild(script);
       } else {
-        existingScript.addEventListener('load', () => initJitsi(roomName));
+        // Thẻ của lần trước còn đang tải: chờ kết quả của nó
+        existingScript.addEventListener('load', () => initJitsi(roomName), { once: true });
+        existingScript.addEventListener('error', () => handleScriptError(existingScript), { once: true });
       }
     };
 
     const initJitsi = (room: string) => {
+      if (cancelled) return;
       if (!containerRef.current || !window.JitsiMeetExternalAPI) {
         setUseIframeFallback(true);
         return;
@@ -242,6 +256,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
     loadJitsiScript();
 
     return () => {
+      cancelled = true;
       if (jitsiApiRef.current) {
         try {
           jitsiApiRef.current.dispose();
@@ -334,7 +349,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
             {/* Live Indicator */}
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30">
               <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-              <span>LIVE</span>
+              <span>{t('meeting:room.live', 'TRỰC TIẾP')}</span>
             </div>
 
             <div>

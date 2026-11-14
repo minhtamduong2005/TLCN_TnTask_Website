@@ -1,4 +1,5 @@
 import { apiClient } from '@/shared/lib/api-client';
+import { wsManager } from '@/shared/lib/websocket-client';
 import {
   AuthResponse,
   BaseResponse,
@@ -78,6 +79,9 @@ export const authApi = {
   },
 
   clearAuthSession() {
+    // Đóng phiên STOMP của người vừa đăng xuất: nếu không, người đăng nhập kế tiếp trong cùng SPA
+    // dùng lại phiên (principal) cũ. subscribe() sau khi đăng nhập sẽ kết nối lại bằng token mới.
+    wsManager.disconnect();
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     localStorage.removeItem(USER_KEY);

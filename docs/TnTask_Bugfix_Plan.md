@@ -59,7 +59,7 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 10a. AI và Chat còn sót | `fix/ai-chat-leftover` | #68, #69, #70, #71, #72, #78 | Trích xuất lại Meeting: xóa gợi ý `PENDING` bằng một câu `DELETE ... WHERE status = 'PENDING'` (không đụng gợi ý vừa `ACCEPTED`), chỉ gửi `AI_SUGGESTION_PENDING` cho gợi ý **mới** so với lần trước. Owner workspace được tính vào ứng viên assignee của AI. Trả lời thread của task đã xóa mềm → 400. `@MessageExceptionHandler` cho lỗi ngoài `try` của `/app/chat.send` + timeout phía client cho tin `isPending`. Frontend chat/meeting hiện lỗi convert/reject và ẩn nút với gợi ý `EDITED`. **Đã có chi tiết ở dưới.** | 9d | ✅ 2026-11-14 |
 | 10b. Meeting và scheduler | `fix/meeting-scheduler` | #73, #79, #80, #81, #82, #83 | `invitedUserIds` có `null` → 400. Lần join đầu đổi `SCHEDULED → ONGOING` bằng cập nhật có điều kiện (một lần log/sự kiện). `updateMeeting` chỉ kiểm giờ quá khứ khi `scheduledTime` đổi. Giờ trong nhắc họp theo `Asia/Ho_Chi_Minh` (cấu hình `app.timezone`). `scanAndNotifyOverdue` chỉ quét task quá hạn trong N ngày gần nhất và mỗi thông báo chạy trong giao dịch riêng (`REQUIRES_NEW`), lỗi một dòng không làm hỏng cả lượt. Tạm khóa/mở workspace, project bỏ qua khi trạng thái không đổi (không audit, không thông báo). | — | ⏳ |
 | 10c. Task và Sprint còn sót | `fix/task-sprint-leftover` | #64, #65, #66 | `TaskDetailModal` hiện option cho Sprint `COMPLETED` đang gán (chỉ đọc). Lỗi chuyển trạng thái dùng nhãn tiếng Việt thay mã enum; Kanban kiểm `canTransition` trước khi kéo thả lạc quan. `removeTaskFromSprint` kiểm quyền trước khi kiểm "task thuộc sprint". | — | ⏳ |
-| 10d. Frontend realtime và i18n còn sót | `fix/fe-leftover` | #84, #85, #86, #87, #88, #89, #90, #91, #92 | WebSocket: refresh lỗi 5xx/timeout thì lên lịch kết nối lại; `beforeConnect` nhận `null` thì đặt trạng thái `DISCONNECTED`. Phòng họp: xóa thẻ script lỗi khi đóng modal; `t` vào deps của hai effect. Banner lỗi/thành công lưu key + tham số thay vì chuỗi đã dịch. Placeholder transcript bản en ghi rõ bộ trích xuất offline cần tiếng Việt. Vá lỗ hổng `check:i18n`. Thêm dạng `_one` và sửa chữ en. | 10a | ⏳ |
+| 10d. Frontend realtime và i18n còn sót | `fix/fe-leftover` | #84, #85, #86, #87, #88, #89, #90, #91, #92 | WebSocket: refresh lỗi 5xx/timeout thì lên lịch kết nối lại; `beforeConnect` nhận `null` thì đặt trạng thái `DISCONNECTED`. Phòng họp: xóa thẻ script lỗi khi đóng modal; `t` vào deps của hai effect. Banner lỗi/thành công lưu key + tham số thay vì chuỗi đã dịch. Placeholder transcript bản en ghi rõ bộ trích xuất offline cần tiếng Việt. Vá lỗ hổng `check:i18n`. Thêm dạng `_one` và sửa chữ en. **Đã có chi tiết ở dưới.** | 10a | ✅ 2026-11-14 |
 
 **Ghi vào "Hạn chế" của KLTN, không sửa** (đã chốt 2026-11-13): #40 cả lỗi và #34 phần AI (không tự thu thập recording/transcript, AI chạy đồng bộ, chia chunk cứng); #39 phần còn lại (`DECLINED`, tự kết thúc phòng, `leave` best-effort); #48 cả lỗi (lọc theo thời gian, xuất báo cáo, realtime, quyền xem của Member); #45 phần điều hướng (thông báo sao chép `title`/`content`, bấm thông báo chưa mở đúng đối tượng, thiếu `projectId`). Phiên 9a ghi các phần này vào mục "Hạn chế đã chấp nhận" của `KNOWN_BUGS.md`.
 
@@ -2117,3 +2117,125 @@ export interface MeetingJoinInfo {
 - [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #68, #69, #70, #71, #72, #78 xuống "Đã sửa" (ngày, `fix/ai-chat-leftover`); cập nhật "Nhóm lỗi cùng gốc". Lỗi mới ghi cuối bảng.
 - [ ] **Step 4:** Cập nhật `CLAUDE.md`: `ai` (trích xuất lại: DELETE có điều kiện + thông báo chỉ cho gợi ý mới, bỏ câu "Re-extracting a meeting notifies again"; assignee gồm owner; frontend ẩn nút khi không `PENDING`, tải lại khi lỗi; `Phụ thuộc` thêm `ProjectSecurityService.getUserIdsWithProjectAccess`, auth `UserRepository.findAllById`), `chat` (thread của task đã xóa → 400; `@MessageExceptionHandler` thay câu "#72 still not reported"; timeout 15 s ở `useChatMessages`), `project` (`Được dùng bởi` ai thêm `getUserIdsWithProjectAccess`), `auth` (`Được dùng bởi` thêm ai `UserRepository.findAllById` nếu file có dòng đó).
 - [ ] **Step 5:** Đánh dấu ✅ Phiên 10a kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên 10a`. Gộp các commit của `fix/ai-chat-leftover` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 10d: Frontend realtime và i18n còn sót
+
+> Nhánh `fix/fe-leftover` tách từ `bonus/cleanupprj` (đã có Phiên 1–10a). Chỉ sửa frontend, không migration, không đổi API. Lỗi: #84, #85, #86, #87, #88, #89, #90, #91, #92. Không có test runner frontend: mỗi task kiểm bằng `npm run build` và `npm run check:i18n`, các hành vi realtime/phòng họp kiểm tay.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **#84:** `onStompError` → `refreshAccessToken()` lỗi **không phải** xác thực (5xx, timeout, mạng) thì lên lịch kết nối lại sau `5 s · 2^n` (tối đa 60 s, `n` = số lần liên tiếp, về 0 khi `onConnect`), đặt lại `authRetried = false` để lần CONNECT bị từ chối kế tiếp lại được refresh. Timer lưu ở `refreshRetryTimer`, `disconnect()` hủy nó; lúc chạy kiểm `this.client === stompClient && !this.isExplicitlyClosed`. Lỗi xác thực giữ như cũ (`forceLogout`).
+- **#85:** `beforeConnect` nhận `null` → sau `deactivate()`, nếu `this.client === stompClient` thì `this.client = null` và `setStatus('DISCONNECTED')`, để `subscribe()` sau khi đăng nhập lại gọi `connect()`.
+- **#86:** `script.onerror` gỡ thẻ script (`script.remove()`) trước khi bật khung lỗi. Nhánh "thẻ script đã có" nghe cả `load` lẫn `error` (`{ once: true }`); effect có cờ `cancelled` trong cleanup để listener của lần chạy cũ không khởi tạo Jitsi lần nữa.
+- **#87:** thêm `t` vào deps của effect nghe WebSocket và effect heartbeat trong `MeetingRoomModal`.
+- **#88:** helper mới `shared/utils/uiMessage.ts`. Banner lưu `UiMessage` thay cho chuỗi:
+  - `type UiMessage = { key: string; fallback: string; params?: Record<string, unknown> } | { text: string }`
+  - `uiKey(key, fallback, params?)` → dạng key (dịch lúc render, đổi ngôn ngữ thì đổi theo).
+  - `uiError(err, key, fallback)` → `{ text }` nếu lỗi có thông báo từ server (`err.response.data.message` hoặc `err.message`; thông báo backend luôn tiếng Việt, giữ nguyên), không thì dạng key.
+  - `formatUiMessage(t, m)` → chuỗi để render (`t(m.key, { defaultValue: m.fallback, ...m.params })`).
+  - Áp dụng ở 6 component của #88. `alert(...)` giữ nguyên (hiện một lần, không lưu state).
+- **#89:** `en/meeting.json` `transcript.placeholder`: dòng đầu ghi "Without a Gemini API key, the offline extractor only understands Vietnamese keywords, e.g.:", sau đó là mẫu tiếng Việt như bản `vi`. Bản `vi` giữ nguyên.
+- **#90 (`check-i18n.mjs`):**
+  - So key: duyệt hợp tập file của `vi/` và `en/` (báo cả file chỉ có ở `en/`); bỏ hậu tố số nhiều `_zero|_one|_two|_few|_many|_other` trước khi so (để `en` có `_one` mà `vi` không cần).
+  - Quét chữ: thay việc bỏ cả dòng bằng xóa phần không cần quét, giữ số dòng: comment khối `/* … */` (gồm `{/* … */}`), comment dòng `// …` (không đụng `://`), chuỗi trong `console.x(...)`, `t('key', 'fallback')`, `defaultValue:`/`defaults=`, và mọi cặp `'ns:key', 'fallback'` (để `uiKey`/`uiError` của #88 không bị báo).
+  - Thêm luật chữ tiếng Anh/không dấu viết cứng: (a) chữ JSX giữa hai thẻ `>…<` có từ ≥ 2 chữ cái, (b) chuỗi trong thuộc tính `title|placeholder|aria-label|alt|label="…"` có chữ cái. Bỏ qua chuỗi chỉ gồm ký hiệu/số/khoảng trắng và khối chữ có `{` (biểu thức). Lỗi thật lộ ra trong 3 feature đang quét thì sửa bằng `t()` trong cùng task.
+- **#91:** `en/activitylog.json` thêm `view.total_one` "Total: <b>{{count}}</b> event"; `en/meeting.json` thêm `ai.extractedCount_one` "Extracted {{count}} work signal from the meeting!", `list.ongoingCount` → "{{count}} live meetings" + `list.ongoingCount_one` "{{count}} live meeting", `ai.assignedTo` → "Suggested assignee: {{name}}". `<Trans>` của `view.total` thêm prop `count`. Các key `{{count}}` ở namespace khác ngoài phạm vi.
+- **#92:** `useThreadReplies.sendReply` qua STOMP gửi kèm `clientMessageId` (`reply-<uuid>`) và trả về Promise chỉ xong khi: echo về trên `/topic/message/{id}/replies` có cùng `clientMessageId` (resolve), lỗi trên `/user/queue/errors` có cùng `clientMessageId` (reject `Error(message)`), hoặc hết `REPLY_SEND_TIMEOUT_MS = 15000` (reject `Error(t('chat:thread.errors.timeout', …))`). `ChatInput` đã `await onSendMessage`, `alert` lỗi và **giữ nội dung ô nhập** khi lỗi, nên không cần tin lạc quan. Unmount thì hủy các timer đang chờ. Hết giờ mà tin thật ra đã lưu thì người dùng có thể gửi trùng (chấp nhận, giống #72).
+
+## Review Focus
+
+- **Refresh 5xx kéo dài:** không có vòng lặp dày (khoảng cách tăng tới 60 s), `disconnect()`/đăng xuất giữa chừng không để lại timer kết nối lại, và không có hai client STOMP cùng chạy. Kiểm tay Task 1.
+- **Đăng xuất ở `/login` rồi đăng nhập lại (SPA):** realtime kết nối lại mà không cần F5. Kiểm tay Task 1.
+- **Mở phòng họp khi `external_api.js` bị chặn, đóng, bật mạng, mở lại:** phòng tải được; không khởi tạo Jitsi hai lần. Kiểm tay Task 2.
+- **`check:i18n` mới:** không báo nhầm URL `https://` là comment, không bỏ sót chữ đứng sau `{/* … */}` cùng dòng; chạy trên code hiện tại phải OK sau khi sửa các chỗ nó tìm ra. Task 4 kiểm bằng file mẫu tạm.
+- **Thread reply bị server từ chối:** thấy lỗi, nội dung ô nhập còn nguyên; tin chính trong kênh (dùng `useChatMessages`, cùng nghe `/user/queue/errors`) không bị ảnh hưởng. Kiểm tay Task 6.
+
+---
+
+### Task 1: WebSocket kết nối lại sau refresh lỗi không xác thực, trạng thái khi phiên hết (#84, #85)
+
+**Files:**
+- Modify: `tntask-frontend/src/shared/lib/websocket-client.ts` (`beforeConnect`, `onConnect`, `onStompError`, `disconnect`)
+
+**Interfaces:**
+- Produces (private): `refreshRetryTimer: ReturnType<typeof setTimeout> | null`, `refreshRetryCount: number`, `private clearRefreshRetry(): void`.
+
+- [ ] **Step 1:** `beforeConnect`: nhánh `!currentToken` thêm `if (this.client === stompClient) { this.client = null; this.setStatus('DISCONNECTED'); }` sau `deactivate()`; sửa comment (#85).
+- [ ] **Step 2:** `onStompError` `.catch`: lỗi không phải xác thực → `authRetried = false`, `delay = Math.min(5000 * 2 ** refreshRetryCount, 60000)`, `refreshRetryCount++`, `refreshRetryTimer = setTimeout(() => { nếu client vẫn là stompClient và chưa đóng chủ động: client = null; status = 'DISCONNECTED'; connect() }, delay)`. `onConnect` đặt `refreshRetryCount = 0`. `disconnect()` gọi `clearRefreshRetry()`. Comment #84.
+- [ ] **Step 3:** `npm run build` qua.
+- [ ] **Step 4:** Kiểm tay: (a) tắt backend khi đang mở app có token hết hạn → console thấy lần thử lại cách 5, 10, 20 s…; bật lại backend → `CONNECTED`. (b) Xóa refresh token trong storage, để access token hết hạn, vào `/login` → trạng thái `DISCONNECTED`; đăng nhập → realtime chạy (thông báo đẩy về) không cần F5.
+- [ ] **Step 5:** Commit `fix: WebSocket kết nối lại khi refresh lỗi mạng/5xx, về DISCONNECTED khi phiên hết (#84, #85)`.
+
+### Task 2: Phòng họp: thẻ script lỗi và deps `t` (#86, #87)
+
+**Files:**
+- Modify: `tntask-frontend/src/features/meeting/components/MeetingRoomModal.tsx:88-124`, `:145-254`
+
+- [ ] **Step 1:** Effect khởi tạo Jitsi: `let cancelled = false`; `initJitsi` trả về ngay nếu `cancelled`; `script.onerror` → `script.remove()` rồi `if (!cancelled) setUseIframeFallback(true)`; nhánh thẻ đã có: `addEventListener('load', …, { once: true })` và `addEventListener('error', () => { existingScript.remove(); if (!cancelled) setUseIframeFallback(true); }, { once: true })`; cleanup đặt `cancelled = true`.
+- [ ] **Step 2:** Thêm `t` vào deps hai effect (dòng 104, 124).
+- [ ] **Step 3:** `npm run build` qua.
+- [ ] **Step 4:** Kiểm tay: DevTools chặn URL `external_api.js` → mở phòng thấy khung lỗi; đóng modal (không bấm "Thử lại"), bỏ chặn, mở lại → phòng tải được. Trong phòng đổi ngôn ngữ sang English, PM kết thúc họp ở tab khác → thông báo bằng tiếng Anh.
+- [ ] **Step 5:** Commit `fix: phòng họp gỡ thẻ script lỗi, t trong deps effect (#86, #87)`.
+
+### Task 3: Banner lưu key thay vì chuỗi đã dịch (#88)
+
+**Files:**
+- Create: `tntask-frontend/src/shared/utils/uiMessage.ts`
+- Modify: `tntask-frontend/src/features/meeting/components/{MeetingDetailModal,CreateMeetingModal,ProjectMeetingTab,WorkspaceMeetingHub}.tsx`, `tntask-frontend/src/features/activitylog/components/{ProjectActivityLogView,TaskActivityHistoryTab}.tsx`
+
+**Interfaces:**
+- Produces: `UiMessage`, `uiKey(key: string, fallback: string, params?: Record<string, unknown>): UiMessage`, `uiError(err: unknown, key: string, fallback: string): UiMessage`, `formatUiMessage(t: TFunction, m: UiMessage): string` (như "Quyết định").
+
+- [ ] **Step 1:** Viết `uiMessage.ts`.
+- [ ] **Step 2:** Đổi `useState<string | null>` của `error`/`errorMsg`/`successMsg` sang `useState<UiMessage | null>`; mọi `setX(t(k, fb, p))` → `setX(uiKey(k, fb, p))`, mọi `setX(err?.response?.data?.message || err?.message || t(k, fb))` → `setX(uiError(err, k, fb))`; chỗ render `{x}` → `{formatUiMessage(t, x)}`. Không đổi key, không đổi fallback.
+- [ ] **Step 3:** `npm run build` qua. (`npm run check:i18n` hiện tại có thể báo `uiKey('…', '…')` vì chưa nhận dạng cặp key–fallback; Task 4 sửa, nên kiểm i18n ở cuối Task 4.)
+- [ ] **Step 4:** Kiểm tay: trong chi tiết cuộc họp lưu biên bản rỗng → banner lỗi tiếng Việt; đổi sang English → banner đổi theo. Tương tự banner "đã trích xuất N tín hiệu".
+- [ ] **Step 5:** Commit `fix: banner lỗi/thành công lưu key i18n thay vì chuỗi đã dịch (#88)`.
+
+### Task 4: Vá `check:i18n` (#90)
+
+**Files:**
+- Modify: `tntask-frontend/scripts/check-i18n.mjs`
+- Modify (nếu luật mới tìm ra): các file trong `features/{meeting,notification,activitylog}` và `{vi,en}/<ns>.json` tương ứng
+
+- [ ] **Step 1:** So key theo "Quyết định" (hợp tập file, bỏ hậu tố số nhiều).
+- [ ] **Step 2:** Quét chữ theo "Quyết định": hàm `strip(content)` xóa comment, chuỗi `console`, `t(...)`, `defaultValue`, cặp `'ns:key', '…'` (giữ `\n`); luật tiếng Việt chạy trên bản đã xóa; thêm hai luật tiếng Anh/không dấu.
+- [ ] **Step 3:** Kiểm luật bằng file tạm `features/meeting/__i18n_probe.tsx` (xóa sau khi kiểm, không commit) chứa: `{/* ghi chú */} <span>Xin chào</span>`, `console.log('đã tải')`, `<p>Hello world</p>`, `<input placeholder="Search" />`, `const u = 'https://x.y/a'; // chú thích`, `uiKey('meeting:a.b', 'Thử')`. Kỳ vọng `npm run check:i18n` báo đúng 3 dòng (Xin chào, Hello world, Search), không báo 3 dòng còn lại. Thêm tạm `en/zz.json` → báo "thiếu file vi/zz.json"; xóa.
+- [ ] **Step 4:** Xóa file mẫu; chạy `npm run check:i18n` trên code thật, sửa từng chỗ bị báo bằng `t()` + key ở cả `vi/`, `en/` (hoặc, nếu là báo nhầm, chỉnh luật và ghi lý do trong comment script) tới khi OK. `npm run build` qua.
+- [ ] **Step 5:** Commit `fix: vá lỗ hổng check:i18n (#90)`.
+
+### Task 5: Chữ English: placeholder transcript, số nhiều, nhãn (#89, #91)
+
+**Files:**
+- Modify: `tntask-frontend/src/i18n/locales/en/meeting.json` (`transcript.placeholder`, `ai.extractedCount_one`, `ai.assignedTo`, `list.ongoingCount`, `list.ongoingCount_one`), `en/activitylog.json` (`view.total_one`)
+- Modify: `tntask-frontend/src/features/activitylog/components/ProjectActivityLogView.tsx:188` (`<Trans count={totalElements}>`)
+
+- [ ] **Step 1:** Sửa JSON theo "Quyết định" (#89, #91).
+- [ ] **Step 2:** `npm run check:i18n` (đã bỏ hậu tố số nhiều ở Task 4) và `npm run build` qua.
+- [ ] **Step 3:** Kiểm tay ở English: nhật ký có đúng 1 sự kiện → "Total: 1 event"; workspace có 1 phòng đang họp → "1 live meeting"; ô transcript trống hiện ghi chú bộ trích xuất offline.
+- [ ] **Step 4:** Commit `fix: chữ English cho transcript, số nhiều và nhãn gợi ý (#89, #91)`.
+
+### Task 6: Lỗi trả lời thread qua STOMP hiện cho người gửi (#92)
+
+**Files:**
+- Modify: `tntask-frontend/src/features/chat/hooks/useThreadReplies.ts`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/chat.json` (`thread.errors.timeout`: "Không nhận được phản hồi từ máy chủ, vui lòng thử lại" / "No response from the server, please try again")
+
+**Interfaces:**
+- Produces: `const REPLY_SEND_TIMEOUT_MS = 15000`; ref `pendingRepliesRef: Map<string, { resolve(): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> }>`; `sendReply` giữ chữ ký, Promise chỉ resolve khi có echo (nhánh STOMP).
+
+- [ ] **Step 1:** `handleIncomingReply`: nếu `reply.clientMessageId` có trong map → xóa timer, resolve, xóa khỏi map.
+- [ ] **Step 2:** `useSubscription<ChatSendError>(parentMessageId ? '/user/queue/errors' : null, …)`: `clientMessageId` có trong map → reject `new Error(error.message)`; khác thì bỏ qua (để `useChatMessages` lo).
+- [ ] **Step 3:** `sendReply` nhánh STOMP: tạo `clientMessageId = 'reply-' + uuid`, thêm vào payload, đăng ký vào map trước khi gửi, `await` Promise; `sent === false` thì gỡ khỏi map và fallback REST như cũ. Effect cleanup khi unmount/đổi `parentMessageId`: `clearTimeout` mọi timer và xóa map.
+- [ ] **Step 4:** `npm run build` và `npm run check:i18n` qua.
+- [ ] **Step 5:** Kiểm tay: mở thread của tin gắn task, xóa task ở tab khác, gửi trả lời → alert "Công việc của tin nhắn gốc đã bị xóa", nội dung còn trong ô nhập. Trả lời bình thường → ô nhập xóa sau khi echo về.
+- [ ] **Step 6:** Commit `fix: báo lỗi trả lời thread gửi qua STOMP cho người gửi (#92)`.
+
+### Task 7: Đóng phiên 10d
+
+- [ ] **Step 1:** `mvn test` (không đổi backend, chạy để chắc), `npm run build`, `npm run check:i18n` đều qua.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/fe-leftover` so với `bonus/cleanupprj` (chú ý: timer kết nối lại và client cũ ở Task 1, cờ `cancelled` ở Task 2, mọi chỗ render banner đã qua `formatUiMessage` ở Task 3, regex của Task 4 không bỏ sót/báo nhầm, Promise của Task 6 luôn kết thúc); sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #84–#92 xuống "Đã sửa" (ngày, `fix/fe-leftover`); cập nhật "Nhóm lỗi cùng gốc". Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: gốc (đoạn `websocket-client`: thử lại có giãn cách khi refresh lỗi mạng/5xx, `DISCONNECTED` khi phiên hết; đoạn i18n: `uiMessage` cho banner, luật mới của `check:i18n`), `chat` (thread reply có `clientMessageId`, chờ echo/lỗi/timeout 15 s; câu về `websocket-client`), `meeting` (phòng họp gỡ thẻ script lỗi), `activitylog` nếu có nhắc banner. `Phụ thuộc`/`Được dùng bởi` không đổi (chỉ thêm helper `shared/`).
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 10d kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên 10d`. Gộp các commit của `fix/fe-leftover` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

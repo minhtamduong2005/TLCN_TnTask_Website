@@ -10,6 +10,7 @@ import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { MeetingRoomModal } from './MeetingRoomModal';
 import { MeetingDetailModal } from './MeetingDetailModal';
+import { UiMessage, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
 
 interface ProjectMeetingTabProps {
   projectId: string;
@@ -30,7 +31,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
 
   const [meetings, setMeetings] = useState<MeetingItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
 
   // Filters
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'ONGOING' | 'SCHEDULED' | 'ENDED'>('ALL');
@@ -51,7 +52,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
       const data = await meetingApi.getProjectMeetings(projectId);
       setMeetings(data);
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || t('meeting:list.errors.loadProject', 'Không thể tải danh sách cuộc họp dự án'));
+      setError(uiError(err, 'meeting:list.errors.loadProject', 'Không thể tải danh sách cuộc họp dự án'));
     } finally {
       setIsLoading(false);
     }
@@ -218,7 +219,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
         <div className="p-4 rounded-2xl bg-error/10 border border-error/20 text-error text-xs flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{error}</span>
+            <span>{formatUiMessage(t, error)}</span>
           </div>
           <button type="button" onClick={fetchMeetings} className="underline font-semibold hover:opacity-80">
             {t('meeting:list.retry', 'Thử lại')}

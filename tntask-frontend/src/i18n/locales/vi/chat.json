@@ -17,7 +17,10 @@
     "title": "Chuỗi phản hồi",
     "replyCount": "{{count}} phản hồi",
     "replyBtn": "Trả lời",
-    "replyPlaceholder": "Trả lời tin nhắn này..."
+    "replyPlaceholder": "Trả lời tin nhắn này...",
+    "errors": {
+      "timeout": "Không nhận được phản hồi từ máy chủ, vui lòng thử lại"
+    }
   },
   "ai": {
     "extractBtn": "Trích xuất AI",

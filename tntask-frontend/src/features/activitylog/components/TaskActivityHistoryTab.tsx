@@ -4,6 +4,7 @@ import { History, Loader2, RefreshCw } from 'lucide-react';
 import { activityLogApi } from '../api/activityLogApi';
 import { ActivityLogItem } from '../types';
 import { ActivityTimelineItem } from './ActivityTimelineItem';
+import { UiMessage, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
 
 interface TaskActivityHistoryTabProps {
   projectId: string;
@@ -17,7 +18,7 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
   const { t } = useTranslation(['activitylog']);
   const [logs, setLogs] = useState<ActivityLogItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
 
   const fetchLogs = async () => {
     try {
@@ -26,10 +27,7 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
       const data = await activityLogApi.getTaskLogs(projectId, taskId);
       setLogs(data);
     } catch (err: any) {
-      setError(
-        err.response?.data?.message ||
-          t('activitylog:taskHistory.loadFailed', 'Không thể tải lịch sử hoạt động của công việc')
-      );
+      setError(uiError(err, 'activitylog:taskHistory.loadFailed', 'Không thể tải lịch sử hoạt động của công việc'));
     } finally {
       setIsLoading(false);
     }
@@ -65,7 +63,7 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
         </div>
       ) : error ? (
         <div className="p-4 rounded-xl bg-error-container/20 border border-error/20 text-error text-xs">
-          {error}
+          {formatUiMessage(t, error)}
         </div>
       ) : logs.length === 0 ? (
         <div className="flex-1 flex flex-col items-center justify-center py-12 text-center text-outline">

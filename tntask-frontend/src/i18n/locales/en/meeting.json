@@ -60,13 +60,14 @@
     "filterRequirement": "Requirements",
     "priority": "Priority: {{value}}",
     "assignee": "Assignee: {{name}}",
-    "assignedTo": "Assign to: {{name}}",
+    "assignedTo": "Suggested assignee: {{name}}",
     "noAssignee": "No assignee yet",
     "deadline": "Due: {{value}}",
     "creating": "Creating...",
     "createTask": "Create Kanban task",
     "converted": "Converted into an official Kanban task",
     "extractedCount": "Extracted {{count}} work signals from the meeting!",
+    "extractedCount_one": "Extracted {{count}} work signal from the meeting!",
     "convertedNamed": "Converted \"{{title}}\" into an official Kanban task!",
     "errors": {
       "extract": "Could not extract AI signals",
@@ -76,6 +77,7 @@
     "processed": "Processed"
   },
   "room": {
+    "live": "LIVE",
     "joinFailed": "Could not join the meeting",
     "loadFailed": "Could not load the meeting client. Check your network connection or ad blocker, then try again.",
     "retry": "Try again",
@@ -120,7 +122,8 @@
     "projectSubtitle": "HD audio/video meetings (Jitsi) that automatically extract action items and decisions and create Kanban tasks.",
     "hubTitle": "Meetings & AI minutes",
     "hubSubtitle": "Embedded JaaS/Jitsi Meet video meetings with automatic AI extraction of work items from the minutes.",
-    "ongoingCount": "{{count}} live",
+    "ongoingCount": "{{count}} live meetings",
+    "ongoingCount_one": "{{count}} live meeting",
     "search": "Search by meeting title...",
     "searchHub": "Search meetings...",
     "loading": "Loading meetings...",
@@ -186,7 +189,7 @@
     "demo": "Demo transcript",
     "save": "Save transcript",
     "saving": "Saving...",
-    "placeholder": "[00:05] PM: Let's start sprint planning\n[02:15] Nam: We agree to use a modular monolith (DECISION)\n[05:40] Minh: I'll finish the meeting API by Friday (ACTION_ITEM)",
+    "placeholder": "Without a Gemini API key, the offline extractor only understands Vietnamese keywords, e.g.:\n[00:05] PM: Bắt đầu cuộc họp sprint planning\n[02:15] Nam: Chúng ta thống nhất dùng mô hình Modular Monolith (DECISION)\n[05:40] Minh: Tôi sẽ hoàn thành API Meeting trước thứ Sáu (ACTION_ITEM)",
     "required": "Please enter the transcript content",
     "saved": "Transcript saved!",
     "saveFailed": "Could not save the transcript"

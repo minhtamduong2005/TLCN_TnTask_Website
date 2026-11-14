@@ -5,6 +5,7 @@ import { ProjectSummary, ProjectDetail } from '@/features/project/types';
 import { authApi } from '@/features/auth/api/authApi';
 import { meetingApi } from '../api/meetingApi';
 import { MeetingItem } from '../types/meeting.types';
+import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
 
 interface CreateMeetingModalProps {
   isOpen: boolean;
@@ -35,7 +36,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
 
   // Khởi tạo thời gian họp mặc định: hiện tại + 15 phút
   useEffect(() => {
@@ -67,7 +68,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
         }
       })
       .catch((err) => {
-        setError(err?.message || t('meeting:create.errors.loadProjects', 'Không thể tải danh sách dự án'));
+        setError(uiError(err, 'meeting:create.errors.loadProjects', 'Không thể tải danh sách dự án'));
       })
       .finally(() => {
         setIsLoadingProjects(false);
@@ -130,15 +131,15 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setError(t('meeting:create.errors.titleRequired', 'Vui lòng nhập tiêu đề cuộc họp'));
+      setError(uiKey('meeting:create.errors.titleRequired', 'Vui lòng nhập tiêu đề cuộc họp'));
       return;
     }
     if (!selectedProjectId) {
-      setError(t('meeting:create.errors.projectRequired', 'Vui lòng chọn dự án cho cuộc họp'));
+      setError(uiKey('meeting:create.errors.projectRequired', 'Vui lòng chọn dự án cho cuộc họp'));
       return;
     }
     if (!scheduledDateTime) {
-      setError(t('meeting:create.errors.timeRequired', 'Vui lòng chọn thời gian bắt đầu cuộc họp'));
+      setError(uiKey('meeting:create.errors.timeRequired', 'Vui lòng chọn thời gian bắt đầu cuộc họp'));
       return;
     }
 
@@ -161,7 +162,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
       onMeetingCreated(newMeeting);
       onClose();
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || t('meeting:create.errors.createFailed', 'Không thể tạo cuộc họp'));
+      setError(uiError(err, 'meeting:create.errors.createFailed', 'Không thể tạo cuộc họp'));
     } finally {
       setIsSubmitting(false);
     }
@@ -195,7 +196,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
         {error && (
           <div className="p-3.5 rounded-2xl bg-error/10 border border-error/30 text-error text-xs flex items-center gap-2">
             <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{error}</span>
+            <span>{formatUiMessage(t, error)}</span>
           </div>
         )}
 

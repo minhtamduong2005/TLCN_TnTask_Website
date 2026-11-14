@@ -10,6 +10,7 @@ import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { MeetingRoomModal } from './MeetingRoomModal';
 import { MeetingDetailModal } from './MeetingDetailModal';
+import { UiMessage, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
 
 interface WorkspaceMeetingHubProps {
   workspaceId: string;
@@ -28,7 +29,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
   const [meetings, setMeetings] = useState<MeetingItem[]>([]);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
 
   // Filters & Tabs
   const [activeTab, setActiveTab] = useState<'upcoming' | 'ongoing' | 'past'>('upcoming');
@@ -56,7 +57,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
       setMeetings(meetingList);
       setProjects(projectList);
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || t('meeting:list.errors.load', 'Không thể tải danh sách cuộc họp'));
+      setError(uiError(err, 'meeting:list.errors.load', 'Không thể tải danh sách cuộc họp'));
     } finally {
       setIsLoading(false);
     }
@@ -160,7 +161,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
       {error && (
         <div className="p-4 rounded-2xl bg-error/10 border border-error/30 text-error text-xs flex items-center gap-2">
           <span className="material-symbols-outlined text-[18px]">error</span>
-          <span>{error}</span>
+          <span>{formatUiMessage(t, error)}</span>
         </div>
       )}
 

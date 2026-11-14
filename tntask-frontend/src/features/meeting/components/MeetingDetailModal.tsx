@@ -7,6 +7,7 @@ import { buildDemoTranscript } from '../constants/demoTranscript';
 import { getMeetingSignalTypeLabel, getMeetingStatusLabel } from '@/shared/utils/meetingLabel';
 import { getTaskPriorityLabel } from '@/shared/utils/taskStatusLabel';
 import { getDateLocale } from '@/shared/utils/dateLocale';
+import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
 
 // #28: DECISION và RISK chỉ để ghi nhận, không chuyển thành task (khớp CONVERTIBLE_TYPES ở backend)
 const CONVERTIBLE_TYPES = ['ACTION_ITEM', 'REQUIREMENT', 'BLOCKER', 'DEPENDENCY'];
@@ -45,8 +46,8 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   const [convertingSuggestionId, setConvertingSuggestionId] = useState<string | null>(null);
 
   const [transcriptContent, setTranscriptContent] = useState('');
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<UiMessage | null>(null);
+  const [errorMsg, setErrorMsg] = useState<UiMessage | null>(null);
   const autoExtractedMeetingIdRef = useRef<string | null>(null);
 
   const hasTranscript = Boolean(detail?.hasTranscript || detail?.transcript);
@@ -68,11 +69,11 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setRemovingUserId(userId);
       setErrorMsg(null);
       await meetingApi.removeParticipant(detail.id, userId);
-      setSuccessMsg(t('meeting:participants.removed', 'Đã gỡ người khỏi danh sách mời'));
+      setSuccessMsg(uiKey('meeting:participants.removed', 'Đã gỡ người khỏi danh sách mời'));
       await fetchMeetingData(detail.id);
       onMeetingUpdated?.();
     } catch (err: any) {
-      setErrorMsg(err?.message || t('meeting:participants.removeFailed', 'Không gỡ được người khỏi danh sách mời'));
+      setErrorMsg(uiError(err, 'meeting:participants.removeFailed', 'Không gỡ được người khỏi danh sách mời'));
     } finally {
       setRemovingUserId(null);
     }
@@ -103,7 +104,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
         setSuggestions([]);
       }
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:detail.errors.load', 'Không thể tải thông tin cuộc họp'));
+      setErrorMsg(uiError(err, 'meeting:detail.errors.load', 'Không thể tải thông tin cuộc họp'));
     } finally {
       setIsLoading(false);
     }
@@ -135,19 +136,19 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
 
   const handleSaveTranscript = async () => {
     if (!transcriptContent.trim()) {
-      setErrorMsg(t('meeting:transcript.required', 'Vui lòng nhập nội dung biên bản thoại'));
+      setErrorMsg(uiKey('meeting:transcript.required', 'Vui lòng nhập nội dung biên bản thoại'));
       return;
     }
     try {
       setIsSavingTranscript(true);
       setErrorMsg(null);
       await meetingApi.submitTranscript(meetingId, { content: transcriptContent.trim() });
-      setSuccessMsg(t('meeting:transcript.saved', 'Đã lưu biên bản thoại thành công!'));
+      setSuccessMsg(uiKey('meeting:transcript.saved', 'Đã lưu biên bản thoại thành công!'));
       autoExtractedMeetingIdRef.current = null;
       await fetchMeetingData(meetingId);
       onMeetingUpdated?.();
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:transcript.saveFailed', 'Không thể lưu biên bản'));
+      setErrorMsg(uiError(err, 'meeting:transcript.saveFailed', 'Không thể lưu biên bản'));
     } finally {
       setIsSavingTranscript(false);
     }
@@ -161,7 +162,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setSuggestions(extracted);
       if (extracted.length > 0) {
         setSuccessMsg(
-          t('meeting:ai.extractedCount', 'Đã trích xuất thành công {{count}} tín hiệu nghiệp vụ từ cuộc họp!', {
+          uiKey('meeting:ai.extractedCount', 'Đã trích xuất thành công {{count}} tín hiệu nghiệp vụ từ cuộc họp!', {
             count: extracted.length,
           })
         );
@@ -169,7 +170,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       await fetchMeetingData(meetingId);
       onMeetingUpdated?.();
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:ai.errors.extract', 'Không thể trích xuất tín hiệu AI'));
+      setErrorMsg(uiError(err, 'meeting:ai.errors.extract', 'Không thể trích xuất tín hiệu AI'));
     } finally {
       setIsExtractingAi(false);
     }
@@ -198,7 +199,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setConvertingSuggestionId(suggestion.id);
       await meetingApi.convertSuggestionToTask(suggestion.id);
       setSuccessMsg(
-        t('meeting:ai.convertedNamed', 'Đã chuyển đổi gợi ý "{{title}}" thành Task chính thức trên Kanban!', {
+        uiKey('meeting:ai.convertedNamed', 'Đã chuyển đổi gợi ý "{{title}}" thành Task chính thức trên Kanban!', {
           title: suggestion.title,
         })
       );
@@ -208,7 +209,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       );
       onMeetingUpdated?.();
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:ai.errors.convert', 'Lỗi khi chuyển thành công việc'));
+      setErrorMsg(uiError(err, 'meeting:ai.errors.convert', 'Lỗi khi chuyển thành công việc'));
       reloadSuggestions();
     } finally {
       setConvertingSuggestionId(null);
@@ -222,7 +223,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
         prev.map((s) => (s.id === suggestionId ? { ...s, status: 'REJECTED' } : s))
       );
     } catch (err: any) {
-      setErrorMsg(err?.response?.data?.message || err?.message || t('meeting:ai.errors.reject', 'Lỗi khi từ chối gợi ý'));
+      setErrorMsg(uiError(err, 'meeting:ai.errors.reject', 'Lỗi khi từ chối gợi ý'));
       reloadSuggestions();
     }
   };
@@ -317,7 +318,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-error/10 border border-error/30 text-error text-xs flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[18px]">error</span>
-              <span>{errorMsg}</span>
+              <span>{formatUiMessage(t, errorMsg)}</span>
             </div>
             <button type="button" onClick={() => setErrorMsg(null)} className="hover:opacity-75">
               <span className="material-symbols-outlined text-[16px]">close</span>
@@ -329,7 +330,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
           <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[18px]">check_circle</span>
-              <span>{successMsg}</span>
+              <span>{formatUiMessage(t, successMsg)}</span>
             </div>
             <button type="button" onClick={() => setSuccessMsg(null)} className="hover:opacity-75">
               <span className="material-symbols-outlined text-[16px]">close</span>

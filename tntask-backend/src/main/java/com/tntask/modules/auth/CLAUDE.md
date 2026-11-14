@@ -25,7 +25,7 @@ All tokens are HS256 JWTs signed with the same key (`JWT_SECRET`, base64). `JWT_
 ## Frontend
 - `authApi.saveAuthSession(auth, rememberMe)` writes `tntask_access_token`, `tntask_refresh_token` and `tntask_user` to localStorage (remember me) or sessionStorage, and clears the other storage. It dispatches the window event `tntask_auth_changed`, which `WorkspaceContext` listens to.
 - `shared/lib/api-client.ts` refreshes the access token: on a 401 from any endpoint except the public auth ones (`/auth/login|register|google|refresh|forgot-password|reset-password`), it calls `/auth/refresh` once (one shared `refreshPromise` for concurrent 401s, bare `axios` so it cannot loop), stores the new access token in the storage that holds the refresh token, and retries the request once (`_retry`). No refresh token, or the refresh fails, → `forceLogout` (clear storage, go to `/login`). `authApi.refreshToken` is still unused. The WebSocket client reads the token from storage on each connect but never refreshes it itself.
-- Other features read the session through `authApi.getStoredUser` / `isAuthenticated` / `clearAuthSession`, and every `features/*/api` imports `BaseResponse` from `auth/types`.
+- Other features read the session through `authApi.getStoredUser` / `isAuthenticated` / `clearAuthSession`, and every `features/*/api` imports `BaseResponse` from `auth/types`. `clearAuthSession` also calls `wsManager.disconnect()`, so the next user to log in within the same SPA does not reuse the previous STOMP session (principal); the next `subscribe()` reconnects with the new token.
 
 Phụ thuộc: workspace: WorkspaceRole (in `EmailService.sendWorkspaceInvitationEmail`).
 

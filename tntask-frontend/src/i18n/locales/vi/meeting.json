@@ -76,6 +76,7 @@
     "processed": "Đã xử lý"
   },
   "room": {
+    "live": "TRỰC TIẾP",
     "joinFailed": "Không thể tham gia cuộc họp",
     "loadFailed": "Không tải được trình họp trực tuyến. Kiểm tra kết nối mạng hoặc trình chặn quảng cáo rồi thử lại.",
     "retry": "Thử lại",

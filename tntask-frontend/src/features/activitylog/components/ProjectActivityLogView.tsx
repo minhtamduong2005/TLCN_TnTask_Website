@@ -14,6 +14,7 @@ import { ActivityAction, ActivityLogItem } from '../types';
 import { ActivityTimelineItem } from './ActivityTimelineItem';
 import type { ProjectMember } from '@/features/project/types';
 import { getActivityActionLabel } from '@/shared/utils/activityActionLabel';
+import { UiMessage, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
 
 interface ProjectActivityLogViewProps {
   projectId: string;
@@ -92,7 +93,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
   const [logs, setLogs] = useState<ActivityLogItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
 
   // Filters
   const [category, setCategory] = useState<CategoryFilter>('ALL');
@@ -148,10 +149,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
       setHasNext(response.hasNext);
       setTotalElements(response.totalElements);
     } catch (err: any) {
-      setError(
-        err.response?.data?.message ||
-          t('activitylog:view.loadFailed', 'Không thể tải nhật ký hoạt động của dự án')
-      );
+      setError(uiError(err, 'activitylog:view.loadFailed', 'Không thể tải nhật ký hoạt động của dự án'));
     } finally {
       setIsLoading(false);
       setIsLoadingMore(false);
@@ -188,6 +186,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
             <Trans
               i18nKey="activitylog:view.total"
               defaults="Tổng cộng: <b>{{count}}</b> sự kiện"
+              count={totalElements}
               values={{ count: totalElements }}
               components={{ b: <strong className="text-on-surface" /> }}
             />
@@ -387,7 +386,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
           </div>
         ) : error ? (
           <div className="p-4 rounded-xl bg-error-container/20 border border-error/20 text-error text-sm">
-            {error}
+            {formatUiMessage(t, error)}
           </div>
         ) : logs.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center text-outline">

@@ -59,7 +59,7 @@
     "total_one": "Total: <b>{{count}}</b> event",
     "refresh": "Refresh",
     "loadFailed": "Could not load the project activity log",
-    "appendOnlyTitle": "System rule (BR-LOG-01):",
+    "appendOnlyTitle": "System rule:",
     "appendOnlyBody": "Log entries are append-only and cannot be edited or deleted, to keep the history complete and transparent.",
     "loading": "Loading activity log...",
     "empty": "No matching activity yet",

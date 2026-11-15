@@ -57,7 +57,7 @@ export const HomePage: React.FC = () => {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<UserResponse | null>(() => authApi.getStoredUser());
 
-  const { isConnected: isWsConnected } = useWebSocket();
+  useWebSocket();
   const userMenuRef = useRef<HTMLDivElement>(null);
 
   // Ensure clean light theme (Espresso dark mode removed per user request)
@@ -184,37 +184,31 @@ export const HomePage: React.FC = () => {
       id: 'overview' as const,
       icon: 'dashboard',
       label: t('common:nav.overview', 'Tổng quan'),
-      badge: null,
     },
     {
       id: 'board' as const,
       icon: 'view_kanban',
       label: t('common:nav.kanban', 'Bảng Kanban'),
-      badge: null,
     },
     {
       id: 'tasks' as const,
       icon: 'checklist',
       label: t('common:nav.tasks', 'Công việc'),
-      badge: null,
     },
     {
       id: 'projects' as const,
       icon: 'folder_copy',
       label: t('project:title', 'Dự án & Sprints'),
-      badge: null,
     },
     {
       id: 'notes-and-chat' as const,
       icon: 'chat_bubble',
       label: t('common:nav.notesAndChat', 'Trao đổi Nhóm'),
-      badge: 'Live',
     },
     {
       id: 'meetings' as const,
       icon: 'video_chat',
       label: t('common:nav.meetings', 'Họp & AI Signals'),
-      badge: 'AI',
     },
   ];
 
@@ -318,12 +312,6 @@ export const HomePage: React.FC = () => {
                   {!sidebarCollapsed && (
                     <span className="text-xs truncate flex-1 font-medium">{item.label}</span>
                   )}
-
-                  {!sidebarCollapsed && item.badge && (
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 rounded font-semibold bg-primary/10 text-primary">
-                      {item.badge}
-                    </span>
-                  )}
                 </button>
               );
             })}
@@ -343,31 +331,6 @@ export const HomePage: React.FC = () => {
               <span className="material-symbols-outlined text-[20px]">chevron_right</span>
             </button>
           )}
-
-          {/* STOMP WebSocket Connection Status */}
-          <div
-            className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-xs font-mono ${
-              sidebarCollapsed ? 'justify-center' : ''
-            }`}
-            title={
-              isWsConnected
-                ? t('workspace:liveSyncActive', 'Live Sync Active')
-                : t('workspace:liveSyncConnecting', 'Connecting...')
-            }
-          >
-            <span
-              className={`w-2 h-2 rounded-full shrink-0 ${
-                isWsConnected ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
-              }`}
-            />
-            {!sidebarCollapsed && (
-              <span className="text-[11px] text-outline truncate">
-                {isWsConnected
-                  ? t('workspace:liveSyncActive', 'Live Sync Active')
-                  : t('workspace:liveSyncConnecting', 'Connecting...')}
-              </span>
-            )}
-          </div>
 
           {/* User Profile Mini Bar */}
           <Link

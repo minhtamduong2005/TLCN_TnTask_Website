@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { taskApi } from '../api/taskApi';
 import { sprintApi } from '@/features/sprint/api/sprintApi';
@@ -387,8 +387,38 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
 
   const isVi = i18n.language?.startsWith('vi');
 
+  // Kéo chuột trên nền bảng (không phải thẻ/nút) để cuộn ngang; lăn chuột dọc trên nền cũng cuộn ngang
+  const boardRef = useRef<HTMLDivElement>(null);
+  const handleBoardMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = boardRef.current;
+    if (!el || e.button !== 0) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('[draggable="true"], button, a, input, select, textarea')) return;
+    const startX = e.clientX;
+    const startLeft = el.scrollLeft;
+    const prevCursor = el.style.cursor;
+    el.style.cursor = 'grabbing';
+    const onMove = (ev: MouseEvent) => {
+      el.scrollLeft = startLeft - (ev.clientX - startX);
+    };
+    const onUp = () => {
+      el.style.cursor = prevCursor;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+  const handleBoardWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = boardRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    if (e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+    }
+  };
+
   return (
-    <div className="flex flex-col gap-5 animate-fade-in w-full pb-8">
+    <div className="flex flex-col gap-5 animate-fade-in w-full min-w-0 max-w-full pb-8">
       {/* Toast Notification Banner */}
       {alertNotification && (
         <div
@@ -439,18 +469,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
 
       {/* Action bar: Live Indicator & Project Actions */}
       <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          {/* Live Indicator (FR-KANBAN-03) */}
-          <div
-            title={t('task:kanban.realtimeTooltip', 'Đồng bộ thời gian thực qua WebSocket đang hoạt động')}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs"
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>{t('task:kanban.realtimeBadge', 'Real-time')}</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 ml-auto">
           <button
             type="button"
             onClick={fetchTasksAndSprints}
@@ -580,7 +599,12 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
       </div>
 
       {/* Kanban Board Container (Flexible Columns with Collapse support) */}
-      <div className="flex gap-3.5 items-start overflow-x-auto pb-6 w-full">
+      <div
+        ref={boardRef}
+        onMouseDown={handleBoardMouseDown}
+        onWheel={handleBoardWheel}
+        className="flex gap-3.5 items-start overflow-x-auto pb-6 w-full max-w-full min-w-0"
+      >
         {KANBAN_COLUMNS.map((column) => {
           const columnTasks = columnsData[column.status] || [];
           const isOver = dragOverColumn === column.status;

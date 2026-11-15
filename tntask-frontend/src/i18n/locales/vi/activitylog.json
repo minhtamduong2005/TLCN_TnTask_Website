@@ -58,7 +58,7 @@
     "total": "Tổng cộng: <b>{{count}}</b> sự kiện",
     "refresh": "Làm mới",
     "loadFailed": "Không thể tải nhật ký hoạt động của dự án",
-    "appendOnlyTitle": "Ràng buộc hệ thống (BR-LOG-01):",
+    "appendOnlyTitle": "Ràng buộc hệ thống:",
     "appendOnlyBody": "Dữ liệu nhật ký là chỉ ghi (Append-Only), không cho phép chỉnh sửa hoặc xóa nhằm bảo đảm tính toàn vẹn và minh bạch.",
     "loading": "Đang tải nhật ký hoạt động...",
     "empty": "Chưa có hoạt động nào phù hợp",

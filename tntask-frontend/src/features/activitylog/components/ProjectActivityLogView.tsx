@@ -369,7 +369,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
       <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-surface-container-low border border-outline-variant/30 text-xs text-on-surface-variant">
         <Info className="w-4 h-4 text-primary shrink-0" />
         <span>
-          <strong>{t('activitylog:view.appendOnlyTitle', 'Ràng buộc hệ thống (BR-LOG-01):')}</strong>{' '}
+          <strong>{t('activitylog:view.appendOnlyTitle', 'Ràng buộc hệ thống:')}</strong>{' '}
           {t(
             'activitylog:view.appendOnlyBody',
             'Dữ liệu nhật ký là chỉ ghi (Append-Only), không cho phép chỉnh sửa hoặc xóa nhằm bảo đảm tính toàn vẹn và minh bạch.'

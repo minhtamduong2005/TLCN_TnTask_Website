@@ -74,7 +74,7 @@ export const MemberWorkloadSection: React.FC<MemberWorkloadSectionProps> = ({
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-on-surface">
                 {isPM
-                  ? t('project:dashboard.memberWorkloadTitle', 'Khối lượng công việc theo thành viên (FR-DASH-02)')
+                  ? t('project:dashboard.memberWorkloadTitle', 'Khối lượng công việc theo thành viên')
                   : t('project:dashboard.myWorkloadTitle', 'Khối lượng công việc của bạn')}
               </h3>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-surface-container-high text-on-surface-variant">

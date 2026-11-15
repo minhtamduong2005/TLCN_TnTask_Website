@@ -953,7 +953,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
               )}
 
               <p className="text-[10px] text-outline italic">
-                {t('task:subtask.maxLevelNote', 'Hệ thống hỗ trợ phân cấp tối đa 2 tầng: Công việc cha → Việc con (BR-TASK-05).')}
+                {t('task:subtask.maxLevelNote', 'Hệ thống hỗ trợ phân cấp tối đa 2 tầng: Công việc cha → Việc con.')}
               </p>
             </div>
 

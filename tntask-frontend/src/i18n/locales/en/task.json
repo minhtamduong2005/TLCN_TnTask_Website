@@ -121,8 +121,6 @@
   "kanban": {
     "title": "Real-Time Kanban Board",
     "subtitle": "Drag and drop task cards across columns to update status instantly for all team members.",
-    "realtimeBadge": "Real-time",
-    "realtimeTooltip": "Real-time synchronization via WebSocket is active",
     "refreshTooltip": "Refresh data",
     "dragIndicatorTooltip": "Drag and drop to move column",
     "sortBy": "Sort by:",

@@ -121,8 +121,6 @@
   "kanban": {
     "title": "Bảng Kanban Thời Gian Thực",
     "subtitle": "Kéo-thả thẻ công việc giữa các cột để cập nhật trạng thái ngay lập tức trên màn hình của mọi thành viên.",
-    "realtimeBadge": "Real-time",
-    "realtimeTooltip": "Đồng bộ thời gian thực qua WebSocket đang hoạt động",
     "refreshTooltip": "Làm mới dữ liệu",
     "dragIndicatorTooltip": "Kéo-thả để chuyển cột",
     "sortBy": "Sắp xếp:",

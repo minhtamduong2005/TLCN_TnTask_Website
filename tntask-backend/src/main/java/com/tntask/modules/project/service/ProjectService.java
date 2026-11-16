@@ -1,5 +1,7 @@
 package com.tntask.modules.project.service;
 
+import com.tntask.modules.task.dto.TaskStatusCountProjection;
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.config.WebSocketSessionRegistry;
 import com.tntask.common.exception.AppException;
 import com.tntask.common.exception.ResourceNotFoundException;
@@ -43,6 +45,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -110,6 +115,7 @@ public class ProjectService {
 
         log.info("Đã tạo Project mới: id={}, name='{}', workspaceId={}, creatorId={}",
                 project.getId(), project.getName(), workspaceId, userId);
+        logProject(userId, project, ActivityAction.PROJECT_CREATED, "Tạo dự án: " + project.getName());
 
         return toDetailResponse(project, userId);
     }
@@ -129,9 +135,7 @@ public class ProjectService {
             projects = projectRepository.findAccessibleProjects(workspaceId, userId, isWorkspaceOwner);
         }
 
-        return projects.stream()
-                .map(p -> toSummaryResponse(p, userId))
-                .toList();
+        return toSummaryResponses(projects, userId, isWorkspaceOwner);
     }
 
     /**
@@ -151,7 +155,7 @@ public class ProjectService {
     public ProjectDetailResponse updateProject(UUID projectId, UUID userId, UpdateProjectRequest request) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
-        projectSecurityService.requireWritable(project);
+        projectSecurityService.requireWritableForUpdate(project);
 
         if (request.endDate() != null && request.endDate().isBefore(request.startDate())) {
             throw new AppException("Ngày kết thúc dự án không thể trước ngày bắt đầu", HttpStatus.BAD_REQUEST);
@@ -162,12 +166,21 @@ public class ProjectService {
         project.setStartDate(request.startDate());
         project.setEndDate(request.endDate());
 
+        ProjectStatus oldStatus = project.getStatus();
         if (request.status() != null) {
             project.setStatus(request.status());
         }
 
         project = projectRepository.save(project);
         log.info("Cập nhật Project: id={}, name='{}', byUserId={}", project.getId(), project.getName(), userId);
+        // #44: đổi trạng thái qua PUT ghi như lưu trữ / mở lại
+        if (oldStatus != project.getStatus() && project.getStatus() == ProjectStatus.ARCHIVED) {
+            logProject(userId, project, ActivityAction.PROJECT_ARCHIVED, "Lưu trữ dự án: " + project.getName());
+        } else if (oldStatus != project.getStatus() && project.getStatus() == ProjectStatus.ACTIVE) {
+            logProject(userId, project, ActivityAction.PROJECT_UNARCHIVED, "Mở lại dự án: " + project.getName());
+        } else {
+            logProject(userId, project, ActivityAction.PROJECT_UPDATED, "Cập nhật thông tin dự án: " + project.getName());
+        }
 
         return toDetailResponse(project, userId);
     }
@@ -179,11 +192,12 @@ public class ProjectService {
     public ProjectDetailResponse archiveProject(UUID projectId, UUID userId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
-        projectSecurityService.requireNotSuspended(project);
+        projectSecurityService.requireNotSuspendedForUpdate(project);
 
         project.setStatus(ProjectStatus.ARCHIVED);
         project = projectRepository.save(project);
         log.info("Lưu trữ Project (Archive): id={}, byUserId={}", project.getId(), userId);
+        logProject(userId, project, ActivityAction.PROJECT_ARCHIVED, "Lưu trữ dự án: " + project.getName());
 
         return toDetailResponse(project, userId);
     }
@@ -195,11 +209,12 @@ public class ProjectService {
     public ProjectDetailResponse unarchiveProject(UUID projectId, UUID userId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
-        projectSecurityService.requireNotSuspended(project);
+        projectSecurityService.requireNotSuspendedForUpdate(project);
 
         project.setStatus(ProjectStatus.ACTIVE);
         project = projectRepository.save(project);
         log.info("Mở lại Project (Unarchive): id={}, byUserId={}", project.getId(), userId);
+        logProject(userId, project, ActivityAction.PROJECT_UNARCHIVED, "Mở lại dự án: " + project.getName());
 
         return toDetailResponse(project, userId);
     }
@@ -211,11 +226,12 @@ public class ProjectService {
     public void deleteProject(UUID projectId, UUID userId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectManager(project, userId);
-        projectSecurityService.requireNotSuspended(project);
+        projectSecurityService.requireNotSuspendedForUpdate(project);
 
         project.setDeletedAt(Instant.now());
         projectRepository.save(project);
         log.info("Đã xóa mềm Project: id={}, byUserId={}", projectId, userId);
+        logProject(userId, project, ActivityAction.PROJECT_DELETED, "Xóa dự án: " + project.getName());
         // #50: phiên đang nghe topic của project bị đóng sau commit; SUBSCRIBE lại sẽ bị từ chối (404)
         webSocketSessionRegistry.closeProjectSessions(projectId);
     }
@@ -244,6 +260,10 @@ public class ProjectService {
 
         User targetUser = userRepository.findById(request.userId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy thông tin người dùng"));
+        // #46: tài khoản bị khóa không được thêm vào dự án
+        if (targetUser.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) {
+            throw new AppException("Không thể thêm tài khoản đã bị khóa vào dự án", HttpStatus.BAD_REQUEST);
+        }
 
         ProjectMember member = projectMemberRepository.findByProjectIdAndUserId(projectId, targetUser.getId())
                 .orElse(null);
@@ -323,9 +343,21 @@ public class ProjectService {
             }
         }
 
+        ProjectRole oldRole = member.getRole();
         member.setRole(request.role());
         member = projectMemberRepository.save(member);
         log.info("Đổi vai trò thành viên Project: projectId={}, memberId={}, newRole={}", projectId, memberId, request.role());
+        // #45: báo cho người bị đổi vai trò
+        if (oldRole != request.role() && !member.getUser().getId().equals(actorId)) {
+            try {
+                notificationService.createNotification(member.getUser().getId(), "PROJECT_ROLE_CHANGED",
+                        "Vai trò trong dự án đã thay đổi",
+                        "Vai trò của bạn trong dự án \"" + project.getName() + "\" đã được đổi thành " + request.role(),
+                        "PROJECT", projectId);
+            } catch (Exception e) {
+                log.warn("Không gửi được thông báo đổi vai trò dự án: {}", e.getMessage());
+            }
+        }
 
         activityLogService.log(
                 actorId,
@@ -421,26 +453,70 @@ public class ProjectService {
     }
 
     private ProjectTaskStatsResponse computeTaskStats(UUID projectId) {
-        long total = taskRepository.countByProjectIdAndDeletedAtIsNull(projectId);
-        long todo = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "TODO");
-        long inProgress = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "IN_PROGRESS");
-        long review = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "REVIEW");
-        long done = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "DONE");
-        long blocked = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "BLOCKED");
-        long overdue = taskRepository.countOverdueTasksByProjectId(projectId, LocalDate.now());
-
-        return ProjectTaskStatsResponse.of(total, todo, inProgress, review, done, blocked, overdue);
+        return computeTaskStats(List.of(projectId)).get(projectId);
     }
 
-    private ProjectSummaryResponse toSummaryResponse(Project project, UUID userId) {
-        long memberCount = projectMemberRepository.countByProjectIdAndStatus(
-                project.getId(), ProjectMemberStatus.ACTIVE
-        );
-        ProjectTaskStatsResponse stats = computeTaskStats(project.getId());
-        long activeSprintsCount = sprintRepository.countByProjectIdAndStatus(project.getId(), SprintStatus.ACTIVE);
-        long overdueTasksCount = stats.overdue();
-        ProjectRole role = projectSecurityService.getCurrentUserRole(project, userId);
+    /**
+     * #15: thống kê task theo trạng thái và số quá hạn cho nhiều project bằng hai truy vấn GROUP BY.
+     * Project không có task nào vẫn có mặt trong map với mọi số bằng 0.
+     */
+    private Map<UUID, ProjectTaskStatsResponse> computeTaskStats(Collection<UUID> projectIds) {
+        Map<UUID, Map<String, Long>> counts = new HashMap<>();
+        Map<UUID, Long> overdue = new HashMap<>();
+        if (!projectIds.isEmpty()) {
+            for (TaskStatusCountProjection c : taskRepository.countByStatusGroupedByProjectIdIn(projectIds)) {
+                counts.computeIfAbsent(c.getGroupId(), k -> new HashMap<>()).put(c.getStatus(), c.getCount());
+            }
+            overdue = toCountMap(taskRepository.countOverdueGroupedByProjectIdIn(projectIds, LocalDate.now()));
+        }
+        Map<UUID, ProjectTaskStatsResponse> result = new HashMap<>();
+        for (UUID id : projectIds) {
+            Map<String, Long> m = counts.getOrDefault(id, Map.of());
+            long total = m.values().stream().mapToLong(Long::longValue).sum();
+            result.put(id, ProjectTaskStatsResponse.of(total,
+                    m.getOrDefault("TODO", 0L), m.getOrDefault("IN_PROGRESS", 0L), m.getOrDefault("REVIEW", 0L),
+                    m.getOrDefault("DONE", 0L), m.getOrDefault("BLOCKED", 0L), overdue.getOrDefault(id, 0L)));
+        }
+        return result;
+    }
 
+    private static Map<UUID, Long> toCountMap(List<IdCountProjection> rows) {
+        Map<UUID, Long> map = new HashMap<>();
+        for (IdCountProjection r : rows) {
+            map.put(r.getId(), r.getCount());
+        }
+        return map;
+    }
+
+    /**
+     * #15: danh sách project với số truy vấn cố định. Vai trò: owner workspace là PROJECT_MANAGER ở mọi project
+     * (BR-ACL-04), còn lại lấy từ dòng project_member ACTIVE — cùng kết quả với getCurrentUserRole.
+     */
+    private List<ProjectSummaryResponse> toSummaryResponses(List<Project> projects, UUID userId, boolean isWorkspaceOwner) {
+        if (projects.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> ids = projects.stream().map(Project::getId).toList();
+        Map<UUID, ProjectTaskStatsResponse> stats = computeTaskStats(ids);
+        Map<UUID, Long> activeSprints = toCountMap(sprintRepository.countByStatusGroupedByProjectIdIn(ids, SprintStatus.ACTIVE));
+        Map<UUID, Long> memberCounts = toCountMap(projectMemberRepository.countActiveGroupedByProjectIdIn(ids));
+        Map<UUID, ProjectRole> roles = new HashMap<>();
+        if (!isWorkspaceOwner) {
+            for (ProjectMember pm : projectMemberRepository.findByUserIdAndProjectIdInAndStatus(userId, ids, ProjectMemberStatus.ACTIVE)) {
+                roles.put(pm.getProject().getId(), pm.getRole());
+            }
+        }
+        return projects.stream().map(p -> toSummaryResponse(
+                p,
+                memberCounts.getOrDefault(p.getId(), 0L),
+                stats.get(p.getId()),
+                activeSprints.getOrDefault(p.getId(), 0L),
+                isWorkspaceOwner ? ProjectRole.PROJECT_MANAGER : roles.get(p.getId())
+        )).toList();
+    }
+
+    private ProjectSummaryResponse toSummaryResponse(Project project, long memberCount, ProjectTaskStatsResponse stats,
+                                                     long activeSprintsCount, ProjectRole role) {
         return new ProjectSummaryResponse(
                 project.getId(),
                 project.getWorkspace().getId(),
@@ -452,7 +528,7 @@ public class ProjectService {
                 memberCount,
                 stats,
                 activeSprintsCount,
-                overdueTasksCount,
+                stats.overdue(),
                 role,
                 project.getCreatedAt()
         );
@@ -505,5 +581,10 @@ public class ProjectService {
                 member.getStatus(),
                 member.getCreatedAt()
         );
+    }
+
+    /** #44: nhật ký thao tác trên chính project (resourceType PROJECT, resourceId = projectId). */
+    private void logProject(UUID actorId, Project project, ActivityAction action, String description) {
+        activityLogService.log(actorId, project.getId(), action, "PROJECT", project.getId(), project.getName(), description);
     }
 }

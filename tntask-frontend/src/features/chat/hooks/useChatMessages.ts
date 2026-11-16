@@ -12,6 +12,9 @@ import {
 import { useSubscription, useWebSocket } from '@/shared/hooks/useWebSocket';
 import { authApi } from '@/features/auth/api/authApi';
 
+// #72: thời gian chờ echo/lỗi của tin gửi qua STOMP trước khi đánh dấu thất bại
+const PENDING_SEND_TIMEOUT_MS = 15000;
+
 interface UseChatMessagesOptions {
   projectId: string;
   taskId?: string | null;
@@ -289,7 +292,11 @@ export function useChatMessages({ projectId, taskId }: UseChatMessagesOptions) {
       try {
         if (isConnected) {
           const sent = sendWsMessage('/app/chat.send', payload);
-          if (!sent) {
+          if (sent) {
+            // #72: không có echo hay lỗi nào về (socket rớt, server không trả lời) thì sau một lúc coi là lỗi;
+            // markFailed chỉ đụng tin còn isPending nên vô hại khi echo đã về
+            setTimeout(() => markFailed(tempId), PENDING_SEND_TIMEOUT_MS);
+          } else {
             // Nếu gửi socket thất bại, fallback sang REST
             const serverMsg = await chatApi.sendMessage(projectId, payload);
             handleIncomingMessage(serverMsg);

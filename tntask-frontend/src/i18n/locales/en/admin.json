@@ -3,7 +3,8 @@
   "tabs": {
     "overview": "System Overview",
     "users": "User Management & Audit",
-    "workspaces": "Workspaces & Projects"
+    "workspaces": "Workspaces & Projects",
+    "auditLogs": "Admin audit log"
   },
   "backToWorkspace": "Go to Workspace",
   "footer": "TnTask Enterprise Administration Portal — Enterprise Governance & Security Audit",
@@ -171,5 +172,38 @@
     "colPlatformStatus": "Platform Status",
     "empty": "No workspaces found",
     "emptyProjects": "No projects found"
+  },
+  "audit": {
+    "title": "Admin audit log",
+    "subtitle": "Account locks, role changes, deletions and suspensions made by system administrators",
+    "filterAll": "All actions",
+    "loading": "Loading audit log...",
+    "loadError": "Could not load the audit log. Please try again.",
+    "empty": "No admin actions yet",
+    "pageInfo": "Page {{page}} / {{total}}",
+    "prev": "Previous",
+    "next": "Next",
+    "table": {
+      "time": "Time",
+      "admin": "Administrator",
+      "action": "Action",
+      "target": "Target",
+      "detail": "Detail"
+    },
+    "targetTypes": {
+      "USER": "User",
+      "WORKSPACE": "Workspace",
+      "PROJECT": "Project"
+    },
+    "actions": {
+      "USER_LOCKED": "Account locked",
+      "USER_UNLOCKED": "Account unlocked",
+      "USER_ROLE_CHANGED": "System role changed",
+      "USER_DELETED": "Account deleted",
+      "WORKSPACE_SUSPENDED": "Workspace suspended",
+      "WORKSPACE_UNSUSPENDED": "Workspace reinstated",
+      "PROJECT_SUSPENDED": "Project suspended",
+      "PROJECT_UNSUSPENDED": "Project reinstated"
+    }
   }
 }

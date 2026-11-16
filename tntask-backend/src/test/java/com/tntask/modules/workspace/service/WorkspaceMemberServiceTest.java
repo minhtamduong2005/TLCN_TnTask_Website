@@ -49,6 +49,9 @@ class WorkspaceMemberServiceTest {
     @Mock
     private com.tntask.config.WebSocketSessionRegistry webSocketSessionRegistry;
 
+    @Mock
+    private com.tntask.modules.notification.service.NotificationService notificationService;
+
     @InjectMocks
     private WorkspaceMemberService workspaceMemberService;
 
@@ -291,5 +294,57 @@ class WorkspaceMemberServiceTest {
         workspaceMemberService.leaveWorkspace(workspaceId, memberUser.getId());
 
         verify(webSocketSessionRegistry).closeUserWorkspaceSessions(memberUser.getId(), workspaceId);
+    }
+
+    // ===== #45 =====
+
+    @Test
+    void changeMemberRole_NotifiesTarget() {
+        WorkspaceMember normalMember = createMember(memberId, memberUser, WorkspaceRole.PROJECT_MEMBER, MemberStatus.ACTIVE);
+        when(workspaceMemberRepository.findById(memberId)).thenReturn(Optional.of(normalMember));
+        when(workspaceMemberRepository.save(any(WorkspaceMember.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        workspaceMemberService.changeMemberRole(workspaceId, actorId, memberId, WorkspaceRole.PROJECT_MANAGER);
+
+        verify(notificationService).createNotification(eq(memberUser.getId()), eq("WORKSPACE_ROLE_CHANGED"), any(), any(), eq("WORKSPACE"), eq(workspaceId));
+    }
+
+    // ===== #60: workspace bị tạm khóa =====
+
+    private AppException suspended() {
+        return new AppException("Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: x", HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void changeMemberRole_Suspended_Forbidden() {
+        doThrow(suspended()).when(workspaceSecurityService).requireNotSuspended(workspaceId);
+
+        assertThatThrownBy(() -> workspaceMemberService.changeMemberRole(workspaceId, actorId, memberId, WorkspaceRole.PROJECT_MANAGER))
+                .isInstanceOf(AppException.class).hasMessageContaining("tạm đình chỉ");
+        verify(workspaceMemberRepository, never()).save(any());
+    }
+
+    @Test
+    void removeMember_Suspended_Forbidden() {
+        WorkspaceMember actor = createMember(UUID.randomUUID(), actorUser, WorkspaceRole.OWNER, MemberStatus.ACTIVE);
+        when(workspaceSecurityService.requireOwnerOrManager(workspaceId, actorId)).thenReturn(actor);
+        doThrow(suspended()).when(workspaceSecurityService).requireNotSuspended(workspaceId);
+
+        assertThatThrownBy(() -> workspaceMemberService.removeMember(workspaceId, actorId, memberId))
+                .isInstanceOf(AppException.class).hasMessageContaining("tạm đình chỉ");
+        verify(workspaceMemberRepository, never()).save(any());
+        verify(taskRepository, never()).markNeedsReassignmentByUserInWorkspace(any(), any());
+    }
+
+    @Test
+    void leaveWorkspace_Suspended_Forbidden() {
+        WorkspaceMember normalMember = createMember(memberId, memberUser, WorkspaceRole.PROJECT_MEMBER, MemberStatus.ACTIVE);
+        when(workspaceSecurityService.requireActiveMember(workspaceId, memberUser.getId())).thenReturn(normalMember);
+        doThrow(suspended()).when(workspaceSecurityService).requireNotSuspended(workspaceId);
+
+        assertThatThrownBy(() -> workspaceMemberService.leaveWorkspace(workspaceId, memberUser.getId()))
+                .isInstanceOf(AppException.class).hasMessageContaining("tạm đình chỉ");
+        assertThat(normalMember.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+        verify(workspaceMemberRepository, never()).save(any());
     }
 }

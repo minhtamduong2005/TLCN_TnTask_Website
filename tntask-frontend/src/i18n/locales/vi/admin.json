@@ -3,7 +3,8 @@
   "tabs": {
     "overview": "Tổng quan hệ thống",
     "users": "Quản lý người dùng & Kiểm toán",
-    "workspaces": "Không gian & Dự án"
+    "workspaces": "Không gian & Dự án",
+    "auditLogs": "Nhật ký quản trị"
   },
   "backToWorkspace": "Đến Workspace",
   "footer": "TnTask Enterprise Administration Portal — Hệ thống quản trị và kiểm toán an toàn",
@@ -171,5 +172,38 @@
     "colPlatformStatus": "Kiểm soát nền tảng",
     "empty": "Không tìm thấy không gian làm việc nào",
     "emptyProjects": "Không tìm thấy dự án nào"
+  },
+  "audit": {
+    "title": "Nhật ký quản trị",
+    "subtitle": "Các thao tác khóa, đổi vai trò, xóa tài khoản và tạm đình chỉ của Quản trị viên hệ thống",
+    "filterAll": "Tất cả thao tác",
+    "loading": "Đang tải nhật ký...",
+    "loadError": "Không tải được nhật ký quản trị. Vui lòng thử lại.",
+    "empty": "Chưa có thao tác quản trị nào",
+    "pageInfo": "Trang {{page}} / {{total}}",
+    "prev": "Trước",
+    "next": "Sau",
+    "table": {
+      "time": "Thời gian",
+      "admin": "Quản trị viên",
+      "action": "Thao tác",
+      "target": "Đối tượng",
+      "detail": "Chi tiết"
+    },
+    "targetTypes": {
+      "USER": "Người dùng",
+      "WORKSPACE": "Không gian",
+      "PROJECT": "Dự án"
+    },
+    "actions": {
+      "USER_LOCKED": "Khóa tài khoản",
+      "USER_UNLOCKED": "Mở khóa tài khoản",
+      "USER_ROLE_CHANGED": "Đổi vai trò hệ thống",
+      "USER_DELETED": "Xóa tài khoản",
+      "WORKSPACE_SUSPENDED": "Tạm đình chỉ không gian",
+      "WORKSPACE_UNSUSPENDED": "Mở lại không gian",
+      "PROJECT_SUSPENDED": "Tạm đình chỉ dự án",
+      "PROJECT_UNSUSPENDED": "Mở lại dự án"
+    }
   }
 }

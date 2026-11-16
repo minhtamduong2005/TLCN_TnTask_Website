@@ -17,7 +17,10 @@
     "title": "Thread Replies",
     "replyCount": "{{count}} replies",
     "replyBtn": "Reply",
-    "replyPlaceholder": "Reply to this message..."
+    "replyPlaceholder": "Reply to this message...",
+    "errors": {
+      "timeout": "No response from the server, please try again"
+    }
   },
   "ai": {
     "extractBtn": "AI Extract",
@@ -28,7 +31,12 @@
     "dismiss": "Dismiss",
     "dismissed": "Dismissed",
     "suggestedDeadline": "Suggested deadline: {{deadline}}",
-    "awaitingManagerReview": "Awaiting project manager review"
+    "awaitingManagerReview": "Awaiting project manager review",
+    "processed": "Processed",
+    "errors": {
+      "convert": "Could not create a task from this suggestion",
+      "reject": "Could not dismiss this suggestion"
+    }
   },
   "attachment": {
     "download": "Download",

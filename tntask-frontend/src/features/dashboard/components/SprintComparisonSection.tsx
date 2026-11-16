@@ -71,7 +71,7 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
           <div>
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-on-surface">
-                {t('project:dashboard.sprintComparisonTitle', 'Thống kê tiến độ theo Sprint (FR-DASH-03)')}
+                {t('project:dashboard.sprintComparisonTitle', 'Thống kê tiến độ theo Sprint')}
               </h3>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-surface-container-high text-on-surface-variant">
                 {sprints.length} {t('sprint:sprintCount', 'Sprint')}

@@ -6,6 +6,9 @@ import com.tntask.modules.auth.entity.UserStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
+import com.tntask.modules.auth.entity.SystemRole;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -15,6 +18,11 @@ import java.util.UUID;
 
 @Repository
 public interface UserRepository extends JpaRepository<User, UUID> {
+
+    /** #46: khóa hàng mọi user có vai trò hệ thống này (thứ tự id cố định để tránh deadlock). */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM User u WHERE u.systemRole = :role ORDER BY u.id")
+    java.util.List<User> findBySystemRoleForUpdate(@Param("role") SystemRole role);
 
     Optional<User> findByEmail(String email);
 

@@ -1,12 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getMeetingStatusLabel } from '@/shared/utils/meetingLabel';
+import { getDateLocale } from '@/shared/utils/dateLocale';
 import { authApi } from '@/features/auth/api/authApi';
+import { useSubscription } from '@/shared/hooks/useWebSocket';
 import { ProjectMember } from '@/features/project/types';
 import { meetingApi } from '../api/meetingApi';
 import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { MeetingRoomModal } from './MeetingRoomModal';
 import { MeetingDetailModal } from './MeetingDetailModal';
+import { UiMessage, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
 
 interface ProjectMeetingTabProps {
   projectId: string;
@@ -27,7 +31,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
 
   const [meetings, setMeetings] = useState<MeetingItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
 
   // Filters
   const [activeFilter, setActiveFilter] = useState<'ALL' | 'ONGOING' | 'SCHEDULED' | 'ENDED'>('ALL');
@@ -35,7 +39,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const { t } = useTranslation(['meeting', 'common']);
+  const { t, i18n } = useTranslation(['meeting', 'common']);
   const [activeRoomMeeting, setActiveRoomMeeting] = useState<MeetingItem | null>(null);
   const [activeJoinInfo, setActiveJoinInfo] = useState<MeetingJoinInfo | null>(null);
   const [selectedDetailMeetingId, setSelectedDetailMeetingId] = useState<string | null>(null);
@@ -48,7 +52,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
       const data = await meetingApi.getProjectMeetings(projectId);
       setMeetings(data);
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách cuộc họp dự án');
+      setError(uiError(err, 'meeting:list.errors.loadProject', 'Không thể tải danh sách cuộc họp dự án'));
     } finally {
       setIsLoading(false);
     }
@@ -57,6 +61,11 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
   useEffect(() => {
     fetchMeetings();
   }, [projectId]);
+
+  // #41: cuộc họp được tạo/sửa/bắt đầu/hủy/kết thúc ở phiên khác → tải lại danh sách
+  useSubscription(projectId ? `/topic/project/${projectId}/meetings` : null, () => {
+    fetchMeetings();
+  });
 
   // Lọc cuộc họp
   const filteredMeetings = meetings.filter((m) => {
@@ -86,7 +95,10 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
   const handleStartInstantMeeting = async () => {
     try {
       const now = new Date();
-      const title = `Họp nhanh: ${projectName} - ${now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}`;
+      const title = t('meeting:quick.title', 'Họp nhanh: {{projectName}} - {{time}}', {
+        projectName,
+        time: now.toLocaleTimeString(getDateLocale(i18n.language), { hour: '2-digit', minute: '2-digit' }),
+      });
       const allMemberUserIds = members.map((m) => m.userId);
 
       const created = await meetingApi.createMeeting(projectId, {
@@ -97,19 +109,19 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
 
       openRoom(created);
     } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể tạo cuộc họp nhanh');
+      alert(err?.response?.data?.message || err?.message || t('meeting:list.errors.instantFailed', 'Không thể tạo cuộc họp nhanh'));
     }
   };
 
   const handleDeleteMeeting = async (meetingId: string, title: string) => {
-    if (!window.confirm(`Bạn có chắc chắn muốn hủy cuộc họp "${title}"?`)) {
+    if (!window.confirm(t('meeting:confirm.cancelNamed', 'Bạn có chắc chắn muốn hủy cuộc họp "{{title}}"?', { title }))) {
       return;
     }
     try {
       await meetingApi.cancelMeeting(meetingId);
       fetchMeetings();
     } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi hủy cuộc họp');
+      alert(err?.response?.data?.message || err?.message || t('meeting:list.errors.cancelFailed', 'Không thể hủy cuộc họp'));
     }
   };
 
@@ -122,9 +134,14 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
             <span className="material-symbols-outlined text-[28px]">video_chat</span>
           </div>
           <div>
-            <h2 className="text-lg font-bold text-on-surface">Cuộc họp dự án & Biên bản AI</h2>
+            <h2 className="text-lg font-bold text-on-surface">
+              {t('meeting:list.projectTitle', 'Cuộc họp dự án & Biên bản AI')}
+            </h2>
             <p className="text-xs text-on-surface-variant mt-0.5">
-              Họp trực tuyến âm thanh/hình ảnh chuẩn HD (Jitsi), tự động trích xuất Action Items, Quyết định và tạo Task vào Kanban.
+              {t(
+                'meeting:list.projectSubtitle',
+                'Họp trực tuyến âm thanh/hình ảnh chuẩn HD (Jitsi), tự động trích xuất Action Items, Quyết định và tạo Task vào Kanban.'
+              )}
             </p>
           </div>
         </div>
@@ -136,7 +153,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
             className="px-4 py-2 rounded-2xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-semibold text-xs flex items-center gap-2 border border-outline-variant/40 transition-colors shadow-2xs motion-press"
           >
             <span className="material-symbols-outlined text-[18px] text-rose-500">bolt</span>
-            <span>Họp nhanh tức thì</span>
+            <span>{t('meeting:instantMeeting', 'Họp nhanh tức thì')}</span>
           </button>
 
           <button
@@ -145,7 +162,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
             className="px-4 py-2 rounded-2xl bg-primary hover:bg-primary/90 text-on-primary font-semibold text-xs flex items-center gap-2 shadow-xs transition-colors motion-press"
           >
             <span className="material-symbols-outlined text-[18px]">add</span>
-            <span>Lên lịch cuộc họp</span>
+            <span>{t('meeting:createMeeting', 'Lên lịch cuộc họp')}</span>
           </button>
         </div>
       </div>
@@ -155,10 +172,10 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
         {/* Status Filter Buttons */}
         <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-surface-container border border-outline-variant/20 overflow-x-auto">
           {[
-            { id: 'ALL', label: 'Tất cả', count: meetings.length },
-            { id: 'ONGOING', label: 'Đang họp', count: meetings.filter((m) => m.status === 'ONGOING').length },
-            { id: 'SCHEDULED', label: 'Sắp diễn ra', count: meetings.filter((m) => m.status === 'SCHEDULED').length },
-            { id: 'ENDED', label: 'Đã kết thúc', count: meetings.filter((m) => m.status === 'ENDED').length },
+            { id: 'ALL', label: t('meeting:tabs.all', 'Tất cả'), count: meetings.length },
+            { id: 'ONGOING', label: t('meeting:tabs.ongoing', 'Đang họp'), count: meetings.filter((m) => m.status === 'ONGOING').length },
+            { id: 'SCHEDULED', label: t('meeting:tabs.scheduled', 'Sắp diễn ra'), count: meetings.filter((m) => m.status === 'SCHEDULED').length },
+            { id: 'ENDED', label: t('meeting:tabs.ended', 'Đã kết thúc'), count: meetings.filter((m) => m.status === 'ENDED').length },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -189,7 +206,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
           </span>
           <input
             type="text"
-            placeholder="Tìm theo tên cuộc họp..."
+            placeholder={t('meeting:list.search', 'Tìm theo tên cuộc họp...')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-9 pr-3 py-1.5 rounded-2xl bg-surface border border-outline-variant/30 text-xs text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary transition-colors"
@@ -202,10 +219,10 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
         <div className="p-4 rounded-2xl bg-error/10 border border-error/20 text-error text-xs flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{error}</span>
+            <span>{formatUiMessage(t, error)}</span>
           </div>
           <button type="button" onClick={fetchMeetings} className="underline font-semibold hover:opacity-80">
-            Thử lại
+            {t('meeting:list.retry', 'Thử lại')}
           </button>
         </div>
       )}
@@ -214,7 +231,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
       {isLoading ? (
         <div className="py-16 flex flex-col items-center justify-center gap-3 text-on-surface-variant">
           <span className="material-symbols-outlined text-[32px] animate-spin text-primary">progress_activity</span>
-          <p className="text-xs">Đang tải danh sách cuộc họp...</p>
+          <p className="text-xs">{t('meeting:list.loading', 'Đang tải danh sách cuộc họp...')}</p>
         </div>
       ) : filteredMeetings.length === 0 ? (
         <div className="py-16 px-4 rounded-3xl border border-dashed border-outline-variant/50 flex flex-col items-center justify-center text-center gap-3 bg-surface/50">
@@ -222,11 +239,14 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
             <span className="material-symbols-outlined text-[32px]">videocam_off</span>
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-on-surface">Không có cuộc họp nào</h3>
+            <h3 className="text-sm font-semibold text-on-surface">{t('meeting:list.empty', 'Không có cuộc họp nào')}</h3>
             <p className="text-xs text-on-surface-variant mt-1 max-w-sm">
               {searchQuery || activeFilter !== 'ALL'
-                ? 'Không tìm thấy cuộc họp nào phù hợp với bộ lọc hiện tại.'
-                : 'Dự án chưa có cuộc họp nào được lên lịch. Hãy tạo cuộc họp mới để thảo luận cùng nhóm!'}
+                ? t('meeting:list.emptyFiltered', 'Không tìm thấy cuộc họp nào phù hợp với bộ lọc hiện tại.')
+                : t(
+                    'meeting:list.emptyProject',
+                    'Dự án chưa có cuộc họp nào được lên lịch. Hãy tạo cuộc họp mới để thảo luận cùng nhóm!'
+                  )}
             </p>
           </div>
           <button
@@ -235,7 +255,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
             className="mt-2 px-4 py-2 rounded-2xl bg-primary text-on-primary text-xs font-semibold flex items-center gap-2 hover:bg-primary/90 transition-colors motion-press"
           >
             <span className="material-symbols-outlined text-[18px]">add</span>
-            <span>Lên lịch cuộc họp ngay</span>
+            <span>{t('meeting:list.scheduleNow', 'Lên lịch cuộc họp ngay')}</span>
           </button>
         </div>
       ) : (
@@ -268,7 +288,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
                           : 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
                       }`}
                     >
-                      {m.status}
+                      {getMeetingStatusLabel(m.status, t)}
                     </span>
 
                     {m.participantCount !== undefined && (
@@ -288,17 +308,17 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
                       <span className="material-symbols-outlined text-[16px] text-primary">calendar_today</span>
                       <span>
                         {m.scheduledTime
-                          ? new Date(m.scheduledTime).toLocaleString('vi-VN', {
+                          ? new Date(m.scheduledTime).toLocaleString(getDateLocale(i18n.language), {
                               dateStyle: 'medium',
                               timeStyle: 'short',
                             })
-                          : 'Họp tức thì'}
+                          : t('meeting:list.instant', 'Họp tức thì')}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-1.5 text-[11px]">
                       <span className="material-symbols-outlined text-[16px]">account_circle</span>
-                      <span>Tạo bởi {m.organizerName}</span>
+                      <span>{t('meeting:list.createdBy', 'Tạo bởi {{name}}', { name: m.organizerName })}</span>
                     </div>
                   </div>
                 </div>
@@ -311,7 +331,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
                     className="px-3 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold flex items-center gap-1.5 transition-colors motion-press"
                   >
                     <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
-                    <span>Biên bản & AI</span>
+                    <span>{t('meeting:list.detailShort', 'Biên bản & AI')}</span>
                   </button>
 
                   <div className="flex items-center gap-1.5">
@@ -319,7 +339,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteMeeting(m.id, m.title)}
-                        title="Hủy/Xóa cuộc họp"
+                        title={t('meeting:list.cancelDelete', 'Hủy/Xóa cuộc họp')}
                         className="p-1.5 rounded-xl hover:bg-error/10 text-outline hover:text-error transition-colors"
                       >
                         <span className="material-symbols-outlined text-[18px]">delete</span>
@@ -337,7 +357,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
                         }`}
                       >
                         <span className="material-symbols-outlined text-[16px]">video_call</span>
-                        <span>{isOngoing ? 'Vào phòng ngay' : 'Mở phòng'}</span>
+                        <span>{isOngoing ? t('meeting:list.enterNow', 'Vào phòng ngay') : t('meeting:list.openRoom', 'Mở phòng')}</span>
                       </button>
                     )}
                   </div>
@@ -379,6 +399,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
         <MeetingDetailModal
           isOpen={true}
           meetingId={selectedDetailMeetingId}
+          canManageInvitees={isPM}
           onClose={() => setSelectedDetailMeetingId(null)}
           onJoinRoom={(detail) => {
             openRoom(detail);

@@ -237,9 +237,9 @@ class WorkspaceServiceTest {
 
     @Test
     void deleteWorkspace_Suspended_Forbidden() {
-        sampleWorkspace.setSuspendedAt(java.time.Instant.now());
         when(workspaceSecurityService.requireOwner(sampleWorkspaceId, sampleUserId)).thenReturn(sampleOwnerMember);
-        when(workspaceRepository.findByIdAndDeletedAtIsNull(sampleWorkspaceId)).thenReturn(Optional.of(sampleWorkspace));
+        lenient().when(workspaceRepository.findByIdAndDeletedAtIsNull(sampleWorkspaceId)).thenReturn(Optional.of(sampleWorkspace));
+        doThrow(new AppException("Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: x", HttpStatus.FORBIDDEN)).when(workspaceSecurityService).requireNotSuspendedForUpdate(sampleWorkspaceId);
 
         AppException ex = assertThrows(AppException.class, () -> workspaceService.deleteWorkspace(sampleWorkspaceId, sampleUserId));
 
@@ -247,5 +247,21 @@ class WorkspaceServiceTest {
         assertNull(sampleWorkspace.getDeletedAt());
         verify(workspaceRepository, never()).save(any(Workspace.class));
         verify(webSocketSessionRegistry, never()).closeWorkspaceSessions(any());
+    }
+
+    // ===== #60 =====
+
+    @Test
+    void updateWorkspace_Suspended_Forbidden() {
+        when(workspaceSecurityService.requireOwnerOrManager(sampleWorkspaceId, sampleUserId)).thenReturn(sampleOwnerMember);
+        lenient().when(workspaceRepository.findByIdAndDeletedAtIsNull(sampleWorkspaceId)).thenReturn(Optional.of(sampleWorkspace));
+        doThrow(new AppException("Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: x", HttpStatus.FORBIDDEN)).when(workspaceSecurityService).requireNotSuspendedForUpdate(sampleWorkspaceId);
+
+        AppException ex = assertThrows(AppException.class, () -> workspaceService.updateWorkspace(sampleWorkspaceId, sampleUserId,
+                new com.tntask.modules.workspace.dto.UpdateWorkspaceRequest("Mới", null, null)));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertEquals("Core Engineering", sampleWorkspace.getName());
+        verify(workspaceRepository, never()).save(any(Workspace.class));
     }
 }

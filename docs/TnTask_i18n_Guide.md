@@ -161,4 +161,5 @@ export const getTaskStatusLabel = (status: string, t: TFunction) =>
 
 - **Backend (Spring Boot):** thông báo lỗi validation/exception hiện vẫn trả về cố định (chưa đa ngôn ngữ theo `Accept-Language`) — để xử lý ở giai đoạn sau bằng `MessageSource`.
 - **Nội dung do AI Assistant sinh ra** (title/description của AI Suggestion — Mục 3.9, báo cáo tiến độ — 3.9.7): hiện chưa xác định rõ AI trả lời theo ngôn ngữ nào (ngôn ngữ gốc Chat/Meeting hay ngôn ngữ hiển thị người dùng) — cần quyết định riêng khi thiết kế prompt, không nằm trong phạm vi i18n UI tĩnh này.
-- **Định dạng ngày/giờ/số theo locale** (ví dụ `dd/mm/yyyy` vs `mm/dd/yyyy`) chưa được đề cập — có thể bổ sung sau bằng `Intl.DateTimeFormat`/`Intl.NumberFormat` nếu cần.
+- **Định dạng ngày/giờ theo locale:** dùng `getDateLocale(i18n.language)` (`src/shared/utils/dateLocale.ts`, trả `'vi-VN' | 'en-US'`) cho mọi `toLocale*String`; thời gian tương đối dùng `formatRelativeTime` (`src/shared/utils/relativeTime.ts`, key `common:time.*`). Định dạng số chưa xử lý.
+- **Kiểm tra:** `npm run check:i18n` so key giữa `vi/` và `en/` (hai chiều) và báo chuỗi tiếng Việt viết cứng trong `features/meeting|notification|activitylog`.

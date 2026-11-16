@@ -27,6 +27,7 @@ Frontend (`tntask-frontend/`):
 ```
 npm run dev      # http://localhost:3000, proxies /api, /ws, /uploads to localhost:8080
 npm run build    # tsc -b && vite build — this is the only type check/lint; no ESLint or test runner is configured
+npm run check:i18n   # vi/en key parity + no hard-coded Vietnamese in features/meeting|notification|activitylog
 ```
 
 ## Backend architecture
@@ -36,7 +37,7 @@ Modular monolith, package-by-feature: `com.tntask.modules.<module>/{controller,s
 **Per-module notes:** before working on a module, read `modules/<module>/CLAUDE.md`. Each file covers that module's backend and its `tntask-frontend/src/features/<module>`. Modules: `auth` (JWT/refresh/reset tokens, Google login, locked users), `workspace` (roles, invitations, BR-WS-01..03 member removal and reassignment), `project` (`ProjectSecurityService`, members, BR-PRJ-02..04), `sprint` (lifecycle, Backlog, quick-create task), `task` (Task/Subtask/Dependency permissions, Kanban WebSocket events, deadline scheduler), `chat` (message kinds, mentions, attachments, chat topics), `ai` (Gemini/fallback extraction, guardrail, convert/reject, assignee matching), `meeting` (lifecycle, Jitsi/JaaS room URL, participants, manual transcript), `notification` (types sent, user topic, `read` JSON field), `activitylog` (who logs what, async writer, filters), `dashboard` (overview, member workload, sprint comparison), `admin` (users, lock/delete, suspension). Each note ends with `Phụ thuộc:` (what the module calls in other modules) and `Được dùng bởi:` (who calls it); when you add or change a cross-module call, update both lines on both sides. Known, unfixed bugs are in `docs/KNOWN_BUGS.md` (conventions at the top of that file). Record bugs there, never in a CLAUDE.md. The fix plan is `docs/TnTask_Bugfix_Plan.md`: when the user says "sửa phiên N", follow its "Cách làm mỗi phiên" section for session N.
 
 Conventions that span every module:
-- **Schema changes need a Flyway migration.** `ddl-auto` is `validate`, so add `src/main/resources/db/migration/V{n}__description.sql` (currently up to V8). `V3__sample_seed_data.sql` holds demo data.
+- **Schema changes need a Flyway migration.** `ddl-auto` is `validate`, so add `src/main/resources/db/migration/V{n}__description.sql` (currently up to V9). `V3__sample_seed_data.sql` holds demo data.
 - Entities extend `BaseEntity` (UUID id, JPA-audited `createdAt`/`updatedAt`). Enum statuses and roles are Java enums stored as strings.
 - Controllers return `ResponseEntity<BaseResponse<T>>` (`BaseResponse.ok(data)`). Throw `AppException(message, HttpStatus)` for business errors; `GlobalExceptionHandler` converts exceptions into `BaseResponse` with `success=false`.
 - The current user is injected with `@AuthenticationPrincipal UserPrincipal`. Services take `currentUserId` explicitly.
@@ -47,9 +48,9 @@ Conventions that span every module:
 - Project level: `ProjectRole` = `PROJECT_MANAGER | PROJECT_MEMBER`, checked through `ProjectSecurityService.requireProjectMember / requireProjectManager`. The workspace owner is treated as having manager rights.
 
 **Side effects are explicit calls, not events.** After mutating state, services call:
-- `activityLogService.log(userId, projectId, ActivityAction.X, entityType, entityId, entityName, detail)`. This is `@Async`, so add new actions to the `ActivityAction` enum.
-- `notificationService.createNotification(...)`. This persists the notification and pushes it to `/topic/user/{userId}/notifications`.
-- `SimpMessagingTemplate.convertAndSend(...)` for realtime updates.
+- `activityLogService.log(userId, projectId, ActivityAction.X, entityType, entityId, entityName, detail)`. It writes only after the caller's transaction commits (on `activityLogExecutor`), so a rollback leaves no log. Add new actions to the `ActivityAction` enum.
+- `notificationService.createNotification(...)`. This persists the notification in the caller's transaction and pushes it to `/topic/user/{userId}/notifications` after commit; LOCKED or unknown recipients are skipped (returns null).
+- `SimpMessagingTemplate.convertAndSend(...)` for realtime updates. Wrap new pushes in `common/tx/AfterCommit.run(...)` so a rollback sends nothing.
 
 **Realtime.** STOMP over WebSocket at `/ws` (SockJS and raw), plus `/ws-raw`. `WebSocketAuthInterceptor` authenticates CONNECT using the JWT. Topics in use:
 - `/topic/projects/{projectId}/tasks`: Kanban/task events
@@ -64,11 +65,11 @@ Other: meetings use Jitsi JaaS (`JAAS_APP_ID`, `JAAS_KID`, `JAAS_PRIVATE_KEY`; t
 ## Frontend architecture
 
 - `src/features/<feature>/{api,components,hooks,types}` mirrors the backend modules. Routes are in `src/app/router.tsx`. The `@/` alias maps to `src/`.
-- All HTTP calls go through `src/shared/lib/api-client.ts`: an axios instance with base `/api/v1`, a Bearer token read from `localStorage`/`sessionStorage` (`tntask_access_token`), and unwrapping of the backend `message` on errors. A 401 clears storage and redirects to `/login`; there is no refresh-token flow. Responses use the `BaseResponse` shape, so the payload is in `.data.data`.
+- All HTTP calls go through `src/shared/lib/api-client.ts`: an axios instance with base `/api/v1`, a Bearer token read from `localStorage`/`sessionStorage` (`tntask_access_token`), and unwrapping of the backend `message` on errors. A 401 triggers one shared `/auth/refresh` (`refreshAccessToken`, single-flight) and retries the request; only a refresh rejected with 400/401/403 (or a missing token) clears storage and redirects to `/login` — a network error, timeout or 5xx keeps the session (#75). `websocket-client` uses the same refresh: `beforeConnect` calls `getFreshAccessToken()` (refreshes when the token expires within 30 s), and a rejected CONNECT refreshes once then reconnects; a second consecutive rejection stops at `ERROR` (#74). If that refresh fails for a non-auth reason (network, timeout, 5xx), it schedules a reconnect after 5 s · 2^n (max 60 s, reset on connect, cancelled by `disconnect()`) (#84); `beforeConnect` getting no token (session over) ends at `DISCONNECTED`, so the next `subscribe()` after logging in again connects (#85). Responses use the `BaseResponse` shape, so the payload is in `.data.data`.
 - Server state uses TanStack React Query. Realtime uses `shared/lib/websocket-client.ts` and `shared/hooks/useWebSocket.ts` (STOMP), with per-feature hooks such as `features/task/hooks/useTaskWebSocket.ts`.
 - `vite.config.ts` defines `global: 'window'`, which `sockjs-client` needs. Keep it.
 
-**i18n is mandatory for UI text** (`docs/TnTask_i18n_Guide.md`). Never hard-code display strings. Use `const { t } = useTranslation(['task', 'common'])` with `t('ns:key.path', 'Vietnamese fallback')`. Every key must exist in both `src/i18n/locales/vi/<ns>.json` and `en/<ns>.json`. Keys are lowercase and dot-separated (`feature.section.action`). Fixed enum labels go through a central mapper such as `shared/utils/taskStatusLabel.ts`.
+**i18n is mandatory for UI text** (`docs/TnTask_i18n_Guide.md`). Never hard-code display strings. Use `const { t } = useTranslation(['task', 'common'])` with `t('ns:key.path', 'Vietnamese fallback')`. Every key must exist in both `src/i18n/locales/vi/<ns>.json` and `en/<ns>.json`. Keys are lowercase and dot-separated (`feature.section.action`). Fixed enum labels go through a central mapper such as `shared/utils/taskStatusLabel.ts`. Dates use `getDateLocale(i18n.language)` (`shared/utils/dateLocale.ts`), relative times `formatRelativeTime` (`shared/utils/relativeTime.ts`). Error/success banners keep a `UiMessage` in state (`shared/utils/uiMessage.ts`: `uiKey`, `uiError`, rendered with `formatUiMessage(t, m)`), never an already-translated string, so they follow a language switch (#88). English plurals use i18next `_one` keys (only in `en/`; `check:i18n` ignores plural suffixes). Run `npm run check:i18n` after adding keys: it also flags hard-coded JSX text and `title`/`placeholder`/`aria-label`/`alt`/`label` strings in the scanned features (a single lowercase word is treated as a Material Symbols icon name).
 
 UI styling follows the "warm minimal brown" mockups in `stitch_tntask_project_workspace_platform/`. Repo-local design skills are in `.agents/skills/`.
 

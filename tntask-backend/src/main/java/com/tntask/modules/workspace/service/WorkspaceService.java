@@ -128,6 +128,8 @@ public class WorkspaceService {
     @Transactional
     public WorkspaceDetailResponse updateWorkspace(UUID workspaceId, UUID userId, UpdateWorkspaceRequest request) {
         WorkspaceMember member = workspaceSecurityService.requireOwnerOrManager(workspaceId, userId);
+        // #60: workspace bị tạm đình chỉ là chỉ đọc (khóa FOR UPDATE vì sửa chính dòng workspace)
+        workspaceSecurityService.requireNotSuspendedForUpdate(workspaceId);
         Workspace workspace = workspaceRepository.findByIdAndDeletedAtIsNull(workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy không gian làm việc"));
 
@@ -166,14 +168,8 @@ public class WorkspaceService {
         Workspace workspace = workspaceRepository.findByIdAndDeletedAtIsNull(workspaceId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy không gian làm việc"));
 
-        // #8: workspace bị tạm đình chỉ là chỉ đọc; xóa nó sẽ xóa luôn các dự án mà deleteProject đang chặn
-        if (workspace.isSuspended()) {
-            throw new AppException(
-                    "Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: " +
-                    (workspace.getSuspensionReason() != null ? workspace.getSuspensionReason() : "Vi phạm quy định"),
-                    HttpStatus.FORBIDDEN
-            );
-        }
+        // #8 / #60: workspace bị tạm đình chỉ là chỉ đọc; xóa nó sẽ xóa luôn các dự án mà deleteProject đang chặn
+        workspaceSecurityService.requireNotSuspendedForUpdate(workspaceId);
 
         workspace.setDeletedAt(Instant.now());
         workspaceRepository.save(workspace);

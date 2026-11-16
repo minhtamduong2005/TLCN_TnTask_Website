@@ -109,6 +109,16 @@ public class AdminController {
         return ResponseEntity.ok(BaseResponse.ok("Đã xóa tài khoản người dùng thành công", null));
     }
 
+    @GetMapping("/audit-logs")
+    @Operation(summary = "Xem nhật ký thao tác quản trị", description = "Lọc theo loại thao tác, mới nhất trước")
+    public ResponseEntity<BaseResponse<Page<com.tntask.modules.admin.dto.AdminAuditLogResponse>>> getAuditLogs(
+            @RequestParam(required = false) com.tntask.modules.admin.entity.AdminAuditAction action,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(BaseResponse.ok("Lấy nhật ký quản trị thành công", adminService.getAuditLogs(action, page, size)));
+    }
+
     @GetMapping("/workspaces")
     @Operation(summary = "Xem danh sách Không gian làm việc toàn hệ thống", description = "Lấy danh sách toàn bộ Không gian làm việc có hỗ trợ tìm kiếm và phân trang")
     public ResponseEntity<BaseResponse<Page<AdminWorkspaceSummaryResponse>>> getWorkspaces(

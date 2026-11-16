@@ -22,6 +22,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.UUID;
+import java.util.Set;
+import java.util.Map;
+import java.util.HashMap;
 
 /**
  * TaskDeadlineScheduler — Tự động quét và gửi cảnh báo hạn chót (Deadline) trước 24 giờ (SRS Mục 3.10, FR-NOTI-01).
@@ -56,8 +61,9 @@ public class TaskDeadlineScheduler {
      * Chạy định kỳ để kiểm tra các task sắp đến hạn chót trong vòng 24 giờ.
      * Mặc định quét mỗi 1 tiếng ("0 0 * * * *").
      */
+    // readOnly làm Hibernate không flush thông báo do createNotification lưu (tham gia giao dịch này)
     @Scheduled(cron = "${app.scheduling.deadline-reminder.cron:0 0 * * * *}")
-    @Transactional(readOnly = true)
+    @Transactional
     public void scanAndRemindApproachingDeadlines() {
         if (!reminderEnabled) {
             log.debug("[DeadlineScheduler] Bộ quét hạn chót công việc đang tắt (disabled).");
@@ -79,18 +85,32 @@ public class TaskDeadlineScheduler {
             int remindedCount = 0;
             Instant cooldownThreshold = Instant.now().minus(cooldownHours, ChronoUnit.HOURS);
 
+            // #58: query trên đã lọc project/workspace còn dùng được (#19); nạp project và assignee theo lô
+            Map<UUID, Project> projects = new HashMap<>();
+            for (Project p : projectRepository.findAllById(urgentTasks.stream().map(Task::getProjectId).collect(Collectors.toSet()))) {
+                projects.put(p.getId(), p);
+            }
+            Map<UUID, List<TaskAssignee>> assigneesByTask = taskAssigneeRepository
+                    .findByTaskIdInWithUser(urgentTasks.stream().map(Task::getId).toList())
+                    .stream()
+                    .collect(Collectors.groupingBy(ta -> ta.getTask().getId()));
+            Map<UUID, Set<UUID>> accessByProject = new HashMap<>();
+
             for (Task task : urgentTasks) {
-                // #19: project (hoặc workspace) đã xóa thì bỏ qua
-                Project project = projectRepository.findAccessibleById(task.getProjectId()).orElse(null);
+                Project project = projects.get(task.getProjectId());
                 if (project == null) continue;
                 String projectName = project.getName();
 
-                List<TaskAssignee> assignees = taskAssigneeRepository.findByTaskIdWithUser(task.getId());
+                List<TaskAssignee> assignees = assigneesByTask.getOrDefault(task.getId(), List.of());
                 for (TaskAssignee ta : assignees) {
                     User user = ta.getUser();
                     if (user == null || user.getId() == null) continue;
+                    // #46: không nhắc tài khoản bị khóa
+                    if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) continue;
                     // #19: không nhắc người không còn là thành viên project (Workspace OWNER vẫn được tính)
-                    if (projectSecurityService.getCurrentUserRole(project, user.getId()) == null) continue;
+                    Set<UUID> allowed = accessByProject.computeIfAbsent(project.getId(),
+                            id -> projectSecurityService.getUserIdsWithProjectAccess(project));
+                    if (!allowed.contains(user.getId())) continue;
 
                     // Kiểm tra xem đã gửi thông báo loại TASK_DEADLINE_APPROACHING cho user đối với task này trong 24h qua chưa
                     boolean alreadyNotified = notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(
@@ -134,5 +154,52 @@ public class TaskDeadlineScheduler {
             log.error("[DeadlineScheduler] Lỗi trong quá trình quét hạn chót: {}", e.getMessage(), e);
         }
     }
-}
 
+    /**
+     * #45 (FR-NOTI-01): báo task đã quá hạn cho assignee còn quyền, mỗi (user, task) một lần; chỉ in-app.
+     */
+    @Scheduled(cron = "${app.scheduling.deadline-reminder.cron:0 0 * * * *}")
+    @Transactional
+    public void scanAndNotifyOverdue() {
+        if (!reminderEnabled) {
+            return;
+        }
+        try {
+            List<Task> overdue = taskRepository.findOverdueTasks(LocalDate.now());
+            if (overdue.isEmpty()) {
+                return;
+            }
+            Map<UUID, Project> projects = new HashMap<>();
+            for (Project p : projectRepository.findAllById(overdue.stream().map(Task::getProjectId).collect(Collectors.toSet()))) {
+                projects.put(p.getId(), p);
+            }
+            Map<UUID, List<TaskAssignee>> assigneesByTask = taskAssigneeRepository
+                    .findByTaskIdInWithUser(overdue.stream().map(Task::getId).toList())
+                    .stream()
+                    .collect(Collectors.groupingBy(ta -> ta.getTask().getId()));
+            Map<UUID, Set<UUID>> accessByProject = new HashMap<>();
+            int sent = 0;
+
+            for (Task task : overdue) {
+                Project project = projects.get(task.getProjectId());
+                if (project == null) continue;
+                Set<UUID> allowed = accessByProject.computeIfAbsent(project.getId(),
+                        id -> projectSecurityService.getUserIdsWithProjectAccess(project));
+                for (TaskAssignee ta : assigneesByTask.getOrDefault(task.getId(), List.of())) {
+                    User user = ta.getUser();
+                    if (user == null || user.getId() == null) continue;
+                    if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) continue;
+                    if (!allowed.contains(user.getId())) continue;
+                    if (notificationRepository.existsByUserIdAndTypeAndResourceId(user.getId(), "TASK_OVERDUE", task.getId())) continue;
+                    notificationService.createNotification(user.getId(), "TASK_OVERDUE", "Công việc đã quá hạn",
+                            "Công việc \"" + task.getTitle() + "\" thuộc dự án \"" + project.getName() + "\" đã quá hạn từ " + task.getDeadline() + ".",
+                            "TASK", task.getId());
+                    sent++;
+                }
+            }
+            log.info("[DeadlineScheduler] Đã gửi {} thông báo task quá hạn.", sent);
+        } catch (Exception e) {
+            log.error("[DeadlineScheduler] Lỗi khi quét task quá hạn: {}", e.getMessage(), e);
+        }
+    }
+}

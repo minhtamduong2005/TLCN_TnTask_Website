@@ -35,6 +35,7 @@ public class WorkspaceMemberService {
     private final SubtaskRepository subtaskRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final WebSocketSessionRegistry webSocketSessionRegistry;
+    private final com.tntask.modules.notification.service.NotificationService notificationService;
 
     /**
      * FR-WS-08: Quản lý danh sách thành viên Workspace.
@@ -85,6 +86,8 @@ public class WorkspaceMemberService {
             WorkspaceRole newRole
     ) {
         workspaceSecurityService.requireOwner(workspaceId, actorId);
+        // #60: workspace bị tạm đình chỉ là chỉ đọc
+        workspaceSecurityService.requireNotSuspended(workspaceId);
 
         WorkspaceMember targetMember = workspaceMemberRepository.findById(memberId)
                 .filter(m -> m.getWorkspace().getId().equals(workspaceId))
@@ -105,8 +108,20 @@ public class WorkspaceMemberService {
             }
         }
 
+        WorkspaceRole oldRole = targetMember.getRole();
         targetMember.setRole(newRole);
         targetMember = workspaceMemberRepository.save(targetMember);
+        // #45: báo cho người bị đổi vai trò
+        if (oldRole != newRole && !targetMember.getUser().getId().equals(actorId)) {
+            try {
+                notificationService.createNotification(targetMember.getUser().getId(), "WORKSPACE_ROLE_CHANGED",
+                        "Vai trò trong Không gian làm việc đã thay đổi",
+                        "Vai trò của bạn trong \"" + targetMember.getWorkspace().getName() + "\" đã được đổi thành " + newRole,
+                        "WORKSPACE", workspaceId);
+            } catch (Exception e) {
+                log.warn("Không gửi được thông báo đổi vai trò workspace: {}", e.getMessage());
+            }
+        }
 
         return new WorkspaceMemberResponse(
                 targetMember.getId(),
@@ -126,6 +141,8 @@ public class WorkspaceMemberService {
     @Transactional
     public void removeMember(UUID workspaceId, UUID actorId, UUID memberId) {
         WorkspaceMember actor = workspaceSecurityService.requireOwnerOrManager(workspaceId, actorId);
+        // #60: workspace bị tạm đình chỉ là chỉ đọc
+        workspaceSecurityService.requireNotSuspended(workspaceId);
 
         WorkspaceMember targetMember = workspaceMemberRepository.findById(memberId)
                 .filter(m -> m.getWorkspace().getId().equals(workspaceId))
@@ -177,6 +194,8 @@ public class WorkspaceMemberService {
     @Transactional
     public void leaveWorkspace(UUID workspaceId, UUID userId) {
         WorkspaceMember member = workspaceSecurityService.requireActiveMember(workspaceId, userId);
+        // #60: workspace bị tạm đình chỉ là chỉ đọc
+        workspaceSecurityService.requireNotSuspended(workspaceId);
 
         // BR-WS-02: Workspace Owner không thể tự rời nếu chưa chuyển quyền sở hữu
         if (member.getRole() == WorkspaceRole.OWNER) {

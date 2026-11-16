@@ -1,6 +1,8 @@
 package com.tntask.modules.sprint.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AccessLevel;
 import com.tntask.modules.sprint.entity.SprintStatus;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -28,7 +30,8 @@ public class SprintProgressResponse {
     private LocalDate endDate;
     private long daysTotal;
     private long daysRemaining;
-    @JsonProperty("isOverdue")
+    @JsonIgnore
+    @Setter(AccessLevel.NONE)
     private boolean isOverdue;
 
     @JsonProperty("isOverdue")
@@ -37,7 +40,7 @@ public class SprintProgressResponse {
     }
 
     @JsonProperty("overdue")
-    public boolean getOverdue() {
+    public boolean getOverdueFlag() {
         return isOverdue;
     }
     private SprintTaskStatsResponse stats;

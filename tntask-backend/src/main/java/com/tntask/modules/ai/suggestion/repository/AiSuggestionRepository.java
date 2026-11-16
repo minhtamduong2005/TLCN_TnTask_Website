@@ -19,6 +19,17 @@ public interface AiSuggestionRepository extends JpaRepository<AiSuggestion, UUID
 
     long countByMeetingTranscriptId(UUID meetingTranscriptId);
 
+    /** #78: khóa của các gợi ý còn chờ duyệt trước khi trích xuất lại. */
+    @Query("SELECT s.type AS type, s.title AS title FROM AiSuggestion s WHERE s.meetingTranscriptId = :id AND s.status = 'PENDING'")
+    List<AiSuggestionKeyView> findPendingKeysByMeetingTranscriptId(@Param("id") UUID meetingTranscriptId);
+
+    /**
+     * #68: chỉ xóa hàng còn PENDING tại thời điểm DELETE; gợi ý vừa được chấp nhận (và ai_trace_link của nó) không bị xóa.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM AiSuggestion s WHERE s.meetingTranscriptId = :id AND s.status = 'PENDING'")
+    int deletePendingByMeetingTranscriptId(@Param("id") UUID meetingTranscriptId);
+
     List<AiSuggestion> findByRelatedTaskIdOrderByCreatedAtDesc(UUID relatedTaskId);
 
     /**

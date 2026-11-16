@@ -102,7 +102,7 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
         <div className="flex items-center gap-2.5">
           <span className="material-symbols-outlined text-[20px] text-primary">filter_alt</span>
           <span className="text-xs font-semibold text-on-surface">
-            {t('project:dashboard.scopeFilter', 'Phạm vi thống kê (FR-DASH-04):')}
+            {t('project:dashboard.scopeFilter', 'Phạm vi thống kê:')}
           </span>
         </div>
 

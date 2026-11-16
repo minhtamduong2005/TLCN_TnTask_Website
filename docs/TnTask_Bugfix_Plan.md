@@ -52,7 +52,20 @@ Nếu một phiên quá lớn, chẳng hạn không làm xong trong một sessio
 | 6. Quy tắc AI và Chat | `fix/ai-chat-rules` | #27, #28, #29, #30, #33 | BR-AI-02 (gợi ý chat cũng cần PM, sửa trong `requireReviewPermission` của Phiên 1), BR-AI-05 (chặn `REJECTED`, không xóa cứng khi trích xuất lại, chống chuyển đổi đồng thời), guardrail meeting lưu đúng `workRelatedSignals`, chuẩn hóa output Gemini, mention phải là thành viên ACTIVE, giới hạn thread 1 cấp. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-11 |
 | 7. Hợp đồng FE/BE và realtime | `fix/contracts` | #14, #23, #32, #42, #51, #53, #54, #55, #56 | `@JsonProperty("isRead")`, xóa avatar workspace, `@MessageExceptionHandler` + `/user/queue/errors` cho chat, Kanban/danh sách task lọc sự kiện WebSocket theo bộ lọc đang chọn, tiến độ Sprint nghe WebSocket, widget AI Signals theo project đang chọn, bộ lọc activity log (kể cả #56: query lọc trả 500 khi không có tham số), loại id trùng khi mời họp. **Đã có chi tiết ở dưới.** | 1 | ✅ 2026-11-11 |
 | 8. Xác thực và phòng họp | `fix/auth-meeting` | #5, #6, #7, #36, #39, #46 | **#36 ký JWT JaaS** (đã chốt, có tài khoản 8x8 và private key): thêm vào `JaaSProperties` `kid` và `private-key` (PEM, đọc từ biến môi trường `JAAS_KID`, `JAAS_PRIVATE_KEY`, không commit key). Thêm `POST /meetings/{id}/join` trả về JWT RS256 ngắn hạn (claims theo tài liệu JaaS: `aud=jitsi`, `iss=chat`, `sub=appId`, `room`, `context.user`, `moderator` cho organizer/PM), chỉ cấp sau khi kiểm tra BR-MEET-01. Bỏ `customRoomName`. Frontend nhúng domain `8x8.vc`, truyền `jwt`, và lấy tên phòng từ response thay vì cắt chuỗi `roomUrl`. Các lỗi còn lại: `GOOGLE_CLIENT_ID` bắt buộc, mật khẩu đăng ký theo SRS 7.1, luồng refresh token ở `api-client`, `ProjectMeetingTab` gọi `join`, chặn user bị khóa ở các phiên WebSocket đang mở. | 1, 3 | ✅ 2026-11-11 |
-| 9. Bổ sung SRS, hiệu năng, i18n | `fix/srs-gaps` | #15, #24 (N+1), #34, #39 (phần còn lại), #40, #41, #44, #45, #46 (phần còn lại), #47, #48, #58, #60, #61, #62, #74, #75, #76 | Không chặn demo; có thể tách tiếp hoặc ghi vào "Hạn chế" của KLTN. Gồm N+1, log và thông báo còn thiếu, i18n cho meeting/notification/activitylog, trích xuất AI chạy async, audit log cho admin, sửa số liệu admin. | 2, 3 | ⏳ |
+| 9a. Hiệu năng N+1 | `fix/perf-n1` | #15, #24 (N+1), #58, #34 (phần N+1 chat), #41 (phần N+1 meeting), #47 (phần N+1 admin) | Gom truy vấn theo lô cho mọi danh sách: task, sprint, project, chat, meeting, bộ quét hạn chót, admin. Không đổi hành vi, không đổi JSON. **Đã có chi tiết ở dưới.** | 2, 3 | ✅ 2026-11-13 |
+| 9b. Log, thông báo, audit admin | `fix/side-effects` | #41 (log, thông báo, sự kiện WebSocket, `scheduledTime` quá khứ, gỡ người mời), #44, #45 (thông báo còn thiếu, đẩy sau commit), #46 (phần còn lại) | Activity log và thông báo còn thiếu, `@Async` sau commit + executor không làm hỏng nghiệp vụ, audit log + thông báo cho thao tác admin, không còn `SYSTEM_ADMIN` nào. **Đã có chi tiết ở dưới.** | 9a | ✅ 2026-11-13 |
+| 9c. Quy tắc và an toàn còn sót | `fix/leftover-rules` | #47 (phần còn lại), #60, #61, #62, #74, #75, #76 | Xóa user (owner/PM cuối, `meeting_participant`), số liệu tổng quan admin, workspace tạm khóa chặn ghi, khóa hàng trong `requireWritable`, SUBSCRIBE song song xóa project, WebSocket tự làm mới token, refresh lỗi mạng, JWT JaaS không nằm trên URL. | 9a | ✅ 2026-11-14 |
+| 9d. i18n | `fix/i18n-leftover` | #41, #44, #45 (phần i18n frontend) | i18n toàn bộ `features/meeting`, `features/notification`, `features/activitylog`. **Đã có chi tiết ở dưới.** | 9b | ✅ 2026-11-14 |
+| 10a. AI và Chat còn sót | `fix/ai-chat-leftover` | #68, #69, #70, #71, #72, #78 | Trích xuất lại Meeting: xóa gợi ý `PENDING` bằng một câu `DELETE ... WHERE status = 'PENDING'` (không đụng gợi ý vừa `ACCEPTED`), chỉ gửi `AI_SUGGESTION_PENDING` cho gợi ý **mới** so với lần trước. Owner workspace được tính vào ứng viên assignee của AI. Trả lời thread của task đã xóa mềm → 400. `@MessageExceptionHandler` cho lỗi ngoài `try` của `/app/chat.send` + timeout phía client cho tin `isPending`. Frontend chat/meeting hiện lỗi convert/reject và ẩn nút với gợi ý `EDITED`. **Đã có chi tiết ở dưới.** | 9d | ✅ 2026-11-14 |
+| 10b. Meeting và scheduler | `fix/meeting-scheduler` | #73, #79, #80, #81, #82, #83 | `invitedUserIds` có `null` → 400. Lần join đầu đổi `SCHEDULED → ONGOING` bằng cập nhật có điều kiện (một lần log/sự kiện). `updateMeeting` chỉ kiểm giờ quá khứ khi `scheduledTime` đổi. Giờ trong nhắc họp theo `Asia/Ho_Chi_Minh` (cấu hình `app.timezone`). `scanAndNotifyOverdue` chỉ quét task quá hạn trong N ngày gần nhất và mỗi thông báo chạy trong giao dịch riêng (`REQUIRES_NEW`), lỗi một dòng không làm hỏng cả lượt. Tạm khóa/mở workspace, project bỏ qua khi trạng thái không đổi (không audit, không thông báo). | — | ⏳ |
+| 10c. Task và Sprint còn sót | `fix/task-sprint-leftover` | #64, #65, #66 | `TaskDetailModal` hiện option cho Sprint `COMPLETED` đang gán (chỉ đọc). Lỗi chuyển trạng thái dùng nhãn tiếng Việt thay mã enum; Kanban kiểm `canTransition` trước khi kéo thả lạc quan. `removeTaskFromSprint` kiểm quyền trước khi kiểm "task thuộc sprint". | — | ⏳ |
+| 10d. Frontend realtime và i18n còn sót | `fix/fe-leftover` | #84, #85, #86, #87, #88, #89, #90, #91, #92 | WebSocket: refresh lỗi 5xx/timeout thì lên lịch kết nối lại; `beforeConnect` nhận `null` thì đặt trạng thái `DISCONNECTED`. Phòng họp: xóa thẻ script lỗi khi đóng modal; `t` vào deps của hai effect. Banner lỗi/thành công lưu key + tham số thay vì chuỗi đã dịch. Placeholder transcript bản en ghi rõ bộ trích xuất offline cần tiếng Việt. Vá lỗ hổng `check:i18n`. Thêm dạng `_one` và sửa chữ en. **Đã có chi tiết ở dưới.** | 10a | ✅ 2026-11-14 |
+
+**Ghi vào "Hạn chế" của KLTN, không sửa** (đã chốt 2026-11-13): #40 cả lỗi và #34 phần AI (không tự thu thập recording/transcript, AI chạy đồng bộ, chia chunk cứng); #39 phần còn lại (`DECLINED`, tự kết thúc phòng, `leave` best-effort); #48 cả lỗi (lọc theo thời gian, xuất báo cáo, realtime, quyền xem của Member); #45 phần điều hướng (thông báo sao chép `title`/`content`, bấm thông báo chưa mở đúng đối tượng, thiếu `projectId`). Phiên 9a ghi các phần này vào mục "Hạn chế đã chấp nhận" của `KNOWN_BUGS.md`.
+
+**Đề xuất không sửa (chờ chốt):** #63 (migration V8 lỗi khi DB có 2 Sprint `ACTIVE`): chỉ xảy ra với DB dev sửa tay, V8 đã chạy ở mọi DB nên không sửa được file cũ (đổi checksum Flyway). Ghi vào "Hạn chế đã chấp nhận" kèm câu SQL dọn dữ liệu trước khi migrate.
+
+Phiên 10a phải xong trước 10d vì cả hai sửa `MeetingDetailModal` (#69 và #88). 10b và 10c độc lập, làm thứ tự nào cũng được.
 
 Phiên 2 → 3 → 4 phải làm theo thứ tự, vì các phiên sau dùng helper của phiên trước. Phiên 5, 6, 7 chỉ cần Phiên 1 xong.
 
@@ -1326,3 +1339,903 @@ export interface MeetingJoinInfo {
   - `admin`: `Phụ thuộc` thêm `config: WebSocketSessionRegistry.closeUserSessions`.
   - Root `CLAUDE.md`: thêm `JAAS_KID`/`JAAS_PRIVATE_KEY` vào câu "meetings use Jitsi JaaS".
 - [ ] **Step 6:** Đánh dấu ✅ Phiên 8 kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên xác thực và phòng họp`. Gộp các commit của `fix/auth-meeting` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 9a: Hiệu năng N+1
+
+> Nhánh `fix/perf-n1` tách từ `bonus/cleanupprj` (đã có Phiên 1–8). Không có migration, không đổi JSON trả về, không đổi frontend. Unit test Mockito không đo được số câu SQL, nên mỗi task kiểm theo hai hướng: hàm lô được gọi **đúng một lần** cho cả danh sách, và hàm theo từng phần tử cũ được gọi **`never()`**. Các test sẵn có đang stub hàm cũ (`ProjectServiceTest`, `SprintServiceTest`, `TaskServiceTest`, `TaskServiceRulesTest`, `ChatServiceTest`, `MeetingServiceTest`, `TaskDeadlineSchedulerTest`, `AdminServiceTest`, `DashboardServiceTest`) phải đổi stub sang hàm lô trong cùng task.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Projection dùng chung:** `com.tntask.common.base.IdCountProjection { UUID getId(); long getCount(); }` cho mọi truy vấn đếm `GROUP BY` một id; `com.tntask.modules.task.dto.TaskStatusCountProjection { UUID getGroupId(); String getStatus(); long getCount(); }` cho đếm task theo trạng thái, gộp theo project hoặc sprint. Theo mẫu `dashboard/dto/*Projection` có sẵn. Mọi hàm lô nhận `Collection<UUID>` và chỉ được gọi khi danh sách không rỗng (danh sách rỗng → trả rỗng, không chạm repository).
+- **Một nguồn cho task response:** `TaskService.toTaskResponses(List<Task>)` thay cho vòng `map(this::toTaskResponse)`; `toTaskResponse(task)` = `toTaskResponses(List.of(task)).get(0)`. Lọc assignee (ẩn người không còn ACTIVE, trừ task `DONE`) tách thành `public Map<UUID, List<TaskAssigneeResponse>> loadVisibleAssignees(Collection<Task> tasks)` để `SprintService` dùng lại thay vì tự gọi `ProjectMemberRepository` (bỏ phụ thuộc đó khỏi sprint). Thành viên ACTIVE nạp một lần cho mỗi project khác nhau trong danh sách (`ProjectMemberRepository.findActiveUserIdsByProjectId`). `buildTaskDetailResponse` / `toSubtaskResponse` dùng cùng tập đó thay cho `isAssigneeActiveInProject` từng người.
+- **Thống kê trạng thái:** `total` = tổng các dòng `GROUP BY status`; trạng thái không có dòng = 0. `ProjectTaskStatsResponse.of` / `SprintTaskStatsResponse.of` giữ nguyên. Các hàm đếm cũ cho một project/sprint (`countBySprintIdAndStatusAndDeletedAtIsNull`, …) **giữ lại** vì dashboard và chỗ khác còn dùng; chỉ đổi đường danh sách. `computeTaskStats(projectId)` / `computeSprintTaskStats(sprintId)` gọi bản lô với một id.
+- **Vai trò trong danh sách project:** `getWorkspaceProjects` đã biết `isWorkspaceOwner`; owner → mọi project `PROJECT_MANAGER`; còn lại lấy từ `ProjectMemberRepository.findByUserIdAndProjectIdInAndStatus(userId, ids, ACTIVE)`. Kết quả đúng như `getCurrentUserRole`, chỉ là không hỏi lại từng project.
+- **Chat:** thêm `@EntityGraph(attributePaths = "sender")` vào các finder lịch sử/thread/tìm kiếm trả về danh sách tin; reply count, mentions (kèm user), attachments nạp theo lô cho cả trang.
+- **Meeting:** `@EntityGraph(attributePaths = {"project", "project.workspace", "organizer"})` cho 4 finder danh sách; `participantCount` lấy từ truy vấn đếm theo lô thay cho `meeting.getParticipants().size()` (không nạp collection). Đường một cuộc họp giữ nguyên.
+- **Bộ quét hạn chót (#58):** query `findTasksApproachingDeadline` đã lọc project/workspace còn dùng được, nên bỏ `findAccessibleById` từng task: nạp `projectRepository.findAllById(distinct projectIds)` một lần. Assignee nạp theo lô. Kiểm "còn quyền trong project" bằng `ProjectSecurityService.getUserIdsWithProjectAccess(Project)` (thành viên ACTIVE ∪ owner ACTIVE của workspace), nhớ theo project trong một lần quét. Kiểm cooldown `existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter` vẫn theo từng cặp (giữ nguyên, vì chỉ chạy với task sắp hạn).
+- **Admin (#47 phần N+1):** đếm và owner theo lô cho trang hiện tại (`page.getContent()` → ids → map → `new PageImpl<>(rows, pageable, total)`), **giữ đúng ngữ nghĩa đếm hiện tại** (đếm cả project của workspace đã xóa…); sửa số liệu sai của #47 ở Phiên 9c.
+
+## Review Focus
+
+- **Danh sách rỗng:** project không có task/sprint, trang chat rỗng, workspace không có project → không gọi hàm lô với `IN ()`. Test `toTaskResponses_EmptyList_NoQueries` (Task 1), `getWorkspaceProjects_NoProjects_NoCountQueries` (Task 3).
+- **Assignee đã bị loại, trên task `DONE` và task chưa `DONE` trong cùng một danh sách:** task `DONE` vẫn hiện, task chưa xong thì ẩn. Test `toTaskResponses_HidesRemovedAssigneeExceptDone` (Task 1), `getSprintDetail_HidesRemovedAssigneeExceptDone` (Task 2).
+- **Trạng thái không có task:** project chỉ có task `TODO` → `done=0`, `completionPercent=0`, không `NullPointerException` khi map thiếu khóa. Test `getWorkspaceProjects_StatsFromGroupedCounts` (Task 3).
+- **Workspace owner không có dòng `project_member`:** vẫn nhận nhắc hạn chót và vẫn là `PROJECT_MANAGER` trong danh sách project. Test `scan_WorkspaceOwnerAssignee_Reminded` (Task 6), `getWorkspaceProjects_OwnerIsManagerEverywhere` (Task 3).
+- **Sự kiện WebSocket cho một task** vẫn ra đúng `TaskResponse` như trước (đi qua `toTaskResponses` một phần tử). Test sẵn có của `createTask`/`updateTaskStatus` trong `TaskServiceTest` phải còn qua sau khi đổi stub (Task 1).
+
+---
+
+### Task 1: Task response theo lô (#24)
+
+**Files:**
+- Create: `tntask-backend/src/main/java/com/tntask/common/base/IdCountProjection.java`
+- Create: `tntask-backend/src/main/java/com/tntask/modules/task/dto/SubtaskCountProjection.java` (`UUID getTaskId(); long getTotal(); long getDone();`)
+- Modify: `modules/task/repository/TaskAssigneeRepository.java` (`findByTaskIdInWithUser(Collection<UUID> taskIds)`, `JOIN FETCH ta.user`)
+- Modify: `modules/task/repository/SubtaskRepository.java` (`countTotalAndDoneByTaskIdIn(Collection<UUID>)`: `SELECT s.task.id AS taskId, COUNT(s) AS total, SUM(CASE WHEN s.status = 'DONE' THEN 1 ELSE 0 END) AS done … GROUP BY s.task.id`)
+- Modify: `modules/task/repository/TaskDependencyRepository.java` (`countByTaskIdIn(Collection<UUID>)` → `List<IdCountProjection>`)
+- Modify: `modules/project/repository/ProjectMemberRepository.java` (`Set<UUID> findActiveUserIdsByProjectId(UUID projectId)`)
+- Modify: `modules/task/service/TaskService.java` (`toTaskResponses`, `loadVisibleAssignees`, `toTaskResponse`, `buildTaskDetailResponse`, `toSubtaskResponse`, `getProjectTasks` và mọi chỗ map danh sách)
+- Test: `TaskServiceTest`, `TaskServiceRulesTest`
+
+**Interfaces:**
+- Produces: `List<TaskResponse> toTaskResponses(List<Task> tasks)` (package-private); `public Map<UUID, List<TaskAssigneeResponse>> loadVisibleAssignees(Collection<Task> tasks)` (khóa = taskId; task không có assignee → danh sách rỗng); `IdCountProjection`; `ProjectMemberRepository.findActiveUserIdsByProjectId`.
+
+- [ ] **Step 1:** Viết test trong `TaskServiceTest`:
+  - `toTaskResponses_BatchesQueries`: 3 task cùng project, 2 task có sprint (cùng id) → `verify(taskAssigneeRepository).findByTaskIdInWithUser(...)` 1 lần, `verify(projectMemberRepository).findActiveUserIdsByProjectId(projectId)` 1 lần, `verify(sprintRepository).findAllById(...)` 1 lần; `never()` cho `findByTaskIdWithUser`, `countByTaskId`, `countByTaskIdAndStatus`, `findByTaskIdWithDependsOnTask`, `existsByProjectIdAndUserIdAndStatus`, `sprintRepository.findById`. Kết quả: `totalSubtasks`/`doneSubtasks`/`dependencyCount`/`sprintName` đúng theo projection đã stub, thứ tự giữ như đầu vào.
+  - `toTaskResponses_HidesRemovedAssigneeExceptDone`: user u2 không thuộc tập ACTIVE; task `TODO` có u1, u2 → chỉ u1; task `DONE` có u2 → u2.
+  - `toTaskResponses_EmptyList_NoQueries` → `verifyNoInteractions(taskAssigneeRepository, subtaskRepository, taskDependencyRepository, sprintRepository)`.
+  - `toTaskResponses_TaskWithoutCounts_Zero`: không có dòng projection → `0`.
+- [ ] **Step 2:** `mvn test -Dtest=TaskServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Một nguồn cho task response". Đổi stub của các test cũ sang hàm lô.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: gom truy vấn khi dựng danh sách task (#24)`.
+
+### Task 2: Sprint theo lô (#15 phần sprint)
+
+**Files:**
+- Create: `modules/task/dto/TaskStatusCountProjection.java`
+- Modify: `modules/task/repository/TaskRepository.java` (`countByStatusGroupedBySprintIdIn(Collection<UUID> sprintIds)`: `SELECT t.sprintId AS groupId, t.status AS status, COUNT(t) AS count … deletedAt IS NULL … GROUP BY t.sprintId, t.status`)
+- Modify: `modules/sprint/service/SprintService.java` (`getProjectSprints`, `getSprintDetail`, `getProjectBacklog`, `toTaskResponse`, `computeSprintTaskStats`; bỏ `ProjectMemberRepository`, `TaskAssigneeRepository`)
+- Test: `SprintServiceTest`
+
+**Interfaces:**
+- Consumes: Task 1 `TaskService.loadVisibleAssignees`.
+- Produces: `TaskStatusCountProjection`; helper riêng `Map<UUID, SprintTaskStatsResponse> computeSprintTaskStats(Collection<UUID> sprintIds)`.
+
+- [ ] **Step 1:** Viết test:
+  - `getProjectSprints_StatsInOneQuery`: 3 sprint → `countByStatusGroupedBySprintIdIn` 1 lần, `never()` `countBySprintIdAndStatusAndDeletedAtIsNull` và `countBySprintIdAndDeletedAtIsNull`; sprint có dòng `TODO=2, DONE=1` → `total=3`, `done=1`; sprint không có dòng → mọi số là 0.
+  - `getSprintDetail_HidesRemovedAssigneeExceptDone`: stub `taskService.loadVisibleAssignees` → assignees trong `SprintTaskResponse` lấy đúng từ map; `verify(taskService).loadVisibleAssignees(...)` 1 lần.
+  - `getProjectBacklog_UsesBatchAssignees`: tương tự cho Backlog.
+- [ ] **Step 2:** `mvn test -Dtest=SprintServiceTest` → FAIL.
+- [ ] **Step 3:** Cài; đổi stub của test cũ.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: gom truy vấn thống kê và assignee của Sprint (#15)`.
+
+### Task 3: Danh sách project theo lô (#15 phần project)
+
+**Files:**
+- Modify: `TaskRepository` (`countByStatusGroupedByProjectIdIn(Collection<UUID>)` → `TaskStatusCountProjection`; `countOverdueGroupedByProjectIdIn(Collection<UUID>, LocalDate)` → `IdCountProjection`, cùng điều kiện với `countOverdueTasksByProjectId`)
+- Modify: `modules/sprint/repository/SprintRepository.java` (`countByStatusGroupedByProjectIdIn(Collection<UUID>, SprintStatus)` → `IdCountProjection`)
+- Modify: `ProjectMemberRepository` (`countActiveGroupedByProjectIdIn(Collection<UUID>)` → `IdCountProjection`; `findByUserIdAndProjectIdInAndStatus(UUID, Collection<UUID>, ProjectMemberStatus)`)
+- Modify: `modules/project/service/ProjectService.java` (`getWorkspaceProjects`, `toSummaryResponse`, `computeTaskStats`)
+- Test: `ProjectServiceTest`
+
+**Interfaces:**
+- Consumes: Task 1 `IdCountProjection`, Task 2 `TaskStatusCountProjection`.
+- Produces: `ProjectMemberRepository.countActiveGroupedByProjectIdIn` (Task 7 dùng lại).
+
+- [ ] **Step 1:** Viết test:
+  - `getWorkspaceProjects_StatsFromGroupedCounts`: 2 project; p1 có `TODO=2, DONE=2`, overdue 1, 1 sprint ACTIVE, 3 member; p2 không có dòng nào → p1 `taskStats.total=4`, `done=2`, `completionPercent=50`, `overdueTasksCount=1`, `activeSprintsCount=1`, `memberCount=3`; p2 toàn 0. Mỗi hàm lô 1 lần; `never()` `countByProjectIdAndStatusAndDeletedAtIsNull`, `countByProjectIdAndStatus`, `projectSecurityService.getCurrentUserRole`.
+  - `getWorkspaceProjects_OwnerIsManagerEverywhere`: owner → mọi `currentUserRole = PROJECT_MANAGER`, không gọi `findByUserIdAndProjectIdInAndStatus`.
+  - `getWorkspaceProjects_MemberRolesFromBatch`: không phải owner, dòng member của p1 là `PROJECT_MEMBER` → p1 `PROJECT_MEMBER`, p2 (không có dòng) `null`.
+  - `getWorkspaceProjects_NoProjects_NoCountQueries` → `verifyNoInteractions(taskRepository, sprintRepository)`.
+- [ ] **Step 2:** `mvn test -Dtest=ProjectServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Thống kê trạng thái" và "Vai trò trong danh sách project". `toDetailResponse` (một project) dùng bản lô với một id.
+- [ ] **Step 4:** `mvn test` → PASS (kể cả `DashboardServiceTest`, vì dashboard dùng `ProjectTaskStatsResponse.of`).
+- [ ] **Step 5:** Commit `perf: gom truy vấn đếm của danh sách project (#15)`.
+
+### Task 4: Lịch sử chat theo lô (#34 phần N+1)
+
+**Files:**
+- Modify: `modules/chat/repository/ChatMessageRepository.java` (`@EntityGraph(attributePaths = "sender")` trên 5 finder `findBy…OrderBySentAt…` và finder tìm kiếm; `countRepliesGroupedByParentIdIn(Collection<UUID>)` → `IdCountProjection`)
+- Modify: `ChatMentionRepository` (`findByChatMessageIdInWithUser(Collection<UUID>)`, `JOIN FETCH m.user`), `FileAttachmentRepository` (`findByChatMessageIdIn(Collection<UUID>)`)
+- Modify: `modules/chat/service/ChatServiceImpl.java` (`mapToChatMessageResponses(List<ChatMessage>)` thay cho mọi `map(this::mapToChatMessageResponse)`; bản một tin dùng bản lô)
+- Test: `ChatServiceTest`
+
+- [ ] **Step 1:** Viết test:
+  - `getProjectMessages_BatchesPerPage`: slice 3 tin; tin 1 có 2 reply, tin 2 có 1 mention, tin 3 có 1 attachment → response đúng `replyCount`/`mentions`/`attachments`; 3 hàm lô mỗi hàm 1 lần; `never()` `countByParentMessageId`, `findByChatMessageId` (cả hai repo).
+  - `getThreadReplies_EmptyThread_NoBatchQueries`.
+- [ ] **Step 2:** `mvn test -Dtest=ChatServiceTest` → FAIL.
+- [ ] **Step 3:** Cài; đổi stub của test cũ.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: gom truy vấn khi tải lịch sử chat (#34)`.
+
+### Task 5: Danh sách cuộc họp theo lô (#41 phần N+1)
+
+**Files:**
+- Modify: `modules/meeting/repository/MeetingRepository.java` (`@EntityGraph(attributePaths = {"project", "project.workspace", "organizer"})` trên `findByProjectIdOrderByScheduledTimeDesc`, `findByProjectIdAndStatusOrderByScheduledTimeDesc`, `findAccessibleByWorkspaceId`, `findAccessibleByWorkspaceIdAndStatus`)
+- Modify: `MeetingParticipantRepository` (`countGroupedByMeetingIdIn(Collection<UUID>)` → `IdCountProjection`)
+- Modify: `MeetingServiceImpl` (`getProjectMeetings`, `getWorkspaceMeetings`, `mapToResponse(Meeting, MeetingTranscript, int participantCount)`)
+- Test: `MeetingServiceTest`
+
+- [ ] **Step 1:** Viết test `getProjectMeetings_ParticipantCountFromBatch`: 2 cuộc họp, `participants` của entity để rỗng, projection trả 3 và 1 → `participantCount` là 3 và 1; `countGroupedByMeetingIdIn` 1 lần. `getWorkspaceMeetings_ParticipantCountFromBatch` tương tự.
+- [ ] **Step 2:** `mvn test -Dtest=MeetingServiceTest` → FAIL.
+- [ ] **Step 3:** Cài. Đường một cuộc họp (`mapToResponse(Meeting)`) giữ `getParticipants().size()`.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: nạp sẵn project/organizer và đếm người tham gia theo lô cho danh sách cuộc họp (#41)`.
+
+### Task 6: Bộ quét hạn chót theo lô (#58)
+
+**Files:**
+- Modify: `modules/task/scheduler/TaskDeadlineScheduler.java`
+- Modify: `modules/project/service/ProjectSecurityService.java` (mới `getUserIdsWithProjectAccess`)
+- Test: `TaskDeadlineSchedulerTest`, `ProjectSecurityServiceTest`
+
+**Interfaces:**
+- Consumes: Task 1 `TaskAssigneeRepository.findByTaskIdInWithUser`, `ProjectMemberRepository.findActiveUserIdsByProjectId`.
+- Produces: `Set<UUID> ProjectSecurityService.getUserIdsWithProjectAccess(Project project)` = thành viên ACTIVE ∪ owner ACTIVE của workspace (dùng cùng truy vấn owner mà `isWorkspaceOwner` đang dùng).
+
+- [ ] **Step 1:** Viết test:
+  - `ProjectSecurityServiceTest.getUserIdsWithProjectAccess_IncludesOwner`: member {u1}, owner u0 → {u0, u1}.
+  - `TaskDeadlineSchedulerTest.scan_BatchesProjectsAndAssignees`: 3 task thuộc 2 project → `projectRepository.findAllById` 1 lần, `findByTaskIdInWithUser` 1 lần, `getUserIdsWithProjectAccess` 1 lần mỗi project; `never()` `findAccessibleById`, `findByTaskIdWithUser`, `getCurrentUserRole`.
+  - `scan_WorkspaceOwnerAssignee_Reminded`: assignee nằm trong tập (là owner) → `createNotification` được gọi.
+  - `scan_RemovedAssignee_Skipped`: assignee ngoài tập → không thông báo, không email.
+- [ ] **Step 2:** `mvn test -Dtest=TaskDeadlineSchedulerTest,ProjectSecurityServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Bộ quét hạn chót"; đổi stub của test cũ.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: bộ quét hạn chót nạp project và assignee theo lô (#58)`.
+
+### Task 7: Danh sách admin theo lô (#47 phần N+1)
+
+**Files:**
+- Modify: `modules/workspace/repository/WorkspaceMemberRepository.java` (`countActiveGroupedByUserIdIn(Collection<UUID>)`, `countActiveGroupedByWorkspaceIdIn(Collection<UUID>)` → `IdCountProjection`; `findByWorkspaceIdInAndRoleAndStatusWithUser(Collection<UUID>, WorkspaceRole, MemberStatus)`)
+- Modify: `ProjectMemberRepository` (`countActiveGroupedByUserIdIn(Collection<UUID>)`)
+- Modify: `modules/project/repository/ProjectRepository.java` (`countNotDeletedGroupedByWorkspaceIdIn(Collection<UUID>)`)
+- Modify: `TaskRepository` (`countNotDeletedGroupedByProjectIdIn(Collection<UUID>)`)
+- Modify: `modules/admin/service/AdminServiceImpl.java` (`getUsers`, `getWorkspaces`, `getProjects`)
+- Test: `AdminServiceTest`
+
+**Interfaces:**
+- Consumes: Task 3 `ProjectMemberRepository.countActiveGroupedByProjectIdIn`.
+
+- [ ] **Step 1:** Viết test:
+  - `getUsers_CountsInBatch`: trang 2 user → `workspaceCount`/`projectCount` đúng theo projection; mỗi hàm lô 1 lần; `never()` `countByUserIdAndStatus` (cả hai repo). `totalElements` giữ nguyên như page gốc.
+  - `getWorkspaces_OwnerAndCountsInBatch`: workspace không có owner → `ownerName = "Chưa có chủ sở hữu"`; `never()` `findFirstByWorkspaceIdAndRoleAndStatus`.
+  - `getProjects_CountsInBatch`.
+- [ ] **Step 2:** `mvn test -Dtest=AdminServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Admin". `getWorkspaceDetail` / `getProjectDetail` (một dòng) giữ nguyên.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `perf: gom truy vấn đếm của danh sách admin (#47)`.
+
+### Task 8: Đóng phiên 9a
+
+- [ ] **Step 1:** `mvn test` và `npm run build` đều qua. Kiểm tay: chạy `mvn spring-boot:run` với `logging.level.org.hibernate.SQL=debug`, mở danh sách project, Kanban, Sprint, chat, cuộc họp, trang admin → số câu SQL mỗi request không tăng theo số dòng.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/perf-n1` so với `bonus/cleanupprj`; sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #15, #24, #58 xuống "Đã sửa" (ngày, `fix/perf-n1`); bỏ phần N+1 khỏi mô tả của #34, #41, #47. Thêm mục **"Hạn chế đã chấp nhận (ghi vào KLTN)"** trước mục "Đã sửa", chuyển vào đó: #40, #48 (cả dòng), phần AI của #34, phần còn lại của #39, phần điều hướng của #45; bỏ các phần này khỏi dòng gốc. Cập nhật "Nhóm lỗi cùng gốc". Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: `sprint` (`Phụ thuộc`: bỏ `ProjectMemberRepository`, `TaskAssigneeRepository`; thêm `TaskService.loadVisibleAssignees`; mục Responses: thống kê bằng một truy vấn gộp), `task` (`Được dùng bởi`: sprint `loadVisibleAssignees`; scheduler dùng `getUserIdsWithProjectAccess`), `project` (bỏ câu "computed with several count queries per project"; `Được dùng bởi` thêm `getUserIdsWithProjectAccess` cho scheduler, `countActiveGroupedByProjectIdIn` cho admin), cùng `admin`, `chat`, `meeting` nếu có câu nói về cách nạp dữ liệu.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 9a kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên hiệu năng N+1`. Gộp các commit của `fix/perf-n1` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 9b: Log, thông báo, audit admin
+
+> Nhánh `fix/side-effects` tách từ `bonus/cleanupprj` (đã có Phiên 1–9a). Một migration mới `V9__admin_audit_log.sql`. Chuỗi hiển thị **mới** ở frontend đi qua i18n; i18n các chuỗi cũ của `features/meeting|notification|activitylog` để Phiên 9d. `title`/`content` thông báo vẫn do backend soạn bằng tiếng Việt (phần 3.10.4 đã ghi vào "Hạn chế").
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Sau commit dùng chung:** `com.tntask.common.tx.AfterCommit.run(Runnable)`: có transaction synchronization thì đăng ký `afterCommit`, không có (unit test, code ngoài giao dịch) thì chạy ngay; lỗi trong action chỉ `log.warn`, không ném ra. Rollback → action không chạy. `WebSocketSessionRegistry.runAfterCommit` chuyển sang dùng nó.
+- **Activity log (#44):** `ActivityLogService.log(...)` giữ chữ ký, bỏ `@Async`/`@Transactional` trên nó; nó gói tham số thành record `ActivityLogCommand` rồi `AfterCommit.run(() -> activityLogExecutor.execute(() -> activityLogWriter.write(cmd)))`. Ghi thật nằm ở bean mới `ActivityLogWriter.write(ActivityLogCommand)` (`@Transactional(propagation = REQUIRES_NEW)`, giữ các kiểm tra null / không thấy user hiện có, bắt mọi exception). `activityLogExecutor` đổi sang `CallerRunsPolicy`: hàng đợi đầy thì ghi trên luồng gọi (đã sau commit, nên không làm hỏng nghiệp vụ, không mất log). `execute` vẫn bọc try/catch `RejectedExecutionException` (executor đã shutdown) → `log.warn`.
+- **Thông báo (#45, #46):** `createNotification` vẫn lưu trong giao dịch của nơi gọi; đẩy WebSocket đi qua `AfterCommit.run`. Người nhận không tồn tại hoặc `LOCKED` → không lưu, không đẩy, trả `null` (nơi gọi hiện không dùng giá trị trả về). Module notification thêm phụ thuộc `UserRepository`.
+- **Tài khoản bị khóa (#46):** vẫn là thành viên ACTIVE (FR-ADMIN-02 giữ dữ liệu), nhưng không được **thêm mới** vào đâu: giao task (`TaskService.resolveActiveProjectUser` → 400 "Không thể giao việc cho tài khoản đã bị khóa"), thêm vào project (`ProjectService.addMember` → 400 "Không thể thêm tài khoản đã bị khóa vào dự án"), mời họp (`MeetingServiceImpl.requireInviteesInProject` → 400 "Không thể mời tài khoản đã bị khóa"), AI chọn assignee (`resolveAssigneeUserId` bỏ ứng viên `LOCKED`). Assignee cũ giữ nguyên. Bộ quét hạn chót bỏ assignee `LOCKED` (không thông báo, không email).
+- **WebSocket khi khóa/xóa (#46):** `deleteUser` gọi `webSocketSessionRegistry.closeUserSessions(targetUserId)` (sau commit). Khe CONNECT: sau `bindUser`, `handleConnect` nạp lại user (`customUserDetailsService.loadUserById`); nếu giờ đã khóa / không còn → `webSocketSessionRegistry.unbindUser(sessionId)` rồi ném 401 như nhánh khóa. Lệnh đóng chạy sau commit, nên CONNECT bind trước lúc đó bị đóng, bind sau lúc đó thấy trạng thái mới.
+- **Audit admin (#46):** bảng `admin_audit_log` (`id UUID PK`, `admin_id UUID NULL REFERENCES users ON DELETE SET NULL`, `admin_email VARCHAR(255) NOT NULL` (ảnh chụp), `action VARCHAR(50) NOT NULL`, `target_type VARCHAR(30) NOT NULL` (`USER|WORKSPACE|PROJECT`), `target_id UUID NOT NULL` (không FK, user có thể đã xóa), `target_name VARCHAR(255)`, `detail TEXT`, `created_at TIMESTAMPTZ NOT NULL DEFAULT now()`, index `(created_at DESC)`). Enum `AdminAuditAction`: `USER_LOCKED, USER_UNLOCKED, USER_ROLE_CHANGED, USER_DELETED, WORKSPACE_SUSPENDED, WORKSPACE_UNSUSPENDED, PROJECT_SUSPENDED, PROJECT_UNSUSPENDED`. Ghi **đồng bộ trong cùng giao dịch** (audit rollback cùng thao tác). `GET /admin/audit-logs?action=&page=&size=` (size 1..100, mặc định 20, mới nhất trước) trả `Page<AdminAuditLogResponse>`.
+- **Luôn còn SYSTEM_ADMIN (#46):** khi hạ quyền, khóa hoặc xóa một user đang là `SYSTEM_ADMIN`: `userRepository.findBySystemRoleForUpdate(SYSTEM_ADMIN)` (`@Lock(PESSIMISTIC_WRITE)`, `ORDER BY id`) rồi đếm admin `ACTIVE` khác target; 0 → 409 "Hệ thống phải còn ít nhất một Quản trị viên hệ thống đang hoạt động". Hai admin hạ nhau cùng lúc: giao dịch sau chờ khóa, đọc lại (READ COMMITTED) thấy chỉ còn target → bị từ chối. Thăng quyền / mở khóa không khóa hàng.
+- **Thông báo cho người bị ảnh hưởng bởi admin:** đổi vai trò hệ thống → `SYSTEM_ROLE_CHANGED` cho target; mở khóa → `ACCOUNT_UNLOCKED`; tạm khóa/mở workspace → `WORKSPACE_SUSPENDED|WORKSPACE_UNSUSPENDED` cho mọi thành viên ACTIVE của workspace (`resourceType WORKSPACE`); project → `PROJECT_SUSPENDED|PROJECT_UNSUSPENDED` cho `getUserIdsWithProjectAccess` (`resourceType PROJECT`). Khóa và xóa không thông báo (người đó không đăng nhập được).
+- **Activity log còn thiếu (#44):** thêm `PROJECT_CREATED, PROJECT_UPDATED, PROJECT_ARCHIVED, PROJECT_UNARCHIVED, PROJECT_DELETED` (`PROJECT` / projectId), `SPRINT_UPDATED`, `AI_PROPOSAL_REJECTED` (`AI_SUGGESTION` / id gợi ý), `MEETING_CREATED, MEETING_UPDATED, MEETING_STARTED, MEETING_CANCELLED, MEETING_ENDED, MEETING_TRANSCRIPT_SUBMITTED` (`MEETING` / meetingId). Dùng `TASK_UNASSIGNED` cho mỗi người bị gỡ trong `updateTaskAssignees`. `AI_PROPOSAL_CONFIRMED` giữ `resourceType AI_SUGGESTION` (chip "AI" vẫn lọc được) nhưng `resourceId` = **id task mới tạo**, `description` ghi id gợi ý, nên lịch sử task thấy nguồn gốc (dòng cũ giữ nguyên). **Không** log từng tin nhắn chat (FR-LOG-01 không liệt kê, quá nhiều dòng); ghi lý do vào CLAUDE.md của activitylog. Gán task vào sprint và dependency đã có log (Phiên 5).
+- **Meeting (#41):** `scheduledTime` trước `now − 5 phút` → 400 "Thời gian cuộc họp không được ở quá khứ" (create, và update khi có gửi `scheduledTime`; 5 phút dành cho "họp ngay"). Gỡ người mời: `DELETE /meetings/{id}/participants/{userId}`, `requireOrganizerOrManager` + `requireWritable`, chỉ khi `SCHEDULED` (khác → 400 "Chỉ gỡ được người mời khi cuộc họp chưa bắt đầu"), không gỡ organizer (400 "Không thể gỡ người tổ chức khỏi cuộc họp"), không có dòng → 404 "Người này không có trong danh sách mời". WebSocket `/topic/project/{pid}/meetings` thêm `MEETING_CREATED, MEETING_UPDATED, MEETING_STARTED` (lần join đầu `SCHEDULED → ONGOING`), dạng `{eventType, meetingId, projectId}`; mọi sự kiện meeting (cả 2 cái cũ) gửi qua `AfterCommit.run`. Thông báo: người mời thêm khi update → `MEETING_INVITATION`; hủy → `MEETING_CANCELLED`, kết thúc → `MEETING_ENDED` cho mọi participant trừ người thao tác.
+- **Thông báo còn thiếu (#45):**
+  - `AI_SUGGESTION_PENDING`: sau khi trích xuất (chat hoặc meeting) lưu ≥ 1 gợi ý `PENDING`, gửi **một** thông báo cho mỗi người quản lý (thành viên ACTIVE vai trò `PROJECT_MANAGER` ∪ OWNER ACTIVE của workspace) trừ người bấm trích xuất; `resourceType CHAT_MESSAGE` / `MEETING`, `resourceId` = id tin / cuộc họp. Helper mới `ProjectSecurityService.getManagerUserIds(Project): Set<UUID>`.
+  - `WORKSPACE_INVITATION`: `inviteMember` khi email thuộc user đã đăng ký; `resourceType WORKSPACE_INVITATION`, `resourceId` = id lời mời.
+  - `PROJECT_ROLE_CHANGED` (`ProjectService.updateMemberRole`, `resourceType PROJECT`) và `WORKSPACE_ROLE_CHANGED` (`WorkspaceMemberService.changeMemberRole`, `resourceType WORKSPACE`) cho người bị đổi.
+  - `TASK_OVERDUE`: `TaskDeadlineScheduler.scanAndNotifyOverdue` dùng `taskRepository.findOverdueTasks(today)` (deadline < today, chưa `DONE`, cùng bộ lọc project/workspace như `findTasksApproachingDeadline`); mỗi (user, task) **một lần duy nhất** (`NotificationRepository.existsByUserIdAndTypeAndResourceId`); chỉ in-app, không email.
+  - `MEETING_STARTING_SOON`: scheduler mới `modules/meeting/scheduler/MeetingReminderScheduler` (cron `app.scheduling.meeting-reminder.cron`, mặc định `0 */5 * * * *`; `app.scheduling.meeting-reminder.minutes-ahead` mặc định 15; `app.scheduling.meeting-reminder.enabled` mặc định true; biến môi trường `MEETING_REMINDER_*` theo kiểu `DEADLINE_REMINDER_*`). Lấy cuộc họp `SCHEDULED` có `scheduledTime ∈ (now, now + minutesAhead]` của project không xóa/lưu trữ/tạm khóa; gửi cho participant còn trong `getUserIdsWithProjectAccess`, mỗi (user, meeting) một lần.
+  - Các phương thức quét ghi thông báo dùng `@Transactional` (không `readOnly`), vì `createNotification` tham gia giao dịch của scheduler. Nếu `scanAndRemindApproachingDeadlines` đang `readOnly` mà thông báo không được lưu thì sửa luôn và ghi vào `KNOWN_BUGS.md` như lỗi phát hiện trong phiên.
+- **Frontend:** `NotificationType` + icon cho type mới; `HomePage.handleNotificationNavigate`: `WORKSPACE` / `WORKSPACE_INVITATION` → `overview` (nơi có `PendingInvitationsBanner`). `ActivityAction` + nhãn/icon cho action mới, chip lọc thêm `PROJECT`, `MEETING`. `ProjectMeetingTab` nghe `/topic/project/{pid}/meetings` và tải lại danh sách khi có sự kiện (`WorkspaceMeetingHub` không nghe — một hook mỗi topic, số project thay đổi; ghi vào CLAUDE.md). `MeetingDetailModal`: nút gỡ người mời. Admin: trang `AdminAuditLogPage` (route `/admin/audit-logs`, mục menu trong `AdminLayout`), bảng thời gian / admin / hành động / đối tượng / chi tiết, lọc theo action, phân trang. Mọi chuỗi mới qua i18n (`notification`, `activitylog`, `meeting`, `admin`).
+
+## Review Focus
+
+- **Rollback sau khi đã gọi log / thông báo:** thao tác ném lỗi sau `activityLogService.log` / `createNotification` → không có dòng log, không có push. Test `log_RollbackDoesNotWrite`, `createNotification_PushOnlyAfterCommit` (Task 1).
+- **Hàng đợi log đầy:** `execute` không bao giờ ném về nơi gọi; với `CallerRunsPolicy` log vẫn được ghi. Test `log_ExecutorRejects_DoesNotThrow`, `activityLogExecutor_UsesCallerRuns` (Task 1).
+- **Hai admin hạ quyền nhau / admin cuối bị admin khác khóa:** luôn còn ≥ 1 `SYSTEM_ADMIN` ACTIVE. Test `updateSystemRole_LastActiveAdmin_Conflict`, `updateUserStatus_LockLastActiveAdmin_Conflict`, `deleteUser_LastActiveAdmin_Conflict`, `updateSystemRole_OtherAdminRemains_Ok` (Task 3).
+- **"Họp ngay":** `scheduledTime` vài giây trước lúc server nhận vẫn được; 10 phút trước thì 400; update không gửi `scheduledTime` thì không kiểm. Test `createMeeting_ScheduledJustNow_Ok`, `createMeeting_ScheduledInPast_BadRequest`, `updateMeeting_NoScheduledTime_SkipsPastCheck` (Task 6).
+- **Thông báo không trùng, không gửi cho người hết quyền:** quét quá hạn / sắp họp hai lần không gửi lại; assignee/participant đã bị loại hoặc `LOCKED` không nhận; người bấm trích xuất không tự nhận `AI_SUGGESTION_PENDING`. Test `scanOverdue_SecondRun_NoDuplicate`, `scanOverdue_LockedAssignee_Skipped`, `remind_RemovedParticipant_Skipped`, `extract_NotifiesManagersExceptActor` (Task 7).
+
+---
+
+### Task 1: Hạ tầng sau commit cho log và thông báo (#44, #45 phần đẩy sau commit)
+
+**Files:**
+- Create: `tntask-backend/src/main/java/com/tntask/common/tx/AfterCommit.java`
+- Create: `modules/activitylog/service/ActivityLogCommand.java` (record `userId, projectId, action, resourceType, resourceId, resourceName, description`), `modules/activitylog/service/ActivityLogWriter.java`
+- Modify: `modules/activitylog/service/ActivityLogServiceImpl.java`, `config/AsyncConfig.java`, `config/WebSocketSessionRegistry.java` (`runAfterCommit` → `AfterCommit.run`)
+- Modify: `modules/notification/service/NotificationServiceImpl.java`
+- Test: `common/tx/AfterCommitTest` (mới), `ActivityLogServiceTest`, `ActivityLogWriterTest` (mới), `config/AsyncConfigTest` (mới), `NotificationServiceTest`, `WebSocketSessionRegistryTest` (phải còn qua)
+
+**Interfaces:**
+- Produces: `public static void AfterCommit.run(Runnable action)`; `ActivityLogWriter.write(ActivityLogCommand)`; `NotificationService.createNotification` trả `null` khi người nhận không tồn tại / `LOCKED`.
+
+- [ ] **Step 1:** Viết test (synchronization giả: `TransactionSynchronizationManager.initSynchronization()` trong `@BeforeEach`, `clearSynchronization()` trong `@AfterEach`; "commit" = gọi `afterCommit()` của mọi `getSynchronizations()`, "rollback" = chỉ `afterCompletion(STATUS_ROLLED_BACK)`):
+  - `AfterCommitTest`: `run_NoSynchronization_RunsNow`, `run_WithSynchronization_RunsOnlyAfterCommit`, `run_Rollback_NeverRuns`, `run_ActionThrows_Swallowed`.
+  - `ActivityLogServiceTest`: `log_WritesAfterCommit` (executor giả chạy đồng bộ; trước commit `verifyNoInteractions(writer)`, sau commit `writer.write(cmd)` đúng 7 trường), `log_RollbackDoesNotWrite`, `log_ExecutorRejects_DoesNotThrow` (executor ném `TaskRejectedException`). Test cũ về nhánh null / không thấy user chuyển sang `ActivityLogWriterTest`.
+  - `AsyncConfigTest.activityLogExecutor_UsesCallerRuns`: `getThreadPoolExecutor().getRejectedExecutionHandler()` là `ThreadPoolExecutor.CallerRunsPolicy`.
+  - `NotificationServiceTest`: `createNotification_PushOnlyAfterCommit` (lưu ngay, `convertAndSend` chỉ sau commit), `createNotification_LockedRecipient_Skipped`, `createNotification_UnknownRecipient_Skipped` (`never()` save / push, trả `null`).
+- [ ] **Step 2:** `mvn test -Dtest=AfterCommitTest,ActivityLogServiceTest,ActivityLogWriterTest,AsyncConfigTest,NotificationServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Sau commit dùng chung", "Activity log", "Thông báo". `ActivityLogServiceImpl` nhận `@Qualifier("activityLogExecutor") Executor`. Test của các module khác mock `ActivityLogService` / `NotificationService` nên không đổi.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: ghi log và đẩy thông báo sau commit, executor không làm hỏng nghiệp vụ (#44, #45)`.
+
+### Task 2: Tài khoản bị khóa và khe WebSocket (#46)
+
+**Files:**
+- Modify: `modules/task/service/TaskService.java` (`resolveActiveProjectUser`), `modules/project/service/ProjectService.java` (`addMember`), `modules/meeting/service/MeetingServiceImpl.java` (`requireInviteesInProject`), `modules/ai/extraction/service/AiExtractionServiceImpl.java` (`resolveAssigneeUserId`), `modules/task/scheduler/TaskDeadlineScheduler.java`
+- Modify: `modules/admin/service/AdminServiceImpl.java` (`deleteUser`), `config/WebSocketAuthInterceptor.java` (`handleConnect`), `config/WebSocketSessionRegistry.java` (`unbindUser`)
+- Test: `TaskServiceRulesTest`, `ProjectServiceTest`, `MeetingServiceTest`, `AiExtractionServiceTest`, `TaskDeadlineSchedulerTest`, `AdminServiceTest`, `WebSocketAuthInterceptorTest`, `WebSocketSessionRegistryTest`
+
+**Interfaces:**
+- Produces: `WebSocketSessionRegistry.unbindUser(String sessionId)` (bỏ chủ phiên và subscription của phiên, không đóng socket).
+
+- [ ] **Step 1:** Viết test:
+  - `createTask_LockedAssignee_BadRequest`, `updateTaskAssignees_AddLockedUser_BadRequest` ("Không thể giao việc cho tài khoản đã bị khóa"); `updateTaskAssignees_KeepsExistingLockedAssignee` (đã có dòng → giữ, không lỗi).
+  - `addMember_LockedUser_BadRequest`; `createMeeting_LockedInvitee_BadRequest`.
+  - `resolveAssigneeUserId_SkipsLockedCandidate`: tên chỉ khớp một user `LOCKED` → rơi về người chuyển đổi.
+  - `scan_LockedAssignee_Skipped`: `never()` `createNotification` và email.
+  - `deleteUser_ClosesSessions`: `verify(webSocketSessionRegistry).closeUserSessions(targetId)`.
+  - `connect_LockedBetweenCheckAndBind_Rejected`: `loadUserById` lần 1 trả user mở, lần 2 trả user khóa → `AppException` 401, `verify(registry).unbindUser(sessionId)`.
+  - `unbindUser_RemovesOwnerAndSubscriptions`: sau `unbindUser`, `closeUserSessions(userId)` không đóng phiên đó.
+- [ ] **Step 2:** `mvn test -Dtest=TaskServiceRulesTest,ProjectServiceTest,MeetingServiceTest,AiExtractionServiceTest,TaskDeadlineSchedulerTest,AdminServiceTest,WebSocketAuthInterceptorTest,WebSocketSessionRegistryTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Tài khoản bị khóa" và "WebSocket khi khóa/xóa". Trong `updateTaskAssignees`, lỗi khóa **không** bị nuốt như lỗi "không phải thành viên".
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: không giao việc/mời tài khoản bị khóa, đóng khe WebSocket khi khóa và xóa (#46)`.
+
+### Task 3: Audit log admin, admin cuối cùng, thông báo người bị ảnh hưởng — backend (#46)
+
+**Files:**
+- Create: `tntask-backend/src/main/resources/db/migration/V9__admin_audit_log.sql`
+- Create: `modules/admin/entity/AdminAuditLog.java` (không kế thừa `BaseEntity`, `@CreationTimestamp createdAt`), `modules/admin/entity/AdminAuditAction.java`, `modules/admin/repository/AdminAuditLogRepository.java` (`findByActionOrderByCreatedAtDesc(AdminAuditAction, Pageable)`, `findAllByOrderByCreatedAtDesc(Pageable)`), `modules/admin/dto/AdminAuditLogResponse.java` (`id, adminId, adminEmail, action, targetType, targetId, targetName, detail, createdAt`)
+- Modify: `modules/auth/repository/UserRepository.java` (`@Lock(PESSIMISTIC_WRITE) @Query("SELECT u FROM User u WHERE u.systemRole = :role ORDER BY u.id") List<User> findBySystemRoleForUpdate(SystemRole role)`)
+- Modify: `AdminServiceImpl` (`updateUserStatus`, `updateSystemRole`, `deleteUser`, `toggleWorkspaceSuspension`, `toggleProjectSuspension`, `getAuditLogs`), `AdminService`, `AdminController` (`GET /admin/audit-logs`), `WorkspaceMemberRepository` (`findUserIdsByWorkspaceIdAndStatus(UUID, MemberStatus)` nếu chưa có)
+- Test: `AdminServiceTest`
+
+**Interfaces:**
+- Consumes: Task 1 `createNotification` (người nhận `LOCKED` tự bị bỏ qua).
+- Produces: `Page<AdminAuditLogResponse> AdminService.getAuditLogs(AdminAuditAction action, int page, int size)`; JSON `Page` như các danh sách admin khác.
+
+- [ ] **Step 1:** Viết test:
+  - `updateUserStatus_Lock_WritesAudit` (`USER_LOCKED`, `targetName` = email target, `adminEmail` đúng); `updateUserStatus_Unlock_NotifiesUser` (`ACCOUNT_UNLOCKED` + audit `USER_UNLOCKED`).
+  - `updateSystemRole_WritesAuditAndNotifies` (`detail` chứa vai trò cũ → mới; thông báo `SYSTEM_ROLE_CHANGED`).
+  - `deleteUser_WritesAudit` (`USER_DELETED`, `targetName` = email); `deleteUser_FkViolation_StillBadRequest` (thông báo 400 cũ giữ nguyên; audit rollback cùng giao dịch).
+  - `updateSystemRole_LastActiveAdmin_Conflict`: target là admin, `findBySystemRoleForUpdate` trả [target] → 409, `never()` save user. `updateSystemRole_OtherAdminRemains_Ok`: trả [actor ACTIVE, target] → OK. `updateUserStatus_LockLastActiveAdmin_Conflict`: trả [actor `LOCKED`, target] → 409. `deleteUser_LastActiveAdmin_Conflict`. `updateSystemRole_PromoteUser_NoLock` → `never()` `findBySystemRoleForUpdate`.
+  - `toggleWorkspaceSuspension_NotifiesActiveMembers` (`WORKSPACE_SUSPENDED` cho mỗi thành viên ACTIVE; audit với lý do trong `detail`); `toggleProjectSuspension_NotifiesProjectUsers` (`PROJECT_UNSUSPENDED` khi mở).
+  - `getAuditLogs_FilterAndClampSize`: `action` null → `findAllByOrderByCreatedAtDesc`; size 500 → 100.
+- [ ] **Step 2:** `mvn test -Dtest=AdminServiceTest` → FAIL.
+- [ ] **Step 3:** Viết migration, cài theo quyết định "Audit admin", "Luôn còn SYSTEM_ADMIN", "Thông báo cho người bị ảnh hưởng bởi admin".
+- [ ] **Step 4:** `mvn test` → PASS; `mvn spring-boot:run` khởi động được (Flyway chạy V9, `ddl-auto: validate` qua).
+- [ ] **Step 5:** Commit `fix: audit log và thông báo cho thao tác admin, luôn còn một quản trị viên (#46)`.
+
+### Task 4: Trang audit log admin — frontend (#46)
+
+**Files:**
+- Create: `tntask-frontend/src/features/admin/components/AdminAuditLogPage.tsx`
+- Modify: `features/admin/api/adminApi.ts` (`getAuditLogs({action, page, size})`), `features/admin/types/index.ts` (`AdminAuditAction`, `AdminAuditLog`), `features/admin/components/AdminLayout.tsx` (mục menu), `src/app/router.tsx` (`/admin/audit-logs`), `src/i18n/locales/{vi,en}/admin.json` (`admin.audit.*`, nhãn 8 action)
+
+- [ ] **Step 1:** Cài trang theo quyết định "Frontend" (bảng, dropdown action, "Trước/Sau" theo `first`/`last` của `PageResponse`). Lỗi tải hiện bằng chuỗi i18n.
+- [ ] **Step 2:** `npm run build` → PASS.
+- [ ] **Step 3:** Commit `feat: trang nhật ký quản trị hệ thống (#46)`.
+
+### Task 5: Activity log còn thiếu (#44)
+
+**Files:**
+- Modify: `modules/activitylog/entity/ActivityAction.java`, `ProjectService` (`createProject`, `updateProject`, `archiveProject`, `unarchiveProject`, `deleteProject`), `SprintService.updateSprint`, `TaskService.updateTaskAssignees`, `AiExtractionServiceImpl` (`convertSuggestionToTask`, `rejectSuggestion`)
+- Test: `ProjectServiceTest`, `SprintServiceTest`, `TaskServiceTest`, `AiExtractionServiceTest`
+
+**Interfaces:**
+- Produces: các giá trị `ActivityAction` mới ở quyết định "Activity log còn thiếu" (Task 6, 8 dùng).
+
+- [ ] **Step 1:** Viết test (`verify(activityLogService).log(eq(actor), eq(projectId), eq(ActivityAction.X), eq(type), eq(id), any(), any())`):
+  - `createProject_Logs`, `updateProject_Logs`, `archiveProject_Logs`, `unarchiveProject_Logs`, `deleteProject_Logs` (`PROJECT` / projectId); `updateProject_StatusArchived_LogsArchived` (`PUT` đổi `status` sang `ARCHIVED` → `PROJECT_ARCHIVED`, không phải `PROJECT_UPDATED`).
+  - `updateSprint_Logs` (`SPRINT_UPDATED`).
+  - `updateTaskAssignees_LogsUnassignedPerRemovedUser`: gỡ 2 người → 2 lần `TASK_UNASSIGNED` (`resourceName` = tên task, `description` chứa tên người bị gỡ); không ai bị gỡ → `never()`.
+  - `convertSuggestionToTask_LogsTaskIdAsResource` (`AI_PROPOSAL_CONFIRMED`, `AI_SUGGESTION`, `resourceId` = id task); `rejectSuggestion_Logs` (`AI_PROPOSAL_REJECTED`, id gợi ý).
+- [ ] **Step 2:** `mvn test -Dtest=ProjectServiceTest,SprintServiceTest,TaskServiceTest,AiExtractionServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Activity log còn thiếu".
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: ghi nhật ký cho project, sprint, gỡ assignee và gợi ý AI (#44)`.
+
+### Task 6: Meeting: log, thông báo, sự kiện, giờ quá khứ, gỡ người mời — backend (#41)
+
+**Files:**
+- Modify: `MeetingServiceImpl`, `MeetingService`, `modules/meeting/controller/MeetingController.java` (`DELETE /meetings/{id}/participants/{userId}`), `MeetingParticipantRepository` (`deleteByMeetingIdAndUserId` nếu chưa có)
+- Test: `MeetingServiceTest`, `MeetingControllerTest`
+
+**Interfaces:**
+- Consumes: Task 1 `AfterCommit.run`; Task 5 `ActivityAction.MEETING_*`.
+- Produces: `void MeetingService.removeParticipant(UUID meetingId, UUID userId, UUID currentUserId)`; sự kiện `MEETING_CREATED | MEETING_UPDATED | MEETING_STARTED` trên topic meetings.
+
+- [ ] **Step 1:** Viết test:
+  - `createMeeting_ScheduledJustNow_Ok` (now − 30 s), `createMeeting_ScheduledInPast_BadRequest` (now − 10 phút), `updateMeeting_ScheduledInPast_BadRequest`, `updateMeeting_NoScheduledTime_SkipsPastCheck` (cuộc họp có `scheduledTime` cũ, chỉ đổi tiêu đề → OK).
+  - `createMeeting_LogsAndBroadcastsCreated`; `updateMeeting_NewInvitee_NotifiedAndLogged` (chỉ người mới nhận `MEETING_INVITATION`); `joinMeeting_FirstJoin_LogsStartedAndBroadcasts`, `joinMeeting_AlreadyOngoing_NoStartedEvent`; `cancelMeeting_NotifiesParticipantsExceptActor`; `endMeeting_NotifiesParticipantsExceptActor`; `submitTranscript_Logs`.
+  - `removeParticipant_Ok` (xóa dòng, log `MEETING_UPDATED`, sự kiện `MEETING_UPDATED`), `removeParticipant_Organizer_BadRequest`, `removeParticipant_NotScheduled_BadRequest`, `removeParticipant_NotInvited_NotFound`, `removeParticipant_NotManager_Forbidden`.
+  - `MeetingControllerTest.removeParticipant_Delegates`.
+- [ ] **Step 2:** `mvn test -Dtest=MeetingServiceTest,MeetingControllerTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Meeting". Thứ tự kiểm trong `removeParticipant`: `getAccessibleMeeting` → `requireOrganizerOrManager` → `requireWritable` → trạng thái → organizer → tồn tại dòng.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: log, thông báo và sự kiện realtime cho cuộc họp, chặn giờ quá khứ, gỡ người mời (#41)`.
+
+### Task 7: Thông báo còn thiếu (#45)
+
+**Files:**
+- Create: `modules/meeting/scheduler/MeetingReminderScheduler.java`
+- Modify: `ProjectSecurityService` (`getManagerUserIds(Project)`), `ProjectMemberRepository` (`findActiveUserIdsByProjectIdAndRole(UUID, ProjectRole)` nếu chưa có), `AiExtractionServiceImpl` (`extractActionItemsFromMessage`, `extractSignalsFromMeeting`), `WorkspaceInvitationService.inviteMember`, `ProjectService.updateMemberRole`, `WorkspaceMemberService.changeMemberRole`, `TaskDeadlineScheduler` (`scanAndNotifyOverdue`), `TaskRepository` (`findOverdueTasks(LocalDate today)`), `NotificationRepository` (`existsByUserIdAndTypeAndResourceId`), `MeetingRepository` (`findUpcomingScheduled(Instant from, Instant to)`: `SCHEDULED`, project không xóa/lưu trữ/tạm khóa, workspace không xóa/tạm khóa, `JOIN FETCH` project + workspace), `src/main/resources/application.yml` (`app.scheduling.meeting-reminder.*`)
+- Test: `ProjectSecurityServiceTest`, `AiExtractionServiceTest`, `WorkspaceInvitationServiceTest` (mới), `ProjectServiceTest`, `WorkspaceMemberServiceTest`, `TaskDeadlineSchedulerTest`, `MeetingReminderSchedulerTest` (mới)
+
+**Interfaces:**
+- Produces: `Set<UUID> ProjectSecurityService.getManagerUserIds(Project)`; `void TaskDeadlineScheduler.scanAndNotifyOverdue()` (`@Scheduled` cùng cron nhắc hạn); `void MeetingReminderScheduler.remindUpcomingMeetings()`.
+
+- [ ] **Step 1:** Viết test:
+  - `getManagerUserIds_PmsAndOwner`.
+  - `extract_NotifiesManagersExceptActor` (chat: 2 PM + owner, actor là 1 PM → 2 thông báo `AI_SUGGESTION_PENDING`, `CHAT_MESSAGE` / messageId, một thông báo mỗi người dù có 3 gợi ý); `extractMeeting_NotifiesManagers` (`MEETING` / meetingId); `extract_NoPendingSaved_NoNotification`.
+  - `inviteMember_RegisteredUser_Notified` (`WORKSPACE_INVITATION`, id lời mời), `inviteMember_UnregisteredEmail_NoNotification`.
+  - `updateMemberRole_NotifiesTarget` (`PROJECT_ROLE_CHANGED`), `changeMemberRole_NotifiesTarget` (`WORKSPACE_ROLE_CHANGED`).
+  - `scanOverdue_NotifiesOnce`, `scanOverdue_SecondRun_NoDuplicate` (`existsByUserIdAndTypeAndResourceId` = true → `never()`), `scanOverdue_LockedAssignee_Skipped`, `scanOverdue_NoEmail` (`verifyNoInteractions(emailService)`).
+  - `MeetingReminderSchedulerTest`: `remind_NotifiesParticipants`, `remind_RemovedParticipant_Skipped`, `remind_AlreadyNotified_Skipped`, `remind_Disabled_NoQuery`.
+- [ ] **Step 2:** `mvn test -Dtest=ProjectSecurityServiceTest,AiExtractionServiceTest,WorkspaceInvitationServiceTest,ProjectServiceTest,WorkspaceMemberServiceTest,TaskDeadlineSchedulerTest,MeetingReminderSchedulerTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Thông báo còn thiếu". Mỗi lời gọi `createNotification` mới bọc try/catch như các chỗ có sẵn (best-effort).
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: thông báo gợi ý AI chờ duyệt, lời mời workspace, đổi vai trò, task quá hạn, cuộc họp sắp diễn ra (#45)`.
+
+### Task 8: Frontend cho thông báo, nhật ký, cuộc họp (#41, #44, #45)
+
+**Files:**
+- Modify: `features/notification/types/notification.types.ts`, `features/notification/components/NotificationItemView.tsx` (icon type mới), `features/workspace/components/HomePage.tsx` (`handleNotificationNavigate`)
+- Modify: `features/activitylog/types/index.ts`, `features/activitylog/components/ActivityTimelineItem.tsx` (nhãn/icon action mới qua i18n), `ProjectActivityLogView.tsx` (chip `PROJECT`, `MEETING`)
+- Modify: `features/meeting/api/meetingApi.ts` (`removeParticipant(meetingId, userId)`), `features/meeting/components/ProjectMeetingTab.tsx` (`useSubscription` topic meetings → tải lại), `MeetingDetailModal.tsx` (nút gỡ người mời)
+- Modify: `src/i18n/locales/{vi,en}/{notification,activitylog,meeting}.json`
+
+- [ ] **Step 1:** Cài theo quyết định "Frontend". Nút gỡ hiện khi người xem là organizer/PM (cùng điều kiện nút sửa hiện có), cuộc họp `SCHEDULED`, dòng không phải organizer; lỗi API hiện thông báo từ server.
+- [ ] **Step 2:** `npm run build` → PASS.
+- [ ] **Step 3:** Commit `feat: hiển thị thông báo, nhật ký và sự kiện cuộc họp mới (#41, #44, #45)`.
+
+### Task 9: Đóng phiên 9b
+
+- [ ] **Step 1:** `mvn test` và `npm run build` đều qua. Kiểm tay: tạo/hủy cuộc họp ở một tab, tab người kia tự cập nhật; khóa user rồi giao task cho họ → 400; hạ quyền admin cuối → 409; xem `/admin/audit-logs`.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/side-effects` so với `bonus/cleanupprj` (chú ý giao dịch / sau commit và khóa hàng admin); sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #46 xuống "Đã sửa"; #41, #44, #45 chỉ còn phần i18n frontend (Phiên 9d) — sửa mô tả tại dòng; cập nhật "Nhóm lỗi cùng gốc" (bỏ #46). Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: gốc (`currently up to V9`), `activitylog` (bảng "Who logs what", sau commit + `CallerRunsPolicy`, lý do không log chat), `notification` (bảng type, đẩy sau commit, bỏ qua người nhận `LOCKED`, `Phụ thuộc: auth UserRepository`, `Được dùng bởi` thêm admin / ai / workspace / meeting scheduler), `admin` (audit log, admin cuối, thông báo, đóng phiên khi xóa), `meeting` (sự kiện, thông báo, log, giờ quá khứ, gỡ người mời, scheduler nhắc họp), `task` (`TASK_UNASSIGNED`, `TASK_OVERDUE`, assignee khóa), `project`, `workspace`, `ai`, `sprint` — kể cả `Phụ thuộc` / `Được dùng bởi` hai phía (`common/tx/AfterCommit` mới).
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 9b kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên log, thông báo, audit admin`. Gộp các commit của `fix/side-effects` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 9c: Quy tắc và an toàn còn sót
+
+> Nhánh `fix/leftover-rules` tách từ `bonus/cleanupprj` (đã có Phiên 1–9b). Không có migration mới. Chuỗi hiển thị **mới** ở frontend đi qua i18n (namespace `common`, `meeting`).
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Xóa user (#47):**
+  - "Owner duy nhất" chỉ xét workspace chưa xóa: `findWorkspaceIdsWhereUserIsSoleOwner` thêm `w.deletedAt IS NULL`.
+  - **PM duy nhất:** mới `ProjectMemberRepository.findProjectIdsWhereUserIsSoleManager(UUID userId): List<UUID>` (user là `PROJECT_MANAGER` ACTIVE, project chỉ có đúng 1 PM ACTIVE, project và workspace chưa xóa). Khác rỗng → 400 "Không thể xóa tài khoản đang là Trưởng dự án duy nhất của Dự án. Vui lòng chỉ định Trưởng dự án khác trước." (Owner workspace vẫn có quyền PM, nhưng admin không phải owner nên chặn, cùng tinh thần BR-WS-01.)
+  - Xóa **mọi** dòng thành viên của user, kể cả trong workspace/project đã xóa mềm (hiện chỉ xóa dòng của workspace/project còn sống, dòng còn lại làm FK RESTRICT chặn): `@Modifying` JPQL `WorkspaceMemberRepository.deleteAllByUserId(UUID)`, `ProjectMemberRepository.deleteAllByUserId(UUID)`.
+  - `meeting_participant`: **không đổi FK**. Xóa dòng của user **chưa từng vào phòng** (`joinedAt IS NULL`) bằng `MeetingParticipantRepository.deleteNeverJoinedByUserId(UUID)`; dòng đã vào phòng là lịch sử, vẫn chặn (đúng "chỉ tài khoản không có lịch sử mới xóa được").
+  - Thứ tự trong `deleteUser`: tự xóa → tìm user → Owner duy nhất → PM duy nhất → admin cuối (#46) → audit → xóa participant chưa vào → xóa member → xóa user → flush → đóng WebSocket. Bắt `DataIntegrityViolationException` như cũ.
+- **Số liệu admin (#47):** project/task chỉ tính khi chính nó, project và workspace đều chưa xóa. Mới: `ProjectRepository.countVisible()`, `countVisibleByStatus(ProjectStatus)`, `TaskRepository.countVisible()` (JPQL join `project`/`workspace`). `searchProjectsForAdmin` (cả `countQuery`) thêm `w.deletedAt IS NULL`. `countActiveGroupedByUserIdIn` (workspace và project) bỏ dòng thuộc workspace/project đã xóa. `toggleProjectSuspension` tra bằng `findAccessibleById` (project của workspace đã xóa → 404).
+- **Khóa hàng khi kiểm tra ghi (#62):** kiểm tra đọc **trạng thái mới nhất từ DB kèm khóa hàng**, không đọc entity đã nạp (entity trong persistence context không được làm mới bởi query):
+  - Native query (alias trong ngoặc kép để khớp getter): `ProjectRepository.lockWriteState(UUID id): Optional<ProjectWriteState>` = `SELECT p.status AS "status", p.suspended_at IS NOT NULL AS "projectSuspended", p.suspension_reason AS "projectSuspensionReason", w.suspended_at IS NOT NULL AS "workspaceSuspended", w.suspension_reason AS "workspaceSuspensionReason" FROM project p JOIN workspace w ON w.id = p.workspace_id WHERE p.id = :id AND p.deleted_at IS NULL AND w.deleted_at IS NULL FOR SHARE OF p, w`; biến thể `lockWriteStateForUpdate` dùng `FOR UPDATE OF p FOR SHARE OF w`. Projection `project/repository/ProjectWriteState` (5 getter theo alias). Rỗng → 404 "Không tìm thấy Dự án hoặc dự án đã bị xóa".
+  - `ProjectSecurityService.requireWritable(Project)` / `requireNotSuspended(Project)` giữ chữ ký và thông báo lỗi hiện có, đọc từ `lockWriteState(project.getId())`. Mới `requireWritableForUpdate(Project)` / `requireNotSuspendedForUpdate(Project)` dùng `lockWriteStateForUpdate`, dành cho thao tác **sửa chính dòng project** (`updateProject`, `archiveProject`, `unarchiveProject`, `deleteProject`), để hai giao dịch không cùng giữ `FOR SHARE` rồi cùng nâng lên `UPDATE` (deadlock).
+  - Bốn hàm khóa có `@Transactional(propagation = MANDATORY)`: gọi ngoài giao dịch thì lỗi ngay. (Mọi chỗ gọi hiện có đều `@Transactional` ghi — đã kiểm.)
+  - Tạm khóa/lưu trữ chạy `UPDATE` trên dòng project/workspace nên chờ thao tác ghi đang giữ `FOR SHARE` commit; thao tác ghi đến sau thì chờ rồi đọc lại (READ COMMITTED) thấy trạng thái mới → bị chặn.
+  - **AI trích xuất** gọi Gemini trong giao dịch: không giữ khóa trong lúc chờ Gemini. Mới `ProjectSecurityService.precheckWritable(Project)` (kiểm tra trên entity, không khóa — đúng hành vi cũ) ở đầu `extractActionItemsFromMessage` / `extractSignalsFromMeeting`; `requireWritable` chuyển xuống ngay trước bước lưu gợi ý.
+- **Workspace tạm khóa (#60):** mới `WorkspaceRepository.lockSuspensionState(UUID)` / `lockSuspensionStateForUpdate(UUID)` (native, `FOR SHARE` / `FOR UPDATE`, `deleted_at IS NULL`; projection `workspace/repository/WorkspaceSuspensionState { Boolean getSuspended(); String getSuspensionReason(); }`) và `WorkspaceSecurityService.requireNotSuspended(UUID workspaceId)` / `requireNotSuspendedForUpdate(UUID workspaceId)` (`MANDATORY`; rỗng → 404 "Không tìm thấy không gian làm việc"; tạm khóa → 403 "Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: " + lý do, mặc định "Vi phạm quy định"). Gọi ở:
+  - `ForUpdate`: `WorkspaceService.updateWorkspace`, `deleteWorkspace` (thay khối kiểm tra entity hiện có).
+  - Thường: `WorkspaceInvitationService.inviteMember`, `acceptInvitation` (không vào được workspace đang khóa), `WorkspaceMemberService.changeMemberRole`, `removeMember`, `leaveWorkspace`. `rejectInvitation` vẫn được (không ghi vào workspace).
+  - `ProjectSecurityService.requireWorkspaceNotSuspended(Workspace)` (chỉ `createProject` dùng) chuyển thành gọi `workspaceSecurityService.requireNotSuspended(workspace.getId())`.
+- **SUBSCRIBE song song xóa project (#61):** trong `authorizeProjectTopic`, sau `recordSubscription` và `requireProjectMember`, tra lại `projectSecurityService.getAccessibleProject(project.getId())`; lỗi → gỡ subscription, từ chối. Lệnh đóng chạy sau commit của lệnh xóa, nên hoặc nó thấy subscription vừa ghi, hoặc lần tra lại thấy project đã xóa.
+- **Refresh lỗi mạng (#75):** `api-client` export `refreshAccessToken()` (giữ single-flight) và `isAuthRefreshFailure(err: unknown): boolean` = lỗi cục bộ (`RefreshAuthError`: thiếu refresh token, response không có access token) hoặc HTTP 400/401/403 từ `/auth/refresh`. Chỉ khi đó mới `forceLogout`; lỗi mạng, timeout, 5xx → giữ phiên, reject với `i18n.t('common:errors.serverUnreachable', 'Không kết nối được máy chủ, vui lòng thử lại')`.
+- **WebSocket làm mới token (#74):** `api-client` export `getFreshAccessToken(minValiditySeconds = 30): Promise<string | null>`: đọc token, giải mã `exp` (payload base64url; giải mã lỗi coi như hết hạn); còn hạn > 30 s → trả luôn; ngược lại `refreshAccessToken()`; `isAuthRefreshFailure` → `forceLogout`, trả `null`; lỗi mạng → trả token cũ (CONNECT thất bại, stomp tự thử lại sau 5 s). `websocket-client`: `beforeConnect` thành `async`, dùng `getFreshAccessToken()`; `null` → `stoppedByError = true`, `deactivate()`. `onStompError`: lần đầu (cờ `authRetried`, reset ở `onConnect`) gọi `refreshAccessToken()` rồi `connect()` lại thay vì dừng; refresh lỗi xác thực → `forceLogout`; lần thứ hai liên tiếp → dừng như cũ (`ERROR`).
+- **JWT JaaS không lên URL (#76):** khi `joinInfo.jwt` có giá trị mà `external_api.js` không tải được thì **không** dùng iframe; hiện khung lỗi `meeting:room.loadFailed` ("Không tải được trình họp trực tuyến. Kiểm tra kết nối mạng hoặc trình chặn quảng cáo rồi thử lại.") với nút `meeting:room.retry` ("Thử lại"), gỡ thẻ script cũ rồi tải lại. Iframe chỉ còn cho phòng công khai `meet.jit.si` (không JWT); `fallbackUrl` bỏ hẳn phần `?jwt=`.
+
+## Review Focus
+
+- **Hai PM cùng sửa project:** `updateProject` song song không deadlock (dùng `FOR UPDATE`, không nâng khóa). Test `updateProject_UsesForUpdateLock` (Task 2).
+- **Gọi kiểm tra ghi ngoài giao dịch:** hàm khóa có `MANDATORY`. Test `lockingChecks_AreTransactionalMandatory` (Task 2, đọc annotation bằng reflection).
+- **Xóa user từng ở workspace đã xóa:** owner duy nhất của workspace đã xóa, có dòng member trong project đã xóa → xóa được. Test `deleteUser_SoleOwnerOfDeletedWorkspaceOnly_Deletes`, `deleteUser_DeletesAllMemberRows` (Task 1).
+- **Mạng chập chờn:** refresh timeout không đá người dùng ra; refresh 401 thì có. Kiểm tay (Task 5, bước 3b–3c).
+- **WebSocket không lặp vô hạn:** CONNECT bị từ chối hai lần liên tiếp → dừng ở `ERROR`, không refresh lần thứ hai. Kiểm tay (Task 5, bước 3d).
+
+---
+
+### Task 1: Xóa user và số liệu admin (#47)
+
+**Files:**
+- Modify: `modules/admin/service/AdminServiceImpl.java` (`deleteUser`, `getSystemOverview`, `toggleProjectSuspension`)
+- Modify: `modules/workspace/repository/WorkspaceMemberRepository.java` (`findWorkspaceIdsWhereUserIsSoleOwner`, `countActiveGroupedByUserIdIn`, `deleteAllByUserId`)
+- Modify: `modules/project/repository/ProjectMemberRepository.java` (`findProjectIdsWhereUserIsSoleManager`, `countActiveGroupedByUserIdIn`, `deleteAllByUserId`), `ProjectRepository.java` (`countVisible`, `countVisibleByStatus`, `searchProjectsForAdmin`)
+- Modify: `modules/task/repository/TaskRepository.java` (`countVisible`), `modules/meeting/repository/MeetingParticipantRepository.java` (`deleteNeverJoinedByUserId`)
+- Test: `modules/admin/service/AdminServiceTest.java`
+
+**Interfaces:**
+- Produces: `List<UUID> ProjectMemberRepository.findProjectIdsWhereUserIsSoleManager(UUID userId)`; `int WorkspaceMemberRepository.deleteAllByUserId(UUID)`, `int ProjectMemberRepository.deleteAllByUserId(UUID)`, `int MeetingParticipantRepository.deleteNeverJoinedByUserId(UUID)`; `long ProjectRepository.countVisible()`, `long countVisibleByStatus(ProjectStatus)`, `long TaskRepository.countVisible()`.
+
+- [ ] **Step 1:** Viết test trong `AdminServiceTest`:
+  - `deleteUser_SoleProjectManager_BadRequest`: `findProjectIdsWhereUserIsSoleManager` trả `[pid]` → `AppException` 400, message chứa "Trưởng dự án duy nhất", `never()` xóa user, không audit.
+  - `deleteUser_DeletesAllMemberRows`: đường thành công gọi `meetingParticipantRepository.deleteNeverJoinedByUserId(id)`, `projectMemberRepository.deleteAllByUserId(id)`, `workspaceMemberRepository.deleteAllByUserId(id)` rồi `userRepository.delete(user)` (`InOrder`); không còn gọi `findAllByUserIdWithProject` / `findAllByUserIdWithWorkspace`.
+  - `deleteUser_SoleOwnerOfDeletedWorkspaceOnly_Deletes`: `findWorkspaceIdsWhereUserIsSoleOwner` rỗng, không PM duy nhất → xóa thành công.
+  - `getSystemOverview_CountsOnlyVisible`: stub `projectRepository.countVisible()=5`, `countVisibleByStatus(ACTIVE)=4`, `countVisibleByStatus(ARCHIVED)=1`, `taskRepository.countVisible()=12` → response đúng các số đó; `verify(taskRepository, never()).count()`.
+  - `toggleProjectSuspension_ProjectOfDeletedWorkspace_NotFound`: `findAccessibleById` rỗng → 404.
+  - Sửa các test `deleteUser_*` cũ theo repository mới.
+- [ ] **Step 2:** `mvn test -Dtest=AdminServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Xóa user" và "Số liệu admin". Các hàm xóa là `@Modifying(flushAutomatically = true) @Query("DELETE FROM ... x WHERE x.user.id = :userId")` (participant thêm `AND x.joinedAt IS NULL`).
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: xóa user bỏ qua workspace đã xóa, chặn PM duy nhất, số liệu admin đúng (#47)`.
+
+### Task 2: Kiểm tra ghi có khóa hàng ở cấp project (#62)
+
+**Files:**
+- Create: `modules/project/repository/ProjectWriteState.java`
+- Modify: `modules/project/repository/ProjectRepository.java` (`lockWriteState`, `lockWriteStateForUpdate`)
+- Modify: `modules/project/service/ProjectSecurityService.java`, `ProjectService.java` (`updateProject`, `archiveProject`, `unarchiveProject`, `deleteProject` dùng biến thể `ForUpdate`)
+- Modify: `modules/ai/extraction/service/AiExtractionServiceImpl.java`
+- Test: `ProjectSecurityServiceTest`, `ProjectServiceTest`, `AiExtractionServiceTest`
+
+**Interfaces:**
+- Produces: `Optional<ProjectWriteState> ProjectRepository.lockWriteState(UUID)` / `lockWriteStateForUpdate(UUID)`; `ProjectSecurityService.requireWritable(Project)`, `requireNotSuspended(Project)`, `requireWritableForUpdate(Project)`, `requireNotSuspendedForUpdate(Project)`, `precheckWritable(Project)` — tất cả `void`, ném `AppException`.
+
+- [ ] **Step 1:** Viết test:
+  - `ProjectSecurityServiceTest`: test `requireWritable_*` / `requireNotSuspended_*` hiện có chuyển sang stub `lockWriteState` (entity truyền vào luôn ACTIVE, không tạm khóa — chứng minh kết quả lấy từ DB). Thêm `requireWritable_DbSaysSuspended_EntityStale_Forbidden`, `requireWritable_LockStateEmpty_NotFound`, `requireWritableForUpdate_UsesForUpdateQuery` (verify `lockWriteStateForUpdate`, `never()` `lockWriteState`), `precheckWritable_ArchivedEntity_BadRequest` (không gọi query khóa nào), `lockingChecks_AreTransactionalMandatory` (reflection: 4 hàm khóa có `@Transactional(propagation = MANDATORY)`).
+  - `ProjectServiceTest`: `updateProject_UsesForUpdateLock`, `archiveProject_UsesForUpdateLock`.
+  - `AiExtractionServiceTest`: `extractFromMessage_RequireWritableAfterAi` (`InOrder`: `precheckWritable` → AI client → `requireWritable` → `saveAll`).
+- [ ] **Step 2:** `mvn test -Dtest=ProjectSecurityServiceTest,ProjectServiceTest,AiExtractionServiceTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Khóa hàng khi kiểm tra ghi". Thứ tự kiểm tra và thông báo giữ như hiện tại, chỉ đổi nguồn dữ liệu; `precheckWritable` = logic cũ trên entity.
+- [ ] **Step 4:** `mvn test` → PASS. Chạy `mvn spring-boot:run` với Postgres, tạo một task và sửa một project để chắc native query `FOR SHARE OF p, w` / `FOR UPDATE OF p FOR SHARE OF w` và mapping alias chạy được.
+- [ ] **Step 5:** Commit `fix: kiểm tra tạm khóa/lưu trữ đọc trạng thái mới nhất có khóa hàng (#62)`.
+
+### Task 3: Workspace tạm khóa chặn ghi (#60)
+
+**Files:**
+- Create: `modules/workspace/repository/WorkspaceSuspensionState.java`
+- Modify: `modules/workspace/repository/WorkspaceRepository.java`, `modules/workspace/service/WorkspaceSecurityService.java`, `WorkspaceService.java`, `WorkspaceInvitationService.java`, `WorkspaceMemberService.java`
+- Modify: `modules/project/service/ProjectSecurityService.java` (`requireWorkspaceNotSuspended` ủy quyền)
+- Test: `WorkspaceSecurityServiceTest`, `WorkspaceServiceTest`, `WorkspaceInvitationServiceTest`, `WorkspaceMemberServiceTest`, `ProjectSecurityServiceTest`
+
+**Interfaces:**
+- Produces: `WorkspaceSecurityService.requireNotSuspended(UUID workspaceId)`, `requireNotSuspendedForUpdate(UUID workspaceId)` (`void`, `MANDATORY`).
+
+- [ ] **Step 1:** Viết test:
+  - `WorkspaceSecurityServiceTest`: `requireNotSuspended_Suspended_Forbidden` (403, message = "Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: " + lý do), `requireNotSuspended_NoReason_DefaultReason` ("Vi phạm quy định"), `requireNotSuspended_Missing_NotFound`, `requireNotSuspendedForUpdate_UsesForUpdateQuery`.
+  - Service (mock `WorkspaceSecurityService` ném 403 ở hàm tương ứng) → ném 403, không `save`/`delete`: `updateWorkspace_Suspended_Forbidden`, `deleteWorkspace_Suspended_Forbidden` (biến thể `ForUpdate`), `inviteMember_Suspended_Forbidden`, `acceptInvitation_Suspended_Forbidden`, `changeMemberRole_Suspended_Forbidden`, `removeMember_Suspended_Forbidden`, `leaveWorkspace_Suspended_Forbidden`; `rejectInvitation_Suspended_StillAllowed` (`never()` gọi `requireNotSuspended`).
+  - `ProjectSecurityServiceTest.requireWorkspaceNotSuspended_DelegatesToWorkspaceSecurity`.
+- [ ] **Step 2:** `mvn test -Dtest='Workspace*Test,ProjectSecurityServiceTest'` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "Workspace tạm khóa". Gọi kiểm tra ngay sau kiểm tra quyền, trước mọi thay đổi.
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: workspace bị tạm khóa chặn mọi thao tác ghi cấp workspace (#60)`.
+
+### Task 4: SUBSCRIBE song song với xóa project (#61)
+
+**Files:**
+- Modify: `config/WebSocketAuthInterceptor.java` (`authorizeProjectTopic`)
+- Test: `config/WebSocketAuthInterceptorTest.java`
+
+- [ ] **Step 1:** Viết test `subscribe_ProjectDeletedAfterRecord_RemovesSubscription`: resolver trả project, lần tra lại `getAccessibleProject(pid)` ném `AppException` 404 → SUBSCRIBE bị từ chối, `removeSubscription(sessionId, subId)` được gọi; `InOrder` `recordSubscription` → `getAccessibleProject`. Thêm `subscribe_Ok_RechecksProject` cho đường thành công.
+- [ ] **Step 2:** `mvn test -Dtest=WebSocketAuthInterceptorTest` → FAIL.
+- [ ] **Step 3:** Cài theo quyết định "SUBSCRIBE song song xóa project"; cập nhật javadoc `authorizeProjectTopic` (bước 4: tra lại project).
+- [ ] **Step 4:** `mvn test` → PASS.
+- [ ] **Step 5:** Commit `fix: SUBSCRIBE tra lại project sau khi ghi subscription (#61)`.
+
+### Task 5: Refresh token cho HTTP và WebSocket (#74, #75)
+
+**Files:**
+- Modify: `tntask-frontend/src/shared/lib/api-client.ts`, `tntask-frontend/src/shared/lib/websocket-client.ts`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/common.json` (`errors.serverUnreachable`)
+
+**Interfaces:**
+- Produces: `export function refreshAccessToken(): Promise<string>`, `export class RefreshAuthError extends Error`, `export function isAuthRefreshFailure(err: unknown): boolean`, `export function getFreshAccessToken(minValiditySeconds?: number): Promise<string | null>`, `export function forceLogout(message: string): Error` (đã có, export thêm).
+
+- [ ] **Step 1:** Cài theo quyết định "Refresh lỗi mạng" và "WebSocket làm mới token".
+- [ ] **Step 2:** `npm run build` → qua.
+- [ ] **Step 3:** Kiểm tay (`npm run dev` + backend; access token ngắn bằng cách sửa tạm thời hạn access token trong `.env`, trả lại sau): (a) token hết hạn, F5 trang Kanban → WebSocket `CONNECTED`, Network có một `/auth/refresh`; (b) tắt backend, gọi một API → báo lỗi, không về `/login`; (c) sửa refresh token trong storage thành chuỗi sai → về `/login`; (d) khóa tài khoản đang mở Kanban → về `/login`, không lặp CONNECT.
+- [ ] **Step 4:** Commit `fix: WebSocket tự làm mới token, refresh lỗi mạng không đăng xuất (#74, #75)`.
+
+### Task 6: JWT JaaS không nằm trên URL (#76)
+
+**Files:**
+- Modify: `tntask-frontend/src/features/meeting/components/MeetingRoomModal.tsx`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/meeting.json` (`room.loadFailed`, `room.retry`)
+
+- [ ] **Step 1:** Cài theo quyết định "JWT JaaS không lên URL" (`useTranslation(['meeting', 'common'])` chỉ cho chuỗi mới; chuỗi cũ để Phiên 9d). State mới `loadFailed: boolean` dùng khi có JWT; nút "Thử lại" xóa `#jitsi-external-api` khỏi DOM, đặt `loadFailed=false` và chạy lại `loadJitsiScript`.
+- [ ] **Step 2:** `npm run build` → qua.
+- [ ] **Step 3:** Kiểm tay: chặn `external_api.js` trong DevTools (Network request blocking) → thấy khung lỗi, không iframe, URL/lịch sử không chứa `jwt=`; bỏ chặn, bấm "Thử lại" → vào phòng.
+- [ ] **Step 4:** Commit `fix: không đặt JWT JaaS lên URL iframe dự phòng (#76)`.
+
+### Task 7: Đóng phiên 9c
+
+- [ ] **Step 1:** `mvn test` và `npm run build` đều qua.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/leftover-rules` so với `bonus/cleanupprj` (chú ý khóa hàng/deadlock, `MANDATORY`, native query, luồng refresh không lặp); sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #47, #60, #61, #62, #74, #75, #76 xuống "Đã sửa" (ngày, `fix/leftover-rules`); "Nhóm lỗi cùng gốc": WebSocket hết lỗi mở; "Xóa người dùng bị chặn bởi FK RESTRICT" ghi đã sửa (còn lại là chủ ý: lịch sử chặn xóa). Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: `admin` (overview, delete user, `Phụ thuộc` thêm meeting `MeetingParticipantRepository.deleteNeverJoinedByUserId`, `ProjectMemberRepository.findProjectIdsWhereUserIsSoleManager / deleteAllByUserId`, `WorkspaceMemberRepository.deleteAllByUserId`, `ProjectRepository.countVisible*`, `TaskRepository.countVisible`), `project` (`requireWritable` khóa hàng, biến thể `ForUpdate`, `precheckWritable`, `Phụ thuộc` thêm `WorkspaceSecurityService.requireNotSuspended`), `workspace` (tạm khóa chặn ghi, `Được dùng bởi` thêm project), `ai` (precheck + khóa trước khi lưu), `meeting` (`Được dùng bởi` thêm admin; fallback không JWT), `task` (`Được dùng bởi` thêm admin `countVisible`); root `CLAUDE.md` mục frontend: bỏ câu "there is no refresh-token flow" (đã có từ Phiên 8), mô tả refresh dùng chung cho WebSocket.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 9c kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên quy tắc còn sót`. Gộp các commit của `fix/leftover-rules` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 9d: i18n
+
+> Nhánh `fix/i18n-leftover` tách từ `bonus/cleanupprj` (đã có Phiên 1–9c). Chỉ frontend, không đổi backend, không migration. Phạm vi: mọi chuỗi hiển thị trong `src/features/meeting`, `src/features/notification`, `src/features/activitylog` (6 + 3 + 3 component). Kiểm bằng `npm run build` (khóa `t()` được type-check theo `vi/*.json` qua `i18n/i18next.d.ts`) và script mới `npm run check:i18n`.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **Không dịch** (giữ nguyên, ghi vào "Hạn chế" đã có): chuỗi do backend soạn — `description` của activity log, `title`/`content` thông báo, `err.response.data.message`, `data.message` của sự kiện WebSocket meeting. Chuỗi mặc định khi backend không gửi message thì qua `t()`.
+- **Không dịch:** `console.error/warn` (log cho dev) và comment.
+- **Mẫu thoại demo** (`MeetingDetailModal` dòng 55–61) giữ **tiếng Việt** ở cả hai ngôn ngữ, vì bộ trích xuất dự phòng chỉ hiểu từ khóa tiếng Việt (`parseDeadlineToDate`, `detectPriority`); chuyển sang hằng `buildDemoTranscript(host, member1, member2): string` trong file mới `features/meeting/constants/demoTranscript.ts` (file này được script bỏ qua). Placeholder của ô transcript thì dịch (`meeting:transcript.placeholder`, xuống dòng bằng `\n` trong JSON).
+- **Tiêu đề họp nhanh** `Họp nhanh: {{projectName}} - {{time}}` đi qua `t('meeting:quick.title')` theo ngôn ngữ người tạo (được lưu vào DB như dữ liệu).
+- **Ngày giờ theo ngôn ngữ:** helper `getDateLocale(language?: string): 'vi-VN' | 'en-US'` (`'en'*` → `en-US`, còn lại `vi-VN`), thay mọi `'vi-VN'` cứng trong 3 feature bằng `getDateLocale(i18n.language)`.
+- **Thời gian tương đối dùng chung** cho notification và activitylog: `formatRelativeTime`, ngưỡng theo bản của notification (`< 45s` vừa xong, `< 60 phút`, `< 24 giờ`, `1 ngày` hôm qua, `< 7 ngày`), quá 7 ngày dùng `toLocaleDateString(locale, fallbackFormat)` (mỗi nơi truyền định dạng hiện có của nó). Không dùng plural của i18next: bản en viết dạng không cần số nhiều (`{{count}} min ago`, `{{count}} h ago`, `{{count}} d ago`).
+- **Nhãn action activity log một nơi:** `getActivityActionLabel(action, t)` dùng cho cả badge của `ActivityTimelineItem` và `<option>` của bộ lọc; mỗi action một nhãn, lấy theo chữ của bộ lọc (cụ thể hơn — `TASK_UPDATED` = "Cập nhật công việc", `MEMBER_REMOVED` = "Loại thành viên", ba action subtask tách riêng thay vì chung "Việc con"). Action lạ → `activitylog:actions.fallback` "Hoạt động".
+- **Nhãn meeting:** `getMeetingStatusLabel(status, t)` (dùng key có sẵn `meeting:status.*`, thay chỗ đang in thô `{m.status}`) và `getMeetingSignalTypeLabel(type, t)` (`meeting:ai.type.<lower>`: action_item, decision, blocker, risk, dependency, requirement).
+- **Không tính nhãn ở phạm vi module** (mảng hằng ngoài component): mọi mảng tab/bộ lọc có chữ phải dựng trong render để đổi ngôn ngữ là đổi theo.
+- Key mới camelCase theo đúng kiểu đang dùng của 3 namespace (`meeting:room.joinFailed`, `activitylog:actions.sprintUpdated`); key thời gian chung ở `common:time.*`.
+
+## Review Focus
+
+- **Đổi ngôn ngữ khi popover/modal đang mở:** nhãn tab, bộ lọc, badge, thời gian tương đối đổi ngay, không cần tải lại. Kiểm tay ở Task 7 bước 1 (chuyển `LanguageSwitcher` khi đang mở popover thông báo và trang nhật ký).
+- **Bản en dùng mẫu thoại demo:** bấm "Demo transcript" → lưu → trích xuất AI (không có Gemini key) vẫn ra gợi ý, vì mẫu vẫn là tiếng Việt. Kiểm tay ở Task 6 bước 4.
+- **Thiếu key ở `en/`:** `npm run build` chỉ bắt key thiếu ở `vi/`; key thiếu ở `en/` hiện chữ fallback tiếng Việt mà không báo lỗi. `check:i18n` phải so cả hai chiều (Task 1).
+- **Interpolation có tên/tiêu đề do người dùng nhập** (`{{title}}` trong confirm hủy họp, `{{title}}` khi chuyển gợi ý thành task): `escapeValue: false` đã đặt toàn cục, React tự escape khi render; `window.confirm`/`alert` là text thuần. Không dùng `dangerouslySetInnerHTML` cho các chuỗi này.
+- **`<optgroup label>` và `title`/`placeholder`/`aria-label`:** là thuộc tính, dễ sót khi chỉ tìm text trong JSX; `check:i18n` quét theo dòng nên bắt được cả thuộc tính.
+
+---
+
+### Task 1: Script kiểm i18n và helper dùng chung
+
+**Files:**
+- Create: `tntask-frontend/scripts/check-i18n.mjs`
+- Modify: `tntask-frontend/package.json` (script `"check:i18n": "node scripts/check-i18n.mjs"`)
+- Create: `tntask-frontend/src/shared/utils/dateLocale.ts`
+- Create: `tntask-frontend/src/shared/utils/relativeTime.ts`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/common.json` (nhóm `time`)
+
+**Interfaces:**
+- Produces: `getDateLocale(language?: string): 'vi-VN' | 'en-US'`; `formatRelativeTime(isoString: string | undefined, t: TFunction, locale: string, fallbackFormat: Intl.DateTimeFormatOptions): string`; key `common:time.justNow | minutesAgo | hoursAgo | yesterday | daysAgo` (ba key có `{{count}}`).
+
+- [ ] **Step 1:** Viết `check-i18n.mjs` (Node thuần, không thêm dependency), thoát mã 1 nếu có lỗi, in từng lỗi một dòng:
+  - (a) với mỗi file trong `src/i18n/locales/vi/`, so tập key phẳng (`a.b.c`) với file cùng tên ở `en/`, báo key thiếu ở mỗi bên;
+  - (b) quét `.ts/.tsx` trong `src/features/{meeting,notification,activitylog}` (bỏ `constants/demoTranscript.ts`), báo `file:dòng` cho dòng có ký tự tiếng Việt có dấu (`/[À-ỹ]/u`, gồm `đ/Đ`) **trừ** khi dòng đó là comment (`//`, `*`, `/*`, `{/*` ở đầu), là `console.` , hoặc chữ tiếng Việt chỉ nằm trong đối số thứ hai của `t(` (đơn giản: xóa mọi đoạn `t('...', '...')` / `t("...", "...")` / `defaultValue: '...'` trên dòng rồi kiểm lại).
+- [ ] **Step 2:** Chạy `npm run check:i18n` trong `tntask-frontend/` → FAIL, liệt kê các dòng của 12 component (dự kiến ~250 dòng); phần (a) không báo lỗi.
+- [ ] **Step 3:** Cài `dateLocale.ts`, `relativeTime.ts` và nhóm `common.time` (vi: "Vừa xong", "{{count}} phút trước", "{{count}} giờ trước", "Hôm qua", "{{count}} ngày trước"; en: "Just now", "{{count}} min ago", "{{count}} h ago", "Yesterday", "{{count}} d ago").
+- [ ] **Step 4:** `npm run build` qua.
+- [ ] **Step 5:** Commit `chore: thêm script kiểm i18n và helper ngày giờ theo ngôn ngữ`.
+
+### Task 2: Mapper nhãn enum
+
+**Files:**
+- Create: `tntask-frontend/src/shared/utils/activityActionLabel.ts`
+- Create: `tntask-frontend/src/shared/utils/meetingLabel.ts`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/activitylog.json`, `{vi,en}/meeting.json`
+
+**Interfaces:**
+- Produces: `getActivityActionLabel(action: string, t: TFunction): string` — bảng `Record<ActivityAction, string>` ánh xạ action → key `activitylog:actions.<key>` (giữ các key đã có: `sprintUpdated`, `aiRejected`, `taskUnassigned`, `project*`, `meeting*`, `transcriptSubmitted`; thêm `taskCreated, taskUpdated, taskStatusChanged, taskAssigned, taskDeleted, subtaskCreated, subtaskStatusChanged, subtaskDeleted, sprintCreated, sprintStarted, sprintCompleted, sprintDeleted, memberAdded, memberRoleChanged, memberRemoved, aiConfirmed, fallback`), chữ vi lấy đúng theo `<option>` hiện tại của `ProjectActivityLogView` dòng 299–328.
+- Produces: `getMeetingStatusLabel(status: string, t: TFunction): string` (`meeting:status.<lower>`, fallback chính `status`); `getMeetingSignalTypeLabel(type: string, t: TFunction): string` (`meeting:ai.type.<lower>`, chữ vi theo `MeetingDetailModal` dòng 219–249, fallback chính `type`).
+
+- [ ] **Step 1:** Cài hai file và thêm key vào cả `vi/` và `en/`.
+- [ ] **Step 2:** `npm run build` và `npm run check:i18n` — phần (a) qua (phần (b) vẫn FAIL cho tới Task 6).
+- [ ] **Step 3:** Commit `feat: mapper nhãn action nhật ký và trạng thái cuộc họp qua i18n`.
+
+### Task 3: Notification (#45)
+
+**Files:**
+- Modify: `features/notification/components/NotificationBell.tsx`, `NotificationItemView.tsx`, `NotificationPopover.tsx`
+- Modify: `src/i18n/locales/{vi,en}/notification.json`
+
+**Interfaces:**
+- Consumes: `formatRelativeTime`, `getDateLocale` (Task 1).
+- Produces: key `notification:badge.{taskAssigned, taskStatusChanged, taskDeadline, chatMention, meetingInvitation, project, role, default}` (theo các `badgeText` còn cứng, đặt tên theo `case` tương ứng), `notification:bell.title`, `notification:item.unread`, `notification:popover.{title, unreadCount ({{count}}), allRead, markAllRead, markAllReadShort, close, tabAll ({{count}}), tabUnread ({{count}}), loading, emptyUnread, empty, emptyHint, footer}`.
+
+- [ ] **Step 1:** Thay chuỗi cứng bằng `t('notification:…', 'fallback vi')`; `NotificationItemView` bỏ hàm `formatRelativeTime` nội bộ, gọi helper với `{ day: '2-digit', month: '2-digit' }`. `NotificationBell`/`NotificationPopover` thêm `useTranslation(['notification', 'common'])`; nút đóng dùng `common:actions.close`.
+- [ ] **Step 2:** `npm run check:i18n` không còn dòng nào của `features/notification`; `npm run build` qua.
+- [ ] **Step 3:** Commit `fix: i18n trung tâm thông báo (#45)`.
+
+### Task 4: Activity log (#44)
+
+**Files:**
+- Modify: `features/activitylog/components/ActivityTimelineItem.tsx`, `ProjectActivityLogView.tsx`, `TaskActivityHistoryTab.tsx`
+- Modify: `src/i18n/locales/{vi,en}/activitylog.json`
+
+**Interfaces:**
+- Consumes: `getActivityActionLabel` (Task 2), `formatRelativeTime`, `getDateLocale` (Task 1).
+- Produces: key `activitylog:timeline.{unknownUser, target ({{name}})}`, `activitylog:view.{title, subtitle, total ({{count}}), refresh, loadFailed, appendOnlyTitle, appendOnlyBody, loading, empty, emptyHint, loadingMore, loadMore}`, `activitylog:categories.{all, task, sprint, member, ai}` (thêm vào `project`, `meeting` đã có; chữ theo chip hiện tại), `activitylog:filters.allActions`, `activitylog:taskHistory.{title ({{count}}), reload, loading, empty, emptyHint, loadFailed}`.
+
+- [ ] **Step 1:** `ActivityTimelineItem`: `getVisualConfig` chỉ còn chọn icon/màu, `badgeText = getActivityActionLabel(item.action, t)`; thời gian dùng `formatRelativeTime` với định dạng hiện có (`hour, minute, day, month: '2-digit', year: 'numeric'`). `ProjectActivityLogView`: mọi `<option>` action dùng `getActivityActionLabel`, `<optgroup label>` dùng `activitylog:categories.*`. Dòng "Tổng cộng: <strong>…</strong> sự kiện" dùng `Trans` (`react-i18next`) với `<strong>` hoặc tách 2 key trước/sau — chọn `Trans` với key `view.total` = `"Tổng cộng: <1>{{count}}</1> sự kiện"`.
+- [ ] **Step 2:** `npm run check:i18n` không còn dòng nào của `features/activitylog`; `npm run build` qua.
+- [ ] **Step 3:** Commit `fix: i18n nhật ký hoạt động (#44)`.
+
+### Task 5: Meeting — danh sách và tạo cuộc họp (#41)
+
+**Files:**
+- Modify: `features/meeting/components/CreateMeetingModal.tsx`, `ProjectMeetingTab.tsx`, `WorkspaceMeetingHub.tsx`
+- Modify: `src/i18n/locales/{vi,en}/meeting.json`
+
+**Interfaces:**
+- Consumes: `getMeetingStatusLabel` (Task 2), `getDateLocale` (Task 1); key có sẵn `meeting:tabs.*`, `createMeeting`, `instantMeeting`, `joinMeeting`, `room.joinFailed`.
+- Produces: key `meeting:create.{title, subtitle, project, titleLabel, titlePlaceholder, startTime, invite ({{count}}), selectAll, deselectAll, loadingMembers, creatorDefault, you, noOtherMembers, submit, submitting, errors.{loadProjects, titleRequired, projectRequired, timeRequired, createFailed}}`, `meeting:list.{projectTitle, projectSubtitle, hubTitle, hubSubtitle, ongoingCount ({{count}}), search, searchHub, loading, empty, emptyFiltered, emptyProject, emptyOngoing, emptyUpcoming, emptyHistory, scheduleNow, instant, createdBy ({{name}}), organizer, hasTranscript, detail, detailShort, enterNow, openRoom, cancel, cancelDelete, allProjects, tabUpcoming, tabOngoing, tabHistory, scheduleNew, retry, errors.{load, loadProject, instantFailed, cancelFailed}}`, `meeting:quick.title ({{projectName}}, {{time}})`, `meeting:confirm.{cancelNamed ({{title}}), cancel}`.
+
+- [ ] **Step 1:** Thay chuỗi cứng; mảng tab của `ProjectMeetingTab` (dòng 164–167) dựng trong render bằng `meeting:tabs.*`; badge trạng thái (dòng 277) dùng `getMeetingStatusLabel`; `CreateMeetingModal` thêm `useTranslation(['meeting', 'common'])`, nút Hủy dùng `common:actions.cancel`. Mọi `toLocale*('vi-VN', …)` đổi sang `getDateLocale(i18n.language)`. Nếu hai file dùng chung chữ (ví dụ "Vào phòng ngay"), dùng chung một key `list.*`.
+- [ ] **Step 2:** `npm run check:i18n` không còn dòng nào của 3 file; `npm run build` qua.
+- [ ] **Step 3:** Commit `fix: i18n danh sách và tạo cuộc họp (#41)`.
+
+### Task 6: Meeting — chi tiết và phòng họp (#41)
+
+**Files:**
+- Create: `features/meeting/constants/demoTranscript.ts`
+- Modify: `features/meeting/components/MeetingDetailModal.tsx`, `MeetingRoomModal.tsx`
+- Modify: `src/i18n/locales/{vi,en}/meeting.json`
+
+**Interfaces:**
+- Consumes: `getMeetingStatusLabel`, `getMeetingSignalTypeLabel` (Task 2), `getDateLocale` (Task 1); key có sẵn `meeting:ai.*`, `room.*`, `participants.*`, `leaveMeeting`, `endMeeting`.
+- Produces: `buildDemoTranscript(host: string, member1: string, member2: string): string`; key `meeting:detail.{fallbackTitle, projectLine ({{project}}, {{organizer}}), tabOverview, tabTranscript, tabAi, loading, status, scheduledAt, startedAt, endedAt, notStarted, notEnded, participants ({{count}}), errors.load}`, `meeting:transcript.{title, hint, demo, save, saving, placeholder, required, saved, saveFailed}`, `meeting:ai.{panelTitle, panelHint, needTranscript, run, rerun, analyzing, analyzingTitle, analyzingBody, noTranscript, noTranscriptHint, noSignals, noSignalsHint, filterAll, filterActionItem, filterDecision, filterRiskBlocker, filterRequirement, priority ({{value}}), assignee ({{name}}), noAssignee, deadline ({{value}}), creating, createTask, converted, extractedCount ({{count}}), convertedNamed ({{title}}), errors.{extract, convert, reject}}` (dùng lại `ai.reject` cho nút "Bỏ qua"), `meeting:room.{endedByHost, endedRedirect, notFound, confirmEnd, endFailed, ending}`.
+
+- [ ] **Step 1:** Chuyển mẫu thoại demo sang `buildDemoTranscript` (giữ nguyên chữ tiếng Việt, comment giải thích lý do), `MeetingDetailModal` gọi hàm này.
+- [ ] **Step 2:** Thay chuỗi cứng còn lại; bảng nhãn loại tín hiệu (dòng 219–255) dùng `getMeetingSignalTypeLabel`, giữ icon/màu tại chỗ; mảng bộ lọc (dòng 585–589) dựng trong render. `forceExitRoom(data.message || t('meeting:room.endedByHost', …))`.
+- [ ] **Step 3:** `npm run check:i18n` → PASS toàn bộ (cả (a) và (b)); `npm run build` qua.
+- [ ] **Step 4:** Kiểm tay (`docker compose up -d`, `mvn spring-boot:run`, `npm run dev`): chuyển sang English, mở chi tiết cuộc họp → "Demo transcript" → lưu → trích xuất AI vẫn ra gợi ý; vào phòng họp, kết thúc → thông báo kết thúc hiện theo ngôn ngữ.
+- [ ] **Step 5:** Commit `fix: i18n chi tiết cuộc họp và phòng họp (#41)`.
+
+### Task 7: Đóng phiên 9d
+
+- [ ] **Step 1:** `mvn test`, `npm run build`, `npm run check:i18n` đều qua. Kiểm tay đổi ngôn ngữ khi đang mở popover thông báo và trang nhật ký (Review Focus dòng 1).
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/i18n-leftover` so với `bonus/cleanupprj` (chú ý: key sót/sai namespace, chữ en tự nhiên, interpolation đúng tên biến, nhãn tính ở phạm vi module, đổi hành vi ngoài ý muốn như ngưỡng thời gian); sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #41, #44, #45 xuống "Đã sửa" (ngày, `fix/i18n-leftover`); cập nhật "Nhóm lỗi cùng gốc" nếu có nhóm i18n. Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: `meeting`, `notification`, `activitylog` (frontend dùng i18n, mapper `getMeetingStatusLabel`/`getMeetingSignalTypeLabel`/`getActivityActionLabel`, `formatRelativeTime`; mẫu thoại demo cố ý tiếng Việt); root `CLAUDE.md` mục Commands frontend thêm `npm run check:i18n`, mục i18n thêm `getDateLocale` cho ngày giờ. `docs/TnTask_i18n_Guide.md` mục 7: ngày giờ đã xử lý bằng `getDateLocale`.
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 9d kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên i18n`. Gộp các commit của `fix/i18n-leftover` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 10a: AI và Chat còn sót
+
+> Nhánh `fix/ai-chat-leftover` tách từ `bonus/cleanupprj` (đã có Phiên 1–9d). Không migration. Lỗi: #68, #69, #70, #71, #72, #78. Backend kiểm bằng `mvn test` (Mockito), frontend bằng `npm run build` và `npm run check:i18n`.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **#68 thứ tự trong `extractSignalsFromMeeting`:** (1) đọc khóa `(type, lower(title))` của gợi ý `PENDING` bằng projection (không nạp entity vào persistence context), (2) `DELETE ... WHERE meetingTranscriptId = :id AND status = 'PENDING'` (JPQL bulk), (3) **sau đó** mới đọc danh sách gợi ý còn lại (= đã xử lý). Nhờ vậy gợi ý được PM chấp nhận ngay trước câu DELETE không bị xóa (Postgres đánh giá lại `status` của hàng vừa bị UPDATE), có trong danh sách trả về, và vẫn chặn trùng. Không cần `clearAutomatically` vì trước câu DELETE không có entity `AiSuggestion` nào được nạp.
+- **#78 "mới":** gợi ý vừa lưu có khóa `(type, lower(title))` **không** nằm trong tập khóa `PENDING` của lần trước. `notifyManagersPending` nhận số gợi ý mới này; bằng 0 thì không gửi. Response vẫn trả mọi gợi ý vừa lưu.
+- **#71:** ứng viên assignee = thành viên ACTIVE ∪ OWNER ACTIVE của workspace chưa có dòng `project_member` ACTIVE (lấy từ `ProjectSecurityService.getUserIdsWithProjectAccess(project)` trừ id thành viên, nạp `User` bằng `UserRepository.findAllById`), bỏ tài khoản `LOCKED`. Owner được bọc thành `ProjectMember` tạm (không lưu) với `role = PROJECT_MANAGER` để dùng lại toàn bộ các bước so khớp. `TaskService.createTask` đã chấp nhận owner làm assignee (`findActiveProjectUser` bước 3). Chỉ sửa `resolveAssigneeUserId`; `disambiguate*Assignee` giữ nguyên.
+- **#70:** phản hồi vào thread có tin gốc gắn task đã xóa mềm → 400 "Công việc của tin nhắn gốc đã bị xóa".
+- **#72 backend:** `@MessageExceptionHandler` trong `ChatWebSocketController` bắt mọi lỗi lọt ra ngoài `try` (chuyển đổi payload, `@Valid`, không nhận diện được người gửi). Có principal → gửi `ChatSendErrorResponse` về `/user/queue/errors`, `clientMessageId` đọc best-effort từ payload thô (JSON `byte[]`/`String`, lỗi đọc → `null`). Không có principal → chỉ log (không có đích để gửi). Thông báo: `AppException` → message của nó; `MessageConversionException` hoặc `MethodArgumentNotValidException` (messaging) → "Dữ liệu tin nhắn không hợp lệ"; còn lại → `GENERIC_SEND_ERROR`.
+- **#72 frontend:** sau khi gửi STOMP thành công, `setTimeout(PENDING_SEND_TIMEOUT_MS = 15000)` gọi `markFailed(tempId)` (hàm này chỉ đụng tin còn `isPending`, nên vô hại khi echo đã về). Lỗi STOMP có `clientMessageId = null` vẫn bị bỏ qua, timeout lo phần đó.
+- **#69:** `api-client` trả `Error` thuần (mất mã HTTP), nên không phân biệt 409: mọi lỗi convert/reject đều (a) hiện thông báo lỗi (message backend hoặc fallback i18n) và (b) tải lại danh sách gợi ý từ server để trạng thái/nút khớp thực tế. Nút thao tác chỉ hiện khi `status === 'PENDING'`; `EDITED` hiện nhãn "Đã xử lý" (`chat:ai.processed`, `meeting:ai.processed`). Chuỗi cứng có sẵn trong `MessageItem` ngoài phần này giữ nguyên (thuộc phạm vi khác); chuỗi mới đều qua `t()`.
+
+## Review Focus
+
+- **PM chuyển đổi gợi ý đúng lúc người khác bấm trích xuất lại:** gợi ý `ACCEPTED` và `ai_trace_link` còn nguyên, có trong response, và không bị tạo lại thành `PENDING` trùng. Test Task 1 kiểm thứ tự gọi (DELETE có điều kiện trước, đọc danh sách sau) và không bao giờ gọi `deleteAll`.
+- **Trích xuất lại cho ra đúng các gợi ý cũ:** không có thông báo nào; thêm một gợi ý mới → thông báo ghi đúng "1 đề xuất". Test Task 1.
+- **Owner cũng có dòng `project_member` ACTIVE:** không bị thêm hai lần; owner `LOCKED` không được chọn. Test Task 2.
+- **STOMP frame có payload không phải JSON / UUID sai:** client vẫn thoát trạng thái "đang gửi" (lỗi kèm `clientMessageId` nếu đọc được, nếu không thì timeout 15 s). Test Task 4 cho cả hai trường hợp payload.
+- **Bấm "Tạo Task" trên gợi ý vừa bị người khác từ chối:** thấy thông báo lỗi và gợi ý chuyển sang "Đã bỏ qua", không còn nút. Kiểm tay Task 5.
+
+---
+
+### Task 1: Trích xuất lại Meeting — DELETE có điều kiện, chỉ báo gợi ý mới (#68, #78)
+
+**Files:**
+- Create: `tntask-backend/src/main/java/com/tntask/modules/ai/suggestion/repository/AiSuggestionKeyView.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/suggestion/repository/AiSuggestionRepository.java`
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java:249-290` (`extractSignalsFromMeeting`), `:728` (`suggestionKey`)
+- Test: `tntask-backend/src/test/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceTest.java`
+
+**Interfaces:**
+- Produces: `interface AiSuggestionKeyView { String getType(); String getTitle(); }`; trong `AiSuggestionRepository`:
+  - `@Query("SELECT s.type AS type, s.title AS title FROM AiSuggestion s WHERE s.meetingTranscriptId = :id AND s.status = 'PENDING'") List<AiSuggestionKeyView> findPendingKeysByMeetingTranscriptId(@Param("id") UUID meetingTranscriptId)`
+  - `@Modifying(flushAutomatically = true) @Query("DELETE FROM AiSuggestion s WHERE s.meetingTranscriptId = :id AND s.status = 'PENDING'") int deletePendingByMeetingTranscriptId(@Param("id") UUID meetingTranscriptId)`
+- Produces: `private String suggestionKey(String type, String title)` (bản `suggestionKey(AiSuggestion)` gọi lại hàm này).
+
+- [ ] **Step 1: Sửa test cũ và viết test mới**
+  - Sửa `extractSignalsFromMeeting_Rerun_KeepsProcessedDeletesPending`: stub `findPendingKeysByMeetingTranscriptId(tid)` → khóa của "Cũ đang chờ"; `findByMeetingTranscriptIdOrderByCreatedAtDesc(tid)` → chỉ 3 gợi ý đã xử lý; `verify(aiSuggestionRepository).deletePendingByMeetingTranscriptId(tid)`, `verify(aiSuggestionRepository, never()).deleteAll(any())`; giữ các assert cũ (1 gợi ý lưu, `result.size() == 4`).
+  - `extractSignalsFromMeeting_DeletesPendingBeforeReadingProcessed`: `InOrder` trên `aiSuggestionRepository`: `findPendingKeysByMeetingTranscriptId` → `deletePendingByMeetingTranscriptId` → `findByMeetingTranscriptIdOrderByCreatedAtDesc`. Lần đọc sau DELETE trả về một gợi ý `ACCEPTED` tên "Viết API meeting" (giả lập PM vừa chấp nhận) và Gemini trả lại đúng gợi ý đó → `saveAll` không được gọi, response chứa gợi ý `ACCEPTED`.
+  - `extractSignalsFromMeeting_SameSuggestionsAsBefore_NoNotification`: khóa PENDING cũ = `ACTION_ITEM|viết api meeting`, Gemini trả "Viết API meeting" → `saveAll` có 1 phần tử, `verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any())`.
+  - `extractSignalsFromMeeting_OneNewSuggestion_NotifiesCountOne`: khóa cũ như trên, Gemini trả "Viết API meeting" + "Sửa lỗi đăng nhập", `getManagerUserIds` → `{pm2}` → `createNotification(eq(pm2), eq("AI_SUGGESTION_PENDING"), any(), argThat(c -> c.startsWith("1 đề xuất AI mới")), eq("MEETING"), eq(meetingId))`.
+  - Test #45 meeting hiện có (dòng ~1155) stub thêm `findPendingKeysByMeetingTranscriptId` → `List.of()` nếu strict stubs đòi.
+- [ ] **Step 2:** `mvn test -Dtest=AiExtractionServiceTest` → FAIL (chưa có hai hàm repository).
+- [ ] **Step 3:** Cài projection, hai hàm repository, `suggestionKey(String, String)`, và viết lại đoạn đầu `extractSignalsFromMeeting` theo thứ tự (1) khóa PENDING → `Set<String> previousPendingKeys`, (2) `deletePendingByMeetingTranscriptId`, (3) `processed = findByMeetingTranscriptIdOrderByCreatedAtDesc(...)` (lọc thêm `!PENDING` cho chắc). Sau `saveAll`: `int newCount = (int) saved.stream().filter(s -> !previousPendingKeys.contains(suggestionKey(s))).count()` truyền vào `notifyManagersPending`. Cập nhật comment `#68/#78`.
+- [ ] **Step 4:** `mvn test -Dtest=AiExtractionServiceTest` → PASS.
+- [ ] **Step 5:** Commit `fix: trích xuất lại cuộc họp chỉ xóa gợi ý PENDING bằng DELETE có điều kiện, chỉ báo gợi ý mới (#68, #78)`.
+
+### Task 2: Owner workspace là ứng viên assignee của AI (#71)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceImpl.java:956-972` (`resolveAssigneeUserId`, thêm field `UserRepository userRepository`)
+- Test: `tntask-backend/src/test/java/com/tntask/modules/ai/extraction/service/AiExtractionServiceTest.java` (thêm `@Mock UserRepository userRepository`)
+
+**Interfaces:**
+- Consumes: `ProjectSecurityService.getUserIdsWithProjectAccess(Project): Set<UUID>`, `UserRepository.findAllById(Iterable<UUID>): List<User>`.
+- Produces: `private List<ProjectMember> loadAssigneeCandidates(Project project)` — thành viên ACTIVE không `LOCKED` + owner tạm như mô tả ở "Quyết định".
+
+- [ ] **Step 1: Viết test** (dùng helper `convertAndCaptureAssignees`)
+  - `resolveAssignee_WorkspaceOwnerWithoutMemberRow_Matched`: thành viên = `other`; `getUserIdsWithProjectAccess(testProject)` → `{other.id, owner.id}`; `userRepository.findAllById` → `[owner]` (tên "Chủ Workspace"); gợi ý "Chủ Workspace" → assignee `[owner.id]`.
+  - `resolveAssignee_LockedOwner_FallsBackToConverter`: như trên nhưng owner `LOCKED` → `[userId]`.
+  - `resolveAssignee_OwnerAlsoMember_NotLoadedTwice`: `getUserIdsWithProjectAccess` → `{other.id}` (owner chính là `other`) → `verify(userRepository, never()).findAllById(any())`, assignee `[other.id]`.
+- [ ] **Step 2:** `mvn test -Dtest=AiExtractionServiceTest` → FAIL ở test đầu.
+- [ ] **Step 3:** Cài `loadAssigneeCandidates`, gọi ở đầu `resolveAssigneeUserId` thay cho đoạn nạp/lọc `activeMembers`; chỉ gọi `findAllById` khi tập id owner thiếu dòng không rỗng.
+- [ ] **Step 4:** `mvn test -Dtest=AiExtractionServiceTest` → PASS.
+- [ ] **Step 5:** Commit `fix: AI chọn được owner workspace làm assignee (#71)`.
+
+### Task 3: Trả lời thread của task đã xóa → 400 (#70)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/service/ChatServiceImpl.java:94`
+- Test: `tntask-backend/src/test/java/com/tntask/modules/chat/service/ChatServiceTest.java`
+
+- [ ] **Step 1:** Test `sendMessage_ReplyToMessageOfDeletedTask_BadRequest`: tin gốc thuộc project, `parentMessage = null`, `task` có `deletedAt = now`; request có `parentMessageId` → `AppException` 400 "Công việc của tin nhắn gốc đã bị xóa", `verify(chatMessageRepository, never()).save(any())`.
+- [ ] **Step 2:** `mvn test -Dtest=ChatServiceTest` → FAIL.
+- [ ] **Step 3:** Sau `task = parentMessage.getTask();`: `task != null && task.getDeletedAt() != null` → ném lỗi trên.
+- [ ] **Step 4:** `mvn test -Dtest=ChatServiceTest` → PASS.
+- [ ] **Step 5:** Commit `fix: chặn trả lời thread của công việc đã xóa (#70)`.
+
+### Task 4: Lỗi STOMP ngoài `try` và timeout tin đang gửi (#72)
+
+**Files:**
+- Modify: `tntask-backend/src/main/java/com/tntask/modules/chat/controller/ChatWebSocketController.java`
+- Test: `tntask-backend/src/test/java/com/tntask/modules/chat/controller/ChatWebSocketControllerTest.java` (thêm `@Spy ObjectMapper objectMapper = new ObjectMapper()`)
+- Modify: `tntask-frontend/src/features/chat/hooks/useChatMessages.ts:288-305`
+
+**Interfaces:**
+- Produces: `static final String INVALID_PAYLOAD_ERROR = "Dữ liệu tin nhắn không hợp lệ"`; `@MessageExceptionHandler public void handleUnhandledException(Exception e, Principal principal, Message<?> message)`; `private String readClientMessageId(Object payload)` (`byte[]` hoặc `String` → `objectMapper.readTree(...).path("clientMessageId")`, text hoặc `null`; mọi lỗi → `null`).
+
+- [ ] **Step 1: Viết test**
+  - `handleUnhandledException_ConversionError_SendsInvalidPayloadWithClientId`: `MessageBuilder.withPayload("{\"clientMessageId\":\"c-9\",\"projectId\":\"khong-phai-uuid\"}".getBytes(UTF_8)).build()`, ngoại lệ `new MessageConversionException("bad")` → `convertAndSendToUser(principal.getName(), "/queue/errors", new ChatSendErrorResponse("c-9", "Dữ liệu tin nhắn không hợp lệ"))`.
+  - `handleUnhandledException_NonJsonPayload_SendsErrorWithNullClientId`: payload `"abc".getBytes()` → `ChatSendErrorResponse(null, "Dữ liệu tin nhắn không hợp lệ")`.
+  - `handleUnhandledException_AppException_UsesItsMessage`: `AppException("Không thể nhận diện danh tính người gửi", UNAUTHORIZED)` → gửi đúng message đó.
+  - `handleUnhandledException_NoPrincipal_SendsNothing`: principal `null` → `verifyNoInteractions(messagingTemplate)`.
+- [ ] **Step 2:** `mvn test -Dtest=ChatWebSocketControllerTest` → FAIL (chưa có hàm).
+- [ ] **Step 3:** Cài handler và `readClientMessageId`; thêm field `ObjectMapper objectMapper`. Sửa comment class (#72).
+- [ ] **Step 4:** `mvn test -Dtest=ChatWebSocketControllerTest` → PASS.
+- [ ] **Step 5:** Frontend: hằng `PENDING_SEND_TIMEOUT_MS = 15000` ở đầu `useChatMessages.ts`; khi `sendWsMessage` trả `true` thì `setTimeout(() => markFailed(tempId), PENDING_SEND_TIMEOUT_MS)`. `npm run build` qua.
+- [ ] **Step 6:** Commit `fix: báo lỗi STOMP ngoài try và hết giờ chờ tin đang gửi (#72)`.
+
+### Task 5: Frontend hiện lỗi convert/reject, ẩn nút với gợi ý đã xử lý (#69)
+
+**Files:**
+- Modify: `tntask-frontend/src/features/chat/components/MessageItem.tsx:75-121`, `:531-597`
+- Modify: `tntask-frontend/src/features/meeting/components/MeetingDetailModal.tsx:188-218`, `:662-760`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/chat.json`, `{vi,en}/meeting.json`
+
+**Interfaces:**
+- Produces: key `chat:ai.processed` ("Đã xử lý" / "Processed"), `chat:ai.errors.convert` ("Không tạo được công việc từ gợi ý" / "Could not create a task from this suggestion"), `chat:ai.errors.reject` ("Không bỏ qua được gợi ý" / "Could not dismiss this suggestion"), `meeting:ai.processed` (như chat).
+
+- [ ] **Step 1: Chat.** State `actionError: { id: string; message: string } | null`. `catch` của convert/reject: `setActionError({ id, message: err?.message || t('chat:ai.errors.convert'|'reject', …) })` rồi `chatApi.getSuggestionsForMessage(message.id).then(setSuggestions).catch(() => {})`; bấm lại thì xóa lỗi. Hiện lỗi một dòng chữ đỏ (`text-[11px] text-error`) dưới gợi ý có `id` trùng. Nhánh hiển thị: `ACCEPTED` → như cũ, `REJECTED` → như cũ, `status !== 'PENDING'` → `t('chat:ai.processed', 'Đã xử lý')`, `!canReview` → như cũ, còn lại → nút.
+- [ ] **Step 2: Meeting.** `const isPending = item.status === 'PENDING'`; hai khối "Chờ Trưởng dự án duyệt" và nút thao tác đổi điều kiện `!isAccepted && !isRejected` → `isPending`; `EDITED` dùng kiểu thẻ của `isRejected` và hiện `t('meeting:ai.processed', 'Đã xử lý')` ở dải dưới. `catch` của convert/reject giữ `setErrorMsg`, thêm tải lại `meetingApi.getSuggestions(meetingId).then(setSuggestions).catch(() => {})`.
+- [ ] **Step 3:** `npm run build` và `npm run check:i18n` qua.
+- [ ] **Step 4:** Kiểm tay (`docker compose up -d`, `mvn spring-boot:run`, `npm run dev`): hai tab cùng PM, tab A bỏ qua một gợi ý chat, tab B bấm "Tạo Task" trên gợi ý đó → thấy lỗi ("Chỉ có thể chuyển đổi gợi ý đang chờ duyệt" hoặc "Gợi ý này vừa được người khác xử lý"), gợi ý chuyển sang "Đã bỏ qua". Lặp lại trong chi tiết cuộc họp. Gợi ý `EDITED` (sửa tay trong DB: `UPDATE ai_suggestion SET status='EDITED' WHERE id=…`) không có nút.
+- [ ] **Step 5:** Commit `fix: hiện lỗi chuyển đổi/từ chối gợi ý AI, ẩn nút với gợi ý đã xử lý (#69)`.
+
+### Task 6: Đóng phiên 10a
+
+- [ ] **Step 1:** `mvn test`, `npm run build`, `npm run check:i18n` đều qua.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/ai-chat-leftover` so với `bonus/cleanupprj` (chú ý: thứ tự đọc/xóa và persistence context ở Task 1, owner tạm không bị lưu nhầm ở Task 2, `@MessageExceptionHandler` không nuốt lỗi của các `@MessageMapping` khác, timeout không đánh dấu nhầm tin đã về); sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #68, #69, #70, #71, #72, #78 xuống "Đã sửa" (ngày, `fix/ai-chat-leftover`); cập nhật "Nhóm lỗi cùng gốc". Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: `ai` (trích xuất lại: DELETE có điều kiện + thông báo chỉ cho gợi ý mới, bỏ câu "Re-extracting a meeting notifies again"; assignee gồm owner; frontend ẩn nút khi không `PENDING`, tải lại khi lỗi; `Phụ thuộc` thêm `ProjectSecurityService.getUserIdsWithProjectAccess`, auth `UserRepository.findAllById`), `chat` (thread của task đã xóa → 400; `@MessageExceptionHandler` thay câu "#72 still not reported"; timeout 15 s ở `useChatMessages`), `project` (`Được dùng bởi` ai thêm `getUserIdsWithProjectAccess`), `auth` (`Được dùng bởi` thêm ai `UserRepository.findAllById` nếu file có dòng đó).
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 10a kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên 10a`. Gộp các commit của `fix/ai-chat-leftover` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).
+
+---
+
+# Phiên 10d: Frontend realtime và i18n còn sót
+
+> Nhánh `fix/fe-leftover` tách từ `bonus/cleanupprj` (đã có Phiên 1–10a). Chỉ sửa frontend, không migration, không đổi API. Lỗi: #84, #85, #86, #87, #88, #89, #90, #91, #92. Không có test runner frontend: mỗi task kiểm bằng `npm run build` và `npm run check:i18n`, các hành vi realtime/phòng họp kiểm tay.
+
+**Quyết định của phiên (cần người dùng duyệt):**
+- **#84:** `onStompError` → `refreshAccessToken()` lỗi **không phải** xác thực (5xx, timeout, mạng) thì lên lịch kết nối lại sau `5 s · 2^n` (tối đa 60 s, `n` = số lần liên tiếp, về 0 khi `onConnect`), đặt lại `authRetried = false` để lần CONNECT bị từ chối kế tiếp lại được refresh. Timer lưu ở `refreshRetryTimer`, `disconnect()` hủy nó; lúc chạy kiểm `this.client === stompClient && !this.isExplicitlyClosed`. Lỗi xác thực giữ như cũ (`forceLogout`).
+- **#85:** `beforeConnect` nhận `null` → sau `deactivate()`, nếu `this.client === stompClient` thì `this.client = null` và `setStatus('DISCONNECTED')`, để `subscribe()` sau khi đăng nhập lại gọi `connect()`.
+- **#86:** `script.onerror` gỡ thẻ script (`script.remove()`) trước khi bật khung lỗi. Nhánh "thẻ script đã có" nghe cả `load` lẫn `error` (`{ once: true }`); effect có cờ `cancelled` trong cleanup để listener của lần chạy cũ không khởi tạo Jitsi lần nữa.
+- **#87:** thêm `t` vào deps của effect nghe WebSocket và effect heartbeat trong `MeetingRoomModal`.
+- **#88:** helper mới `shared/utils/uiMessage.ts`. Banner lưu `UiMessage` thay cho chuỗi:
+  - `type UiMessage = { key: string; fallback: string; params?: Record<string, unknown> } | { text: string }`
+  - `uiKey(key, fallback, params?)` → dạng key (dịch lúc render, đổi ngôn ngữ thì đổi theo).
+  - `uiError(err, key, fallback)` → `{ text }` nếu lỗi có thông báo từ server (`err.response.data.message` hoặc `err.message`; thông báo backend luôn tiếng Việt, giữ nguyên), không thì dạng key.
+  - `formatUiMessage(t, m)` → chuỗi để render (`t(m.key, { defaultValue: m.fallback, ...m.params })`).
+  - Áp dụng ở 6 component của #88. `alert(...)` giữ nguyên (hiện một lần, không lưu state).
+- **#89:** `en/meeting.json` `transcript.placeholder`: dòng đầu ghi "Without a Gemini API key, the offline extractor only understands Vietnamese keywords, e.g.:", sau đó là mẫu tiếng Việt như bản `vi`. Bản `vi` giữ nguyên.
+- **#90 (`check-i18n.mjs`):**
+  - So key: duyệt hợp tập file của `vi/` và `en/` (báo cả file chỉ có ở `en/`); bỏ hậu tố số nhiều `_zero|_one|_two|_few|_many|_other` trước khi so (để `en` có `_one` mà `vi` không cần).
+  - Quét chữ: thay việc bỏ cả dòng bằng xóa phần không cần quét, giữ số dòng: comment khối `/* … */` (gồm `{/* … */}`), comment dòng `// …` (không đụng `://`), chuỗi trong `console.x(...)`, `t('key', 'fallback')`, `defaultValue:`/`defaults=`, và mọi cặp `'ns:key', 'fallback'` (để `uiKey`/`uiError` của #88 không bị báo).
+  - Thêm luật chữ tiếng Anh/không dấu viết cứng: (a) chữ JSX giữa hai thẻ `>…<` có từ ≥ 2 chữ cái, (b) chuỗi trong thuộc tính `title|placeholder|aria-label|alt|label="…"` có chữ cái. Bỏ qua chuỗi chỉ gồm ký hiệu/số/khoảng trắng và khối chữ có `{` (biểu thức). Lỗi thật lộ ra trong 3 feature đang quét thì sửa bằng `t()` trong cùng task.
+- **#91:** `en/activitylog.json` thêm `view.total_one` "Total: <b>{{count}}</b> event"; `en/meeting.json` thêm `ai.extractedCount_one` "Extracted {{count}} work signal from the meeting!", `list.ongoingCount` → "{{count}} live meetings" + `list.ongoingCount_one` "{{count}} live meeting", `ai.assignedTo` → "Suggested assignee: {{name}}". `<Trans>` của `view.total` thêm prop `count`. Các key `{{count}}` ở namespace khác ngoài phạm vi.
+- **#92:** `useThreadReplies.sendReply` qua STOMP gửi kèm `clientMessageId` (`reply-<uuid>`) và trả về Promise chỉ xong khi: echo về trên `/topic/message/{id}/replies` có cùng `clientMessageId` (resolve), lỗi trên `/user/queue/errors` có cùng `clientMessageId` (reject `Error(message)`), hoặc hết `REPLY_SEND_TIMEOUT_MS = 15000` (reject `Error(t('chat:thread.errors.timeout', …))`). `ChatInput` đã `await onSendMessage`, `alert` lỗi và **giữ nội dung ô nhập** khi lỗi, nên không cần tin lạc quan. Unmount thì hủy các timer đang chờ. Hết giờ mà tin thật ra đã lưu thì người dùng có thể gửi trùng (chấp nhận, giống #72).
+
+## Review Focus
+
+- **Refresh 5xx kéo dài:** không có vòng lặp dày (khoảng cách tăng tới 60 s), `disconnect()`/đăng xuất giữa chừng không để lại timer kết nối lại, và không có hai client STOMP cùng chạy. Kiểm tay Task 1.
+- **Đăng xuất ở `/login` rồi đăng nhập lại (SPA):** realtime kết nối lại mà không cần F5. Kiểm tay Task 1.
+- **Mở phòng họp khi `external_api.js` bị chặn, đóng, bật mạng, mở lại:** phòng tải được; không khởi tạo Jitsi hai lần. Kiểm tay Task 2.
+- **`check:i18n` mới:** không báo nhầm URL `https://` là comment, không bỏ sót chữ đứng sau `{/* … */}` cùng dòng; chạy trên code hiện tại phải OK sau khi sửa các chỗ nó tìm ra. Task 4 kiểm bằng file mẫu tạm.
+- **Thread reply bị server từ chối:** thấy lỗi, nội dung ô nhập còn nguyên; tin chính trong kênh (dùng `useChatMessages`, cùng nghe `/user/queue/errors`) không bị ảnh hưởng. Kiểm tay Task 6.
+
+---
+
+### Task 1: WebSocket kết nối lại sau refresh lỗi không xác thực, trạng thái khi phiên hết (#84, #85)
+
+**Files:**
+- Modify: `tntask-frontend/src/shared/lib/websocket-client.ts` (`beforeConnect`, `onConnect`, `onStompError`, `disconnect`)
+
+**Interfaces:**
+- Produces (private): `refreshRetryTimer: ReturnType<typeof setTimeout> | null`, `refreshRetryCount: number`, `private clearRefreshRetry(): void`.
+
+- [ ] **Step 1:** `beforeConnect`: nhánh `!currentToken` thêm `if (this.client === stompClient) { this.client = null; this.setStatus('DISCONNECTED'); }` sau `deactivate()`; sửa comment (#85).
+- [ ] **Step 2:** `onStompError` `.catch`: lỗi không phải xác thực → `authRetried = false`, `delay = Math.min(5000 * 2 ** refreshRetryCount, 60000)`, `refreshRetryCount++`, `refreshRetryTimer = setTimeout(() => { nếu client vẫn là stompClient và chưa đóng chủ động: client = null; status = 'DISCONNECTED'; connect() }, delay)`. `onConnect` đặt `refreshRetryCount = 0`. `disconnect()` gọi `clearRefreshRetry()`. Comment #84.
+- [ ] **Step 3:** `npm run build` qua.
+- [ ] **Step 4:** Kiểm tay: (a) tắt backend khi đang mở app có token hết hạn → console thấy lần thử lại cách 5, 10, 20 s…; bật lại backend → `CONNECTED`. (b) Xóa refresh token trong storage, để access token hết hạn, vào `/login` → trạng thái `DISCONNECTED`; đăng nhập → realtime chạy (thông báo đẩy về) không cần F5.
+- [ ] **Step 5:** Commit `fix: WebSocket kết nối lại khi refresh lỗi mạng/5xx, về DISCONNECTED khi phiên hết (#84, #85)`.
+
+### Task 2: Phòng họp: thẻ script lỗi và deps `t` (#86, #87)
+
+**Files:**
+- Modify: `tntask-frontend/src/features/meeting/components/MeetingRoomModal.tsx:88-124`, `:145-254`
+
+- [ ] **Step 1:** Effect khởi tạo Jitsi: `let cancelled = false`; `initJitsi` trả về ngay nếu `cancelled`; `script.onerror` → `script.remove()` rồi `if (!cancelled) setUseIframeFallback(true)`; nhánh thẻ đã có: `addEventListener('load', …, { once: true })` và `addEventListener('error', () => { existingScript.remove(); if (!cancelled) setUseIframeFallback(true); }, { once: true })`; cleanup đặt `cancelled = true`.
+- [ ] **Step 2:** Thêm `t` vào deps hai effect (dòng 104, 124).
+- [ ] **Step 3:** `npm run build` qua.
+- [ ] **Step 4:** Kiểm tay: DevTools chặn URL `external_api.js` → mở phòng thấy khung lỗi; đóng modal (không bấm "Thử lại"), bỏ chặn, mở lại → phòng tải được. Trong phòng đổi ngôn ngữ sang English, PM kết thúc họp ở tab khác → thông báo bằng tiếng Anh.
+- [ ] **Step 5:** Commit `fix: phòng họp gỡ thẻ script lỗi, t trong deps effect (#86, #87)`.
+
+### Task 3: Banner lưu key thay vì chuỗi đã dịch (#88)
+
+**Files:**
+- Create: `tntask-frontend/src/shared/utils/uiMessage.ts`
+- Modify: `tntask-frontend/src/features/meeting/components/{MeetingDetailModal,CreateMeetingModal,ProjectMeetingTab,WorkspaceMeetingHub}.tsx`, `tntask-frontend/src/features/activitylog/components/{ProjectActivityLogView,TaskActivityHistoryTab}.tsx`
+
+**Interfaces:**
+- Produces: `UiMessage`, `uiKey(key: string, fallback: string, params?: Record<string, unknown>): UiMessage`, `uiError(err: unknown, key: string, fallback: string): UiMessage`, `formatUiMessage(t: TFunction, m: UiMessage): string` (như "Quyết định").
+
+- [ ] **Step 1:** Viết `uiMessage.ts`.
+- [ ] **Step 2:** Đổi `useState<string | null>` của `error`/`errorMsg`/`successMsg` sang `useState<UiMessage | null>`; mọi `setX(t(k, fb, p))` → `setX(uiKey(k, fb, p))`, mọi `setX(err?.response?.data?.message || err?.message || t(k, fb))` → `setX(uiError(err, k, fb))`; chỗ render `{x}` → `{formatUiMessage(t, x)}`. Không đổi key, không đổi fallback.
+- [ ] **Step 3:** `npm run build` qua. (`npm run check:i18n` hiện tại có thể báo `uiKey('…', '…')` vì chưa nhận dạng cặp key–fallback; Task 4 sửa, nên kiểm i18n ở cuối Task 4.)
+- [ ] **Step 4:** Kiểm tay: trong chi tiết cuộc họp lưu biên bản rỗng → banner lỗi tiếng Việt; đổi sang English → banner đổi theo. Tương tự banner "đã trích xuất N tín hiệu".
+- [ ] **Step 5:** Commit `fix: banner lỗi/thành công lưu key i18n thay vì chuỗi đã dịch (#88)`.
+
+### Task 4: Vá `check:i18n` (#90)
+
+**Files:**
+- Modify: `tntask-frontend/scripts/check-i18n.mjs`
+- Modify (nếu luật mới tìm ra): các file trong `features/{meeting,notification,activitylog}` và `{vi,en}/<ns>.json` tương ứng
+
+- [ ] **Step 1:** So key theo "Quyết định" (hợp tập file, bỏ hậu tố số nhiều).
+- [ ] **Step 2:** Quét chữ theo "Quyết định": hàm `strip(content)` xóa comment, chuỗi `console`, `t(...)`, `defaultValue`, cặp `'ns:key', '…'` (giữ `\n`); luật tiếng Việt chạy trên bản đã xóa; thêm hai luật tiếng Anh/không dấu.
+- [ ] **Step 3:** Kiểm luật bằng file tạm `features/meeting/__i18n_probe.tsx` (xóa sau khi kiểm, không commit) chứa: `{/* ghi chú */} <span>Xin chào</span>`, `console.log('đã tải')`, `<p>Hello world</p>`, `<input placeholder="Search" />`, `const u = 'https://x.y/a'; // chú thích`, `uiKey('meeting:a.b', 'Thử')`. Kỳ vọng `npm run check:i18n` báo đúng 3 dòng (Xin chào, Hello world, Search), không báo 3 dòng còn lại. Thêm tạm `en/zz.json` → báo "thiếu file vi/zz.json"; xóa.
+- [ ] **Step 4:** Xóa file mẫu; chạy `npm run check:i18n` trên code thật, sửa từng chỗ bị báo bằng `t()` + key ở cả `vi/`, `en/` (hoặc, nếu là báo nhầm, chỉnh luật và ghi lý do trong comment script) tới khi OK. `npm run build` qua.
+- [ ] **Step 5:** Commit `fix: vá lỗ hổng check:i18n (#90)`.
+
+### Task 5: Chữ English: placeholder transcript, số nhiều, nhãn (#89, #91)
+
+**Files:**
+- Modify: `tntask-frontend/src/i18n/locales/en/meeting.json` (`transcript.placeholder`, `ai.extractedCount_one`, `ai.assignedTo`, `list.ongoingCount`, `list.ongoingCount_one`), `en/activitylog.json` (`view.total_one`)
+- Modify: `tntask-frontend/src/features/activitylog/components/ProjectActivityLogView.tsx:188` (`<Trans count={totalElements}>`)
+
+- [ ] **Step 1:** Sửa JSON theo "Quyết định" (#89, #91).
+- [ ] **Step 2:** `npm run check:i18n` (đã bỏ hậu tố số nhiều ở Task 4) và `npm run build` qua.
+- [ ] **Step 3:** Kiểm tay ở English: nhật ký có đúng 1 sự kiện → "Total: 1 event"; workspace có 1 phòng đang họp → "1 live meeting"; ô transcript trống hiện ghi chú bộ trích xuất offline.
+- [ ] **Step 4:** Commit `fix: chữ English cho transcript, số nhiều và nhãn gợi ý (#89, #91)`.
+
+### Task 6: Lỗi trả lời thread qua STOMP hiện cho người gửi (#92)
+
+**Files:**
+- Modify: `tntask-frontend/src/features/chat/hooks/useThreadReplies.ts`
+- Modify: `tntask-frontend/src/i18n/locales/{vi,en}/chat.json` (`thread.errors.timeout`: "Không nhận được phản hồi từ máy chủ, vui lòng thử lại" / "No response from the server, please try again")
+
+**Interfaces:**
+- Produces: `const REPLY_SEND_TIMEOUT_MS = 15000`; ref `pendingRepliesRef: Map<string, { resolve(): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> }>`; `sendReply` giữ chữ ký, Promise chỉ resolve khi có echo (nhánh STOMP).
+
+- [ ] **Step 1:** `handleIncomingReply`: nếu `reply.clientMessageId` có trong map → xóa timer, resolve, xóa khỏi map.
+- [ ] **Step 2:** `useSubscription<ChatSendError>(parentMessageId ? '/user/queue/errors' : null, …)`: `clientMessageId` có trong map → reject `new Error(error.message)`; khác thì bỏ qua (để `useChatMessages` lo).
+- [ ] **Step 3:** `sendReply` nhánh STOMP: tạo `clientMessageId = 'reply-' + uuid`, thêm vào payload, đăng ký vào map trước khi gửi, `await` Promise; `sent === false` thì gỡ khỏi map và fallback REST như cũ. Effect cleanup khi unmount/đổi `parentMessageId`: `clearTimeout` mọi timer và xóa map.
+- [ ] **Step 4:** `npm run build` và `npm run check:i18n` qua.
+- [ ] **Step 5:** Kiểm tay: mở thread của tin gắn task, xóa task ở tab khác, gửi trả lời → alert "Công việc của tin nhắn gốc đã bị xóa", nội dung còn trong ô nhập. Trả lời bình thường → ô nhập xóa sau khi echo về.
+- [ ] **Step 6:** Commit `fix: báo lỗi trả lời thread gửi qua STOMP cho người gửi (#92)`.
+
+### Task 7: Đóng phiên 10d
+
+- [ ] **Step 1:** `mvn test` (không đổi backend, chạy để chắc), `npm run build`, `npm run check:i18n` đều qua.
+- [ ] **Step 2:** Subagent review toàn bộ diff `fix/fe-leftover` so với `bonus/cleanupprj` (chú ý: timer kết nối lại và client cũ ở Task 1, cờ `cancelled` ở Task 2, mọi chỗ render banner đã qua `formatUiMessage` ở Task 3, regex của Task 4 không bỏ sót/báo nhầm, Promise của Task 6 luôn kết thúc); sửa lỗi tìm ra.
+- [ ] **Step 3:** `KNOWN_BUGS.md`: chuyển #84–#92 xuống "Đã sửa" (ngày, `fix/fe-leftover`); cập nhật "Nhóm lỗi cùng gốc". Lỗi mới ghi cuối bảng.
+- [ ] **Step 4:** Cập nhật `CLAUDE.md`: gốc (đoạn `websocket-client`: thử lại có giãn cách khi refresh lỗi mạng/5xx, `DISCONNECTED` khi phiên hết; đoạn i18n: `uiMessage` cho banner, luật mới của `check:i18n`), `chat` (thread reply có `clientMessageId`, chờ echo/lỗi/timeout 15 s; câu về `websocket-client`), `meeting` (phòng họp gỡ thẻ script lỗi), `activitylog` nếu có nhắc banner. `Phụ thuộc`/`Được dùng bởi` không đổi (chỉ thêm helper `shared/`).
+- [ ] **Step 5:** Đánh dấu ✅ Phiên 10d kèm ngày. Commit `docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên 10d`. Gộp các commit của `fix/fe-leftover` thành 1 commit vào `bonus/cleanupprj` (hỏi người dùng trước khi gộp).

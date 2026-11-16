@@ -9,6 +9,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Collection;
+import com.tntask.common.base.IdCountProjection;
 import java.util.UUID;
 
 @Repository
@@ -16,6 +18,10 @@ public interface TaskDependencyRepository extends JpaRepository<TaskDependency, 
 
     @Query("SELECT td FROM TaskDependency td JOIN FETCH td.dependsOnTask WHERE td.task.id = :taskId")
     List<TaskDependency> findByTaskIdWithDependsOnTask(@Param("taskId") UUID taskId);
+
+    /** #24: số task mà mỗi task phụ thuộc vào. */
+    @Query("SELECT td.task.id AS id, COUNT(td) AS count FROM TaskDependency td WHERE td.task.id IN :taskIds GROUP BY td.task.id")
+    List<IdCountProjection> countByTaskIdIn(@Param("taskIds") Collection<UUID> taskIds);
 
     @Query("SELECT td FROM TaskDependency td JOIN FETCH td.task WHERE td.dependsOnTask.id = :dependsOnTaskId")
     List<TaskDependency> findByDependsOnTaskIdWithTask(@Param("dependsOnTaskId") UUID dependsOnTaskId);

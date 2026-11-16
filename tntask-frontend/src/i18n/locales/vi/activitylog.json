@@ -3,6 +3,75 @@
     "allUsers": "Tất cả thành viên",
     "from": "Từ ngày",
     "to": "Đến ngày",
-    "clearDates": "Xóa khoảng ngày"
+    "clearDates": "Xóa khoảng ngày",
+    "allActions": "Tất cả hành động"
+  },
+  "actions": {
+    "sprintUpdated": "Cập nhật Sprint",
+    "aiRejected": "Từ chối đề xuất AI",
+    "projectCreated": "Tạo dự án",
+    "projectUpdated": "Cập nhật dự án",
+    "projectArchived": "Lưu trữ dự án",
+    "projectUnarchived": "Mở lại dự án",
+    "projectDeleted": "Xóa dự án",
+    "meetingCreated": "Tạo cuộc họp",
+    "meetingUpdated": "Cập nhật cuộc họp",
+    "meetingStarted": "Bắt đầu cuộc họp",
+    "meetingCancelled": "Hủy cuộc họp",
+    "meetingEnded": "Kết thúc cuộc họp",
+    "transcriptSubmitted": "Nộp biên bản",
+    "taskUnassigned": "Gỡ người làm",
+    "taskCreated": "Tạo công việc",
+    "taskUpdated": "Cập nhật công việc",
+    "taskStatusChanged": "Đổi trạng thái",
+    "taskAssigned": "Phân công người làm",
+    "taskDeleted": "Xóa công việc",
+    "subtaskCreated": "Tạo việc con",
+    "subtaskStatusChanged": "Cập nhật việc con",
+    "subtaskDeleted": "Xóa việc con",
+    "sprintCreated": "Tạo Sprint",
+    "sprintStarted": "Bắt đầu Sprint",
+    "sprintCompleted": "Hoàn thành Sprint",
+    "sprintDeleted": "Xóa Sprint",
+    "memberAdded": "Thêm thành viên",
+    "memberRoleChanged": "Đổi vai trò thành viên",
+    "memberRemoved": "Loại thành viên",
+    "aiConfirmed": "Phê duyệt đề xuất AI",
+    "fallback": "Hoạt động"
+  },
+  "categories": {
+    "project": "Dự án",
+    "meeting": "Cuộc họp",
+    "all": "Tất cả",
+    "task": "Công việc",
+    "sprint": "Sprint",
+    "member": "Thành viên",
+    "ai": "AI Đề xuất"
+  },
+  "timeline": {
+    "unknownUser": "Thành viên",
+    "target": "Đối tượng: {{name}}"
+  },
+  "view": {
+    "title": "Nhật ký hoạt động",
+    "subtitle": "Theo dõi đầy đủ, minh bạch lịch sử thay đổi của dự án",
+    "total": "Tổng cộng: <b>{{count}}</b> sự kiện",
+    "refresh": "Làm mới",
+    "loadFailed": "Không thể tải nhật ký hoạt động của dự án",
+    "appendOnlyTitle": "Ràng buộc hệ thống:",
+    "appendOnlyBody": "Dữ liệu nhật ký là chỉ ghi (Append-Only), không cho phép chỉnh sửa hoặc xóa nhằm bảo đảm tính toàn vẹn và minh bạch.",
+    "loading": "Đang tải nhật ký hoạt động...",
+    "empty": "Chưa có hoạt động nào phù hợp",
+    "emptyHint": "Các thao tác của thành viên trong dự án sẽ được tự động ghi nhận tại đây theo thời gian thực.",
+    "loadingMore": "Đang tải thêm...",
+    "loadMore": "Xem thêm hoạt động cũ hơn"
+  },
+  "taskHistory": {
+    "title": "Lịch sử thay đổi ({{count}})",
+    "reload": "Tải lại",
+    "loading": "Đang tải lịch sử hoạt động...",
+    "empty": "Chưa có bản ghi hoạt động nào",
+    "emptyHint": "Các thao tác tạo, gán người thực hiện, sửa đổi trạng thái sẽ được ghi nhận tại đây",
+    "loadFailed": "Không thể tải lịch sử hoạt động của công việc"
   }
 }

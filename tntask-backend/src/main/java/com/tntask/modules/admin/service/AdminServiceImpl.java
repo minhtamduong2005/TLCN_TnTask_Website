@@ -1,5 +1,6 @@
 package com.tntask.modules.admin.service;
 
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.modules.admin.dto.AdminProjectSummaryResponse;
 import com.tntask.modules.admin.dto.AdminWorkspaceSummaryResponse;
 import com.tntask.modules.workspace.entity.Workspace;
@@ -14,6 +15,14 @@ import com.tntask.modules.admin.dto.AdminUserDetailResponse;
 import com.tntask.modules.admin.dto.AdminUserSummaryResponse;
 import com.tntask.modules.admin.dto.AdminWorkspaceAuditDto;
 import com.tntask.config.WebSocketSessionRegistry;
+import com.tntask.modules.admin.dto.AdminAuditLogResponse;
+import com.tntask.modules.admin.entity.AdminAuditAction;
+import com.tntask.modules.admin.entity.AdminAuditLog;
+import com.tntask.modules.admin.repository.AdminAuditLogRepository;
+import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import org.springframework.http.HttpStatus;
+import java.util.Collection;
 import com.tntask.modules.auth.entity.SystemRole;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.entity.UserStatus;
@@ -38,6 +47,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 @Slf4j
@@ -52,7 +63,13 @@ public class AdminServiceImpl implements AdminService {
     private final ProjectRepository projectRepository;
     private final ProjectMemberRepository projectMemberRepository;
     private final TaskRepository taskRepository;
+    private final com.tntask.modules.meeting.repository.MeetingParticipantRepository meetingParticipantRepository;
     private final WebSocketSessionRegistry webSocketSessionRegistry;
+    private final AdminAuditLogRepository adminAuditLogRepository;
+    private final NotificationService notificationService;
+    private final ProjectSecurityService projectSecurityService;
+
+    static final String LAST_ADMIN_MESSAGE = "Hệ thống phải còn ít nhất một Quản trị viên hệ thống đang hoạt động";
 
     @Override
     public AdminSystemOverviewResponse getSystemOverview() {
@@ -62,10 +79,11 @@ public class AdminServiceImpl implements AdminService {
         long systemAdmins = userRepository.countBySystemRole(SystemRole.SYSTEM_ADMIN);
 
         long totalWorkspaces = workspaceRepository.countByDeletedAtIsNull();
-        long totalProjects = projectRepository.countByDeletedAtIsNull();
-        long activeProjects = projectRepository.countByStatusAndDeletedAtIsNull(ProjectStatus.ACTIVE);
-        long archivedProjects = projectRepository.countByStatusAndDeletedAtIsNull(ProjectStatus.ARCHIVED);
-        long totalTasks = taskRepository.count();
+        // #47: chỉ tính project/task mà chính nó, project và workspace đều chưa xóa
+        long totalProjects = projectRepository.countVisible();
+        long activeProjects = projectRepository.countVisibleByStatus(ProjectStatus.ACTIVE);
+        long archivedProjects = projectRepository.countVisibleByStatus(ProjectStatus.ARCHIVED);
+        long totalTasks = taskRepository.countVisible();
 
         return AdminSystemOverviewResponse.builder()
                 .totalUsers(totalUsers)
@@ -93,9 +111,14 @@ public class AdminServiceImpl implements AdminService {
 
         Page<User> usersPage = userRepository.searchUsers(sanitizedKeyword, status, role, pageable);
 
+        // #47: đếm theo lô cho cả trang, không truy vấn theo từng dòng
+        List<UUID> userIds = usersPage.getContent().stream().map(User::getId).toList();
+        Map<UUID, Long> wsCounts = userIds.isEmpty() ? Map.of() : toCountMap(workspaceMemberRepository.countActiveGroupedByUserIdIn(userIds));
+        Map<UUID, Long> prjCounts = userIds.isEmpty() ? Map.of() : toCountMap(projectMemberRepository.countActiveGroupedByUserIdIn(userIds));
+
         return usersPage.map(u -> {
-            long wsCount = workspaceMemberRepository.countByUserIdAndStatus(u.getId(), MemberStatus.ACTIVE);
-            long prjCount = projectMemberRepository.countByUserIdAndStatus(u.getId(), ProjectMemberStatus.ACTIVE);
+            long wsCount = wsCounts.getOrDefault(u.getId(), 0L);
+            long prjCount = prjCounts.getOrDefault(u.getId(), 0L);
             return AdminUserSummaryResponse.builder()
                     .id(u.getId())
                     .email(u.getEmail())
@@ -164,11 +187,26 @@ public class AdminServiceImpl implements AdminService {
         User user = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người dùng"));
 
+        UserStatus oldStatus = user.getStatus();
+        if (newStatus == UserStatus.LOCKED && oldStatus != UserStatus.LOCKED) {
+            // #46: không khóa admin ACTIVE cuối cùng
+            requireAnotherActiveAdmin(user);
+        }
+
         user.setStatus(newStatus);
         userRepository.save(user);
         if (newStatus == UserStatus.LOCKED) {
             // #46: phiên WebSocket đang mở không qua lại bộ lọc JWT, nên phải đóng chủ động (sau commit)
             webSocketSessionRegistry.closeUserSessions(targetUserId);
+        }
+        if (oldStatus != newStatus) {
+            boolean locked = newStatus == UserStatus.LOCKED;
+            audit(currentAdminId, locked ? AdminAuditAction.USER_LOCKED : AdminAuditAction.USER_UNLOCKED,
+                    "USER", user.getId(), user.getEmail(), oldStatus + " → " + newStatus);
+            if (!locked) {
+                notify(List.of(user.getId()), "ACCOUNT_UNLOCKED", "Tài khoản đã được mở khóa",
+                        "Quản trị viên hệ thống đã mở khóa tài khoản của bạn.", "USER", user.getId());
+            }
         }
         log.info("System Admin {} updated user {} status to {}", currentAdminId, targetUserId, newStatus);
 
@@ -185,8 +223,20 @@ public class AdminServiceImpl implements AdminService {
         User user = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản người dùng"));
 
+        SystemRole oldRole = user.getSystemRole();
+        if (oldRole == SystemRole.SYSTEM_ADMIN && newRole != SystemRole.SYSTEM_ADMIN) {
+            // #46: hai admin hạ quyền nhau cùng lúc không được làm hệ thống mất admin
+            requireAnotherActiveAdmin(user);
+        }
+
         user.setSystemRole(newRole);
         userRepository.save(user);
+        if (oldRole != newRole) {
+            audit(currentAdminId, AdminAuditAction.USER_ROLE_CHANGED, "USER", user.getId(), user.getEmail(),
+                    oldRole + " → " + newRole);
+            notify(List.of(user.getId()), "SYSTEM_ROLE_CHANGED", "Vai trò hệ thống đã thay đổi",
+                    "Vai trò hệ thống của bạn đã được đổi thành " + newRole + ".", "USER", user.getId());
+        }
         log.info("System Admin {} updated user {} system_role to {}", currentAdminId, targetUserId, newRole);
 
         return getUserDetail(targetUserId);
@@ -206,20 +256,26 @@ public class AdminServiceImpl implements AdminService {
         if (!soleOwnerWs.isEmpty()) {
             throw new AppException("Không thể xóa tài khoản đang là chủ sở hữu (Owner) duy nhất của Workspace. Vui lòng chuyển giao quyền sở hữu trước.");
         }
+        // #47: không để project còn sống mất Trưởng dự án cuối cùng
+        if (!projectMemberRepository.findProjectIdsWhereUserIsSoleManager(targetUserId).isEmpty()) {
+            throw new AppException("Không thể xóa tài khoản đang là Trưởng dự án duy nhất của Dự án. Vui lòng chỉ định Trưởng dự án khác trước.");
+        }
+        // #46: không xóa admin ACTIVE cuối cùng
+        requireAnotherActiveAdmin(user);
+        // Ghi audit trước khi xóa (giữ email làm ảnh chụp); lỗi FK rollback cả audit
+        audit(currentAdminId, AdminAuditAction.USER_DELETED, "USER", user.getId(), user.getEmail(), user.getFullName());
 
         try {
-            List<ProjectMember> prjMembers = projectMemberRepository.findAllByUserIdWithProject(targetUserId);
-            if (!prjMembers.isEmpty()) {
-                projectMemberRepository.deleteAll(prjMembers);
-            }
-
-            List<WorkspaceMember> wsMembers = workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId);
-            if (!wsMembers.isEmpty()) {
-                workspaceMemberRepository.deleteAll(wsMembers);
-            }
+            // #47: lời mời họp chưa từng vào phòng không phải lịch sử; dòng thành viên xóa hết,
+            // kể cả của workspace/project đã xóa mềm (FK RESTRICT)
+            meetingParticipantRepository.deleteNeverJoinedByUserId(targetUserId);
+            projectMemberRepository.deleteAllByUserId(targetUserId);
+            workspaceMemberRepository.deleteAllByUserId(targetUserId);
 
             userRepository.delete(user);
             userRepository.flush();
+            // #46: phiên WebSocket đang mở của user đã xóa phải đóng (sau commit)
+            webSocketSessionRegistry.closeUserSessions(targetUserId);
             log.info("System Admin {} permanently deleted user {}", currentAdminId, targetUserId);
         } catch (DataIntegrityViolationException ex) {
             log.warn("Cannot delete user {} due to foreign key constraints: {}", targetUserId, ex.getMessage());
@@ -234,14 +290,27 @@ public class AdminServiceImpl implements AdminService {
 
         Page<Workspace> wsPage = workspaceRepository.searchWorkspacesForAdmin(sanitizedKeyword, suspended, pageable);
 
-        return wsPage.map(w -> {
-            var ownerOpt = workspaceMemberRepository.findFirstByWorkspaceIdAndRoleAndStatus(
-                    w.getId(), WorkspaceRole.OWNER, MemberStatus.ACTIVE
-            );
-            User owner = ownerOpt.map(WorkspaceMember::getUser).orElse(null);
+        // #47: owner và số đếm theo lô cho cả trang
+        List<UUID> wsIds = wsPage.getContent().stream().map(Workspace::getId).toList();
+        Map<UUID, User> owners = new HashMap<>();
+        Map<UUID, Long> memberCounts = Map.of();
+        Map<UUID, Long> projectCounts = Map.of();
+        if (!wsIds.isEmpty()) {
+            for (WorkspaceMember wm : workspaceMemberRepository.findByWorkspaceIdInAndRoleAndStatusWithUser(
+                    wsIds, WorkspaceRole.OWNER, MemberStatus.ACTIVE)) {
+                owners.putIfAbsent(wm.getWorkspace().getId(), wm.getUser());
+            }
+            memberCounts = toCountMap(workspaceMemberRepository.countActiveGroupedByWorkspaceIdIn(wsIds));
+            projectCounts = toCountMap(projectRepository.countNotDeletedGroupedByWorkspaceIdIn(wsIds));
+        }
+        Map<UUID, Long> finalMemberCounts = memberCounts;
+        Map<UUID, Long> finalProjectCounts = projectCounts;
 
-            long membersCount = workspaceMemberRepository.countByWorkspaceIdAndStatus(w.getId(), MemberStatus.ACTIVE);
-            long projectsCount = projectRepository.countByWorkspaceIdAndDeletedAtIsNull(w.getId());
+        return wsPage.map(w -> {
+            User owner = owners.get(w.getId());
+
+            long membersCount = finalMemberCounts.getOrDefault(w.getId(), 0L);
+            long projectsCount = finalProjectCounts.getOrDefault(w.getId(), 0L);
 
             return AdminWorkspaceSummaryResponse.builder()
                     .id(w.getId())
@@ -278,6 +347,18 @@ public class AdminServiceImpl implements AdminService {
         }
 
         workspaceRepository.save(workspace);
+        audit(currentAdminId, suspend ? AdminAuditAction.WORKSPACE_SUSPENDED : AdminAuditAction.WORKSPACE_UNSUSPENDED,
+                "WORKSPACE", workspace.getId(), workspace.getName(), suspend ? workspace.getSuspensionReason() : null);
+        List<UUID> memberIds = workspaceMemberRepository.findByWorkspaceIdAndStatus(workspace.getId(), MemberStatus.ACTIVE).stream()
+                .map(m -> m.getUser().getId())
+                .toList();
+        notify(memberIds,
+                suspend ? "WORKSPACE_SUSPENDED" : "WORKSPACE_UNSUSPENDED",
+                suspend ? "Không gian làm việc bị tạm đình chỉ" : "Không gian làm việc đã được mở lại",
+                suspend
+                        ? "Không gian làm việc \"" + workspace.getName() + "\" bị Quản trị viên hệ thống tạm đình chỉ: " + workspace.getSuspensionReason()
+                        : "Không gian làm việc \"" + workspace.getName() + "\" đã được mở lại.",
+                "WORKSPACE", workspace.getId());
 
         var ownerOpt = workspaceMemberRepository.findFirstByWorkspaceIdAndRoleAndStatus(
                 workspace.getId(), WorkspaceRole.OWNER, MemberStatus.ACTIVE
@@ -310,9 +391,14 @@ public class AdminServiceImpl implements AdminService {
 
         Page<Project> prjPage = projectRepository.searchProjectsForAdmin(workspaceId, sanitizedKeyword, suspended, pageable);
 
+        // #47: số đếm theo lô cho cả trang
+        List<UUID> prjIds = prjPage.getContent().stream().map(Project::getId).toList();
+        Map<UUID, Long> memberCounts = prjIds.isEmpty() ? Map.of() : toCountMap(projectMemberRepository.countActiveGroupedByProjectIdIn(prjIds));
+        Map<UUID, Long> taskCounts = prjIds.isEmpty() ? Map.of() : toCountMap(taskRepository.countNotDeletedGroupedByProjectIdIn(prjIds));
+
         return prjPage.map(p -> {
-            long membersCount = projectMemberRepository.countByProjectIdAndStatus(p.getId(), ProjectMemberStatus.ACTIVE);
-            long tasksCount = taskRepository.countByProjectIdAndDeletedAtIsNull(p.getId());
+            long membersCount = memberCounts.getOrDefault(p.getId(), 0L);
+            long tasksCount = taskCounts.getOrDefault(p.getId(), 0L);
 
             return AdminProjectSummaryResponse.builder()
                     .id(p.getId())
@@ -336,7 +422,8 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional
     public AdminProjectSummaryResponse toggleProjectSuspension(UUID currentAdminId, UUID projectId, boolean suspend, String reason) {
-        Project project = projectRepository.findByIdAndDeletedAtIsNull(projectId)
+        // #47: project thuộc workspace đã xóa cũng coi như không tồn tại
+        Project project = projectRepository.findAccessibleById(projectId)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Dự án"));
 
         if (suspend) {
@@ -350,6 +437,15 @@ public class AdminServiceImpl implements AdminService {
         }
 
         projectRepository.save(project);
+        audit(currentAdminId, suspend ? AdminAuditAction.PROJECT_SUSPENDED : AdminAuditAction.PROJECT_UNSUSPENDED,
+                "PROJECT", project.getId(), project.getName(), suspend ? project.getSuspensionReason() : null);
+        notify(projectSecurityService.getUserIdsWithProjectAccess(project),
+                suspend ? "PROJECT_SUSPENDED" : "PROJECT_UNSUSPENDED",
+                suspend ? "Dự án bị tạm đình chỉ" : "Dự án đã được mở lại",
+                suspend
+                        ? "Dự án \"" + project.getName() + "\" bị Quản trị viên hệ thống tạm đình chỉ: " + project.getSuspensionReason()
+                        : "Dự án \"" + project.getName() + "\" đã được mở lại.",
+                "PROJECT", project.getId());
 
         long membersCount = projectMemberRepository.countByProjectIdAndStatus(project.getId(), ProjectMemberStatus.ACTIVE);
         long tasksCount = taskRepository.countByProjectIdAndDeletedAtIsNull(project.getId());
@@ -370,5 +466,73 @@ public class AdminServiceImpl implements AdminService {
                 .suspendedAt(project.getSuspendedAt())
                 .suspensionReason(project.getSuspensionReason())
                 .build();
+    }
+
+    private static Map<UUID, Long> toCountMap(List<IdCountProjection> rows) {
+        Map<UUID, Long> map = new HashMap<>();
+        for (IdCountProjection r : rows) {
+            map.put(r.getId(), r.getCount());
+        }
+        return map;
+    }
+
+    @Override
+    public Page<AdminAuditLogResponse> getAuditLogs(AdminAuditAction action, int page, int size) {
+        Pageable pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)));
+        Page<AdminAuditLog> logs = action == null
+                ? adminAuditLogRepository.findAllByOrderByCreatedAtDesc(pageable)
+                : adminAuditLogRepository.findByActionOrderByCreatedAtDesc(action, pageable);
+        return logs.map(l -> AdminAuditLogResponse.builder()
+                .id(l.getId())
+                .adminId(l.getAdminId())
+                .adminEmail(l.getAdminEmail())
+                .action(l.getAction())
+                .targetType(l.getTargetType())
+                .targetId(l.getTargetId())
+                .targetName(l.getTargetName())
+                .detail(l.getDetail())
+                .createdAt(l.getCreatedAt())
+                .build());
+    }
+
+    /**
+     * #46: hạ quyền / khóa / xóa một SYSTEM_ADMIN chỉ được khi còn admin ACTIVE khác.
+     * Khóa hàng mọi admin (thứ tự id) để hai admin thao tác lên nhau cùng lúc phải xếp hàng;
+     * giao dịch sau đọc lại sau khi chờ khóa nên thấy kết quả của giao dịch trước.
+     */
+    private void requireAnotherActiveAdmin(User target) {
+        if (target.getSystemRole() != SystemRole.SYSTEM_ADMIN) {
+            return;
+        }
+        boolean anotherActive = userRepository.findBySystemRoleForUpdate(SystemRole.SYSTEM_ADMIN).stream()
+                .anyMatch(a -> !a.getId().equals(target.getId()) && a.getStatus() == UserStatus.ACTIVE);
+        if (!anotherActive) {
+            throw new AppException(LAST_ADMIN_MESSAGE, HttpStatus.CONFLICT);
+        }
+    }
+
+    /** #46: ghi audit đồng bộ trong giao dịch của thao tác. */
+    private void audit(UUID adminId, AdminAuditAction action, String targetType, UUID targetId, String targetName, String detail) {
+        String adminEmail = userRepository.findById(adminId).map(User::getEmail).orElse(String.valueOf(adminId));
+        adminAuditLogRepository.save(AdminAuditLog.builder()
+                .adminId(adminId)
+                .adminEmail(adminEmail)
+                .action(action)
+                .targetType(targetType)
+                .targetId(targetId)
+                .targetName(targetName)
+                .detail(detail)
+                .build());
+    }
+
+    /** Thông báo best-effort cho người bị ảnh hưởng; lỗi không làm hỏng thao tác admin. */
+    private void notify(Collection<UUID> userIds, String type, String title, String content, String resourceType, UUID resourceId) {
+        for (UUID userId : userIds) {
+            try {
+                notificationService.createNotification(userId, type, title, content, resourceType, resourceId);
+            } catch (Exception e) {
+                log.warn("Không gửi được thông báo {} cho user {}: {}", type, userId, e.getMessage());
+            }
+        }
     }
 }

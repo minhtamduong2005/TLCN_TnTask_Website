@@ -63,6 +63,10 @@ app:
       cron: ${DEADLINE_REMINDER_CRON:0 0 * * * *}
       hours-ahead: ${DEADLINE_REMINDER_HOURS_AHEAD:24}
       cooldown-hours: ${DEADLINE_REMINDER_COOLDOWN_HOURS:24}
+    meeting-reminder:
+      enabled: ${MEETING_REMINDER_ENABLED:true}
+      cron: ${MEETING_REMINDER_CRON:0 */5 * * * *}
+      minutes-ahead: ${MEETING_REMINDER_MINUTES_AHEAD:15}
   notification:
     max-page-size: ${NOTIFICATION_MAX_PAGE_SIZE:50}
 

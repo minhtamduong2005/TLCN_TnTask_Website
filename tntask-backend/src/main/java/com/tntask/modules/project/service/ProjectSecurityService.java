@@ -13,9 +13,14 @@ import com.tntask.modules.workspace.entity.WorkspaceRole;
 import com.tntask.modules.workspace.service.WorkspaceSecurityService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import com.tntask.modules.project.repository.ProjectWriteState;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -42,40 +47,85 @@ public class ProjectSecurityService {
     }
 
     /**
-     * #8: Chặn thao tác ghi khi Workspace bị Quản trị viên hệ thống tạm đình chỉ.
+     * #8 / #60: Chặn thao tác ghi khi Workspace bị Quản trị viên hệ thống tạm đình chỉ (createProject).
+     * Ủy quyền cho WorkspaceSecurityService, đọc trạng thái có khóa hàng.
      */
     public void requireWorkspaceNotSuspended(Workspace workspace) {
-        if (workspace != null && workspace.isSuspended()) {
-            throw new AppException(
-                    "Không gian làm việc chứa dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
-                    (workspace.getSuspensionReason() != null ? workspace.getSuspensionReason() : DEFAULT_SUSPENSION_REASON),
-                    HttpStatus.FORBIDDEN
-            );
-        }
+        workspaceSecurityService.requireNotSuspended(workspace.getId());
     }
 
     /**
-     * #8: Chặn thao tác ghi khi Project hoặc Workspace chứa nó bị tạm đình chỉ.
-     * Dùng cho thao tác vẫn được phép trên dự án đã lưu trữ (khôi phục, xóa, kết thúc họp...).
+     * #8 / #62: Chặn thao tác ghi khi Project hoặc Workspace chứa nó bị tạm đình chỉ.
+     * Dùng cho thao tác vẫn được phép trên dự án đã lưu trữ (removeMember, kết thúc họp...).
+     * Đọc trạng thái mới nhất từ DB và khóa FOR SHARE dòng project + workspace đến hết giao dịch.
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public void requireNotSuspended(Project project) {
-        if (project.isSuspended()) {
+        checkSuspension(lockState(project, false));
+    }
+
+    /** #62: như requireNotSuspended, khóa FOR UPDATE dòng project — cho thao tác sửa chính dòng project (archive/unarchive/delete). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNotSuspendedForUpdate(Project project) {
+        checkSuspension(lockState(project, true));
+    }
+
+    /**
+     * #8 / BR-PRJ-04 / #62: Mọi thao tác ghi trên Project — chặn khi bị tạm đình chỉ hoặc đã lưu trữ (Archived).
+     * Tạm đình chỉ = chỉ đọc: thao tác đọc không gọi hàm này. Đọc trạng thái có khóa hàng (FOR SHARE).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireWritable(Project project) {
+        checkWritable(lockState(project, false));
+    }
+
+    /** #62: như requireWritable, khóa FOR UPDATE dòng project — cho thao tác sửa chính dòng project (updateProject). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireWritableForUpdate(Project project) {
+        checkWritable(lockState(project, true));
+    }
+
+    /**
+     * #62: kiểm tra nhanh trên entity, không khóa — chỉ để fail-fast trước việc tốn thời gian (gọi Gemini).
+     * Vẫn phải gọi requireWritable trước khi ghi.
+     */
+    public void precheckWritable(Project project) {
+        Workspace ws = project.getWorkspace();
+        checkWritable(new EntityWriteState(project.getStatus() != null ? project.getStatus().name() : null,
+                project.isSuspended(), project.getSuspensionReason(),
+                ws != null && ws.isSuspended(), ws != null ? ws.getSuspensionReason() : null));
+    }
+
+    private record EntityWriteState(String getStatus, Boolean getProjectSuspended, String getProjectSuspensionReason,
+                                    Boolean getWorkspaceSuspended, String getWorkspaceSuspensionReason)
+            implements ProjectWriteState {}
+
+    private ProjectWriteState lockState(Project project, boolean forUpdate) {
+        return (forUpdate ? projectRepository.lockWriteStateForUpdate(project.getId())
+                : projectRepository.lockWriteState(project.getId()))
+                .orElseThrow(() -> new AppException("Không tìm thấy Dự án hoặc dự án đã bị xóa", HttpStatus.NOT_FOUND));
+    }
+
+    private void checkSuspension(ProjectWriteState state) {
+        if (Boolean.TRUE.equals(state.getProjectSuspended())) {
             throw new AppException(
                     "Dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
-                    (project.getSuspensionReason() != null ? project.getSuspensionReason() : DEFAULT_SUSPENSION_REASON),
+                    (state.getProjectSuspensionReason() != null ? state.getProjectSuspensionReason() : DEFAULT_SUSPENSION_REASON),
                     HttpStatus.FORBIDDEN
             );
         }
-        requireWorkspaceNotSuspended(project.getWorkspace());
+        if (Boolean.TRUE.equals(state.getWorkspaceSuspended())) {
+            throw new AppException(
+                    "Không gian làm việc chứa dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: " +
+                    (state.getWorkspaceSuspensionReason() != null ? state.getWorkspaceSuspensionReason() : DEFAULT_SUSPENSION_REASON),
+                    HttpStatus.FORBIDDEN
+            );
+        }
     }
 
-    /**
-     * #8 / BR-PRJ-04: Mọi thao tác ghi trên Project — chặn khi bị tạm đình chỉ hoặc đã lưu trữ (Archived).
-     * Tạm đình chỉ = chỉ đọc: thao tác đọc không gọi hàm này.
-     */
-    public void requireWritable(Project project) {
-        requireNotSuspended(project);
-        if (project.getStatus() == ProjectStatus.ARCHIVED) {
+    private void checkWritable(ProjectWriteState state) {
+        checkSuspension(state);
+        if (ProjectStatus.ARCHIVED.name().equals(state.getStatus())) {
             throw new AppException("Không thể thao tác trên Dự án đã lưu trữ (Archived)", HttpStatus.BAD_REQUEST);
         }
     }
@@ -83,6 +133,25 @@ public class ProjectSecurityService {
     /**
      * Kiểm tra người dùng có phải là Chủ sở hữu (OWNER) của Workspace chứa Project hay không (BR-ACL-04).
      */
+    /**
+     * #58: tập user có quyền trong project theo getCurrentUserRole != null:
+     * thành viên ACTIVE của project ∪ OWNER ACTIVE của workspace (BR-ACL-04). Dùng khi xét nhiều user một lúc.
+     */
+    public Set<UUID> getUserIdsWithProjectAccess(Project project) {
+        Set<UUID> ids = new HashSet<>(projectMemberRepository.findActiveUserIdsByProjectId(project.getId()));
+        ids.addAll(workspaceSecurityService.getActiveOwnerIds(project.getWorkspace().getId()));
+        return ids;
+    }
+
+    /**
+     * #45: người quản lý của project = thành viên ACTIVE vai trò PROJECT_MANAGER ∪ OWNER ACTIVE của workspace.
+     */
+    public Set<UUID> getManagerUserIds(Project project) {
+        Set<UUID> ids = new HashSet<>(projectMemberRepository.findActiveUserIdsByProjectIdAndRole(project.getId(), ProjectRole.PROJECT_MANAGER));
+        ids.addAll(workspaceSecurityService.getActiveOwnerIds(project.getWorkspace().getId()));
+        return ids;
+    }
+
     public boolean isWorkspaceOwner(Project project, UUID userId) {
         return workspaceSecurityService.getRole(project.getWorkspace().getId(), userId) == WorkspaceRole.OWNER;
     }

@@ -38,6 +38,8 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
   const [convertingId, setConvertingId] = useState<string | null>(null);
 
+  const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
+
 
 
   const handleExtractTasks = async () => {
@@ -72,52 +74,49 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
 
 
-  const handleConvertToTask = async (suggestionId: string) => {
-
-    setConvertingId(suggestionId);
-
-    try {
-
-      await chatApi.convertSuggestionToTask(suggestionId);
-
-      setSuggestions((prev) =>
-
-        prev.map((s) => (s.id === suggestionId ? { ...s, status: 'ACCEPTED' } : s))
-
-      );
-
-    } catch (err) {
-
-      console.error('Lỗi tạo task từ gợi ý:', err);
-
-    } finally {
-
-      setConvertingId(null);
-
-    }
-
+  // #69: lỗi convert/reject hiện cho người dùng, rồi tải lại gợi ý để trạng thái và nút khớp server
+  // (ví dụ 409 khi người khác vừa xử lý; api-client không giữ mã HTTP nên mọi lỗi đều tải lại)
+  const handleSuggestionActionError = (suggestionId: string, err: any, fallback: string) => {
+    setActionError({ id: suggestionId, message: err?.message || fallback });
+    chatApi
+      .getSuggestionsForMessage(message.id)
+      .then(setSuggestions)
+      .catch(() => {});
   };
 
-
+  const handleConvertToTask = async (suggestionId: string) => {
+    setConvertingId(suggestionId);
+    setActionError(null);
+    try {
+      await chatApi.convertSuggestionToTask(suggestionId);
+      setSuggestions((prev) =>
+        prev.map((s) => (s.id === suggestionId ? { ...s, status: 'ACCEPTED' } : s))
+      );
+    } catch (err) {
+      handleSuggestionActionError(
+        suggestionId,
+        err,
+        t('chat:ai.errors.convert', 'Không tạo được công việc từ gợi ý')
+      );
+    } finally {
+      setConvertingId(null);
+    }
+  };
 
   const handleRejectSuggestion = async (suggestionId: string) => {
-
+    setActionError(null);
     try {
-
       await chatApi.rejectSuggestion(suggestionId);
-
       setSuggestions((prev) =>
-
         prev.map((s) => (s.id === suggestionId ? { ...s, status: 'REJECTED' } : s))
-
       );
-
     } catch (err) {
-
-      console.error('Lỗi từ chối gợi ý:', err);
-
+      handleSuggestionActionError(
+        suggestionId,
+        err,
+        t('chat:ai.errors.reject', 'Không bỏ qua được gợi ý')
+      );
     }
-
   };
 
 
@@ -526,7 +525,8 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
 
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-col sm:items-end gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5">
 
                     {s.status === 'ACCEPTED' ? (
 
@@ -540,6 +540,9 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
                     ) : s.status === 'REJECTED' ? (
                       <span className="text-[11px] text-outline italic">{t('chat:ai.dismissed', 'Đã bỏ qua')}</span>
+                    ) : s.status !== 'PENDING' ? (
+                      // #69: EDITED (hoặc trạng thái khác) đã xử lý, không còn nút thao tác
+                      <span className="text-[11px] text-outline italic">{t('chat:ai.processed', 'Đã xử lý')}</span>
                     ) : !s.canReview ? (
                       <span className="text-[11px] text-outline italic">
                         {t('chat:ai.awaitingManagerReview', 'Chờ Trưởng dự án duyệt')}
@@ -596,6 +599,12 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
                     )}
 
+                  </div>
+                  {actionError?.id === s.id && (
+                    <span role="alert" className="text-[11px] text-error max-w-xs sm:text-right">
+                      {actionError.message}
+                    </span>
+                  )}
                   </div>
 
                 </div>

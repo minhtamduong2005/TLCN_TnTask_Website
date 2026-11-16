@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useWorkspace } from '../hooks/useWorkspace';
 
@@ -48,7 +49,8 @@ export const CreateWorkspaceModal: React.FC<CreateWorkspaceModalProps> = ({
     }
   };
 
-  return (
+  // Render ra body để không bị thanh bên (có transform/backdrop-filter) làm hẹp và lệch vị trí
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
       <div className="w-full max-w-lg bg-surface text-on-surface rounded-2xl border border-outline-variant/30 shadow-2xl p-6 relative overflow-hidden">
         {/* Header */}
@@ -142,6 +144,7 @@ export const CreateWorkspaceModal: React.FC<CreateWorkspaceModalProps> = ({
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

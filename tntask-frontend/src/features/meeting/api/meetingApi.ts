@@ -95,6 +95,13 @@ export const meetingApi = {
   /**
    * Rời phòng họp: ghi nhận leftAt (#39)
    */
+  /**
+   * #41: Gỡ một người khỏi danh sách mời (người tổ chức / Trưởng dự án, cuộc họp chưa bắt đầu)
+   */
+  async removeParticipant(meetingId: string, userId: string): Promise<void> {
+    await apiClient.delete(`/meetings/${meetingId}/participants/${userId}`);
+  },
+
   async leaveMeeting(meetingId: string): Promise<MeetingParticipant> {
     const res = await apiClient.post<BaseResponse<MeetingParticipant>>(`/meetings/${meetingId}/leave`);
     return res.data.data;

@@ -1,6 +1,8 @@
 package com.tntask.modules.task.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -30,7 +32,8 @@ public class TaskResponse {
     private LocalDate deadline;
     private String label;
     private boolean needsReassignment;
-    @JsonProperty("isOverdue")
+    @JsonIgnore
+    @Setter(AccessLevel.NONE)
     private boolean isOverdue;
 
     @JsonProperty("isOverdue")
@@ -39,7 +42,7 @@ public class TaskResponse {
     }
 
     @JsonProperty("overdue")
-    public boolean getOverdue() {
+    public boolean getOverdueFlag() {
         return isOverdue;
     }
     private List<TaskAssigneeResponse> assignees;

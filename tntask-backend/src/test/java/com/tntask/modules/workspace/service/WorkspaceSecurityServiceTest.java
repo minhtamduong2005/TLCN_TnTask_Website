@@ -64,4 +64,60 @@ class WorkspaceSecurityServiceTest {
                 () -> workspaceSecurityService.requireOwner(workspaceId, userId));
         assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
     }
+
+    // ===== #60: workspace bị tạm khóa chặn ghi (đọc trạng thái có khóa hàng) =====
+
+    record SuspState(Boolean getSuspended, String getSuspensionReason)
+            implements com.tntask.modules.workspace.repository.WorkspaceSuspensionState {}
+
+    @Test
+    void requireNotSuspended_Suspended_Forbidden() {
+        when(workspaceRepository.lockSuspensionState(workspaceId)).thenReturn(Optional.of(new SuspState(true, "Spam")));
+
+        AppException ex = assertThrows(AppException.class, () -> workspaceSecurityService.requireNotSuspended(workspaceId));
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
+        assertEquals("Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: Spam", ex.getMessage());
+    }
+
+    @Test
+    void requireNotSuspended_NoReason_DefaultReason() {
+        when(workspaceRepository.lockSuspensionState(workspaceId)).thenReturn(Optional.of(new SuspState(true, null)));
+
+        AppException ex = assertThrows(AppException.class, () -> workspaceSecurityService.requireNotSuspended(workspaceId));
+        assertTrue(ex.getMessage().endsWith("Vi phạm quy định"));
+    }
+
+    @Test
+    void requireNotSuspended_Missing_NotFound() {
+        when(workspaceRepository.lockSuspensionState(workspaceId)).thenReturn(Optional.empty());
+
+        AppException ex = assertThrows(AppException.class, () -> workspaceSecurityService.requireNotSuspended(workspaceId));
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void requireNotSuspended_Active_Passes() {
+        when(workspaceRepository.lockSuspensionState(workspaceId)).thenReturn(Optional.of(new SuspState(false, null)));
+        assertDoesNotThrow(() -> workspaceSecurityService.requireNotSuspended(workspaceId));
+    }
+
+    @Test
+    void requireNotSuspendedForUpdate_UsesForUpdateQuery() {
+        when(workspaceRepository.lockSuspensionStateForUpdate(workspaceId)).thenReturn(Optional.of(new SuspState(false, null)));
+
+        workspaceSecurityService.requireNotSuspendedForUpdate(workspaceId);
+
+        verify(workspaceRepository).lockSuspensionStateForUpdate(workspaceId);
+        verify(workspaceRepository, never()).lockSuspensionState(any());
+    }
+
+    @Test
+    void suspensionChecks_AreTransactionalMandatory() throws Exception {
+        for (String name : java.util.List.of("requireNotSuspended", "requireNotSuspendedForUpdate")) {
+            var tx = WorkspaceSecurityService.class.getMethod(name, UUID.class)
+                    .getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+            assertNotNull(tx, name);
+            assertEquals(org.springframework.transaction.annotation.Propagation.MANDATORY, tx.propagation(), name);
+        }
+    }
 }

@@ -50,28 +50,28 @@ export const WorkspaceSwitcher: React.FC<WorkspaceSwitcherProps> = ({ className 
 
   return (
     <>
-      <div className={`relative inline-block text-left ${className}`} ref={dropdownRef}>
+      <div className={`relative inline-block max-w-full min-w-0 text-left ${className}`} ref={dropdownRef}>
         <button
           type="button"
           onClick={() => setIsOpen(!isOpen)}
-          className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-outline-variant/40 bg-surface-container-low hover:bg-surface-container hover:border-outline-variant/70 transition-all text-xs cursor-pointer select-none"
+          className="flex items-center gap-2 w-full max-w-full min-w-0 px-3 py-1.5 rounded-xl border border-outline-variant/40 bg-surface-container-low hover:bg-surface-container hover:border-outline-variant/70 transition-all text-xs cursor-pointer select-none"
           aria-haspopup="true"
           aria-expanded={isOpen}
         >
-          <div className="w-6 h-6 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-[11px] shadow-2xs">
+          <div className="w-6 h-6 shrink-0 rounded-lg bg-primary text-on-primary flex items-center justify-center font-bold text-[11px] shadow-2xs">
             {activeWorkspace?.name ? activeWorkspace.name.charAt(0).toUpperCase() : 'W'}
           </div>
-          <div className="flex flex-col text-left max-w-[130px] sm:max-w-[170px]">
+          <div className="flex flex-col text-left min-w-0 flex-1">
             <span className="font-semibold text-on-surface truncate leading-tight">
               {activeWorkspace?.name || t('workspace:title', 'Không gian làm việc')}
             </span>
             {activeWorkspace?.myRole && (
-              <span className="text-[10px] text-on-surface-variant leading-tight">
+              <span className="text-[10px] text-on-surface-variant leading-tight truncate">
                 {getRoleLabel(activeWorkspace.myRole)}
               </span>
             )}
           </div>
-          <span className="material-symbols-outlined text-[16px] text-on-surface-variant">
+          <span className="material-symbols-outlined text-[16px] text-on-surface-variant shrink-0">
             {isOpen ? 'expand_less' : 'expand_more'}
           </span>
         </button>

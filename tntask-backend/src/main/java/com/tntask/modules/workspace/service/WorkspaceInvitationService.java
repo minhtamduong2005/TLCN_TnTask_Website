@@ -39,6 +39,7 @@ public class WorkspaceInvitationService {
     private final UserRepository userRepository;
     private final WorkspaceSecurityService workspaceSecurityService;
     private final EmailService emailService;
+    private final com.tntask.modules.notification.service.NotificationService notificationService;
 
     /**
      * FR-WS-06: Mời thành viên vào Workspace qua email (Trạng thái PENDING).
@@ -46,6 +47,8 @@ public class WorkspaceInvitationService {
     @Transactional
     public WorkspaceInvitationResponse inviteMember(UUID workspaceId, UUID inviterId, InviteMemberRequest request) {
         WorkspaceMember inviterMember = workspaceSecurityService.requireOwnerOrManager(workspaceId, inviterId);
+        // #60: workspace bị tạm đình chỉ không mời thêm thành viên
+        workspaceSecurityService.requireNotSuspended(workspaceId);
         Workspace workspace = inviterMember.getWorkspace();
         String targetEmail = request.email().trim().toLowerCase();
 
@@ -87,6 +90,19 @@ public class WorkspaceInvitationService {
         }
 
         invitation = workspaceInvitationRepository.save(invitation);
+
+        // #45: email đã có tài khoản thì báo trong ứng dụng
+        if (existingUser.isPresent()) {
+            try {
+                String inviter = inviterMember.getUser() != null ? inviterMember.getUser().getFullName() : "Một thành viên";
+                notificationService.createNotification(existingUser.get().getId(), "WORKSPACE_INVITATION",
+                        "Lời mời tham gia Không gian làm việc",
+                        inviter + " đã mời bạn tham gia Không gian làm việc \"" + workspace.getName() + "\"",
+                        "WORKSPACE_INVITATION", invitation.getId());
+            } catch (Exception e) {
+                log.warn("[WorkspaceInvitation] Không gửi được thông báo lời mời: {}", e.getMessage());
+            }
+        }
 
         // Gửi email lời mời tham gia Workspace
         try {
@@ -160,6 +176,8 @@ public class WorkspaceInvitationService {
 
         Workspace workspace = workspaceRepository.findByIdAndDeletedAtIsNull(invitation.getWorkspace().getId())
                 .orElseThrow(() -> new AppException("Không gian làm việc này không còn tồn tại"));
+        // #60: không vào được workspace đang bị tạm đình chỉ (từ chối lời mời thì vẫn được)
+        workspaceSecurityService.requireNotSuspended(workspace.getId());
 
         // Thêm hoặc kích hoạt lại thành viên
         Optional<WorkspaceMember> existingMemberOpt = workspaceMemberRepository

@@ -543,4 +543,62 @@ class TaskServiceRulesTest {
         assertNull(task.getSprintId());
         verify(taskRepository).save(task);
     }
+
+    // ===== #46: tài khoản bị khóa =====
+
+    @Test
+    void updateTaskAssignees_AddLockedUser_BadRequest() {
+        Task task = stubTask(null, "TODO");
+        UUID lockedId = UUID.randomUUID();
+        User locked = user(lockedId);
+        locked.setStatus(com.tntask.modules.auth.entity.UserStatus.LOCKED);
+        when(taskAssigneeRepository.findByTaskIdWithUser(task.getId())).thenReturn(List.of());
+        when(projectMemberRepository.existsByProjectIdAndUserIdAndStatus(projectId, lockedId, ProjectMemberStatus.ACTIVE)).thenReturn(true);
+        when(userRepository.findById(lockedId)).thenReturn(Optional.of(locked));
+
+        AppException ex = assertThrows(AppException.class,
+                () -> taskService.updateTaskAssignees(task.getId(), userId, assignRequest(lockedId)));
+
+        assertEquals("Không thể giao việc cho tài khoản đã bị khóa", ex.getMessage());
+        verify(taskAssigneeRepository, never()).save(any(TaskAssignee.class));
+    }
+
+    @Test
+    void updateTaskAssignees_KeepsExistingLockedAssignee() {
+        Task task = stubTask(null, "TODO");
+        UUID lockedId = UUID.randomUUID();
+        TaskAssignee row = assigneeRow(task, lockedId);
+        row.getUser().setStatus(com.tntask.modules.auth.entity.UserStatus.LOCKED);
+        when(taskAssigneeRepository.findByTaskIdWithUser(task.getId())).thenReturn(List.of(row));
+
+        taskService.updateTaskAssignees(task.getId(), userId, assignRequest(lockedId));
+
+        verify(taskAssigneeRepository, never()).deleteByTaskIdAndUserId(task.getId(), lockedId);
+    }
+
+    // ===== #44: TASK_UNASSIGNED =====
+
+    @Test
+    void updateTaskAssignees_LogsUnassignedPerRemovedUser() {
+        Task task = stubTask(null, "TODO");
+        UUID r1 = UUID.randomUUID();
+        UUID r2 = UUID.randomUUID();
+        when(taskAssigneeRepository.findByTaskIdWithUser(task.getId())).thenReturn(List.of(assigneeRow(task, r1), assigneeRow(task, r2)));
+
+        taskService.updateTaskAssignees(task.getId(), userId, assignRequest());
+
+        verify(activityLogService, times(2)).log(eq(userId), eq(projectId), eq(com.tntask.modules.activitylog.entity.ActivityAction.TASK_UNASSIGNED), eq("TASK"),
+                eq(task.getId()), eq(task.getTitle()), contains("U"));
+    }
+
+    @Test
+    void updateTaskAssignees_NoneRemoved_NoUnassignedLog() {
+        Task task = stubTask(null, "TODO");
+        UUID existingId = UUID.randomUUID();
+        when(taskAssigneeRepository.findByTaskIdWithUser(task.getId())).thenReturn(List.of(assigneeRow(task, existingId)));
+
+        taskService.updateTaskAssignees(task.getId(), userId, assignRequest(existingId));
+
+        verify(activityLogService, never()).log(any(), any(), eq(com.tntask.modules.activitylog.entity.ActivityAction.TASK_UNASSIGNED), any(), any(), any(), any());
+    }
 }

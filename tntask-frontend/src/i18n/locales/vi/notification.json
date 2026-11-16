@@ -1,0 +1,43 @@
+{
+  "badge": {
+    "taskOverdue": "Quá hạn",
+    "meetingSoon": "Sắp họp",
+    "meetingCancelled": "Hủy họp",
+    "meetingEnded": "Kết thúc họp",
+    "aiPending": "Đề xuất AI",
+    "workspaceInvitation": "Lời mời",
+    "workspaceRole": "Vai trò",
+    "systemRole": "Vai trò hệ thống",
+    "suspended": "Tạm đình chỉ",
+    "reinstated": "Mở lại",
+    "accountUnlocked": "Tài khoản",
+    "taskAssigned": "Giao việc",
+    "taskStatusChanged": "Trạng thái",
+    "taskDeadline": "Gấp (24h)",
+    "chatMention": "Nhắc tên",
+    "meetingInvitation": "Cuộc họp",
+    "projectMemberAdded": "Dự án",
+    "projectRole": "Vai trò",
+    "default": "Thông báo"
+  },
+  "bell": {
+    "title": "Thông báo"
+  },
+  "item": {
+    "unread": "Chưa đọc"
+  },
+  "popover": {
+    "title": "Thông báo",
+    "unreadCount": "{{count}} chưa đọc",
+    "allRead": "Đã xem hết",
+    "markAllRead": "Đánh dấu tất cả là đã đọc",
+    "markAllReadShort": "Đã đọc tất cả",
+    "tabAll": "Tất cả ({{count}})",
+    "tabUnread": "Chưa đọc ({{count}})",
+    "loading": "Đang tải thông báo...",
+    "emptyUnread": "Không có thông báo chưa đọc nào",
+    "empty": "Bạn chưa có thông báo nào",
+    "emptyHint": "Các thông báo khi có công việc mới, cập nhật tiến độ hoặc cuộc họp sẽ xuất hiện tại đây.",
+    "footer": "Trung tâm thông báo thời gian thực TnTask"
+  }
+}

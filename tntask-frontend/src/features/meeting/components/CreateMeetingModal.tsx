@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectSummary, ProjectDetail } from '@/features/project/types';
 import { authApi } from '@/features/auth/api/authApi';
 import { meetingApi } from '../api/meetingApi';
 import { MeetingItem } from '../types/meeting.types';
+import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
 
 interface CreateMeetingModalProps {
   isOpen: boolean;
@@ -20,6 +22,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
   onClose,
   onMeetingCreated,
 }) => {
+  const { t } = useTranslation(['meeting', 'common']);
   const currentUser = authApi.getStoredUser();
 
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -33,7 +36,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
   const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
 
   // Khởi tạo thời gian họp mặc định: hiện tại + 15 phút
   useEffect(() => {
@@ -65,7 +68,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
         }
       })
       .catch((err) => {
-        setError(err?.message || 'Không thể tải danh sách dự án');
+        setError(uiError(err, 'meeting:create.errors.loadProjects', 'Không thể tải danh sách dự án'));
       })
       .finally(() => {
         setIsLoadingProjects(false);
@@ -128,15 +131,15 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setError('Vui lòng nhập tiêu đề cuộc họp');
+      setError(uiKey('meeting:create.errors.titleRequired', 'Vui lòng nhập tiêu đề cuộc họp'));
       return;
     }
     if (!selectedProjectId) {
-      setError('Vui lòng chọn dự án cho cuộc họp');
+      setError(uiKey('meeting:create.errors.projectRequired', 'Vui lòng chọn dự án cho cuộc họp'));
       return;
     }
     if (!scheduledDateTime) {
-      setError('Vui lòng chọn thời gian bắt đầu cuộc họp');
+      setError(uiKey('meeting:create.errors.timeRequired', 'Vui lòng chọn thời gian bắt đầu cuộc họp'));
       return;
     }
 
@@ -159,7 +162,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
       onMeetingCreated(newMeeting);
       onClose();
     } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không thể tạo cuộc họp');
+      setError(uiError(err, 'meeting:create.errors.createFailed', 'Không thể tạo cuộc họp'));
     } finally {
       setIsSubmitting(false);
     }
@@ -175,8 +178,10 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
               <span className="material-symbols-outlined text-[24px]">video_call</span>
             </div>
             <div>
-              <h2 className="text-base font-bold text-on-surface">Lên lịch cuộc họp mới</h2>
-              <p className="text-xs text-on-surface-variant">Tạo phòng họp trực tuyến và gửi lời mời đến thành viên</p>
+              <h2 className="text-base font-bold text-on-surface">{t('meeting:create.title', 'Lên lịch cuộc họp mới')}</h2>
+              <p className="text-xs text-on-surface-variant">
+                {t('meeting:create.subtitle', 'Tạo phòng họp trực tuyến và gửi lời mời đến thành viên')}
+              </p>
             </div>
           </div>
           <button
@@ -191,7 +196,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
         {error && (
           <div className="p-3.5 rounded-2xl bg-error/10 border border-error/30 text-error text-xs flex items-center gap-2">
             <span className="material-symbols-outlined text-[18px]">error</span>
-            <span>{error}</span>
+            <span>{formatUiMessage(t, error)}</span>
           </div>
         )}
 
@@ -199,7 +204,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
           {/* Select Project */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-on-surface">
-              Dự án áp dụng <span className="text-error">*</span>
+              {t('meeting:create.project', 'Dự án áp dụng')} <span className="text-error">*</span>
             </label>
             <select
               value={selectedProjectId}
@@ -218,13 +223,13 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
           {/* Meeting Title */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-on-surface">
-              Tiêu đề cuộc họp <span className="text-error">*</span>
+              {t('meeting:create.titleLabel', 'Tiêu đề cuộc họp')} <span className="text-error">*</span>
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="VD: Daily Scrum, Sprint Planning, Họp kỹ thuật kiến trúc..."
+              placeholder={t('meeting:create.titlePlaceholder', 'VD: Daily Scrum, Sprint Planning, Họp kỹ thuật kiến trúc...')}
               className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs focus:ring-2 focus:ring-primary/40"
               required
             />
@@ -233,7 +238,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
           {/* Scheduled Date Time */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-semibold text-on-surface">
-              Thời gian bắt đầu <span className="text-error">*</span>
+              {t('meeting:create.startTime', 'Thời gian bắt đầu')} <span className="text-error">*</span>
             </label>
             <input
               type="datetime-local"
@@ -248,7 +253,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-on-surface">
-                Mời thành viên ({selectedUserIds.length} đã chọn)
+                {t('meeting:create.invite', 'Mời thành viên ({{count}} đã chọn)', { count: selectedUserIds.length })}
               </label>
               {projectDetail && (
                 <button
@@ -256,13 +261,17 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
                   onClick={handleSelectAllMembers}
                   className="text-[11px] text-primary hover:underline font-medium"
                 >
-                  {selectedUserIds.length === projectDetail.members.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+                  {selectedUserIds.length === projectDetail.members.length
+                    ? t('meeting:create.deselectAll', 'Bỏ chọn tất cả')
+                    : t('meeting:create.selectAll', 'Chọn tất cả')}
                 </button>
               )}
             </div>
 
             {isLoadingMembers ? (
-              <p className="text-xs text-on-surface-variant italic py-2">Đang tải danh sách thành viên...</p>
+              <p className="text-xs text-on-surface-variant italic py-2">
+                {t('meeting:create.loadingMembers', 'Đang tải danh sách thành viên...')}
+              </p>
             ) : projectDetail && projectDetail.members.length > 0 ? (
               <div className="max-h-40 overflow-y-auto border border-outline-variant/30 rounded-2xl p-2 bg-surface-container-lowest grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {projectDetail.members.map((m) => {
@@ -279,7 +288,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
                           ? 'cursor-pointer border-primary/50 bg-primary/10 text-on-surface'
                           : 'cursor-pointer border-outline-variant/30 bg-surface hover:bg-surface-container text-on-surface-variant'
                       }`}
-                      title={isCreator ? 'Người tạo cuộc họp mặc định tham gia' : undefined}
+                      title={isCreator ? t('meeting:create.creatorDefault', 'Người tạo cuộc họp mặc định tham gia') : undefined}
                     >
                       <input
                         type="checkbox"
@@ -299,7 +308,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
                         <span className="text-xs truncate font-medium">{m.fullName}</span>
                         {isCreator && (
                           <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-primary/20 text-primary shrink-0">
-                            Bạn (Người tạo)
+                            {t('meeting:create.you', 'Bạn (Người tạo)')}
                           </span>
                         )}
                       </div>
@@ -308,7 +317,9 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
                 })}
               </div>
             ) : (
-              <p className="text-xs text-on-surface-variant italic py-1">Dự án chưa có thành viên nào khác.</p>
+              <p className="text-xs text-on-surface-variant italic py-1">
+                {t('meeting:create.noOtherMembers', 'Dự án chưa có thành viên nào khác.')}
+              </p>
             )}
           </div>
 
@@ -320,7 +331,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
               disabled={isSubmitting}
               className="px-4 py-2 rounded-xl border border-outline-variant hover:bg-surface-container text-on-surface text-xs font-semibold transition-colors"
             >
-              Hủy
+              {t('common:actions.cancel', 'Hủy')}
             </button>
             <button
               type="submit"
@@ -328,7 +339,11 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
               className="px-5 py-2 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold shadow-sm transition-colors flex items-center gap-1.5 disabled:opacity-50 motion-press"
             >
               <span className="material-symbols-outlined text-[16px]">add_circle</span>
-              <span>{isSubmitting ? 'Đang tạo...' : 'Tạo cuộc họp'}</span>
+              <span>
+                {isSubmitting
+                  ? t('meeting:create.submitting', 'Đang tạo...')
+                  : t('meeting:create.submit', 'Tạo cuộc họp')}
+              </span>
             </button>
           </div>
         </form>

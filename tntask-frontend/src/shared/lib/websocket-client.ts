@@ -1,4 +1,5 @@
 import { Client, IFrame, StompSubscription } from '@stomp/stompjs';
+import { forceLogout, getFreshAccessToken, isAuthRefreshFailure, refreshAccessToken } from './api-client';
 
 export type WebSocketStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'ERROR';
 
@@ -21,6 +22,11 @@ class WebSocketManager {
   // Server gửi frame ERROR (giờ chỉ còn khi CONNECT bị từ chối: token sai/hết hạn, tài khoản bị khóa;
   // SUBSCRIBE bị từ chối được server bỏ qua âm thầm, #57): dừng tự kết nối lại để không lặp vô hạn
   private stoppedByError = false;
+  // #74: CONNECT bị từ chối thì refresh token một lần rồi kết nối lại; lần từ chối thứ hai liên tiếp thì dừng
+  private authRetried = false;
+  // #84: refresh lỗi không phải xác thực (5xx, timeout, mạng) thì thử kết nối lại, giãn cách 5 s · 2^n (tối đa 60 s)
+  private refreshRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private refreshRetryCount = 0;
 
   public getStatus(): WebSocketStatus {
     return this.status;
@@ -59,15 +65,24 @@ class WebSocketManager {
       connectHeaders: {
         Authorization: `Bearer ${token}`,
       },
-      beforeConnect: () => {
-        const currentToken =
-          localStorage.getItem('tntask_access_token') ||
-          sessionStorage.getItem('tntask_access_token');
-        if (currentToken) {
-          stompClient.connectHeaders = {
-            Authorization: `Bearer ${currentToken}`,
-          };
+      // #74: mỗi lần (kết nối lại) dùng access token còn hạn, làm mới qua /auth/refresh nếu sắp hết hạn
+      beforeConnect: async () => {
+        const currentToken = await getFreshAccessToken();
+        if (!currentToken) {
+          // Phiên hết hiệu lực (đã đăng xuất): dừng hẳn, không thử lại
+          this.stoppedByError = true;
+          await stompClient.deactivate();
+          // #85: chưa có socket nên không callback nào đổi trạng thái; về DISCONNECTED để
+          // subscribe() sau khi đăng nhập lại (SPA, không tải lại trang) gọi được connect()
+          if (this.client === stompClient) {
+            this.client = null;
+            this.setStatus('DISCONNECTED');
+          }
+          return;
         }
+        stompClient.connectHeaders = {
+          Authorization: `Bearer ${currentToken}`,
+        };
       },
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
@@ -81,6 +96,8 @@ class WebSocketManager {
         // Bỏ qua callback trễ của client cũ đã bị thay bằng client mới
         if (this.client !== stompClient) return;
         console.log('[WebSocket] ✅ Kết nối STOMP thành công');
+        this.authRetried = false;
+        this.refreshRetryCount = 0;
         this.setStatus('CONNECTED');
         this.resubscribeAll();
       },
@@ -107,6 +124,42 @@ class WebSocketManager {
         this.stoppedByError = true;
         stompClient.deactivate().catch((err) => console.warn('[WebSocket] Lỗi khi deactivate:', err));
         this.setStatus('ERROR');
+
+        // #74: token có thể vừa bị từ chối (hết hạn, lệch giờ) — refresh một lần rồi kết nối lại.
+        // Refresh lỗi xác thực (refresh token hết hạn, tài khoản bị khóa) thì đăng xuất.
+        if (!this.authRetried && !this.isExplicitlyClosed) {
+          this.authRetried = true;
+          refreshAccessToken()
+            .then(() => {
+              if (this.client === stompClient && !this.isExplicitlyClosed) {
+                this.client = null;
+                this.status = 'DISCONNECTED';
+                this.connect();
+              }
+            })
+            .catch((err) => {
+              if (isAuthRefreshFailure(err)) {
+                forceLogout(frame.headers?.['message'] || 'Unauthorized');
+                return;
+              }
+              // #84: refresh lỗi mạng/5xx/timeout — không đăng xuất, lên lịch kết nối lại có giãn cách.
+              // Đặt lại authRetried để lần CONNECT bị từ chối kế tiếp lại được refresh.
+              if (this.client !== stompClient || this.isExplicitlyClosed) return;
+              this.authRetried = false;
+              const delay = Math.min(5000 * 2 ** this.refreshRetryCount, 60000);
+              this.refreshRetryCount++;
+              this.clearRefreshRetry();
+              console.warn(`[WebSocket] Làm mới token lỗi, thử kết nối lại sau ${delay / 1000}s`);
+              this.refreshRetryTimer = setTimeout(() => {
+                this.refreshRetryTimer = null;
+                if (this.client === stompClient && !this.isExplicitlyClosed) {
+                  this.client = null;
+                  this.status = 'DISCONNECTED';
+                  this.connect();
+                }
+              }, delay);
+            });
+        }
       },
 
       onWebSocketError: (event: any) => {
@@ -137,6 +190,7 @@ class WebSocketManager {
 
   public disconnect(): void {
     this.isExplicitlyClosed = true;
+    this.clearRefreshRetry();
     this.activeStompSubs.clear();
     if (this.client) {
       try {
@@ -220,6 +274,13 @@ class WebSocketManager {
         console.error(e);
       }
     });
+  }
+
+  private clearRefreshRetry(): void {
+    if (this.refreshRetryTimer) {
+      clearTimeout(this.refreshRetryTimer);
+      this.refreshRetryTimer = null;
+    }
   }
 
   private bindStompSubscription(topic: string): void {

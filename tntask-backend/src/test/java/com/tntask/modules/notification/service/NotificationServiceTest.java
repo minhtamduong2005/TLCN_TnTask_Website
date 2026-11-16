@@ -4,6 +4,7 @@ import com.tntask.modules.notification.dto.NotificationListResponse;
 import com.tntask.modules.notification.dto.NotificationResponse;
 import com.tntask.modules.notification.entity.Notification;
 import com.tntask.modules.notification.repository.NotificationRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Pageable;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.entity.UserStatus;
+import com.tntask.modules.auth.repository.UserRepository;
 
 import java.time.Instant;
 import java.util.List;
@@ -31,6 +37,9 @@ class NotificationServiceTest {
 
     @Mock
     private SimpMessagingTemplate messagingTemplate;
+
+    @Mock
+    private UserRepository userRepository;
 
     @InjectMocks
     private NotificationServiceImpl notificationService;
@@ -57,9 +66,56 @@ class NotificationServiceTest {
                 .build();
     }
 
+    @AfterEach
+    void clearSync() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    private void recipient(UserStatus status) {
+        User u = User.builder().email("r@tntask.com").fullName("R").status(status).build();
+        u.setId(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(u));
+    }
+
+    @Test
+    @DisplayName("Tạo thông báo: lưu ngay, chỉ đẩy WebSocket sau commit")
+    void createNotification_PushOnlyAfterCommit() {
+        recipient(UserStatus.ACTIVE);
+        when(notificationRepository.save(any(Notification.class))).thenAnswer(inv -> inv.getArgument(0));
+        TransactionSynchronizationManager.initSynchronization();
+
+        notificationService.createNotification(userId, "TASK_ASSIGNED", "T", "C", "TASK", UUID.randomUUID());
+
+        verify(notificationRepository).save(any(Notification.class));
+        verifyNoInteractions(messagingTemplate);
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        verify(messagingTemplate).convertAndSend(eq("/topic/user/" + userId + "/notifications"), any(NotificationResponse.class));
+    }
+
+    @Test
+    @DisplayName("Tạo thông báo: người nhận bị khóa thì bỏ qua")
+    void createNotification_LockedRecipient_Skipped() {
+        recipient(UserStatus.LOCKED);
+        assertNull(notificationService.createNotification(userId, "TASK_ASSIGNED", "T", "C", "TASK", UUID.randomUUID()));
+        verify(notificationRepository, never()).save(any());
+        verifyNoInteractions(messagingTemplate);
+    }
+
+    @Test
+    @DisplayName("Tạo thông báo: người nhận không tồn tại thì bỏ qua")
+    void createNotification_UnknownRecipient_Skipped() {
+        when(userRepository.findById(userId)).thenReturn(Optional.empty());
+        assertNull(notificationService.createNotification(userId, "TASK_ASSIGNED", "T", "C", "TASK", UUID.randomUUID()));
+        verify(notificationRepository, never()).save(any());
+        verifyNoInteractions(messagingTemplate);
+    }
+
     @Test
     @DisplayName("Tạo thông báo: Lưu Database và đẩy WebSocket thành công")
     void testCreateNotification_Success() {
+        recipient(UserStatus.ACTIVE);
         when(notificationRepository.save(any(Notification.class))).thenAnswer(invocation -> {
             Notification n = invocation.getArgument(0);
             n.setId(notificationId);

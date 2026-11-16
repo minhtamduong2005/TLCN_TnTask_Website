@@ -127,3 +127,35 @@ export interface PageResponse<T> {
   last: boolean;
   empty: boolean;
 }
+
+// #46: nhật ký thao tác admin
+export const ADMIN_AUDIT_ACTIONS = [
+  'USER_LOCKED',
+  'USER_UNLOCKED',
+  'USER_ROLE_CHANGED',
+  'USER_DELETED',
+  'WORKSPACE_SUSPENDED',
+  'WORKSPACE_UNSUSPENDED',
+  'PROJECT_SUSPENDED',
+  'PROJECT_UNSUSPENDED',
+] as const;
+
+export type AdminAuditAction = (typeof ADMIN_AUDIT_ACTIONS)[number];
+
+export interface AdminAuditLog {
+  id: string;
+  adminId: string | null;
+  adminEmail: string;
+  action: AdminAuditAction;
+  targetType: 'USER' | 'WORKSPACE' | 'PROJECT';
+  targetId: string;
+  targetName: string | null;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface AdminAuditLogsFilterParams {
+  action?: AdminAuditAction;
+  page?: number;
+  size?: number;
+}

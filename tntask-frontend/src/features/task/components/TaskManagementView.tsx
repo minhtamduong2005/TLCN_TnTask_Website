@@ -210,18 +210,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
 
       {/* Action bar: Live Indicator & Project Actions */}
       <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          {/* Live Indicator */}
-          <div
-            title={t('task:kanban.realtimeTooltip', 'Đồng bộ thời gian thực qua WebSocket đang hoạt động')}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shadow-2xs"
-          >
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>{t('task:kanban.realtimeBadge', 'Real-time')}</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 ml-auto">
           <button
             type="button"
             onClick={fetchTasksAndSprints}

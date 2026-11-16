@@ -84,6 +84,12 @@ class MeetingServiceTest {
     @Mock
     private JaaSTokenService jaaSTokenService;
 
+    @Mock
+    private org.springframework.messaging.simp.SimpMessagingTemplate messagingTemplate;
+
+    @Mock
+    private com.tntask.modules.activitylog.service.ActivityLogService activityLogService;
+
     @InjectMocks
     private MeetingServiceImpl meetingService;
 
@@ -673,5 +679,289 @@ class MeetingServiceTest {
         meetingService.leaveMeeting(testMeeting.getId(), testUser.getId());
 
         verify(projectSecurityService, never()).requireWritable(any());
+    }
+
+    // ===== #41: danh sách cuộc họp đếm người tham gia theo lô =====
+
+    record IdCount(UUID getId, long getCount) implements com.tntask.common.base.IdCountProjection {}
+
+    private Meeting secondMeeting() {
+        Meeting m = Meeting.builder().project(testProject).organizer(testUser).title("Retro")
+                .scheduledTime(Instant.now()).status(MeetingStatus.SCHEDULED)
+                .roomUrl("https://meet.jit.si/tntask-2").participants(new ArrayList<>()).build();
+        m.setId(UUID.randomUUID());
+        return m;
+    }
+
+    @Test
+    void getProjectMeetings_ParticipantCountFromBatch() {
+        Meeting m2 = secondMeeting();
+        when(meetingRepository.findByProjectIdOrderByScheduledTimeDesc(testProject.getId())).thenReturn(List.of(testMeeting, m2));
+        when(meetingParticipantRepository.countGroupedByMeetingIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(testMeeting.getId(), 3), new IdCount(m2.getId(), 1)));
+
+        List<MeetingResponse> res = meetingService.getProjectMeetings(testProject.getId(), null, testUser.getId());
+
+        assertEquals(3, res.get(0).getParticipantCount());
+        assertEquals(1, res.get(1).getParticipantCount());
+        verify(meetingParticipantRepository, times(1)).countGroupedByMeetingIdIn(org.mockito.ArgumentMatchers.anyCollection());
+    }
+
+    @Test
+    void getWorkspaceMeetings_ParticipantCountFromBatch() {
+        UUID wsId = testWorkspace.getId();
+        UUID userId = testUser.getId();
+        Meeting m2 = secondMeeting();
+        when(workspaceSecurityService.getRole(wsId, userId)).thenReturn(WorkspaceRole.PROJECT_MEMBER);
+        when(meetingRepository.findAccessibleByWorkspaceId(wsId, userId, false)).thenReturn(List.of(testMeeting, m2));
+        when(meetingParticipantRepository.countGroupedByMeetingIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(new IdCount(m2.getId(), 2)));
+
+        List<MeetingResponse> res = meetingService.getWorkspaceMeetings(wsId, null, userId);
+
+        assertEquals(0, res.get(0).getParticipantCount());
+        assertEquals(2, res.get(1).getParticipantCount());
+        verify(meetingParticipantRepository, times(1)).countGroupedByMeetingIdIn(org.mockito.ArgumentMatchers.anyCollection());
+    }
+
+    // ===== #46 =====
+
+    @Test
+    void createMeeting_LockedInvitee_SkippedNotInvited() {
+        User locked = User.builder().fullName("K").email("k@x").status(com.tntask.modules.auth.entity.UserStatus.LOCKED).build();
+        locked.setId(UUID.randomUUID());
+        lenient().when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(projectSecurityService.getCurrentUserRole(testProject, locked.getId())).thenReturn(com.tntask.modules.project.entity.ProjectRole.PROJECT_MEMBER);
+        when(userRepository.findById(locked.getId())).thenReturn(Optional.of(locked));
+
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> {
+            Meeting m = inv.getArgument(0);
+            m.setId(UUID.randomUUID());
+            return m;
+        });
+
+        // Review Phiên 9b: "họp nhanh" mời mọi thành viên, nên tài khoản bị khóa bị bỏ qua thay vì làm hỏng cả yêu cầu
+        assertDoesNotThrow(() -> meetingService.createMeeting(testProject.getId(), createRequestInviting(locked.getId()), testUser.getId()));
+
+        verify(meetingParticipantRepository, times(1)).save(any(MeetingParticipant.class)); // chỉ người tổ chức
+        verify(notificationService, never()).createNotification(eq(locked.getId()), any(), any(), any(), any(), any());
+    }
+
+    // ===== #41: log, thông báo, sự kiện, giờ quá khứ, gỡ người mời =====
+
+    private CreateMeetingRequest requestAt(Instant when) {
+        return CreateMeetingRequest.builder().title("Họp").scheduledTime(when).invitedUserIds(List.of()).build();
+    }
+
+    private void stubCreate() {
+        lenient().when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        lenient().when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> {
+            Meeting m = inv.getArgument(0);
+            if (m.getId() == null) m.setId(UUID.randomUUID());
+            return m;
+        });
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> sentEventTypes() {
+        org.mockito.ArgumentCaptor<Object> c = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(messagingTemplate, atLeast(0)).convertAndSend(eq("/topic/project/" + testProject.getId() + "/meetings"), c.capture());
+        return c.getAllValues().stream().map(e -> String.valueOf(((java.util.Map<String, Object>) e).get("eventType"))).toList();
+    }
+
+    private User participantUser() {
+        User u = User.builder().email("p@x").fullName("P").status(UserStatus.ACTIVE).build();
+        u.setId(UUID.randomUUID());
+        return u;
+    }
+
+    private void stubParticipants(User... users) {
+        List<MeetingParticipant> rows = new ArrayList<>();
+        rows.add(MeetingParticipant.builder().meeting(testMeeting).user(testUser).status(ParticipantStatus.INVITED).build());
+        for (User u : users) {
+            rows.add(MeetingParticipant.builder().meeting(testMeeting).user(u).status(ParticipantStatus.INVITED).build());
+        }
+        when(meetingParticipantRepository.findByMeetingIdWithUser(testMeeting.getId())).thenReturn(rows);
+        java.util.Set<UUID> access = new java.util.HashSet<>();
+        rows.forEach(r -> access.add(r.getUser().getId()));
+        lenient().when(projectSecurityService.getUserIdsWithProjectAccess(testProject)).thenReturn(access);
+    }
+
+    @Test
+    void cancelMeeting_RemovedParticipant_NotNotified() {
+        User removed = participantUser();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        stubParticipants(removed);
+        when(projectSecurityService.getUserIdsWithProjectAccess(testProject)).thenReturn(java.util.Set.of(testUser.getId()));
+
+        meetingService.cancelMeeting(testMeeting.getId(), testUser.getId());
+
+        verify(notificationService, never()).createNotification(eq(removed.getId()), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void createMeeting_ScheduledJustNow_Ok() {
+        stubCreate();
+        assertDoesNotThrow(() -> meetingService.createMeeting(testProject.getId(), requestAt(Instant.now().minusSeconds(30)), testUser.getId()));
+    }
+
+    @Test
+    void createMeeting_ScheduledInPast_BadRequest() {
+        stubCreate();
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.createMeeting(testProject.getId(), requestAt(Instant.now().minusSeconds(600)), testUser.getId()));
+        assertEquals("Thời gian cuộc họp không được ở quá khứ", ex.getMessage());
+        verify(meetingRepository, never()).save(any());
+    }
+
+    @Test
+    void updateMeeting_ScheduledInPast_BadRequest() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        var req = com.tntask.modules.meeting.dto.UpdateMeetingRequest.builder().scheduledTime(Instant.now().minusSeconds(600)).build();
+        AppException ex = assertThrows(AppException.class, () -> meetingService.updateMeeting(testMeeting.getId(), req, testUser.getId()));
+        assertEquals("Thời gian cuộc họp không được ở quá khứ", ex.getMessage());
+    }
+
+    @Test
+    void updateMeeting_NoScheduledTime_SkipsPastCheck() {
+        testMeeting.setScheduledTime(Instant.now().minusSeconds(86400));
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> inv.getArgument(0));
+        var req = com.tntask.modules.meeting.dto.UpdateMeetingRequest.builder().title("Tên mới").build();
+        assertDoesNotThrow(() -> meetingService.updateMeeting(testMeeting.getId(), req, testUser.getId()));
+    }
+
+    @Test
+    void createMeeting_LogsAndBroadcastsCreated() {
+        stubCreate();
+        MeetingResponse res = meetingService.createMeeting(testProject.getId(), requestAt(Instant.now().plusSeconds(600)), testUser.getId());
+        verify(activityLogService).log(eq(testUser.getId()), eq(testProject.getId()), eq(com.tntask.modules.activitylog.entity.ActivityAction.MEETING_CREATED), eq("MEETING"), eq(res.getId()), any(), any());
+        assertTrue(sentEventTypes().contains("MEETING_CREATED"));
+    }
+
+    @Test
+    void updateMeeting_NewInvitee_NotifiedAndLogged() {
+        User newbie = participantUser();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(projectSecurityService.getCurrentUserRole(testProject, newbie.getId())).thenReturn(ProjectRole.PROJECT_MEMBER);
+        when(userRepository.findById(newbie.getId())).thenReturn(Optional.of(newbie));
+        lenient().when(userRepository.findById(testUser.getId())).thenReturn(Optional.of(testUser));
+        when(meetingParticipantRepository.existsByMeetingIdAndUserId(testMeeting.getId(), newbie.getId())).thenReturn(false);
+        var req = com.tntask.modules.meeting.dto.UpdateMeetingRequest.builder().invitedUserIds(List.of(newbie.getId())).build();
+
+        meetingService.updateMeeting(testMeeting.getId(), req, testUser.getId());
+
+        verify(notificationService).createNotification(eq(newbie.getId()), eq("MEETING_INVITATION"), any(), any(), eq("MEETING"), eq(testMeeting.getId()));
+        verify(activityLogService).log(eq(testUser.getId()), eq(testProject.getId()), eq(com.tntask.modules.activitylog.entity.ActivityAction.MEETING_UPDATED), eq("MEETING"), eq(testMeeting.getId()), any(), any());
+        assertTrue(sentEventTypes().contains("MEETING_UPDATED"));
+    }
+
+    @Test
+    void joinMeeting_FirstJoin_LogsStartedAndBroadcasts() {
+        stubJoinable();
+        meetingService.joinMeeting(testMeeting.getId(), testUser.getId());
+        verify(activityLogService).log(eq(testUser.getId()), eq(testProject.getId()), eq(com.tntask.modules.activitylog.entity.ActivityAction.MEETING_STARTED), eq("MEETING"), eq(testMeeting.getId()), any(), any());
+        assertTrue(sentEventTypes().contains("MEETING_STARTED"));
+    }
+
+    @Test
+    void joinMeeting_AlreadyOngoing_NoStartedEvent() {
+        testMeeting.setStatus(MeetingStatus.ONGOING);
+        stubJoinable();
+        meetingService.joinMeeting(testMeeting.getId(), testUser.getId());
+        verify(activityLogService, never()).log(any(), any(), eq(com.tntask.modules.activitylog.entity.ActivityAction.MEETING_STARTED), any(), any(), any(), any());
+        assertFalse(sentEventTypes().contains("MEETING_STARTED"));
+    }
+
+    @Test
+    void cancelMeeting_NotifiesParticipantsExceptActor() {
+        User p = participantUser();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        stubParticipants(p);
+
+        meetingService.cancelMeeting(testMeeting.getId(), testUser.getId());
+
+        verify(notificationService).createNotification(eq(p.getId()), eq("MEETING_CANCELLED"), any(), any(), eq("MEETING"), eq(testMeeting.getId()));
+        verify(notificationService, never()).createNotification(eq(testUser.getId()), any(), any(), any(), any(), any());
+        verify(activityLogService).log(eq(testUser.getId()), eq(testProject.getId()), eq(com.tntask.modules.activitylog.entity.ActivityAction.MEETING_CANCELLED), eq("MEETING"), eq(testMeeting.getId()), any(), any());
+    }
+
+    @Test
+    void endMeeting_NotifiesParticipantsExceptActor() {
+        User p = participantUser();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> inv.getArgument(0));
+        stubParticipants(p);
+
+        meetingService.endMeeting(testMeeting.getId(), testUser.getId());
+
+        verify(notificationService).createNotification(eq(p.getId()), eq("MEETING_ENDED"), any(), any(), eq("MEETING"), eq(testMeeting.getId()));
+        verify(notificationService, never()).createNotification(eq(testUser.getId()), any(), any(), any(), any(), any());
+        verify(activityLogService).log(eq(testUser.getId()), eq(testProject.getId()), eq(com.tntask.modules.activitylog.entity.ActivityAction.MEETING_ENDED), eq("MEETING"), eq(testMeeting.getId()), any(), any());
+    }
+
+    @Test
+    void submitTranscript_Logs() {
+        testMeeting.setStatus(MeetingStatus.ENDED);
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingTranscriptRepository.findByMeetingId(testMeeting.getId())).thenReturn(Optional.empty());
+        when(meetingTranscriptRepository.save(any(MeetingTranscript.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        meetingService.submitTranscript(testMeeting.getId(), SubmitTranscriptRequest.builder().content("[00:01] A: x").build(), testUser.getId());
+
+        verify(activityLogService).log(eq(testUser.getId()), eq(testProject.getId()), eq(com.tntask.modules.activitylog.entity.ActivityAction.MEETING_TRANSCRIPT_SUBMITTED), eq("MEETING"), eq(testMeeting.getId()), any(), any());
+    }
+
+    @Test
+    void removeParticipant_Ok() {
+        User p = participantUser();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingParticipantRepository.findByMeetingIdAndUserId(testMeeting.getId(), p.getId()))
+                .thenReturn(Optional.of(MeetingParticipant.builder().meeting(testMeeting).user(p).status(ParticipantStatus.INVITED).build()));
+
+        meetingService.removeParticipant(testMeeting.getId(), p.getId(), testUser.getId());
+
+        verify(meetingParticipantRepository).delete(any(MeetingParticipant.class));
+        verify(activityLogService).log(eq(testUser.getId()), eq(testProject.getId()), eq(com.tntask.modules.activitylog.entity.ActivityAction.MEETING_UPDATED), eq("MEETING"), eq(testMeeting.getId()), any(), any());
+        assertTrue(sentEventTypes().contains("MEETING_UPDATED"));
+    }
+
+    @Test
+    void removeParticipant_Organizer_BadRequest() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.removeParticipant(testMeeting.getId(), testUser.getId(), testUser.getId()));
+        assertEquals("Không thể gỡ người tổ chức khỏi cuộc họp", ex.getMessage());
+    }
+
+    @Test
+    void removeParticipant_NotScheduled_BadRequest() {
+        testMeeting.setStatus(MeetingStatus.ONGOING);
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.removeParticipant(testMeeting.getId(), UUID.randomUUID(), testUser.getId()));
+        assertEquals("Chỉ gỡ được người mời khi cuộc họp chưa bắt đầu", ex.getMessage());
+    }
+
+    @Test
+    void removeParticipant_NotInvited_NotFound() {
+        UUID stranger = UUID.randomUUID();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingParticipantRepository.findByMeetingIdAndUserId(testMeeting.getId(), stranger)).thenReturn(Optional.empty());
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.removeParticipant(testMeeting.getId(), stranger, testUser.getId()));
+        assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void removeParticipant_NotManager_Forbidden() {
+        UUID other = UUID.randomUUID();
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(projectSecurityService.getCurrentUserRole(testProject, other)).thenReturn(ProjectRole.PROJECT_MEMBER);
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.removeParticipant(testMeeting.getId(), UUID.randomUUID(), other));
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatus());
+        verify(meetingParticipantRepository, never()).delete(any());
     }
 }

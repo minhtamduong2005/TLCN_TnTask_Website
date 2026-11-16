@@ -39,4 +39,7 @@ public interface MeetingService {
     MeetingTranscriptDto submitTranscript(UUID meetingId, SubmitTranscriptRequest request, UUID currentUserId);
 
     MeetingTranscriptDto getTranscript(UUID meetingId, UUID currentUserId);
+
+    /** #41: gỡ người khỏi danh sách mời. */
+    void removeParticipant(UUID meetingId, UUID userId, UUID currentUserId);
 }

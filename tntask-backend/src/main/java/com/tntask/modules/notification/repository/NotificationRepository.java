@@ -26,4 +26,7 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     void markAllAsRead(@Param("userId") UUID userId);
 
     boolean existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(UUID userId, String type, UUID resourceId, java.time.Instant after);
+
+    /** #45: thông báo chỉ gửi một lần cho mỗi (user, loại, đối tượng) — task quá hạn, cuộc họp sắp diễn ra. */
+    boolean existsByUserIdAndTypeAndResourceId(UUID userId, String type, UUID resourceId);
 }

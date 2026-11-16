@@ -2,8 +2,7 @@ package com.tntask.config;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import com.tntask.common.tx.AfterCommit;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.WebSocketSession;
 
@@ -71,6 +70,15 @@ public class WebSocketSessionRegistry {
             sessionUsers.put(id, userId);
             return session;
         });
+    }
+
+    /** #46: CONNECT bị từ chối sau khi đã bind — bỏ chủ phiên và subscription, không đóng socket (STOMP ERROR tự đóng). */
+    public void unbindUser(String sessionId) {
+        if (sessionId == null) {
+            return;
+        }
+        sessionUsers.remove(sessionId);
+        subscriptions.remove(sessionId);
     }
 
     /** #46: tài khoản bị khóa — đóng mọi phiên của user, kể cả phiên chỉ nghe thông báo. */
@@ -151,17 +159,8 @@ public class WebSocketSessionRegistry {
     }
 
     private void runAfterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            // Đóng sau commit: rollback thì không ngắt oan, và client kết nối lại sẽ thấy quyền đã mất
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    action.run();
-                }
-            });
-        } else {
-            action.run();
-        }
+        // Đóng sau commit: rollback thì không ngắt oan, và client kết nối lại sẽ thấy quyền đã mất
+        AfterCommit.run(action);
     }
 
     private void closeMatching(Predicate<SessionSubscriptions> matches) {

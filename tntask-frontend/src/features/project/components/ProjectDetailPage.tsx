@@ -353,138 +353,70 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 {isArchived ? t('project:unarchiveProject', 'Khôi phục') : t('project:archiveProject', 'Lưu trữ')}
               </span>
             </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              title={t('project:tabs.settings', 'Cài đặt')}
+              aria-label={t('project:tabs.settings', 'Cài đặt')}
+              aria-pressed={activeTab === 'settings'}
+              className={`w-9 h-9 rounded-xl border flex items-center justify-center transition-colors motion-press ${
+                activeTab === 'settings'
+                  ? 'border-primary bg-primary/10 text-primary'
+                  : 'border-outline-variant/60 bg-surface-container-low hover:bg-surface-container text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[18px]">settings</span>
+            </button>
           </div>
         )}
       </div>
 
-      {/* Tabs */}
-      <div className="flex items-center gap-1 border-b border-outline-variant/30 text-sm">
-        <button
-          type="button"
-          onClick={() => setActiveTab('overview')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
-            activeTab === 'overview'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant hover:text-on-surface'
-          }`}
+      {/* Tabs: nhãn không ngắt dòng; hết chỗ thì cả tab xuống hàng mới (không cần cuộn ngang) */}
+      <div>
+        <div
+          role="tablist"
+          className="flex flex-wrap items-center gap-1 rounded-2xl border border-outline-variant/30 bg-surface-container-low p-1 text-sm"
         >
-          <span className="material-symbols-outlined text-[18px]">dashboard</span>
-          <span>{t('project:tabs.overview', 'Tổng quan & Tiến độ')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('kanban')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
-            activeTab === 'kanban'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[18px]">view_kanban</span>
-          <span>{t('common:nav.kanban', 'Bảng Kanban')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('tasks')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
-            activeTab === 'tasks'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[18px]">check_circle</span>
-          <span>{t('task:title', 'Công việc')}</span>
-          {stats && (
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-container-high text-on-surface-variant">
-              {stats.total}
-            </span>
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('sprints')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
-            activeTab === 'sprints'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[18px]">flag</span>
-          <span>{t('sprint:title', 'Quản lý Sprint')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('chat')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
-            activeTab === 'chat'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[18px]">chat_bubble</span>
-          <span>{t('common:nav.notesAndChat', 'Trò chuyện')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('meetings')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
-            activeTab === 'meetings'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[18px]">video_chat</span>
-          <span>{t('meeting:title', 'Cuộc họp')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('activity')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
-            activeTab === 'activity'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[18px]">history</span>
-          <span>{t('project:tabs.activity', 'Nhật ký')}</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('members')}
-          className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
-            activeTab === 'members'
-              ? 'border-primary text-primary'
-              : 'border-transparent text-on-surface-variant hover:text-on-surface'
-          }`}
-        >
-          <span className="material-symbols-outlined text-[18px]">group</span>
-          <span>{t('project:tabs.members', 'Thành viên')}</span>
-          <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-surface-container-high text-on-surface-variant">
-            {project.members.length}
-          </span>
-        </button>
-
-        {isPM && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('settings')}
-            className={`flex items-center gap-2 px-4 py-2.5 font-medium border-b-2 transition-colors ${
-              activeTab === 'settings'
-                ? 'border-primary text-primary'
-                : 'border-transparent text-on-surface-variant hover:text-on-surface'
-            }`}
-          >
-            <span className="material-symbols-outlined text-[18px]">settings</span>
-            <span>{t('project:tabs.settings', 'Cài đặt')}</span>
-          </button>
-        )}
+          {([
+            { id: 'overview', icon: 'dashboard', label: t('project:tabs.overview', 'Tổng quan & Tiến độ'), badge: null },
+            { id: 'kanban', icon: 'view_kanban', label: t('common:nav.kanban', 'Bảng Kanban'), badge: null },
+            { id: 'tasks', icon: 'check_circle', label: t('task:title', 'Công việc'), badge: stats ? stats.total : null },
+            { id: 'sprints', icon: 'flag', label: t('sprint:title', 'Quản lý Sprint'), badge: null },
+            { id: 'chat', icon: 'chat_bubble', label: t('common:nav.notesAndChat', 'Trò chuyện'), badge: null },
+            { id: 'meetings', icon: 'video_chat', label: t('meeting:title', 'Cuộc họp'), badge: null },
+            { id: 'activity', icon: 'history', label: t('project:tabs.activity', 'Nhật ký'), badge: null },
+            { id: 'members', icon: 'group', label: t('project:tabs.members', 'Thành viên'), badge: project.members.length },
+          ] as { id: typeof activeTab; icon: string; label: string; badge: number | null }[]).map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 font-medium transition-all ${
+                  isActive
+                    ? 'bg-surface text-primary shadow-sm ring-1 ring-outline-variant/40'
+                    : 'text-on-surface-variant hover:bg-surface/60 hover:text-on-surface'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[18px]">{tab.icon}</span>
+                <span>{tab.label}</span>
+                {tab.badge !== null && (
+                  <span
+                    className={`rounded-full px-1.5 text-[10px] leading-4 ${
+                      isActive ? 'bg-primary/10 text-primary' : 'bg-surface-container-high text-on-surface-variant'
+                    }`}
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* Tab 1: DASHBOARD OVERVIEW & PROGRESS (FR-PRJ-10, FR-DASH-01 -> FR-DASH-04) */}

@@ -1,6 +1,10 @@
 package com.tntask.modules.meeting.service;
 
+import com.tntask.common.base.IdCountProjection;
 import com.tntask.common.exception.AppException;
+import com.tntask.common.tx.AfterCommit;
+import com.tntask.modules.activitylog.entity.ActivityAction;
+import com.tntask.modules.activitylog.service.ActivityLogService;
 import com.tntask.modules.ai.suggestion.repository.AiSuggestionRepository;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
@@ -63,6 +67,10 @@ public class MeetingServiceImpl implements MeetingService {
     private final AiSuggestionRepository aiSuggestionRepository;
     private final JaaSTokenService jaaSTokenService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final ActivityLogService activityLogService;
+
+    /** #41: cho phép lệch 5 phút để "họp ngay" (giờ client gửi sớm hơn giờ server nhận). */
+    static final long PAST_TOLERANCE_SECONDS = 5 * 60;
 
     @Override
     @Transactional
@@ -72,6 +80,7 @@ public class MeetingServiceImpl implements MeetingService {
         projectSecurityService.requireProjectMember(project, currentUserId);
         // #8/#38: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không tạo cuộc họp
         projectSecurityService.requireWritable(project);
+        requireNotInPast(request.getScheduledTime());
 
         // #55: khử id trùng (giữ thứ tự), tránh vi phạm unique (meeting, user)
         List<UUID> inviteeIds = request.getInvitedUserIds() == null
@@ -82,6 +91,7 @@ public class MeetingServiceImpl implements MeetingService {
         requireInviteesInProject(project, inviteeIds.stream()
                 .filter(id -> !id.equals(currentUserId))
                 .toList());
+        inviteeIds = withoutLockedUsers(inviteeIds);
 
         User organizer = userRepository.findById(currentUserId)
                 .orElseThrow(() -> new AppException("Không tìm thấy thông tin người dùng", HttpStatus.NOT_FOUND));
@@ -144,6 +154,8 @@ public class MeetingServiceImpl implements MeetingService {
             }
         }
 
+        logMeeting(currentUserId, meeting, ActivityAction.MEETING_CREATED, "Tạo cuộc họp: " + meeting.getTitle());
+        broadcast(meeting, "MEETING_CREATED", null);
         return mapToResponse(meeting);
     }
 
@@ -163,7 +175,9 @@ public class MeetingServiceImpl implements MeetingService {
 
         // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1
         Map<UUID, MeetingTranscript> transcriptMap = buildTranscriptMap(meetings);
-        return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()))).toList();
+        Map<UUID, Long> participantCounts = buildParticipantCountMap(meetings);
+        return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()),
+                participantCounts.getOrDefault(m.getId(), 0L).intValue())).toList();
     }
 
     @Override
@@ -182,7 +196,9 @@ public class MeetingServiceImpl implements MeetingService {
 
         // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1
         Map<UUID, MeetingTranscript> transcriptMap = buildTranscriptMap(meetings);
-        return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()))).toList();
+        Map<UUID, Long> participantCounts = buildParticipantCountMap(meetings);
+        return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()),
+                participantCounts.getOrDefault(m.getId(), 0L).intValue())).toList();
     }
 
     @Override
@@ -243,13 +259,15 @@ public class MeetingServiceImpl implements MeetingService {
             meeting.setTitle(request.getTitle().trim());
         }
         if (request.getScheduledTime() != null) {
+            requireNotInPast(request.getScheduledTime());
             meeting.setScheduledTime(request.getScheduledTime());
         }
 
+        List<User> newInvitees = new ArrayList<>();
         if (request.getInvitedUserIds() != null) {
             // #37: người được mời thêm phải là thành viên project
             requireInviteesInProject(meeting.getProject(), request.getInvitedUserIds());
-            for (UUID userId : request.getInvitedUserIds()) {
+            for (UUID userId : withoutLockedUsers(request.getInvitedUserIds())) {
                 if (!meetingParticipantRepository.existsByMeetingIdAndUserId(meetingId, userId)) {
                     Optional<User> userOpt = userRepository.findById(userId);
                     if (userOpt.isPresent()) {
@@ -259,12 +277,23 @@ public class MeetingServiceImpl implements MeetingService {
                                 .status(ParticipantStatus.INVITED)
                                 .build();
                         meetingParticipantRepository.save(p);
+                        newInvitees.add(userOpt.get());
                     }
                 }
             }
         }
 
         meeting = meetingRepository.save(meeting);
+        // #41: người được mời thêm nhận thông báo, ghi nhật ký và báo cho danh sách của người khác
+        String actorName = userRepository.findById(currentUserId).map(User::getFullName).orElse("Người tổ chức");
+        for (User invitee : newInvitees) {
+            if (!invitee.getId().equals(currentUserId)) {
+                notifySafely(invitee.getId(), "MEETING_INVITATION", "Lời mời tham gia cuộc họp",
+                        actorName + " đã mời bạn tham gia cuộc họp: " + meeting.getTitle(), meeting.getId());
+            }
+        }
+        logMeeting(currentUserId, meeting, ActivityAction.MEETING_UPDATED, "Cập nhật cuộc họp: " + meeting.getTitle());
+        broadcast(meeting, "MEETING_UPDATED", null);
         // Lấy lại transcript từ DB sau khi save để map response
         Optional<MeetingTranscript> transcriptOpt = meetingTranscriptRepository.findByMeetingId(meetingId);
         return mapToResponse(meeting, transcriptOpt.orElse(null));
@@ -293,16 +322,10 @@ public class MeetingServiceImpl implements MeetingService {
         meeting.setStatus(MeetingStatus.CANCELLED);
         meetingRepository.save(meeting);
 
-        try {
-            Map<String, Object> event = new HashMap<>();
-            event.put("eventType", "MEETING_CANCELLED");
-            event.put("meetingId", meeting.getId().toString());
-            event.put("projectId", meeting.getProject().getId().toString());
-            event.put("message", "Cuộc họp đã bị hủy");
-            messagingTemplate.convertAndSend("/topic/project/" + meeting.getProject().getId() + "/meetings", event);
-        } catch (Exception e) {
-            log.warn("Không thể gửi sự kiện hủy họp qua WebSocket: {}", e.getMessage());
-        }
+        notifyParticipantsExcept(meeting, currentUserId, "MEETING_CANCELLED", "Cuộc họp đã bị hủy",
+                "Cuộc họp \"" + meeting.getTitle() + "\" đã bị hủy.");
+        logMeeting(currentUserId, meeting, ActivityAction.MEETING_CANCELLED, "Hủy cuộc họp: " + meeting.getTitle());
+        broadcast(meeting, "MEETING_CANCELLED", Map.of("message", "Cuộc họp đã bị hủy"));
     }
 
     @Override
@@ -330,7 +353,8 @@ public class MeetingServiceImpl implements MeetingService {
                 .orElseThrow(() -> new AppException("Không tìm thấy thông tin người dùng", HttpStatus.NOT_FOUND));
 
         // Tự động chuyển trạng thái cuộc họp sang ONGOING nếu đang là SCHEDULED
-        if (meeting.getStatus() == MeetingStatus.SCHEDULED) {
+        boolean starting = meeting.getStatus() == MeetingStatus.SCHEDULED;
+        if (starting) {
             meeting.setStatus(MeetingStatus.ONGOING);
             if (meeting.getStartedAt() == null) {
                 meeting.setStartedAt(Instant.now());
@@ -359,6 +383,11 @@ public class MeetingServiceImpl implements MeetingService {
         // Lưu cả meeting (nếu status/roomUrl thay đổi) và participant trong cùng transaction
         meetingRepository.save(meeting);
         participant = meetingParticipantRepository.save(participant);
+        if (starting) {
+            // #41: lần vào đầu tiên mở cuộc họp
+            logMeeting(currentUserId, meeting, ActivityAction.MEETING_STARTED, "Bắt đầu cuộc họp: " + meeting.getTitle());
+            broadcast(meeting, "MEETING_STARTED", null);
+        }
 
         // Chỉ ký token sau khi đã qua mọi kiểm tra quyền (BR-MEET-01)
         boolean enabled = jaaSTokenService.isEnabled();
@@ -436,18 +465,13 @@ public class MeetingServiceImpl implements MeetingService {
         meeting.setEndedAt(now);
         meeting = meetingRepository.save(meeting);
 
-        // Phát tín hiệu WebSocket để buộc tất cả người tham gia rời khỏi phòng họp ngay lập tức
-        try {
-            Map<String, Object> event = new HashMap<>();
-            event.put("eventType", "MEETING_ENDED");
-            event.put("meetingId", meeting.getId().toString());
-            event.put("projectId", meeting.getProject().getId().toString());
-            event.put("endedAt", now.toString());
-            event.put("message", "Chủ phòng đã kết thúc cuộc họp. Tất cả thành viên sẽ rời khỏi phòng.");
-            messagingTemplate.convertAndSend("/topic/project/" + meeting.getProject().getId() + "/meetings", event);
-        } catch (Exception e) {
-            log.warn("Không thể gửi sự kiện kết thúc họp qua WebSocket: {}", e.getMessage());
-        }
+        notifyParticipantsExcept(meeting, currentUserId, "MEETING_ENDED", "Cuộc họp đã kết thúc",
+                "Cuộc họp \"" + meeting.getTitle() + "\" đã kết thúc.");
+        logMeeting(currentUserId, meeting, ActivityAction.MEETING_ENDED, "Kết thúc cuộc họp: " + meeting.getTitle());
+        // Phát tín hiệu WebSocket (sau commit) để buộc tất cả người tham gia rời khỏi phòng họp
+        broadcast(meeting, "MEETING_ENDED", Map.of(
+                "endedAt", now.toString(),
+                "message", "Chủ phòng đã kết thúc cuộc họp. Tất cả thành viên sẽ rời khỏi phòng."));
 
         return mapToResponse(meeting);
     }
@@ -478,6 +502,7 @@ public class MeetingServiceImpl implements MeetingService {
         transcript.setProcessingStatus(TranscriptStatus.COMPLETED);
         transcript = meetingTranscriptRepository.save(transcript);
         meeting.setTranscript(transcript);
+        logMeeting(currentUserId, meeting, ActivityAction.MEETING_TRANSCRIPT_SUBMITTED, "Nộp biên bản cuộc họp: " + meeting.getTitle());
 
         return mapToTranscriptDto(transcript);
     }
@@ -493,6 +518,75 @@ public class MeetingServiceImpl implements MeetingService {
                 .orElseThrow(() -> new AppException("Cuộc họp chưa có biên bản thoại", HttpStatus.NOT_FOUND));
 
         return mapToTranscriptDto(transcript);
+    }
+
+    /**
+     * #41: gỡ một người khỏi danh sách mời (organizer/PM, chỉ khi SCHEDULED, không gỡ organizer).
+     */
+    @Override
+    @Transactional
+    public void removeParticipant(UUID meetingId, UUID userId, UUID currentUserId) {
+        Meeting meeting = getAccessibleMeeting(meetingId);
+        requireOrganizerOrManager(meeting, currentUserId);
+        projectSecurityService.requireWritable(meeting.getProject());
+
+        if (meeting.getStatus() != MeetingStatus.SCHEDULED) {
+            throw new AppException("Chỉ gỡ được người mời khi cuộc họp chưa bắt đầu", HttpStatus.BAD_REQUEST);
+        }
+        if (meeting.getOrganizer().getId().equals(userId)) {
+            throw new AppException("Không thể gỡ người tổ chức khỏi cuộc họp", HttpStatus.BAD_REQUEST);
+        }
+        MeetingParticipant participant = meetingParticipantRepository.findByMeetingIdAndUserId(meetingId, userId)
+                .orElseThrow(() -> new AppException("Người này không có trong danh sách mời", HttpStatus.NOT_FOUND));
+
+        meetingParticipantRepository.delete(participant);
+        meeting.getParticipants().removeIf(p -> p.getUser() != null && userId.equals(p.getUser().getId()));
+        String removedName = participant.getUser() != null ? participant.getUser().getFullName() : String.valueOf(userId);
+        logMeeting(currentUserId, meeting, ActivityAction.MEETING_UPDATED,
+                "Gỡ " + removedName + " khỏi cuộc họp: " + meeting.getTitle());
+        broadcast(meeting, "MEETING_UPDATED", null);
+    }
+
+    /** #41: chặn giờ họp ở quá khứ (cho lệch PAST_TOLERANCE_SECONDS). */
+    private void requireNotInPast(Instant scheduledTime) {
+        if (scheduledTime != null && scheduledTime.isBefore(Instant.now().minusSeconds(PAST_TOLERANCE_SECONDS))) {
+            throw new AppException("Thời gian cuộc họp không được ở quá khứ", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private void logMeeting(UUID actorId, Meeting meeting, ActivityAction action, String description) {
+        activityLogService.log(actorId, meeting.getProject().getId(), action, "MEETING", meeting.getId(), meeting.getTitle(), description);
+    }
+
+    /** #41: sự kiện trên /topic/project/{pid}/meetings, gửi sau commit. */
+    private void broadcast(Meeting meeting, String eventType, Map<String, Object> extra) {
+        Map<String, Object> event = new HashMap<>();
+        event.put("eventType", eventType);
+        event.put("meetingId", meeting.getId().toString());
+        event.put("projectId", meeting.getProject().getId().toString());
+        if (extra != null) {
+            event.putAll(extra);
+        }
+        String destination = "/topic/project/" + meeting.getProject().getId() + "/meetings";
+        AfterCommit.run(() -> messagingTemplate.convertAndSend(destination, event));
+    }
+
+    private void notifyParticipantsExcept(Meeting meeting, UUID actorId, String type, String title, String content) {
+        // Người đã bị loại khỏi project vẫn còn dòng participant: không gửi cho họ (tiêu đề cuộc họp là dữ liệu dự án)
+        java.util.Set<UUID> allowed = projectSecurityService.getUserIdsWithProjectAccess(meeting.getProject());
+        for (MeetingParticipant p : meetingParticipantRepository.findByMeetingIdWithUser(meeting.getId())) {
+            if (p.getUser() != null && !p.getUser().getId().equals(actorId) && allowed.contains(p.getUser().getId())) {
+                notifySafely(p.getUser().getId(), type, title, content, meeting.getId());
+            }
+        }
+    }
+
+    private void notifySafely(UUID userId, String type, String title, String content, UUID meetingId) {
+        try {
+            notificationService.createNotification(userId, type, title, content, "MEETING", meetingId);
+        } catch (Exception e) {
+            log.warn("Không thể gửi thông báo {} cho user {}: {}", type, userId, e.getMessage());
+        }
     }
 
     private boolean isOrganizerOrManager(Meeting meeting, UUID currentUserId) {
@@ -521,8 +615,30 @@ public class MeetingServiceImpl implements MeetingService {
     }
 
     /**
+     * #46: bỏ tài khoản bị khóa khỏi danh sách mời. Không ném lỗi, vì "họp nhanh" và form tạo họp
+     * mặc định mời mọi thành viên — một thành viên bị khóa không được làm hỏng cả yêu cầu.
+     */
+    private List<UUID> withoutLockedUsers(Collection<UUID> userIds) {
+        return userIds.stream()
+                .filter(id -> !userRepository.findById(id)
+                        .map(u -> u.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED)
+                        .orElse(false))
+                .toList();
+    }
+
+    /**
      * #8 helper: Build map meetingId → transcript bằng 1 query batch duy nhất.
      */
+    /**
+     * #41: số người tham gia theo cuộc họp bằng 1 truy vấn GROUP BY (không nạp collection participants).
+     */
+    private Map<UUID, Long> buildParticipantCountMap(List<Meeting> meetings) {
+        if (meetings.isEmpty()) return Map.of();
+        List<UUID> meetingIds = meetings.stream().map(Meeting::getId).toList();
+        return meetingParticipantRepository.countGroupedByMeetingIdIn(meetingIds).stream()
+                .collect(Collectors.toMap(IdCountProjection::getId, IdCountProjection::getCount));
+    }
+
     private Map<UUID, MeetingTranscript> buildTranscriptMap(List<Meeting> meetings) {
         if (meetings.isEmpty()) return Map.of();
         List<UUID> meetingIds = meetings.stream().map(Meeting::getId).toList();
@@ -536,6 +652,10 @@ public class MeetingServiceImpl implements MeetingService {
      */
     private MeetingResponse mapToResponse(Meeting meeting, MeetingTranscript transcript) {
         int participantCount = meeting.getParticipants() != null ? meeting.getParticipants().size() : 0;
+        return mapToResponse(meeting, transcript, participantCount);
+    }
+
+    private MeetingResponse mapToResponse(Meeting meeting, MeetingTranscript transcript, int participantCount) {
 
         return MeetingResponse.builder()
                 .id(meeting.getId())

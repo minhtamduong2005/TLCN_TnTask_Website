@@ -9,7 +9,11 @@ import com.tntask.modules.workspace.repository.WorkspaceRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import com.tntask.modules.workspace.repository.WorkspaceSuspensionState;
 
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -32,6 +36,34 @@ public class WorkspaceSecurityService {
     }
 
     /**
+     * #60: Workspace bị Quản trị viên hệ thống tạm đình chỉ là chỉ đọc — chặn mọi thao tác ghi cấp workspace.
+     * Đọc trạng thái mới nhất từ DB và khóa FOR SHARE dòng workspace đến hết giao dịch
+     * (tạm khóa chạy UPDATE nên phải chờ thao tác đang ghi commit, và ngược lại).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNotSuspended(UUID workspaceId) {
+        checkSuspension(workspaceRepository.lockSuspensionState(workspaceId));
+    }
+
+    /** #60: như requireNotSuspended nhưng khóa FOR UPDATE — cho thao tác sửa chính dòng workspace (update/delete). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNotSuspendedForUpdate(UUID workspaceId) {
+        checkSuspension(workspaceRepository.lockSuspensionStateForUpdate(workspaceId));
+    }
+
+    private void checkSuspension(java.util.Optional<WorkspaceSuspensionState> state) {
+        WorkspaceSuspensionState s = state.orElseThrow(
+                () -> new AppException("Không tìm thấy không gian làm việc", HttpStatus.NOT_FOUND));
+        if (Boolean.TRUE.equals(s.getSuspended())) {
+            throw new AppException(
+                    "Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: " +
+                    (s.getSuspensionReason() != null ? s.getSuspensionReason() : "Vi phạm quy định"),
+                    HttpStatus.FORBIDDEN
+            );
+        }
+    }
+
+    /**
      * Kiểm tra quyền OWNER hoặc PROJECT_MANAGER.
      */
     public WorkspaceMember requireOwnerOrManager(UUID workspaceId, UUID userId) {
@@ -51,6 +83,11 @@ public class WorkspaceSecurityService {
             throw new AppException("Chỉ Chủ sở hữu (Owner) mới có quyền thực hiện thao tác này", HttpStatus.FORBIDDEN);
         }
         return member;
+    }
+
+    /** #58: user id của mọi OWNER ACTIVE trong workspace (cùng điều kiện với getRole == OWNER). */
+    public Set<UUID> getActiveOwnerIds(UUID workspaceId) {
+        return workspaceMemberRepository.findActiveOwnerIdsByWorkspaceId(workspaceId);
     }
 
     public WorkspaceRole getRole(UUID workspaceId, UUID userId) {

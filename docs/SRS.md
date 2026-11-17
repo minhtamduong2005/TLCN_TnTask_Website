@@ -107,7 +107,7 @@ Sản phẩm bao gồm bốn nhóm chức năng lớn, tương ứng với bốn
 
 | Nhóm | Mô tả |
 | --- | --- |
-| Quản lý công việc | Workspace, Project, Sprint, Task/Subtask, Kanban Board với đồng bộ thời gian thực |
+| Quản lý công việc | Workspace, Project, Sprint, Task/Subtask, Kanban Board (thời gian thực) và Lịch biểu công việc (Calendar View) |
 | Cộng tác | Chat gắn liền với Project/Task, cuộc họp trực tuyến (tích hợp JaaS) |
 | Trí tuệ nhân tạo | Phân tích Chat/Meeting để trích xuất thông tin nghiệp vụ, đề xuất thay đổi Task, hỗ trợ tổng hợp báo cáo tiến độ |
 | Giám sát & Quản trị | Thông báo, Dashboard, Activity Log, tìm kiếm/lọc, quản trị hệ thống |
@@ -249,6 +249,7 @@ Mục này trình bày tổng quan các chức năng chính mà hệ thống TnT
 * Tạo, cấu hình, bắt đầu và kết thúc Sprint; theo dõi tiến độ và thống kê Task theo trạng thái trong Sprint.
 * Tạo, xem, cập nhật, xóa Task và Subtask; phân công người thực hiện, thiết lập Priority, Deadline, trạng thái và mô tả chi tiết.
 * Hiển thị và thao tác Task trên Kanban Board dạng kéo-thả, đồng bộ trạng thái thời gian thực giữa nhiều người dùng.
+* Cung cấp chế độ xem Lịch biểu công việc (Calendar View) trực quan hóa các Task theo dòng thời gian hạn chót (Deadline), hỗ trợ lọc theo cá nhân và Sprint.
 * Tìm kiếm và lọc Task/Project theo nhiều tiêu chí (trạng thái, người thực hiện, priority, sprint, deadline).
 
 ### 2.2.3. Nhóm chức năng Cộng tác
@@ -923,7 +924,18 @@ Task là đơn vị công việc cơ bản trong hệ thống, thuộc về mộ
 
 * Mô tả: Thêm bình luận, trao đổi trực tiếp trong phạm vi một Task.
 * Ghi chú: đây là điểm giao giữa 3.5 và 3.7 — nội dung bình luận trên Task được xem là một phần của phạm vi "Chat gắn với Task" đã nêu tại 3.7; đặc tả chi tiết cơ chế bình luận/mention được trình bày tại Mục 3.7 để tránh trùng lặp.
-* 3.5.3. Danh sách yêu cầu chức năng — Quản lý Subtask
+
+**FR-TASK-12: Chế độ xem Lịch biểu công việc (Calendar View)**
+
+* Mô tả: Cung cấp giao diện trực quan hiển thị các Task của Project/Sprint theo dạng Lịch (theo tháng và theo tuần), ánh xạ các Task có Deadline vào đúng các ô ngày tương ứng trên lưới lịch.
+* Đầu vào: Project được chọn, khoảng thời gian xem (tháng/tuần), bộ lọc Sprint, bộ lọc theo người thực hiện (Assignee), hoặc lọc nhanh "Việc của tôi" (My Tasks).
+* Xử lý:
+  * Hệ thống gom nhóm và phân bổ các Task có hạn chót vào từng ngày trên lịch; hỗ trợ chuyển đổi linh hoạt giữa các tháng/tuần và nút quay về ngày hiện tại ("Hôm nay").
+  * Phân biệt màu sắc trực quan theo trạng thái (Xanh lá cho Hoàn thành, Đỏ/Hồng cho Quá hạn, Vàng/Cam cho Đang duyệt, Xanh dương cho Đang làm).
+  * Nhấp vào một thẻ Task trên ô lịch sẽ mở Modal xem chi tiết hoặc chỉnh sửa thông tin Task (FR-TASK-03, FR-TASK-04).
+* Đầu ra: Giao diện lịch biểu trực quan, giúp thành viên và Project Manager nắm bắt nhanh mật độ công việc, các mốc thời gian quan trọng và phát hiện nguy cơ dồn ứ tiến độ.
+
+3.5.3. Danh sách yêu cầu chức năng — Quản lý Subtask
 
 **FR-SUBTASK-01: Tạo Subtask**
 
@@ -966,6 +978,7 @@ Task là đơn vị công việc cơ bản trong hệ thống, thuộc về mộ
 | Gán/Đổi Assignee | ✓ | – | – |
 | Xóa Task | ✓ | – | – |
 | Tạo/Cập nhật Subtask | ✓ | ✓ (nếu là Assignee Task cha) | – |
+| Xem lịch biểu công việc (Calendar View) | ✓ | ✓ | ✓ |
 
 *Ma trận quyền chi tiết đầy đủ, bao gồm các ngoại lệ, được quy định tại Mục 7.4.*
 

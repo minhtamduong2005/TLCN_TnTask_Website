@@ -25,6 +25,7 @@ interface CreateTaskModalProps {
   isPM: boolean;
   currentUserId: string;
   defaultSprintId?: string | null;
+  defaultDeadline?: string | null;
   onTaskCreated: (createdTask: TaskDetail) => void;
 }
 
@@ -37,6 +38,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   isPM,
   currentUserId,
   defaultSprintId,
+  defaultDeadline,
   onTaskCreated,
 }) => {
   const { t } = useTranslation(['task', 'common']);
@@ -45,7 +47,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   const [description, setDescription] = useState('');
   const [sprintId, setSprintId] = useState<string>(defaultSprintId || '');
   const [priority, setPriority] = useState<TaskPriority>('MEDIUM');
-  const [deadline, setDeadline] = useState('');
+  const [deadline, setDeadline] = useState(defaultDeadline || '');
   const [label, setLabel] = useState('');
   const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<string[]>(
     isPM ? [] : [currentUserId]
@@ -53,6 +55,19 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setTitle('');
+      setDescription('');
+      setSprintId(defaultSprintId || '');
+      setPriority('MEDIUM');
+      setDeadline(defaultDeadline || '');
+      setLabel('');
+      setSelectedAssigneeIds(isPM ? [] : [currentUserId]);
+      setError(null);
+    }
+  }, [isOpen, defaultSprintId, defaultDeadline, isPM, currentUserId]);
 
   if (!isOpen) return null;
 

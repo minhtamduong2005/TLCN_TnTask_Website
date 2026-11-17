@@ -115,7 +115,7 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
             <option value="ALL">🌐 {t('project:dashboard.allProjectTasks', 'Toàn bộ công việc trong Dự án')}</option>
             {sprints.map((s) => (
               <option key={s.id} value={s.id}>
-                🏃 {s.name} ({s.status === 'ACTIVE' ? 'Đang chạy' : s.status === 'COMPLETED' ? 'Đã xong' : 'Dự kiến'})
+                🏃 {s.name} ({t(`sprint:status.${s.status}`, s.status)})
               </option>
             ))}
           </select>
@@ -190,7 +190,7 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
                 overdueCount > 0 ? 'text-error font-semibold' : 'text-on-surface-variant'
               }`}
             >
-              Quá hạn
+              {t('project:taskStats.overdue', 'Quá hạn')}
             </span>
             {overdueCount > 0 && (
               <span className="material-symbols-outlined text-[16px] text-error">warning</span>
@@ -203,7 +203,9 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
 
         {/* Active Sprints */}
         <div className="p-4 rounded-xl border border-outline-variant/40 bg-surface flex flex-col gap-1 shadow-xs">
-          <span className="text-[11px] font-medium text-on-surface-variant">Sprint Active</span>
+          <span className="text-[11px] font-medium text-on-surface-variant">
+            {t('project:taskStats.activeSprints', 'Sprint đang chạy')}
+          </span>
           <span className="text-2xl font-bold text-primary">{activeSprints}</span>
         </div>
       </div>

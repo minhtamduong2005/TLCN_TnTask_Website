@@ -12,6 +12,7 @@ import { ProjectListPage } from '@/features/project/components/ProjectListPage';
 import { ProjectDetailPage } from '@/features/project/components/ProjectDetailPage';
 import { WorkspaceTaskPage } from '@/features/task/components/WorkspaceTaskPage';
 import { WorkspaceKanbanPage } from '@/features/task/components/WorkspaceKanbanPage';
+import { WorkspaceCalendarPage } from '@/features/task/components/WorkspaceCalendarPage';
 import { WorkspaceQuickCreateTaskModal } from '@/features/task/components/WorkspaceQuickCreateTaskModal';
 import { WorkspaceChatHub } from '@/features/chat/components/WorkspaceChatHub';
 import { QuickChatFloatingWidget } from '@/features/chat/components/QuickChatFloatingWidget';
@@ -44,7 +45,7 @@ export const HomePage: React.FC = () => {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
   const [activeNav, setActiveNav] = useState<
-    'overview' | 'projects' | 'tasks' | 'board' | 'notes-and-chat' | 'meetings'
+    'overview' | 'projects' | 'tasks' | 'board' | 'calendar' | 'notes-and-chat' | 'meetings'
   >('overview');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [workspaceProjects, setWorkspaceProjects] = useState<ProjectSummary[]>([]);
@@ -168,7 +169,7 @@ export const HomePage: React.FC = () => {
   }, []);
 
   const handleNavSelect = (
-    nav: 'overview' | 'projects' | 'tasks' | 'board' | 'notes-and-chat' | 'meetings'
+    nav: 'overview' | 'projects' | 'tasks' | 'board' | 'calendar' | 'notes-and-chat' | 'meetings'
   ) => {
     setActiveNav(nav);
     if (nav === 'projects') {
@@ -189,6 +190,11 @@ export const HomePage: React.FC = () => {
       id: 'board' as const,
       icon: 'view_kanban',
       label: t('common:nav.kanban', 'Bảng Kanban'),
+    },
+    {
+      id: 'calendar' as const,
+      icon: 'calendar_month',
+      label: t('common:nav.calendar', 'Lịch biểu'),
     },
     {
       id: 'tasks' as const,
@@ -672,6 +678,14 @@ export const HomePage: React.FC = () => {
             />
           ) : activeNav === 'board' ? (
             <WorkspaceKanbanPage
+              workspaceId={activeWorkspace?.id || ''}
+              isWorkspaceOwner={isOwner}
+              currentUserId={currentUser?.id}
+              initialProjectId={selectedProjectId || undefined}
+              onGoToProjects={() => handleNavSelect('projects')}
+            />
+          ) : activeNav === 'calendar' ? (
+            <WorkspaceCalendarPage
               workspaceId={activeWorkspace?.id || ''}
               isWorkspaceOwner={isOwner}
               currentUserId={currentUser?.id}

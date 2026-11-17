@@ -103,6 +103,19 @@ integration:
     kid: ${JAAS_KID:}
     private-key: ${JAAS_PRIVATE_KEY:}
 
+# Actuator: chỉ lộ health (không chi tiết), đường dẫn /api/v1/actuator/health
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+  health:
+    mail:
+      enabled: false
+
 # OpenAPI / Swagger
 springdoc:
   api-docs:

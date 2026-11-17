@@ -2,6 +2,8 @@ server:
   port: ${SERVER_PORT:8080}
   servlet:
     context-path: ${SERVER_CONTEXT_PATH:/api/v1}
+  # Đứng sau Nginx: tin X-Forwarded-Proto/Host để Spring biết scheme thật (https)
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:framework}
 
 spring:
   application:
@@ -57,6 +59,9 @@ app:
     sender-name: ${MAIL_SENDER_NAME:TnTask Team}
   frontend:
     url: ${FRONTEND_URL:http://localhost:3000}
+  cors:
+    # Origin được phép gọi API/WebSocket (phân tách bằng dấu phẩy). Mặc định = FRONTEND_URL
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:${FRONTEND_URL:http://localhost:3000}}
   scheduling:
     deadline-reminder:
       enabled: ${DEADLINE_REMINDER_ENABLED:true}

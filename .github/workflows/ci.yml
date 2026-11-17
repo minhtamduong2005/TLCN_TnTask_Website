@@ -1,11 +1,11 @@
-# CI: chỉ chạy khi push vào main (phiên C1). Không chạy ở PR hay nhánh khác.
-# Cũng gọi lại được từ release.yml (workflow_call) ở phiên C2.
+# CI (phiên C1): test + build + i18n + docker build.
+# Từ phiên C2 không tự chạy theo push nữa: release.yml (push main) gọi lại qua workflow_call,
+# tránh chạy trùng. Vẫn chạy tay được bằng workflow_dispatch.
 name: CI
 
 on:
-  push:
-    branches: [main]
   workflow_call:
+  workflow_dispatch:
 
 # Huỷ run cũ cùng ref khi có commit mới
 concurrency:

@@ -7,6 +7,9 @@ WORKDIR /app
 COPY tntask-frontend/package.json tntask-frontend/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
 COPY tntask-frontend/ .
+# Client ID Google là giá trị công khai, được nướng vào bundle lúc build (Vite chỉ đọc lúc build).
+ARG VITE_GOOGLE_CLIENT_ID=
+ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID
 RUN npm run build
 
 FROM nginx:alpine

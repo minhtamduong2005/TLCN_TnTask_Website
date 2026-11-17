@@ -8,40 +8,143 @@
     "title": "Chưa có tin nhắn nào",
     "description": "Hãy bắt đầu cuộc thảo luận đầu tiên với nhóm để cập nhật tiến độ công việc!"
   },
+  "hub": {
+    "badge": "Kênh Trao Đổi Dự Án",
+    "title": "Trò chuyện & Hợp tác Nhóm",
+    "subtitle": "Chọn dự án để mở phòng chat trực tiếp thời gian thực, nhắc tên đồng đội (@mention) và quản lý phản hồi theo luồng.",
+    "searchPlaceholder": "Tìm kiếm kênh dự án...",
+    "switchChannel": "Đổi kênh dự án",
+    "loading": "Đang tải danh sách kênh trao đổi...",
+    "noMatchingProjects": "Không tìm thấy dự án phù hợp",
+    "noMatchingProjectsDesc": "Hãy thử tìm kiếm với từ khóa khác.",
+    "noProjects": "Chưa có dự án nào trong không gian này",
+    "noProjectsDesc": "Tạo một dự án mới để kích hoạt kênh thảo luận nhóm và trao đổi công việc.",
+    "noDescription": "Không có mô tả chi tiết cho dự án này.",
+    "memberCount": "{{count}} thành viên",
+    "enterChat": "Vào chat",
+    "realtime": "Thời gian thực"
+  },
+  "room": {
+    "switchChannel": "Đổi kênh dự án",
+    "defaultChannelName": "Kênh trao đổi dự án",
+    "realtime": "Thời gian thực",
+    "connecting": "Đang kết nối...",
+    "disconnected": "Mất kết nối (Thử lại)",
+    "searchPlaceholder": "Tìm tin...",
+    "searchTooltip": "Tìm kiếm tin nhắn",
+    "openFullTooltip": "Mở toàn màn hình",
+    "closeTooltip": "Đóng cửa sổ chat",
+    "loadingOlder": "Đang tải tin cũ...",
+    "loadOlderAction": "Cuộn lên hoặc bấm để xem tin cũ hơn",
+    "loadingMessages": "Đang tải hội thoại...",
+    "emptyTitle": "Chưa có tin nhắn nào",
+    "emptyDesc": "Hãy bắt đầu cuộc thảo luận đầu tiên với nhóm để cập nhật tiến độ công việc!"
+  },
   "input": {
     "placeholder": "Nhập tin nhắn... (Gõ @ để nhắc tên đồng đội)",
     "send": "Gửi",
-    "uploading": "Đang tải tệp..."
+    "uploading": "Đang tải tệp...",
+    "defaultPlaceholder": "Nhập tin nhắn... (Gõ @ để nhắc tên, Shift+Enter để xuống dòng)",
+    "attachTooltip": "Đính kèm tệp hoặc ảnh",
+    "sendTooltip": "Gửi tin nhắn (Enter)",
+    "fileTooLarge": "Tệp \"{{fileName}}\" vượt quá kích thước tối đa 25MB.",
+    "preparingUpload": "Đang chuẩn bị tải lên {{count}} tệp...",
+    "uploadingProgress": "Đang tải tệp {{current}}/{{total}}: {{fileName}}...",
+    "sendingMessage": "Đang gửi tin nhắn...",
+    "sendError": "Lỗi khi tải tệp lên hoặc gửi tin nhắn"
   },
   "thread": {
     "title": "Chuỗi phản hồi",
     "replyCount": "{{count}} phản hồi",
     "replyBtn": "Trả lời",
     "replyPlaceholder": "Trả lời tin nhắn này...",
+    "headerTitle": "Luồng trao đổi",
+    "closeTooltip": "Đóng luồng trao đổi",
+    "originalMessage": "Tin nhắn gốc",
+    "loading": "Đang tải phản hồi...",
+    "empty": "Chưa có phản hồi nào. Hãy là người đầu tiên trả lời!",
     "errors": {
       "timeout": "Không nhận được phản hồi từ máy chủ, vui lòng thử lại"
     }
+  },
+  "widget": {
+    "ariaLabel": "Cửa sổ chat nhanh",
+    "headerTitle": "Kênh Trao Đổi Dự Án",
+    "projectsCount": "{{count}} dự án trong không gian làm việc",
+    "openFullTooltip": "Mở trang Chat toàn màn hình",
+    "closeTooltip": "Đóng cửa sổ",
+    "searchPlaceholder": "Tìm kiếm kênh dự án...",
+    "loading": "Đang tải danh sách kênh...",
+    "noProjects": "Chưa có dự án nào",
+    "noProjectsDesc": "Hãy tạo dự án mới trong không gian làm việc để bắt đầu kênh chat trao đổi.",
+    "emptySearch": "Không tìm thấy dự án khớp với từ khóa \"{{query}}\"",
+    "defaultProjectDesc": "Kênh trao đổi chính của dự án",
+    "enterChat": "Vào chat",
+    "fabOpenTooltip": "Chat nhanh với nhóm",
+    "fabCloseTooltip": "Đóng cửa sổ chat"
+  },
+  "discussion": {
+    "title": "Thảo luận công việc",
+    "realtime": "Thời gian thực",
+    "connecting": "Đang kết nối...",
+    "offline": "Ngoại tuyến",
+    "loadOlder": "Xem thêm trao đổi trước đó",
+    "loadingOlder": "Đang tải trao đổi cũ...",
+    "loading": "Đang tải trao đổi...",
+    "emptyTitle": "Chưa có bình luận nào",
+    "emptyDesc": "Gửi bình luận hoặc câu hỏi cho các thành viên phụ trách công việc này.",
+    "placeholder": "Viết bình luận cho công việc này... (Gõ @ để nhắc tên)"
+  },
+  "mention": {
+    "header": "Gợi ý thành viên (@)"
   },
   "ai": {
     "extractBtn": "Trích xuất AI",
     "extracting": "Đang phân tích...",
     "detectedCount": "Gợi ý công việc AI phát hiện ({{count}})",
     "createTask": "Tạo Task",
+    "edit": "Sửa",
+    "editAndAccept": "Chỉnh sửa trước khi tạo Task",
+    "editModalTitle": "Chỉnh sửa & Tạo Task từ AI",
+    "editModalSubtitle": "Xem lại và điều chỉnh trước khi chuyển thành công việc chính thức",
+    "taskTitle": "Tiêu đề công việc",
+    "taskTitlePlaceholder": "Nhập tiêu đề công việc...",
+    "description": "Mô tả chi tiết",
+    "descriptionPlaceholder": "Nhập mô tả hoặc ghi chú...",
+    "priority": "Mức độ ưu tiên",
+    "priorityLow": "Thấp",
+    "priorityMedium": "Trung bình",
+    "priorityHigh": "Cao",
+    "priorityUrgent": "Khẩn cấp",
+    "deadline": "Hạn chót",
+    "assignee": "Người thực hiện",
+    "unassigned": "-- Chưa gán (Mặc định tự động nhận diện) --",
+    "aiSuggested": "AI gợi ý: {{name}}",
+    "sourceEvidence": "Trích dẫn nguồn gốc",
+    "saveAndCreate": "Lưu & Tạo Task",
+    "creating": "Đang tạo...",
+    "titleRequired": "Vui lòng nhập tiêu đề công việc",
     "created": "Đã tạo Task",
     "dismiss": "Bỏ qua",
     "dismissed": "Đã bỏ qua",
+    "restore": "Khôi phục",
+    "restoreTooltip": "Khôi phục lại đề xuất này để tạo Task",
     "suggestedDeadline": "Hạn chót đề xuất: {{deadline}}",
     "awaitingManagerReview": "Chờ Trưởng dự án duyệt",
     "processed": "Đã xử lý",
     "errors": {
       "convert": "Không tạo được công việc từ gợi ý",
-      "reject": "Không bỏ qua được gợi ý"
+      "reject": "Không bỏ qua được gợi ý",
+      "restore": "Không khôi phục được gợi ý"
     }
   },
   "attachment": {
     "download": "Tải xuống",
     "preview": "Xem trước",
-    "fileSize": "{{size}} MB"
+    "fileSize": "{{size}} MB",
+    "zoomTooltip": "Nhấn để phóng to xem ảnh",
+    "viewTooltip": "Nhấn để mở xem \"{{fileName}}\"",
+    "downloadTooltip": "Tải về: {{fileName}}"
   },
   "message": {
     "you": "Tôi"

@@ -14,6 +14,14 @@ interface BaseResponse<T> {
   timestamp: string;
 }
 
+export interface ConvertSuggestionData {
+  title?: string;
+  description?: string;
+  priority?: string;
+  deadline?: string;
+  assigneeId?: string;
+}
+
 export const chatApi = {
   /**
    * Lấy lịch sử tin nhắn kênh chung của Dự án (hỗ trợ cursor pagination theo sentAt)
@@ -141,11 +149,15 @@ export const chatApi = {
   },
 
   /**
-   * Phê duyệt gợi ý AI và chuyển thành Task trong Dự án
+   * Phê duyệt gợi ý AI và chuyển thành Task trong Dự án (hỗ trợ chỉnh sửa - FR-AI-18)
    */
-  async convertSuggestionToTask(suggestionId: string): Promise<any> {
+  async convertSuggestionToTask(
+    suggestionId: string,
+    data?: ConvertSuggestionData
+  ): Promise<any> {
     const res = await apiClient.post<BaseResponse<any>>(
-      `/ai-suggestions/${suggestionId}/convert-to-task`
+      `/ai-suggestions/${suggestionId}/convert-to-task`,
+      data || {}
     );
     return res.data.data;
   },
@@ -156,6 +168,16 @@ export const chatApi = {
   async rejectSuggestion(suggestionId: string): Promise<AiSuggestion> {
     const res = await apiClient.patch<BaseResponse<AiSuggestion>>(
       `/ai-suggestions/${suggestionId}/reject`
+    );
+    return res.data.data;
+  },
+
+  /**
+   * Khôi phục đề xuất AI đã bị từ chối về lại trạng thái chờ duyệt (PENDING)
+   */
+  async restoreSuggestion(suggestionId: string): Promise<AiSuggestion> {
+    const res = await apiClient.patch<BaseResponse<AiSuggestion>>(
+      `/ai-suggestions/${suggestionId}/restore`
     );
     return res.data.data;
   },

@@ -2,6 +2,7 @@ package com.tntask.modules.dashboard.controller;
 
 import com.tntask.common.base.BaseResponse;
 import com.tntask.common.security.UserPrincipal;
+import com.tntask.modules.dashboard.dto.AiDashboardInsightsResponse;
 import com.tntask.modules.dashboard.dto.MemberWorkloadResponse;
 import com.tntask.modules.dashboard.dto.ProjectDashboardOverviewResponse;
 import com.tntask.modules.dashboard.dto.SprintComparisonResponse;
@@ -13,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -72,5 +74,21 @@ public class DashboardController {
                 projectId, currentUser.getId()
         );
         return ResponseEntity.ok(BaseResponse.ok(response));
+    }
+
+    @PostMapping("/ai-insights")
+    @Operation(
+            summary = "AI tổng hợp nhận xét báo cáo tiến độ (FR-AI-25)",
+            description = "AI phân tích số liệu định lượng của dự án/sprint và đưa ra nhận xét tự nhiên, điểm nghẽn và khuyến nghị"
+    )
+    public ResponseEntity<BaseResponse<AiDashboardInsightsResponse>> generateAiInsights(
+            @PathVariable UUID projectId,
+            @RequestParam(required = false) UUID sprintId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        AiDashboardInsightsResponse response = dashboardService.generateAiInsights(
+                projectId, currentUser.getId(), sprintId
+        );
+        return ResponseEntity.ok(BaseResponse.ok("Phân tích tiến độ bằng AI thành công", response));
     }
 }

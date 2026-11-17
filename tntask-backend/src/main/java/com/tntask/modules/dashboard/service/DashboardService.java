@@ -1,5 +1,6 @@
 package com.tntask.modules.dashboard.service;
 
+import com.tntask.modules.dashboard.dto.AiDashboardInsightsResponse;
 import com.tntask.modules.dashboard.dto.MemberWorkloadResponse;
 import com.tntask.modules.dashboard.dto.ProjectDashboardOverviewResponse;
 import com.tntask.modules.dashboard.dto.SprintComparisonResponse;
@@ -8,7 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Service xử lý Bảng điều khiển và Báo cáo (SRS Mục 3.11, FR-DASH-01 -> FR-DASH-04).
+ * Service xử lý Bảng điều khiển và Báo cáo (SRS Mục 3.11, FR-DASH-01 -> FR-DASH-04; FR-AI-25).
  */
 public interface DashboardService {
 
@@ -26,5 +27,10 @@ public interface DashboardService {
      * FR-DASH-03: Thống kê so sánh hiệu suất qua các Sprint đã/đang chạy trong Project.
      */
     List<SprintComparisonResponse> getSprintComparison(UUID projectId, UUID currentUserId);
+
+    /**
+     * FR-AI-25: AI tổng hợp nhận xét và đánh giá tiến độ dự án/sprint bằng ngôn ngữ tự nhiên.
+     */
+    AiDashboardInsightsResponse generateAiInsights(UUID projectId, UUID currentUserId, UUID sprintId);
 }
 

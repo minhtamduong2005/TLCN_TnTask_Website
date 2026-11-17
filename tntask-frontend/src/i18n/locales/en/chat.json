@@ -8,40 +8,143 @@
     "title": "No messages yet",
     "description": "Start the first discussion with your team to coordinate and track progress!"
   },
+  "hub": {
+    "badge": "Project Chat Channels",
+    "title": "Chat & Team Collaboration",
+    "subtitle": "Select a project to enter real-time chat, mention teammates (@mention), and manage threaded discussions.",
+    "searchPlaceholder": "Search project channels...",
+    "switchChannel": "Switch project channel",
+    "loading": "Loading channel list...",
+    "noMatchingProjects": "No matching projects found",
+    "noMatchingProjectsDesc": "Try searching with a different keyword.",
+    "noProjects": "No projects in this workspace yet",
+    "noProjectsDesc": "Create a new project to activate team discussions and task collaboration.",
+    "noDescription": "No detailed description for this project.",
+    "memberCount": "{{count}} members",
+    "enterChat": "Enter chat",
+    "realtime": "Realtime"
+  },
+  "room": {
+    "switchChannel": "Switch project channel",
+    "defaultChannelName": "Project Chat Room",
+    "realtime": "Realtime",
+    "connecting": "Connecting...",
+    "disconnected": "Disconnected (Retry)",
+    "searchPlaceholder": "Search messages...",
+    "searchTooltip": "Search messages",
+    "openFullTooltip": "Open full screen",
+    "closeTooltip": "Close chat window",
+    "loadingOlder": "Loading older messages...",
+    "loadOlderAction": "Scroll up or click to view older messages",
+    "loadingMessages": "Loading conversation...",
+    "emptyTitle": "No messages yet",
+    "emptyDesc": "Start the first discussion with your team to coordinate and track progress!"
+  },
   "input": {
     "placeholder": "Type a message... (Type @ to mention teammates)",
     "send": "Send",
-    "uploading": "Uploading file..."
+    "uploading": "Uploading file...",
+    "defaultPlaceholder": "Type a message... (Type @ to mention, Shift+Enter for new line)",
+    "attachTooltip": "Attach files or images",
+    "sendTooltip": "Send message (Enter)",
+    "fileTooLarge": "File \"{{fileName}}\" exceeds maximum size of 25MB.",
+    "preparingUpload": "Preparing to upload {{count}} files...",
+    "uploadingProgress": "Uploading file {{current}}/{{total}}: {{fileName}}...",
+    "sendingMessage": "Sending message...",
+    "sendError": "Error uploading files or sending message"
   },
   "thread": {
     "title": "Thread Replies",
     "replyCount": "{{count}} replies",
     "replyBtn": "Reply",
     "replyPlaceholder": "Reply to this message...",
+    "headerTitle": "Thread Replies",
+    "closeTooltip": "Close thread",
+    "originalMessage": "Original Message",
+    "loading": "Loading replies...",
+    "empty": "No replies yet. Be the first to reply!",
     "errors": {
       "timeout": "No response from the server, please try again"
     }
+  },
+  "widget": {
+    "ariaLabel": "Quick chat window",
+    "headerTitle": "Project Chat Channels",
+    "projectsCount": "{{count}} projects in workspace",
+    "openFullTooltip": "Open full chat page",
+    "closeTooltip": "Close window",
+    "searchPlaceholder": "Search project channels...",
+    "loading": "Loading channels...",
+    "noProjects": "No projects yet",
+    "noProjectsDesc": "Create a new project in this workspace to start chatting.",
+    "emptySearch": "No projects matching \"{{query}}\"",
+    "defaultProjectDesc": "Main project chat channel",
+    "enterChat": "Enter chat",
+    "fabOpenTooltip": "Quick chat with team",
+    "fabCloseTooltip": "Close chat window"
+  },
+  "discussion": {
+    "title": "Task Discussion",
+    "realtime": "Realtime",
+    "connecting": "Connecting...",
+    "offline": "Offline",
+    "loadOlder": "View previous discussions",
+    "loadingOlder": "Loading older discussions...",
+    "loading": "Loading discussions...",
+    "emptyTitle": "No comments yet",
+    "emptyDesc": "Send comments or questions to members in charge of this task.",
+    "placeholder": "Write a comment for this task... (Type @ to mention)"
+  },
+  "mention": {
+    "header": "Mention teammates (@)"
   },
   "ai": {
     "extractBtn": "AI Extract",
     "extracting": "Analyzing...",
     "detectedCount": "AI detected action items ({{count}})",
     "createTask": "Create Task",
+    "edit": "Edit",
+    "editAndAccept": "Edit before creating task",
+    "editModalTitle": "Edit & Approve AI Task",
+    "editModalSubtitle": "Review and adjust details before converting into an official task",
+    "taskTitle": "Task Title",
+    "taskTitlePlaceholder": "Enter task title...",
+    "description": "Detailed Description",
+    "descriptionPlaceholder": "Enter description or notes...",
+    "priority": "Priority",
+    "priorityLow": "Low",
+    "priorityMedium": "Medium",
+    "priorityHigh": "High",
+    "priorityUrgent": "Urgent",
+    "deadline": "Deadline",
+    "assignee": "Assignee",
+    "unassigned": "-- Unassigned (Default auto-detect) --",
+    "aiSuggested": "AI suggested: {{name}}",
+    "sourceEvidence": "Source Evidence",
+    "saveAndCreate": "Save & Create Task",
+    "creating": "Creating...",
+    "titleRequired": "Please enter task title",
     "created": "Task Created",
     "dismiss": "Dismiss",
     "dismissed": "Dismissed",
+    "restore": "Restore",
+    "restoreTooltip": "Restore this suggestion to create a task",
     "suggestedDeadline": "Suggested deadline: {{deadline}}",
     "awaitingManagerReview": "Awaiting project manager review",
     "processed": "Processed",
     "errors": {
       "convert": "Could not create a task from this suggestion",
-      "reject": "Could not dismiss this suggestion"
+      "reject": "Could not dismiss this suggestion",
+      "restore": "Could not restore this suggestion"
     }
   },
   "attachment": {
     "download": "Download",
     "preview": "Preview",
-    "fileSize": "{{size}} MB"
+    "fileSize": "{{size}} MB",
+    "zoomTooltip": "Click to zoom image",
+    "viewTooltip": "Click to view \"{{fileName}}\"",
+    "downloadTooltip": "Download: {{fileName}}"
   },
   "message": {
     "you": "Me"

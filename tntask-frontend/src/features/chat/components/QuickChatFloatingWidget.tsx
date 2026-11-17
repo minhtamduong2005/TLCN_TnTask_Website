@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectSummary } from '@/features/project/types';
 import { ProjectChatView } from './ProjectChatView';
@@ -12,6 +13,7 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
   workspaceId,
   onOpenFullChat,
 }) => {
+  const { t } = useTranslation(['chat', 'common']);
   const [isOpen, setIsOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -84,7 +86,7 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
       {isOpen && (
         <aside
           role="dialog"
-          aria-label="Cửa sổ chat nhanh"
+          aria-label={t('chat:widget.ariaLabel', 'Cửa sổ chat nhanh')}
           className="fixed bottom-[88px] right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[440px] h-[580px] max-h-[calc(100vh-105px)] flex flex-col bg-surface border border-outline-variant/50 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl"
         >
           {validCurrentProject ? (
@@ -113,10 +115,13 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
                   </div>
                   <div className="min-w-0">
                     <h2 className="text-xs md:text-sm font-bold text-on-surface truncate">
-                      Kênh Trao Đổi Dự Án
+                      {t('chat:widget.headerTitle', 'Kênh Trao Đổi Dự Án')}
                     </h2>
                     <p className="text-[11px] text-outline">
-                      {projects.length} dự án trong không gian làm việc
+                      {t('chat:widget.projectsCount', {
+                        count: projects.length,
+                        defaultValue: `${projects.length} dự án trong không gian làm việc`,
+                      })}
                     </p>
                   </div>
                 </div>
@@ -129,7 +134,7 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
                       setIsOpen(false);
                     }}
                     className="w-8 h-8 rounded-xl text-outline hover:text-primary hover:bg-surface-container flex items-center justify-center transition-colors"
-                    title="Mở trang Chat toàn màn hình"
+                    title={t('chat:widget.openFullTooltip', 'Mở trang Chat toàn màn hình')}
                   >
                     <span className="material-symbols-outlined text-[18px]">open_in_new</span>
                   </button>
@@ -137,7 +142,7 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
                     type="button"
                     onClick={() => setIsOpen(false)}
                     className="w-8 h-8 rounded-xl text-outline hover:text-error hover:bg-surface-container flex items-center justify-center transition-colors"
-                    title="Đóng cửa sổ"
+                    title={t('chat:widget.closeTooltip', 'Đóng cửa sổ')}
                   >
                     <span className="material-symbols-outlined text-[18px]">close</span>
                   </button>
@@ -154,7 +159,7 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
                     type="text"
                     value={searchChannelQuery}
                     onChange={(e) => setSearchChannelQuery(e.target.value)}
-                    placeholder="Tìm kiếm kênh dự án..."
+                    placeholder={t('chat:widget.searchPlaceholder', 'Tìm kiếm kênh dự án...')}
                     className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary/40"
                   />
                   {searchChannelQuery && (
@@ -176,21 +181,29 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
                     <span className="material-symbols-outlined text-[24px] animate-spin text-primary">
                       progress_activity
                     </span>
-                    <span>Đang tải danh sách kênh...</span>
+                    <span>{t('chat:widget.loading', 'Đang tải danh sách kênh...')}</span>
                   </div>
                 ) : projects.length === 0 ? (
                   <div className="h-full flex flex-col items-center justify-center text-center p-6 text-outline">
                     <span className="material-symbols-outlined text-[32px] text-outline/60 mb-2">
                       folder_off
                     </span>
-                    <p className="text-xs font-semibold text-on-surface">Chưa có dự án nào</p>
+                    <p className="text-xs font-semibold text-on-surface">
+                      {t('chat:widget.noProjects', 'Chưa có dự án nào')}
+                    </p>
                     <p className="text-[11px] text-outline mt-1">
-                      Hãy tạo dự án mới trong không gian làm việc để bắt đầu kênh chat trao đổi.
+                      {t(
+                        'chat:widget.noProjectsDesc',
+                        'Hãy tạo dự án mới trong không gian làm việc để bắt đầu kênh chat trao đổi.'
+                      )}
                     </p>
                   </div>
                 ) : filteredProjects.length === 0 ? (
                   <div className="text-center py-8 text-outline text-xs">
-                    Không tìm thấy dự án khớp với từ khóa "{searchChannelQuery}"
+                    {t('chat:widget.emptySearch', {
+                      query: searchChannelQuery,
+                      defaultValue: `Không tìm thấy dự án khớp với từ khóa "${searchChannelQuery}"`,
+                    })}
                   </div>
                 ) : (
                   filteredProjects.map((project) => (
@@ -209,13 +222,16 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
                             {project.name}
                           </h4>
                           <p className="text-[11px] text-outline truncate mt-0.5">
-                            {project.description || 'Kênh trao đổi chính của dự án'}
+                            {project.description ||
+                              t('chat:widget.defaultProjectDesc', 'Kênh trao đổi chính của dự án')}
                           </p>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-1.5 text-primary shrink-0 opacity-70 group-hover:opacity-100 transition-opacity">
-                        <span className="text-[11px] font-semibold hidden sm:inline">Vào chat</span>
+                        <span className="text-[11px] font-semibold hidden sm:inline">
+                          {t('chat:widget.enterChat', 'Vào chat')}
+                        </span>
                         <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
                       </div>
                     </button>
@@ -237,8 +253,16 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
               ? 'bg-surface-container-highest text-on-surface hover:bg-surface-container-high'
               : 'bg-primary text-on-primary hover:bg-primary-container hover:scale-105 active:scale-95'
           }`}
-          title={isOpen ? 'Đóng cửa sổ chat' : 'Chat nhanh với nhóm'}
-          aria-label={isOpen ? 'Đóng cửa sổ chat' : 'Mở chat nhanh'}
+          title={
+            isOpen
+              ? t('chat:widget.fabCloseTooltip', 'Đóng cửa sổ chat')
+              : t('chat:widget.fabOpenTooltip', 'Chat nhanh với nhóm')
+          }
+          aria-label={
+            isOpen
+              ? t('chat:widget.fabCloseTooltip', 'Đóng cửa sổ chat')
+              : t('chat:widget.fabOpenTooltip', 'Mở chat nhanh')
+          }
         >
           <span
             className={`material-symbols-outlined text-[28px] transition-transform duration-300 ${

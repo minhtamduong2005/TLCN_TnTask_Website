@@ -379,6 +379,7 @@ public class ChatServiceImpl implements ChatService {
         }
     }
 
+    @SuppressWarnings("unused")
     private ChatMessageResponse mapToChatMessageResponse(ChatMessage message) {
         return mapToChatMessageResponses(List.of(message)).get(0);
     }

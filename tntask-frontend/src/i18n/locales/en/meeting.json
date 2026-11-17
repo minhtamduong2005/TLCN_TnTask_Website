@@ -24,6 +24,8 @@
     "extract": "Extract AI Signals",
     "extractSuccess": "Successfully extracted business signals from the meeting!",
     "convertToTask": "Convert to Kanban Task",
+    "edit": "Edit",
+    "editAndCreate": "Edit before creating task",
     "convertedSuccess": "Successfully converted suggestion to official Kanban task!",
     "reject": "Dismiss",
     "actionItems": "Action Items",
@@ -72,9 +74,13 @@
     "errors": {
       "extract": "Could not extract AI signals",
       "convert": "Could not convert into a task",
-      "reject": "Could not dismiss the suggestion"
+      "reject": "Could not dismiss the suggestion",
+      "restore": "Could not restore the suggestion"
     },
-    "processed": "Processed"
+    "processed": "Processed",
+    "dismissed": "Dismissed",
+    "restore": "Restore",
+    "restoreTooltip": "Restore this suggestion to create a task"
   },
   "room": {
     "live": "LIVE",

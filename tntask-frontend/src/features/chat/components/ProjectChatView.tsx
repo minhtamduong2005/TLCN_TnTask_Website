@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useChatMessages } from '../hooks/useChatMessages';
 import { ChatMessage } from '../types/chat.types';
 import { MessageItem } from './MessageItem';
@@ -27,6 +28,7 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
   onClose,
   compact = false,
 }) => {
+  const { t } = useTranslation(['chat', 'common']);
   const currentUser = authApi.getStoredUser();
   const [internalMembers, setInternalMembers] = useState<MentionMember[]>(members || []);
   const [activeThreadMessage, setActiveThreadMessage] = useState<ChatMessage | null>(null);
@@ -128,7 +130,7 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
                 type="button"
                 onClick={onBack}
                 className="w-8 h-8 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors shrink-0"
-                title="Đổi kênh dự án"
+                title={t('chat:room.switchChannel', 'Đổi kênh dự án')}
               >
                 <span className="material-symbols-outlined text-[18px]">arrow_back</span>
               </button>
@@ -139,7 +141,7 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-xs md:text-sm font-bold text-on-surface truncate">
-                {projectName ? `${projectName}` : 'Kênh trao đổi dự án'}
+                {projectName || t('chat:room.defaultChannelName', 'Kênh trao đổi dự án')}
               </h2>
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span
@@ -153,16 +155,16 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
                 />
                 <span className="text-[11px] text-outline truncate">
                   {isConnected ? (
-                    'Thời gian thực'
+                    t('chat:room.realtime', 'Thời gian thực')
                   ) : status === 'CONNECTING' ? (
-                    'Đang kết nối...'
+                    t('chat:room.connecting', 'Đang kết nối...')
                   ) : (
                     <button
                       type="button"
                       onClick={() => reconnect()}
                       className="hover:underline text-primary"
                     >
-                      Mất kết nối (Thử lại)
+                      {t('chat:room.disconnected', 'Mất kết nối (Thử lại)')}
                     </button>
                   )}
                 </span>
@@ -179,7 +181,7 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm tin..."
+                  placeholder={t('chat:room.searchPlaceholder', 'Tìm tin...')}
                   autoFocus
                   className="bg-transparent focus:outline-none text-xs w-28 sm:w-36 text-on-surface"
                 />
@@ -199,7 +201,7 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
                 type="button"
                 onClick={() => setIsSearching(true)}
                 className="w-8 h-8 rounded-xl text-outline hover:text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors"
-                title="Tìm kiếm tin nhắn"
+                title={t('chat:room.searchTooltip', 'Tìm kiếm tin nhắn')}
               >
                 <span className="material-symbols-outlined text-[18px]">search</span>
               </button>
@@ -210,7 +212,7 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
                 type="button"
                 onClick={onOpenFull}
                 className="w-8 h-8 rounded-xl text-outline hover:text-primary hover:bg-surface-container flex items-center justify-center transition-colors"
-                title="Mở toàn màn hình"
+                title={t('chat:room.openFullTooltip', 'Mở toàn màn hình')}
               >
                 <span className="material-symbols-outlined text-[18px]">open_in_new</span>
               </button>
@@ -221,7 +223,7 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
                 type="button"
                 onClick={onClose}
                 className="w-8 h-8 rounded-xl text-outline hover:text-error hover:bg-surface-container flex items-center justify-center transition-colors"
-                title="Đóng cửa sổ chat"
+                title={t('chat:room.closeTooltip', 'Đóng cửa sổ chat')}
               >
                 <span className="material-symbols-outlined text-[18px]">close</span>
               </button>
@@ -249,12 +251,12 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
                     <span className="material-symbols-outlined text-[14px] animate-spin">
                       progress_activity
                     </span>
-                    <span>Đang tải tin cũ...</span>
+                    <span>{t('chat:room.loadingOlder', 'Đang tải tin cũ...')}</span>
                   </>
                 ) : (
                   <>
                     <span className="material-symbols-outlined text-[14px]">arrow_upward</span>
-                    <span>Cuộn lên hoặc bấm để xem tin cũ hơn</span>
+                    <span>{t('chat:room.loadOlderAction', 'Cuộn lên hoặc bấm để xem tin cũ hơn')}</span>
                   </>
                 )}
               </button>
@@ -266,16 +268,18 @@ export const ProjectChatView: React.FC<ProjectChatViewProps> = ({
               <span className="material-symbols-outlined text-[24px] animate-spin text-primary">
                 progress_activity
               </span>
-              <span>Đang tải hội thoại...</span>
+              <span>{t('chat:room.loadingMessages', 'Đang tải hội thoại...')}</span>
             </div>
           ) : displayMessages.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-8 text-outline">
               <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3">
                 <span className="material-symbols-outlined text-[24px]">forum</span>
               </div>
-              <p className="text-sm font-semibold text-on-surface">Chưa có tin nhắn nào</p>
+              <p className="text-sm font-semibold text-on-surface">
+                {t('chat:room.emptyTitle', 'Chưa có tin nhắn nào')}
+              </p>
               <p className="text-xs text-outline mt-1 max-w-sm">
-                Hãy bắt đầu cuộc thảo luận đầu tiên với nhóm để cập nhật tiến độ công việc!
+                {t('chat:room.emptyDesc', 'Hãy bắt đầu cuộc thảo luận đầu tiên với nhóm để cập nhật tiến độ công việc!')}
               </p>
             </div>
           ) : (

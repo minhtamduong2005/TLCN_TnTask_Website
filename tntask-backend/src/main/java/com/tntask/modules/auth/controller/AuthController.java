@@ -5,7 +5,6 @@ import com.tntask.common.security.UserPrincipal;
 import com.tntask.modules.auth.dto.AuthResponse;
 import com.tntask.modules.auth.dto.ChangePasswordRequest;
 import com.tntask.modules.auth.dto.ForgotPasswordRequest;
-import com.tntask.modules.auth.dto.GoogleLoginRequest;
 import com.tntask.modules.auth.dto.LoginRequest;
 import com.tntask.modules.auth.dto.RefreshTokenRequest;
 import com.tntask.modules.auth.dto.RegisterRequest;

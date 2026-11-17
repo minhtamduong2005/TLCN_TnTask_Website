@@ -4,6 +4,7 @@ import com.tntask.common.base.BaseResponse;
 import com.tntask.common.security.UserPrincipal;
 import com.tntask.modules.ai.extraction.service.AiExtractionService;
 import com.tntask.modules.ai.suggestion.dto.AiSuggestionResponse;
+import com.tntask.modules.ai.suggestion.dto.ConvertSuggestionRequest;
 import com.tntask.modules.task.dto.TaskDetailResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -47,13 +48,14 @@ public class AiSuggestionController {
     }
 
     @PostMapping("/ai-suggestions/{id}/convert-to-task")
-    @Operation(summary = "Phê duyệt gợi ý AI và tạo Task mới trong Dự án", description = "Chuyển trạng thái sang ACCEPTED và ghi nhận liên kết truy vết ai_trace_link")
+    @Operation(summary = "Phê duyệt gợi ý AI và tạo Task mới trong Dự án (FR-AI-17, FR-AI-18)", description = "Chuyển trạng thái sang ACCEPTED, hỗ trợ chỉnh sửa (Edit & Accept) và ghi nhận liên kết truy vết ai_trace_link")
     public ResponseEntity<BaseResponse<TaskDetailResponse>> convertToTask(
             @PathVariable UUID id,
+            @RequestBody(required = false) ConvertSuggestionRequest request,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
         TaskDetailResponse taskDetail = aiExtractionService.convertSuggestionToTask(
-                id, currentUser.getId()
+                id, currentUser.getId(), request
         );
         return ResponseEntity.ok(BaseResponse.ok(taskDetail));
     }
@@ -68,6 +70,18 @@ public class AiSuggestionController {
                 id, currentUser.getId()
         );
         return ResponseEntity.ok(BaseResponse.ok(response));
+    }
+
+    @PatchMapping("/ai-suggestions/{id}/restore")
+    @Operation(summary = "Khôi phục đề xuất AI đã bị từ chối/bỏ qua về trạng thái chờ duyệt (PENDING)")
+    public ResponseEntity<BaseResponse<AiSuggestionResponse>> restoreSuggestion(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        AiSuggestionResponse response = aiExtractionService.restoreSuggestion(
+                id, currentUser.getId()
+        );
+        return ResponseEntity.ok(BaseResponse.ok("Khôi phục đề xuất thành công", response));
     }
 
     @PostMapping({"/meetings/{meetingId}/extract-signals", "/meetings/{meetingId}/ai-extract"})

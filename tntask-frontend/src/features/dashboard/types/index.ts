@@ -45,3 +45,13 @@ export interface ProjectDashboardOverview {
   completionPercent: number;
 }
 
+export interface AiDashboardInsights {
+  summary: string;
+  evaluationTone: 'ON_TRACK' | 'AT_RISK' | 'CRITICAL' | string;
+  strengths: string[];
+  risks: string[];
+  recommendations: string[];
+  generatedAt: string;
+}
+
+

@@ -24,6 +24,8 @@
     "extract": "Trích xuất tín hiệu AI",
     "extractSuccess": "Đã trích xuất thành công các tín hiệu nghiệp vụ từ cuộc họp!",
     "convertToTask": "Tạo Task vào Kanban",
+    "edit": "Sửa",
+    "editAndCreate": "Chỉnh sửa trước khi tạo Task",
     "convertedSuccess": "Đã chuyển đổi gợi ý thành Task chính thức!",
     "reject": "Bỏ qua",
     "actionItems": "Việc cần làm (Action Items)",
@@ -71,9 +73,13 @@
     "errors": {
       "extract": "Không thể trích xuất tín hiệu AI",
       "convert": "Lỗi khi chuyển thành công việc",
-      "reject": "Lỗi khi từ chối gợi ý"
+      "reject": "Lỗi khi từ chối gợi ý",
+      "restore": "Lỗi khi khôi phục gợi ý"
     },
-    "processed": "Đã xử lý"
+    "processed": "Đã xử lý",
+    "dismissed": "Đã bỏ qua",
+    "restore": "Khôi phục",
+    "restoreTooltip": "Khôi phục lại đề xuất này để tạo Task"
   },
   "room": {
     "live": "TRỰC TIẾP",

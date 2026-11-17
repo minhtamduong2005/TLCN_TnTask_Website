@@ -1,52 +1,22 @@
-# CI: kiểm tra Pull Request vào develop/main (phiên C1).
+# CI: chỉ chạy khi push vào main (phiên C1). Không chạy ở PR hay nhánh khác.
 # Cũng gọi lại được từ release.yml (workflow_call) ở phiên C2.
 name: CI
 
 on:
-  pull_request:
-    branches: [develop, main]
+  push:
+    branches: [main]
   workflow_call:
 
-# Huỷ run cũ cùng PR khi có commit mới
+# Huỷ run cũ cùng ref khi có commit mới
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  # Xác định PR có đụng tới code không. Dùng `if` ở job con thay cho `paths-ignore`,
-  # vì workflow bị bỏ qua bởi paths-ignore làm required check treo "pending" mãi,
-  # còn job bị skip thì branch protection coi là đạt.
-  changes:
-    runs-on: ubuntu-latest
-    outputs:
-      backend: ${{ steps.f.outputs.backend }}
-      frontend: ${{ steps.f.outputs.frontend }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - id: f
-        run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            echo "backend=true" >> "$GITHUB_OUTPUT"
-            echo "frontend=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          files=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
-          echo "$files"
-          # Chung: compose, deploy/, workflow đều ảnh hưởng cả hai phía
-          common='^(\.github/|deploy/|docker-compose)'
-          if echo "$files" | grep -Eq "^tntask-backend/|$common"; then b=true; else b=false; fi
-          if echo "$files" | grep -Eq "^tntask-frontend/|$common"; then f=true; else f=false; fi
-          echo "backend=$b" >> "$GITHUB_OUTPUT"
-          echo "frontend=$f" >> "$GITHUB_OUTPUT"
-
   backend:
-    needs: changes
-    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -69,8 +39,6 @@ jobs:
           if-no-files-found: ignore
 
   frontend:
-    needs: changes
-    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -87,10 +55,8 @@ jobs:
       - run: npm run build        # tsc -b && vite build (type check duy nhất)
       - run: npm run check:i18n
 
-  # Build (không push) để phát hiện Dockerfile hỏng ngay ở PR
+  # Build (không push) để phát hiện Dockerfile hỏng
   docker:
-    needs: changes
-    if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

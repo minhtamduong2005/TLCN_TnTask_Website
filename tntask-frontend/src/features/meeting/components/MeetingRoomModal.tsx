@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { meetingApi } from '../api/meetingApi';
 import { wsManager } from '@/shared/lib/websocket-client';
+import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 
 interface MeetingRoomModalProps {
   isOpen: boolean;
@@ -42,6 +43,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
   const [isEnding, setIsEnding] = useState(false);
   const [meetingDuration, setMeetingDuration] = useState(0);
   const { t } = useTranslation(['meeting', 'common']);
+  const { confirm, ConfirmDialog } = useConfirmDialog();
   // external_api.js không tải được / khởi tạo lỗi. #76: phòng có JWT (JaaS) thì không dùng iframe (JWT sẽ nằm trên URL),
   // mà hiện khung lỗi + nút thử lại; iframe chỉ còn cho phòng công khai meet.jit.si.
   const [useIframeFallback, setUseIframeFallback] = useState(false);
@@ -280,14 +282,16 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
   if (!isOpen || !meeting || !joinInfo) return null;
 
   const handleEndMeeting = async () => {
-    if (
-      !window.confirm(
-        t(
-          'meeting:room.confirmEnd',
-          'Bạn có chắc chắn muốn kết thúc cuộc họp này cho tất cả thành viên không? Mọi người trong phòng sẽ tự động rời khỏi phòng họp.'
-        )
-      )
-    ) {
+    const ok = await confirm({
+      title: t('meeting:room.endMeetingTitle', 'Kết thúc cuộc họp'),
+      description: t(
+        'meeting:room.confirmEnd',
+        'Bạn có chắc chắn muốn kết thúc cuộc họp này cho tất cả thành viên không? Mọi người trong phòng sẽ tự động rời khỏi phòng họp.'
+      ),
+      type: 'danger',
+      confirmLabel: t('meeting:endMeeting', 'Kết thúc cuộc họp'),
+    });
+    if (!ok) {
       return;
     }
     try {
@@ -418,6 +422,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
           )}
         </div>
       </div>
+      <ConfirmDialog />
     </div>
   );
 };

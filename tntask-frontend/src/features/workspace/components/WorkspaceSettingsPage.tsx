@@ -12,11 +12,13 @@ import {
   WorkspaceRole,
 } from '../types';
 import { InviteMemberModal } from './InviteMemberModal';
+import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 
 export const WorkspaceSettingsPage: React.FC = () => {
   const { t } = useTranslation(['workspace', 'common']);
   const navigate = useNavigate();
   const { activeWorkspace, activeWorkspaceId, refreshWorkspaces, isOwner, isManager } = useWorkspace();
+  const { confirm, ConfirmDialog } = useConfirmDialog();
 
   const [activeTab, setActiveTab] = useState<'general' | 'members' | 'invitations'>('general');
   const [workspaceDetail, setWorkspaceDetail] = useState<WorkspaceDetail | null>(null);
@@ -155,12 +157,15 @@ export const WorkspaceSettingsPage: React.FC = () => {
 
   const handleRemoveMember = async (memberId: string) => {
     if (!activeWorkspaceId) return;
-    const confirmed = window.confirm(
-      t(
-        'workspace:settings.members.confirmRemove',
+    const confirmed = await confirm({
+      title: t('workspace:settings.members.removeTitle', 'Loại bỏ thành viên'),
+      description: t(
+        'workspace:settings.members.confirmRemoveDetailed',
         'Bạn có chắc muốn loại bỏ thành viên này?\n\nLưu ý: Các công việc (Task) chưa hoàn thành mà thành viên này đang đảm nhận sẽ được gỡ phân công (chuyển về Chưa gán) và đánh dấu "Cần phân công lại" để quản lý có thể giao cho người khác.'
-      )
-    );
+      ),
+      type: 'danger',
+      confirmLabel: t('workspace:settings.members.remove', 'Loại bỏ khỏi nhóm'),
+    });
     if (!confirmed) return;
     try {
       await workspaceApi.removeMember(activeWorkspaceId, memberId);
@@ -172,12 +177,15 @@ export const WorkspaceSettingsPage: React.FC = () => {
 
   const handleLeaveWorkspace = async () => {
     if (!activeWorkspaceId) return;
-    const confirmed = window.confirm(
-      t(
-        'workspace:settings.members.confirmLeave',
+    const confirmed = await confirm({
+      title: t('workspace:settings.members.leaveTitle', 'Rời khỏi Không gian làm việc'),
+      description: t(
+        'workspace:settings.members.confirmLeaveDetailed',
         'Bạn có chắc muốn rời khỏi Không gian làm việc?\n\nLưu ý: Các công việc (Task) chưa hoàn thành mà bạn đang đảm nhận sẽ được đánh dấu "Cần phân công lại".'
-      )
-    );
+      ),
+      type: 'warning',
+      confirmLabel: t('workspace:settings.members.leaveWorkspace', 'Rời khỏi không gian làm việc'),
+    });
     if (!confirmed) return;
     try {
       await workspaceApi.leaveWorkspace(activeWorkspaceId);
@@ -658,6 +666,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
         />
       )}
 
+      <ConfirmDialog />
       <Footer />
     </div>
   );

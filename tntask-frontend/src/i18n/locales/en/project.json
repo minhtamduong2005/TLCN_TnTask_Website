@@ -62,6 +62,8 @@
   "confirmArchive": "Are you sure you want to archive this project? Creating new tasks or sprints will be restricted.",
   "confirmUnarchive": "Do you want to restore and reopen this project?",
   "confirmRemoveMember": "Are you sure you want to remove this member from the project? Their incomplete tasks will be flagged for reassignment.",
+  "removeMemberTitle": "Remove Member",
+  "confirmRemoveMemberNamed": "Are you sure you want to remove \"{{name}}\" from the project? Their uncompleted tasks will be unassigned and marked for reassignment.",
   "successCreate": "Project created successfully!",
   "successUpdate": "Project updated successfully!",
   "successArchive": "Project archived successfully.",

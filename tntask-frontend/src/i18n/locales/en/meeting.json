@@ -84,6 +84,7 @@
     "endedByHost": "The host has ended the meeting.",
     "endedRedirect": "The meeting has ended. You have been taken out of the room.",
     "notFound": "This meeting no longer exists.",
+    "endMeetingTitle": "End Meeting",
     "confirmEnd": "End this meeting for everyone? All participants will leave the room automatically.",
     "endFailed": "Could not end the meeting",
     "ending": "Ending..."
@@ -109,6 +110,7 @@
     "noOtherMembers": "This project has no other members.",
     "submit": "Create meeting",
     "submitting": "Creating...",
+    "successScheduled": "Meeting scheduled successfully! Invitations have been sent to participants.",
     "errors": {
       "loadProjects": "Could not load projects",
       "titleRequired": "Please enter a meeting title",
@@ -143,6 +145,7 @@
     "detailShort": "Minutes & AI",
     "enterNow": "Join now",
     "openRoom": "Open room",
+    "joinRoom": "Join Room",
     "cancel": "Cancel meeting",
     "cancelDelete": "Cancel meeting",
     "allProjects": "All projects",
@@ -161,6 +164,7 @@
     "title": "Instant meeting: {{projectName}} - {{time}}"
   },
   "confirm": {
+    "cancelTitle": "Cancel Meeting",
     "cancelNamed": "Are you sure you want to cancel the meeting \"{{title}}\"?",
     "cancel": "Are you sure you want to cancel this meeting?"
   },

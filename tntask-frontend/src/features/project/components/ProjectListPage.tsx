@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { projectApi } from '../api/projectApi';
 import { ProjectDetail, ProjectStatus, ProjectSummary } from '../types';
 import { CreateProjectModal } from './CreateProjectModal';
+import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 
 interface ProjectListPageProps {
   workspaceId: string;
@@ -27,6 +28,7 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [actionMenuProjectId, setActionMenuProjectId] = useState<string | null>(null);
+  const { confirm, ConfirmDialog } = useConfirmDialog();
 
   const fetchProjects = async () => {
     if (!workspaceId) {
@@ -68,10 +70,22 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
     e.stopPropagation();
     try {
       if (project.status === 'ACTIVE') {
-        if (!window.confirm(t('project:confirmArchive', 'Bạn có chắc chắn muốn lưu trữ dự án này?'))) return;
+        const ok = await confirm({
+          title: t('project:archiveProject', 'Lưu trữ dự án'),
+          description: t('project:confirmArchive', 'Bạn có chắc chắn muốn lưu trữ dự án này? Thao tác tạo mới Sprint và Task sẽ bị hạn chế.'),
+          type: 'warning',
+          confirmLabel: t('project:archiveProject', 'Lưu trữ dự án'),
+        });
+        if (!ok) return;
         await projectApi.archiveProject(project.id);
       } else {
-        if (!window.confirm(t('project:confirmUnarchive', 'Bạn có muốn mở lại dự án này?'))) return;
+        const ok = await confirm({
+          title: t('project:unarchiveProject', 'Khôi phục dự án'),
+          description: t('project:confirmUnarchive', 'Bạn có muốn mở lại dự án này để tiếp tục hoạt động?'),
+          type: 'info',
+          confirmLabel: t('common:actions.confirm', 'Xác nhận'),
+        });
+        if (!ok) return;
         await projectApi.unarchiveProject(project.id);
       }
       fetchProjects();
@@ -82,7 +96,13 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
 
   const handleDelete = async (e: React.MouseEvent, projectId: string) => {
     e.stopPropagation();
-    if (!window.confirm(t('project:confirmDelete', 'Bạn có chắc chắn muốn xóa dự án này không?'))) return;
+    const ok = await confirm({
+      title: t('project:deleteProject', 'Xóa dự án'),
+      description: t('project:confirmDelete', 'Bạn có chắc chắn muốn xóa dự án này không? Toàn bộ Task, Sprint và dữ liệu liên quan sẽ bị xóa mềm.'),
+      type: 'danger',
+      confirmLabel: t('project:deleteProject', 'Xóa dự án'),
+    });
+    if (!ok) return;
     try {
       await projectApi.deleteProject(projectId);
       fetchProjects();
@@ -453,6 +473,9 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
         onClose={() => setIsCreateModalOpen(false)}
         onSuccess={handleCreateSuccess}
       />
+
+      {/* Confirmation Dialog */}
+      <ConfirmDialog />
     </div>
   );
 };

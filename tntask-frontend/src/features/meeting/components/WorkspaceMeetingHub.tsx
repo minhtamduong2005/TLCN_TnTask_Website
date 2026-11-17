@@ -10,7 +10,8 @@ import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { MeetingRoomModal } from './MeetingRoomModal';
 import { MeetingDetailModal } from './MeetingDetailModal';
-import { UiMessage, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 
 interface WorkspaceMeetingHubProps {
   workspaceId: string;
@@ -39,9 +40,11 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const { t, i18n } = useTranslation(['meeting', 'common']);
+  const { confirm, ConfirmDialog } = useConfirmDialog();
   const [activeRoomMeeting, setActiveRoomMeeting] = useState<MeetingItem | null>(null);
   const [activeJoinInfo, setActiveJoinInfo] = useState<MeetingJoinInfo | null>(null);
   const [selectedDetailMeetingId, setSelectedDetailMeetingId] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<UiMessage | null>(null);
 
   const fetchWorkspaceData = async () => {
     if (!workspaceId) return;
@@ -110,7 +113,13 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
   };
 
   const handleCancelMeeting = async (meetingId: string) => {
-    if (!window.confirm(t('meeting:confirm.cancel', 'Bạn có chắc chắn muốn hủy cuộc họp này không?'))) return;
+    const ok = await confirm({
+      title: t('meeting:confirm.cancelTitle', 'Hủy cuộc họp'),
+      description: t('meeting:confirm.cancel', 'Bạn có chắc chắn muốn hủy cuộc họp này không?'),
+      type: 'danger',
+      confirmLabel: t('meeting:actions.cancelMeeting', 'Hủy cuộc họp'),
+    });
+    if (!ok) return;
     try {
       await meetingApi.cancelMeeting(meetingId);
       fetchWorkspaceData();
@@ -157,6 +166,22 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
           <span>{t('meeting:list.scheduleNew', 'Lên lịch cuộc họp mới')}</span>
         </button>
       </div>
+
+      {successMessage && (
+        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs flex items-center justify-between animate-fade-in">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px]">check_circle</span>
+            <span>{formatUiMessage(t, successMessage)}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMessage(null)}
+            className="p-1 hover:bg-emerald-500/10 rounded-lg transition-colors"
+          >
+            <span className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="p-4 rounded-2xl bg-error/10 border border-error/30 text-error text-xs flex items-center gap-2">
@@ -381,7 +406,13 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
                           }`}
                       >
                         <span className="material-symbols-outlined text-[16px]">video_call</span>
-                        <span>{isOngoing ? t('meeting:list.enterNow', 'Vào phòng ngay') : t('meeting:list.openRoom', 'Mở phòng')}</span>
+                        <span>
+                          {isOngoing
+                            ? t('meeting:list.enterNow', 'Vào phòng ngay')
+                            : m.organizerId === userId
+                              ? t('meeting:list.openRoom', 'Mở phòng')
+                              : t('meeting:list.joinRoom', 'Tham gia phòng')}
+                        </span>
                       </button>
                     )}
                   </div>
@@ -397,9 +428,15 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
         isOpen={isCreateModalOpen}
         workspaceId={workspaceId}
         onClose={() => setIsCreateModalOpen(false)}
-        onMeetingCreated={(newMeeting) => {
+        onMeetingCreated={(_newMeeting) => {
           fetchWorkspaceData();
-          handleJoinMeeting(newMeeting);
+          setActiveTab('upcoming');
+          setSuccessMessage(
+            uiKey(
+              'meeting:create.successScheduled',
+              'Đã lên lịch cuộc họp thành công! Lời mời đã được gửi đến các thành viên.'
+            )
+          );
         }}
       />
 
@@ -432,6 +469,8 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
           }}
         />
       )}
+
+      <ConfirmDialog />
     </div>
   );
 };

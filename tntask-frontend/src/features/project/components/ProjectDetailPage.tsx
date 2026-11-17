@@ -14,6 +14,7 @@ import { ProjectMeetingTab } from '@/features/meeting/components/ProjectMeetingT
 import { ProjectDashboardView } from '@/features/dashboard/components/ProjectDashboardView';
 import { ProjectActivityLogView } from '@/features/activitylog';
 import { authApi } from '@/features/auth/api/authApi';
+import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 
 interface ProjectDetailPageProps {
   projectId: string;
@@ -52,6 +53,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
   // Modals
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
+  const { confirm, ConfirmDialog } = useConfirmDialog();
 
   const fetchProjectDetail = async () => {
     setIsLoading(true);
@@ -151,10 +153,22 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     try {
       let updated: ProjectDetail;
       if (isArchived) {
-        if (!window.confirm(t('project:confirmUnarchive', 'Bạn có muốn mở lại dự án này?'))) return;
+        const ok = await confirm({
+          title: t('project:unarchiveProject', 'Khôi phục dự án'),
+          description: t('project:confirmUnarchive', 'Bạn có muốn mở lại dự án này để tiếp tục hoạt động?'),
+          type: 'info',
+          confirmLabel: t('common:actions.confirm', 'Xác nhận'),
+        });
+        if (!ok) return;
         updated = await projectApi.unarchiveProject(projectId);
       } else {
-        if (!window.confirm(t('project:confirmArchive', 'Bạn có chắc chắn muốn lưu trữ dự án này?'))) return;
+        const ok = await confirm({
+          title: t('project:archiveProject', 'Lưu trữ dự án'),
+          description: t('project:confirmArchive', 'Bạn có chắc chắn muốn lưu trữ dự án này? Thao tác tạo mới Sprint và Task sẽ bị hạn chế.'),
+          type: 'warning',
+          confirmLabel: t('project:archiveProject', 'Lưu trữ dự án'),
+        });
+        if (!ok) return;
         updated = await projectApi.archiveProject(projectId);
       }
       setProject(updated);
@@ -166,7 +180,13 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
   // Handle delete
   const handleDeleteProject = async () => {
-    if (!window.confirm(t('project:confirmDelete', 'Bạn có chắc chắn muốn xóa dự án này không?'))) return;
+    const ok = await confirm({
+      title: t('project:deleteProject', 'Xóa dự án'),
+      description: t('project:confirmDelete', 'Bạn có chắc chắn muốn xóa dự án này không? Toàn bộ Task, Sprint và dữ liệu liên quan sẽ bị xóa mềm.'),
+      type: 'danger',
+      confirmLabel: t('project:deleteProject', 'Xóa dự án'),
+    });
+    if (!ok) return;
     try {
       await projectApi.deleteProject(projectId);
       onProjectDeleted?.();
@@ -198,13 +218,17 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
   // Handle remove member (BR-PRJ-03)
   const handleRemoveMember = async (memberId: string, memberName: string) => {
-    if (
-      !window.confirm(
-        `Bạn có chắc chắn muốn loại "${memberName}" khỏi dự án?\n\nLưu ý: Các công việc chưa hoàn thành (chưa DONE) của thành viên này sẽ được gỡ phân công (chuyển về Chưa gán) và đánh dấu "Cần phân công lại" để quản lý dự án giao cho người khác.`
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: t('project:removeMemberTitle', 'Loại thành viên'),
+      description: t(
+        'project:confirmRemoveMemberNamed',
+        'Bạn có chắc chắn muốn loại "{{name}}" khỏi dự án? Toàn bộ công việc chưa hoàn thành của họ sẽ được chuyển về Chưa gán và đánh dấu Cần phân công lại.',
+        { name: memberName }
+      ),
+      type: 'danger',
+      confirmLabel: t('common:actions.confirm', 'Xác nhận loại'),
+    });
+    if (!ok) return;
 
     try {
       await projectApi.removeProjectMember(projectId, memberId);
@@ -777,6 +801,9 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         onClose={() => setIsAddMemberModalOpen(false)}
         onSuccess={handleMemberAdded}
       />
+
+      {/* Confirmation Dialog */}
+      <ConfirmDialog />
     </div>
   );
 };

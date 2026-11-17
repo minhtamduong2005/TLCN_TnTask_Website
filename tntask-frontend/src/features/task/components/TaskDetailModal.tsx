@@ -13,6 +13,7 @@ import { TaskDiscussionTab } from '@/features/chat/components/TaskDiscussionTab'
 import { TaskActivityHistoryTab } from '@/features/activitylog/components/TaskActivityHistoryTab';
 import { canTransition } from '@/shared/utils/taskStatusTransitions';
 import { taskWarningLabel } from '@/shared/utils/taskWarningLabel';
+import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 
 interface MemberOption {
   id: string;
@@ -58,6 +59,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onTaskDeleted,
 }) => {
   const { t } = useTranslation(['task', 'common', 'sprint']);
+  const { confirm, ConfirmDialog } = useConfirmDialog();
 
   const [currentMode, setCurrentMode] = useState<'drawer' | 'modal'>(displayMode);
   const [task, setTask] = useState<TaskDetail | null>(null);
@@ -208,7 +210,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   // Delete Task (PM only)
   const handleDeleteTask = async () => {
     if (!task || !isPM) return;
-    if (!window.confirm(t('task:actions.deleteTask', 'Bạn có chắc chắn muốn xóa công việc này?'))) return;
+    const ok = await confirm({
+      title: t('task:actions.deleteTask', 'Xóa công việc'),
+      description: t('task:actions.confirmDeleteTask', 'Bạn có chắc chắn muốn xóa công việc này không? Dữ liệu công việc sẽ không thể khôi phục sau khi xóa.'),
+      type: 'danger',
+      confirmLabel: t('common:actions.delete', 'Xóa'),
+    });
+    if (!ok) return;
 
     try {
       await taskApi.deleteTask(task.id);
@@ -279,7 +287,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   // Subtask: Delete
   const handleDeleteSubtask = async (subtaskId: string) => {
     if (!task || isArchived || (!isPM && !isAssignee)) return;
-    if (!window.confirm('Xóa công việc con này?')) return;
+    const ok = await confirm({
+      title: t('task:subtask.deleteTitle', 'Xóa công việc con'),
+      description: t('task:subtask.confirmDelete', 'Bạn có chắc chắn muốn xóa công việc con này không?'),
+      type: 'danger',
+      confirmLabel: t('common:actions.delete', 'Xóa'),
+    });
+    if (!ok) return;
 
     try {
       await taskApi.deleteSubtask(subtaskId);
@@ -320,7 +334,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   // Dependency: Remove
   const handleRemoveDependency = async (dependsOnTaskId: string) => {
     if (!task || !isPM) return;
-    if (!window.confirm('Xóa ràng buộc phụ thuộc này?')) return;
+    const ok = await confirm({
+      title: t('task:dependency.deleteTitle', 'Xóa ràng buộc phụ thuộc'),
+      description: t('task:dependency.confirmDelete', 'Bạn có chắc chắn muốn xóa ràng buộc phụ thuộc này không?'),
+      type: 'danger',
+      confirmLabel: t('common:actions.delete', 'Xóa'),
+    });
+    if (!ok) return;
 
     try {
       await taskApi.removeDependency(task.id, dependsOnTaskId);
@@ -1083,6 +1103,9 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </div>
         )}
       </div>
+
+      {/* Confirmation Dialog */}
+      <ConfirmDialog />
     </div>
   );
 };

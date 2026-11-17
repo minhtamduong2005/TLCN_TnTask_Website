@@ -23,7 +23,7 @@
 | D1 | Đóng gói: Dockerfile backend + frontend, Nginx, actuator health | — | ✅ 2026-11-17 |
 | D2 | `docker-compose.prod.yml`, `.env.example`, siết cấu hình (CORS, JVM, volume) | D1 | ✅ 2026-11-17 |
 | D3 | Dựng VM + deploy thủ công lần đầu (có bước người làm tay) | D2 | ✅ 2026-11-17 |
-| D4 | Nghiệm thu (WebSocket, AI, Jitsi, Google login...) + cập nhật tài liệu/SRS | D3 | ☐ |
+| D4 | Nghiệm thu (WebSocket, AI, Jitsi, Google login...) + cập nhật tài liệu/SRS | D3 | 🟡 2026-11-17: tài liệu xong, nghiệm thu bằng curl/SSH xong, còn các mục trình duyệt (xem Kết quả D4) |
 
 ## Cách làm mỗi phiên
 
@@ -108,8 +108,8 @@ Phiên này **một nửa là thao tác tay của người dùng**; Claude soạ
   - Email reset mật khẩu (nếu cấu hình SMTP).
   - Restart VM → mọi container tự lên (`restart: unless-stopped`).
   - RAM/CPU khi 5–10 người dùng đồng thời không OOM (`docker stats`).
-- [ ] **D4.2 Cập nhật tài liệu:** sửa `docs/DEPLOYMENT_FREE_GUIDE.md` theo thực tế (xem dưới); sửa `docs/SRS.md` mục 2.4.2/2.4.4/2.5/2.7 cho khớp kiến trúc thật (Nginx + Compose trên VM, không còn Railway/Vercel làm bắt buộc); thêm mục "Triển khai" ngắn vào `CLAUDE.md` gốc kèm trỏ tới 3 file plan.
-- [ ] **D4.3** Ghi các việc còn lại vào `KNOWN_BUGS.md` / danh sách việc.
+- [x] **D4.2 Cập nhật tài liệu:** sửa `docs/DEPLOYMENT_FREE_GUIDE.md` theo thực tế (xem dưới); sửa `docs/SRS.md` mục 2.4.2/2.4.4/2.5/2.7 cho khớp kiến trúc thật (Nginx + Compose trên VM, không còn Railway/Vercel làm bắt buộc); thêm mục "Triển khai" ngắn vào `CLAUDE.md` gốc kèm trỏ tới 3 file plan.
+- [x] **D4.3** Ghi các việc còn lại vào `KNOWN_BUGS.md` / danh sách việc.
 
 ## Sửa guide cũ (`DEPLOYMENT_FREE_GUIDE.md`) — các chỗ đã biết là sai
 
@@ -120,3 +120,20 @@ Phiên này **một nửa là thao tác tay của người dùng**; Claude soạ
 - Chuyện "12 tháng miễn phí" của AWS cần xác minh lại theo chính sách hiện hành.
 - Mật khẩu Postgres/JWT ví dụ trong guide không được dùng thật.
 - Frontend lựa chọn A (S3+CloudFront) làm CORS/WebSocket phức tạp hơn; plan này dùng Nginx cùng origin.
+
+## Kết quả D4 (2026-11-17)
+
+**Đã kiểm bằng lệnh trên site thật `https://tntask.duckdns.org` (curl + SSH):**
+- HTTPS hợp lệ (`ssl_verify_result=0`); `http://` chuyển 308 sang `https://`; F5 route con SPA (`/projects/abc`) = 200.
+- `/api/v1/actuator/health` = `{"status":"UP"}`; `/api/v1/actuator/env` = 401 (không lộ).
+- WebSocket `/api/v1/ws-raw` với Origin đúng = 101 Upgrade; Origin lạ (`https://evil.example`) = 403.
+- Đăng nhập sai mật khẩu trả thông báo tiếng Việt đúng định dạng `BaseResponse` (API và DB hoạt động).
+- Server: 5 container (caddy, nginx, backend, postgres, redis) lên, backend/postgres/redis healthy. `docker stats` lúc rảnh: backend 403MiB/896MiB, postgres 57MiB/384MiB, redis 8MiB/128MiB, caddy 15MiB, nginx 6MiB; RAM VM dùng 1023/1905MB, swap chưa dùng, đĩa 6.2/29GB, load 0.16.
+
+**Chưa kiểm (cần trình duyệt hoặc thao tác của NGƯỜI LÀM; ghi lại ở `KNOWN_BUGS.md` #95–#97):**
+- Đăng nhập thật, tạo project, Kanban realtime 2 tab, mất mạng rồi tự nối lại, chat/thông báo realtime, upload tệp rồi `restart` container (đã kiểm volume `uploads` ở D2 bằng curl).
+- AI có key và nhánh fallback, Meeting (đang dùng `meet.jit.si`), Google login, email reset: `.env` trên VM chưa có các key này.
+- Reboot VM xem container tự lên (chưa làm vì sẽ ngắt site; cần NGƯỜI LÀM đồng ý: `sudo reboot`, đợi ~1 phút, `docker ps`).
+- Tải 5–10 người dùng đồng thời (`docker stats` khi có tải).
+
+**Tài liệu đã sửa:** `docs/SRS.md` (2.4.2, 2.5.2, 2.6.2, NFR sao lưu), `docs/DEPLOYMENT_FREE_GUIDE.md` (viết lại theo thực tế), `CLAUDE.md` gốc (mục "Triển khai"). SRS không có mục 2.7 và 2.4.4 không nhắc Railway/Vercel nên giữ nguyên.

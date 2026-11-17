@@ -366,14 +366,17 @@ Trình duyệt hỗ trợ: Các trình duyệt phổ biến, cập nhật phiên
 
 | Thành phần | Công nghệ / Nền tảng | Vai trò |
 | --- | --- | --- |
-| Frontend Hosting | Vercel | Build và phục vụ ứng dụng ReactJS |
-| Backend Runtime | Railway (hoặc tương đương) | Chạy ứng dụng Spring Boot (Java) |
-| Cơ sở dữ liệu | PostgreSQL (Railway PostgreSQL hoặc tương đương) | Lưu trữ dữ liệu nghiệp vụ chính |
-| Caching | Redis (Railway Redis hoặc tương đương) | Cache, rate limiting, dữ liệu tạm thời |
-| Containerization | Docker | Đóng gói Backend và các thành phần liên quan |
+| Máy chủ | AWS EC2 (Ubuntu 24.04, t3.small 2GB RAM), vùng ap-southeast-1 | Chạy toàn bộ hệ thống bằng Docker Compose trên một máy ảo |
+| HTTPS / tên miền | Caddy (tự lấy chứng chỉ Let's Encrypt) + tên miền DuckDNS | Kết thúc TLS, chuyển tiếp vào Nginx |
+| Frontend Hosting | Nginx (trong container) | Phục vụ bản build ReactJS và reverse proxy `/api`, `/uploads`, WebSocket tới Backend, cùng một origin |
+| Backend Runtime | Spring Boot (Java 21) trong container Docker | Chạy ứng dụng Backend |
+| Cơ sở dữ liệu | PostgreSQL (container, volume riêng) | Lưu trữ dữ liệu nghiệp vụ chính |
+| Caching | Redis (container) | Cache, rate limiting, dữ liệu tạm thời |
+| Containerization | Docker, Docker Compose | Đóng gói và chạy Backend, Frontend, PostgreSQL, Redis, Caddy |
+| Kho image | GitHub Container Registry (GHCR) | Lưu image Backend và Frontend để máy chủ chỉ cần `pull` |
 | Source Control | GitHub | Lưu trữ mã nguồn, tích hợp CI/CD |
 
-Chi tiết cấu hình triển khai từng thành phần được quy định tại SOW Mục 2.1.2; nội dung tại đây chỉ mô tả môi trường vận hành ở mức tổng quan phục vụ cho việc đặc tả yêu cầu.
+PostgreSQL và Redis chỉ nằm trong mạng nội bộ của Docker Compose, không mở cổng ra Internet. Chi tiết cấu hình và các bước triển khai nằm ở `docs/DEPLOY_RUNBOOK.md` và `docs/AWS_RESOURCES.md`; nội dung tại đây chỉ mô tả môi trường vận hành ở mức tổng quan phục vụ cho việc đặc tả yêu cầu. Phương án Vercel + Railway nêu tại SOW Mục 2.1.2 không còn là bắt buộc; kiến trúc trên thay thế để Frontend và Backend cùng một origin (không cần CORS, không mixed-content, WebSocket dùng `wss://`).
 
 ### 2.4.3. Môi trường dịch vụ bên ngoài (External Services)
 
@@ -418,7 +421,7 @@ Mục này liệt kê các ràng buộc bắt buộc phải tuân thủ trong qu
 | AI | Gemini API hoặc OpenAI API (gọi qua Backend) |
 | Video Conference | JaaS (Jitsi as a Service) |
 | Đóng gói | Docker |
-| Triển khai | Vercel (Frontend), Railway (Backend/DB/Redis) |
+| Triển khai | Docker Compose trên một máy ảo Linux (AWS EC2): Nginx, Backend, PostgreSQL, Redis, Caddy (HTTPS) |
 
 Việc thay đổi công nghệ khác với danh sách trên (nếu phát sinh trong quá trình phát triển) phải tuân theo quy trình Quản lý thay đổi được quy định tại SOW.
 
@@ -492,7 +495,7 @@ Mục này phân biệt rõ hai loại yếu tố có thể ảnh hưởng đế
 
 ### Phụ thuộc vào hạ tầng triển khai:
 
-* Khả năng vận hành của hệ thống trong môi trường thử nghiệm/trình diễn phụ thuộc vào tính sẵn sàng của nền tảng Hosting (Vercel) và nền tảng Backend/Database/Cache (Railway hoặc tương đương); nếu các nền tảng này thay đổi chính sách gói miễn phí trong thời gian thực hiện đồ án, có thể ảnh hưởng đến khả năng triển khai đúng kế hoạch.
+* Khả năng vận hành của hệ thống trong môi trường thử nghiệm/trình diễn phụ thuộc vào tính sẵn sàng của máy ảo AWS EC2 và hạn mức credit của tài khoản AWS (hết hạn khoảng tháng 7/2027), dịch vụ tên miền DuckDNS và Let's Encrypt; nếu các dịch vụ này thay đổi chính sách hoặc credit hết, có thể ảnh hưởng đến khả năng truy cập hệ thống khi bảo vệ.
 * Chức năng thời gian thực (Kanban, Chat, Notification) phụ thuộc vào việc hạ tầng Backend hỗ trợ duy trì kết nối WebSocket ổn định; một số nền tảng Hosting miễn phí có giới hạn về số lượng kết nối đồng thời hoặc thời gian giữ kết nối, cần được kiểm tra trước khi triển khai chính thức.
 
 ### Phụ thuộc lẫn nhau giữa các phân hệ nội bộ:
@@ -1863,7 +1866,7 @@ Dữ liệu nghiệp vụ chính được lưu trữ trong PostgreSQL; dữ li�
 
 ## **6.5. Sao lưu và phục hồi dữ liệu**
 
-Do hệ thống vận hành ở quy mô thử nghiệm/trình diễn (Mục 2.4.5), cơ chế sao lưu áp dụng ở mức cơ bản: tận dụng tính năng sao lưu định kỳ có sẵn của nền tảng hosting CSDL (Railway PostgreSQL hoặc tương đương), không yêu cầu xây dựng hệ thống backup/disaster-recovery riêng ở mức doanh nghiệp. Dữ liệu quan trọng cần ưu tiên khả năng phục hồi bao gồm: Task/Sprint/Project (dữ liệu nghiệp vụ cốt lõi) và AITraceLink (đảm bảo tính toàn vẹn truy vết).
+Do hệ thống vận hành ở quy mô thử nghiệm/trình diễn (Mục 2.4.5), cơ chế sao lưu áp dụng ở mức cơ bản: sao lưu PostgreSQL định kỳ trên máy chủ EC2 (kế hoạch tại `docs/TnTask_Backup_Plan.md`), không yêu cầu xây dựng hệ thống backup/disaster-recovery riêng ở mức doanh nghiệp. Dữ liệu quan trọng cần ưu tiên khả năng phục hồi bao gồm: Task/Sprint/Project (dữ liệu nghiệp vụ cốt lõi) và AITraceLink (đảm bảo tính toàn vẹn truy vết).
 
 # **QUY TẮC NGHIỆP VỤ VÀ RÀNG BUỘC HỆ THỐNG**
 

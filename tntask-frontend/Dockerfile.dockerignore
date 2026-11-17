@@ -1,0 +1,11 @@
+# Dockerfile này build với context là gốc repo, nên ignore viết theo đường dẫn từ gốc
+**/node_modules
+**/dist
+**/target
+**/uploads
+**/.env
+**/.env.*
+.git
+stitch_tntask_project_workspace_platform
+docs
+**/tsconfig.tsbuildinfo

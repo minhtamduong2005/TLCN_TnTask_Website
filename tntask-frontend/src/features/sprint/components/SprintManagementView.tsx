@@ -11,6 +11,7 @@ import { TaskDetailModal } from '@/features/task/components/TaskDetailModal';
 import { authApi } from '@/features/auth/api/authApi';
 import { taskApi } from '@/features/task/api/taskApi';
 import { TaskItem } from '@/features/task/types';
+import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 
 interface SprintManagementViewProps {
   projectId: string;
@@ -28,6 +29,7 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
   currentUserId,
 }) => {
   const { t } = useTranslation(['sprint', 'common']);
+  const { confirm, ConfirmDialog } = useConfirmDialog();
 
   const [sprints, setSprints] = useState<SprintSummary[]>([]);
   const [backlogTasks, setBacklogTasks] = useState<SprintTask[]>([]);
@@ -107,16 +109,16 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
 
   // Handle Delete Sprint (FR-SPR-07)
   const handleDeleteSprint = async (sprint: SprintSummary) => {
-    if (
-      !window.confirm(
-        t('sprint:deleteSprintConfirm', {
-          name: sprint.name,
-          defaultValue: `Bạn có chắc muốn xóa Sprint "${sprint.name}"? Các công việc sẽ được đưa về Backlog.`,
-        })
-      )
-    ) {
-      return;
-    }
+    const ok = await confirm({
+      title: t('sprint:deleteSprint', 'Xóa Sprint'),
+      description: t('sprint:deleteSprintConfirm', {
+        name: sprint.name,
+        defaultValue: `Bạn có chắc muốn xóa Sprint "${sprint.name}"? Các công việc sẽ được đưa về Backlog.`,
+      }),
+      type: 'danger',
+      confirmLabel: t('common:actions.delete', 'Xóa'),
+    });
+    if (!ok) return;
 
     try {
       await sprintApi.deleteSprint(sprint.id);
@@ -625,6 +627,9 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
           }}
         />
       )}
+
+      {/* Confirmation Dialog */}
+      <ConfirmDialog />
     </div>
   );
 };

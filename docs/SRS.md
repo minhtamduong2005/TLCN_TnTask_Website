@@ -927,13 +927,15 @@ Task là đơn vị công việc cơ bản trong hệ thống, thuộc về mộ
 
 **FR-TASK-12: Chế độ xem Lịch biểu công việc (Calendar View)**
 
-* Mô tả: Cung cấp giao diện trực quan hiển thị các Task của Project/Sprint theo dạng Lịch (theo tháng và theo tuần), ánh xạ các Task có Deadline vào đúng các ô ngày tương ứng trên lưới lịch.
-* Đầu vào: Project được chọn, khoảng thời gian xem (tháng/tuần), bộ lọc Sprint, bộ lọc theo người thực hiện (Assignee), hoặc lọc nhanh "Việc của tôi" (My Tasks).
+* Mô tả: Cung cấp giao diện trực quan hiển thị các Task và Cuộc họp trực tuyến (Meeting) của Project/Sprint theo dạng Lịch (theo tháng và theo tuần), ánh xạ các Task có Deadline và Cuộc họp đã lên lịch vào đúng các ô ngày tương ứng trên lưới lịch.
+* Đầu vào: Project được chọn, khoảng thời gian xem (tháng/tuần), bộ lọc loại hiển thị (Tất cả / Chỉ Task / Chỉ Cuộc họp), bộ lọc Sprint, bộ lọc theo người thực hiện (Assignee), hoặc lọc nhanh "Việc của tôi" (My Tasks).
 * Xử lý:
-  * Hệ thống gom nhóm và phân bổ các Task có hạn chót vào từng ngày trên lịch; hỗ trợ chuyển đổi linh hoạt giữa các tháng/tuần và nút quay về ngày hiện tại ("Hôm nay").
-  * Phân biệt màu sắc trực quan theo trạng thái (Xanh lá cho Hoàn thành, Đỏ/Hồng cho Quá hạn, Vàng/Cam cho Đang duyệt, Xanh dương cho Đang làm).
+  * Hệ thống gom nhóm và phân bổ các Task có hạn chót và Cuộc họp đã lên lịch vào từng ngày trên lịch; hỗ trợ chuyển đổi linh hoạt giữa các tháng/tuần và nút quay về ngày hiện tại ("Hôm nay").
+  * Phân biệt màu sắc trực quan theo trạng thái: Task theo trạng thái (Xanh lá cho Hoàn thành, Đỏ/Hồng cho Quá hạn, Vàng/Cam cho Đang duyệt, Xanh dương cho Đang làm), Cuộc họp hiển thị badge tím/indigo đặc trưng với icon camera và giờ họp cụ thể (chấm đỏ nhấp nháy khi đang diễn ra).
   * Nhấp vào một thẻ Task trên ô lịch sẽ mở Modal xem chi tiết hoặc chỉnh sửa thông tin Task (FR-TASK-03, FR-TASK-04).
-* Đầu ra: Giao diện lịch biểu trực quan, giúp thành viên và Project Manager nắm bắt nhanh mật độ công việc, các mốc thời gian quan trọng và phát hiện nguy cơ dồn ứ tiến độ.
+  * Nhấp vào một thẻ Cuộc họp sẽ mở Modal chi tiết cuộc họp (Meeting Detail Modal) để xem người tham gia, biên bản, hoặc vào phòng họp trực tuyến ngay lập tức (FR-MEET-02, FR-MEET-03).
+  * Tự động đồng bộ thời gian thực trạng thái Task và Cuộc họp qua WebSocket.
+* Đầu ra: Giao diện lịch biểu trực quan, giúp thành viên và Project Manager nắm bắt nhanh mật độ công việc, các mốc thời gian quan trọng, giờ họp nhóm và phát hiện nguy cơ dồn ứ tiến độ.
 
 3.5.3. Danh sách yêu cầu chức năng — Quản lý Subtask
 

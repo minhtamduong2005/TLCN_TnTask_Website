@@ -7,6 +7,7 @@
     "markAsDone": "Đánh dấu hoàn thành",
     "editTask": "Sửa công việc",
     "deleteTask": "Xóa công việc",
+    "confirmDeleteTask": "Bạn có chắc chắn muốn xóa công việc này không? Dữ liệu công việc sẽ không thể khôi phục sau khi xóa.",
     "assignMember": "Gán người thực hiện",
     "saveAssignees": "Lưu phân công",
     "reassignNow": "Phân công lại ngay",
@@ -80,7 +81,9 @@
     "noSubtasks": "Chưa có việc con nào. Chia nhỏ công việc giúp kiểm soát tiến độ tốt hơn.",
     "maxLevelNote": "Hệ thống hỗ trợ phân cấp tối đa 2 tầng: Công việc cha → Việc con.",
     "deadline": "Hạn xong",
-    "assignee": "Gán người làm"
+    "assignee": "Gán người làm",
+    "deleteTitle": "Xóa công việc con",
+    "confirmDelete": "Bạn có chắc chắn muốn xóa công việc con này không?"
   },
   "dependency": {
     "title": "Ràng buộc phụ thuộc",
@@ -89,7 +92,9 @@
     "addBtn": "Thêm phụ thuộc",
     "remove": "Xóa phụ thuộc",
     "selectTask": "Chọn công việc cần xong trước...",
-    "noDependencies": "Không phụ thuộc vào công việc nào."
+    "noDependencies": "Không phụ thuộc vào công việc nào.",
+    "deleteTitle": "Xóa ràng buộc phụ thuộc",
+    "confirmDelete": "Bạn có chắc chắn muốn xóa ràng buộc phụ thuộc này không?"
   },
   "warnings": {
     "dependenciesNotDone": "Lưu ý: công việc phụ thuộc [{{deps}}] chưa hoàn thành.",
@@ -135,6 +140,14 @@
     "moreTasks": "+{{count}} việc khác",
     "quickAddOnDate": "Thêm việc vào ngày {{date}}",
     "viewTasksForDate": "Danh sách việc ngày {{date}}",
+    "filterTypeAll": "Tất cả",
+    "filterTypeTasks": "Công việc ({{count}})",
+    "filterTypeMeetings": "Cuộc họp ({{count}})",
+    "meetingsSection": "Cuộc họp trong ngày",
+    "tasksSection": "Công việc có hạn chót",
+    "noEventsOnDate": "Không có công việc hay cuộc họp nào trong ngày này",
+    "moreEvents": "+{{count}} mục khác",
+    "viewEventsForDate": "Lịch trình ngày {{date}}",
     "emptyProjectDesc": "Lịch biểu công việc theo dõi hạn chót theo từng Dự án cụ thể. Hãy chọn hoặc tạo một dự án để xem lịch.",
     "weekDays": {
       "mon": "Thứ 2",
@@ -151,7 +164,8 @@
       "review": "Đang duyệt",
       "in_progress": "Đang làm",
       "todo": "Cần làm",
-      "blocked": "Bị chặn"
+      "blocked": "Bị chặn",
+      "meeting": "Cuộc họp"
     }
   },
   "kanban": {

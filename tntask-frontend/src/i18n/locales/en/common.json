@@ -9,6 +9,8 @@
     "back": "Back",
     "backHome": "Home",
     "confirm": "Confirm",
+    "confirmDelete": "Confirm Deletion",
+    "confirmAction": "Confirmation Warning",
     "close": "Close",
     "search": "Search...",
     "searchPlaceholder": "Search tasks, documents (⌘K)...",

@@ -14,6 +14,14 @@ import { applyTaskEvent, TaskListFilters } from '../utils/taskEventReducer';
 import { CreateTaskModal } from './CreateTaskModal';
 import { TaskDetailModal } from './TaskDetailModal';
 import { AssigneeFilterDropdown } from './AssigneeFilterDropdown';
+import { meetingApi } from '@/features/meeting/api/meetingApi';
+import { MeetingItem, MeetingJoinInfo } from '@/features/meeting/types/meeting.types';
+import { MeetingDetailModal } from '@/features/meeting/components/MeetingDetailModal';
+import { MeetingRoomModal } from '@/features/meeting/components/MeetingRoomModal';
+import { getMeetingStatusLabel } from '@/shared/utils/meetingLabel';
+import { getDateLocale } from '@/shared/utils/dateLocale';
+import { authApi } from '@/features/auth/api/authApi';
+import { useSubscription } from '@/shared/hooks/useWebSocket';
 
 export interface ProjectMember {
   id: string;
@@ -57,20 +65,23 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
   members,
   currentUserId,
 }) => {
-  const { t, i18n } = useTranslation(['task', 'common', 'sprint']);
+  const { t, i18n } = useTranslation(['task', 'common', 'sprint', 'meeting']);
   const isEn = i18n.language.startsWith('en');
+  const currentUser = authApi.getStoredUser();
 
   // Calendar navigation state
   const [anchorDate, setAnchorDate] = useState<Date>(new Date());
   const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
 
-  // Tasks and Sprints
+  // Tasks, Sprints, and Meetings
   const [tasks, setTasks] = useState<TaskItem[]>([]);
   const [sprints, setSprints] = useState<SprintSummary[]>([]);
+  const [meetings, setMeetings] = useState<MeetingItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Filters
+  const [displayFilter, setDisplayFilter] = useState<'ALL' | 'TASKS' | 'MEETINGS'>('ALL');
   const [selectedSprintFilter, setSelectedSprintFilter] = useState<string>('ALL');
   const [selectedStatus, setSelectedStatus] = useState<TaskStatus | ''>('');
   const [selectedPriority, setSelectedPriority] = useState<TaskPriority | ''>('');
@@ -83,11 +94,16 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
   const [dayTasksModalDate, setDayTasksModalDate] = useState<string | null>(null);
   const [showUndatedPanel, setShowUndatedPanel] = useState(false);
 
-  const fetchTasksAndSprints = async () => {
+  // Meeting Modals
+  const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
+  const [activeRoomMeeting, setActiveRoomMeeting] = useState<MeetingItem | null>(null);
+  const [activeJoinInfo, setActiveJoinInfo] = useState<MeetingJoinInfo | null>(null);
+
+  const fetchCalendarData = async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const [sprintList, taskList] = await Promise.all([
+      const [sprintList, taskList, meetingList] = await Promise.all([
         sprintApi.getProjectSprints(projectId),
         taskApi.getProjectTasks(projectId, {
           sprintId:
@@ -100,9 +116,11 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
           assigneeId: selectedAssigneeId || undefined,
           search: searchQuery.trim() || undefined,
         }),
+        meetingApi.getProjectMeetings(projectId).catch(() => []),
       ]);
       setSprints(sprintList);
       setTasks(taskList);
+      setMeetings(meetingList);
     } catch (err: any) {
       setError(
         err?.response?.data?.message ||
@@ -116,9 +134,25 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
 
   useEffect(() => {
     if (projectId) {
-      fetchTasksAndSprints();
+      fetchCalendarData();
     }
   }, [projectId, selectedSprintFilter, selectedStatus, selectedPriority, selectedAssigneeId, searchQuery]);
+
+  // Subscribe to project meeting topic for real-time calendar updates
+  useSubscription(projectId ? `/topic/project/${projectId}/meetings` : null, () => {
+    meetingApi.getProjectMeetings(projectId).then(setMeetings).catch(() => {});
+  });
+
+  const openRoom = async (meeting: MeetingItem) => {
+    try {
+      const joinInfo = await meetingApi.joinMeeting(meeting.id);
+      setActiveJoinInfo(joinInfo);
+      setActiveRoomMeeting(meeting);
+      fetchCalendarData();
+    } catch (err: any) {
+      alert(err?.message || t('meeting:room.joinFailed', 'Không thể tham gia cuộc họp'));
+    }
+  };
 
   // Real-time synchronization via WebSocket
   useTaskWebSocket(projectId, (event) => {
@@ -133,11 +167,44 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
     };
 
     if (applyTaskEvent([], event, filters) === null) {
-      fetchTasksAndSprints();
+      fetchCalendarData();
     } else {
       setTasks((prev) => applyTaskEvent(prev, event, filters) ?? prev);
     }
   });
+
+  // Format meeting time (e.g. 09:30)
+  const formatMeetingTime = (isoString: string) => {
+    try {
+      const d = new Date(isoString);
+      return d.toLocaleTimeString(getDateLocale(i18n.language), {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return '';
+    }
+  };
+
+  // Group meetings by dateKey
+  const meetingsByDate = useMemo(() => {
+    const map = new Map<string, MeetingItem[]>();
+    meetings.forEach((m) => {
+      if (m.status === 'CANCELLED') return;
+      if (searchQuery.trim() && !m.title.toLowerCase().includes(searchQuery.toLowerCase())) {
+        return;
+      }
+      const d = new Date(m.scheduledTime);
+      const key = formatDateKey(d);
+      const existing = map.get(key) || [];
+      existing.push(m);
+      map.set(key, existing);
+    });
+    map.forEach((list) => {
+      list.sort((a, b) => new Date(a.scheduledTime).getTime() - new Date(b.scheduledTime).getTime());
+    });
+    return map;
+  }, [meetings, searchQuery]);
 
   // Today key
   const todayKey = useMemo(() => formatDateKey(new Date()), []);
@@ -371,10 +438,13 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
 
   const activeFiltersCount =
     (searchQuery ? 1 : 0) +
+    (displayFilter !== 'ALL' ? 1 : 0) +
     (selectedSprintFilter !== 'ALL' ? 1 : 0) +
     (selectedStatus ? 1 : 0) +
     (selectedPriority ? 1 : 0) +
     (selectedAssigneeId ? 1 : 0);
+
+  const activeMeetingsCount = meetings.filter((m) => m.status !== 'CANCELLED').length;
 
   return (
     <div className="flex flex-col gap-5 animate-fade-in w-full pb-10">
@@ -430,8 +500,46 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
           </div>
         </div>
 
-        {/* Right: Mode Switcher (Month/Week), Undated Tasks trigger, Refresh, Add Task */}
+        {/* Right: Mode Switcher (Month/Week), Display Filter, Undated Tasks trigger, Refresh, Add Task */}
         <div className="flex items-center gap-2 self-start md:self-auto flex-wrap">
+          {/* Display Filter Toggle Pill (All / Tasks / Meetings) */}
+          <div className="inline-flex rounded-xl bg-surface-container-low p-1 border border-outline-variant/40 text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setDisplayFilter('ALL')}
+              className={`px-2.5 py-1 rounded-lg transition-all ${
+                displayFilter === 'ALL'
+                  ? 'bg-surface text-primary shadow-xs font-semibold'
+                  : 'text-outline hover:text-on-surface'
+              }`}
+            >
+              {t('task:calendar.filterTypeAll', 'Tất cả')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayFilter('TASKS')}
+              className={`px-2.5 py-1 rounded-lg transition-all ${
+                displayFilter === 'TASKS'
+                  ? 'bg-surface text-primary shadow-xs font-semibold'
+                  : 'text-outline hover:text-on-surface'
+              }`}
+            >
+              {t('task:calendar.filterTypeTasks', { count: tasks.length })}
+            </button>
+            <button
+              type="button"
+              onClick={() => setDisplayFilter('MEETINGS')}
+              className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1 ${
+                displayFilter === 'MEETINGS'
+                  ? 'bg-surface text-indigo-600 dark:text-indigo-400 shadow-xs font-semibold'
+                  : 'text-outline hover:text-on-surface'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[14px]">videocam</span>
+              <span>{t('task:calendar.filterTypeMeetings', { count: activeMeetingsCount })}</span>
+            </button>
+          </div>
+
           {/* Month / Week Toggle Pill */}
           <div className="inline-flex rounded-xl bg-surface-container-low p-1 border border-outline-variant/40 text-xs font-medium">
             <button
@@ -478,7 +586,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
 
           <button
             type="button"
-            onClick={fetchTasksAndSprints}
+            onClick={fetchCalendarData}
             title={t('task:kanban.refreshTooltip', 'Làm mới dữ liệu')}
             className="p-2 rounded-xl border border-outline-variant hover:bg-surface-container text-on-surface transition-colors motion-press"
           >
@@ -595,6 +703,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
               type="button"
               onClick={() => {
                 setSearchQuery('');
+                setDisplayFilter('ALL');
                 setSelectedSprintFilter('ALL');
                 setSelectedStatus('');
                 setSelectedPriority('');
@@ -638,6 +747,10 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
           <div className="flex items-center gap-1.5">
             <span className="w-2.5 h-2.5 rounded-full bg-rose-700" />
             <span>{t('task:calendar.legend.blocked', 'Bị chặn')}</span>
+          </div>
+          <div className="flex items-center gap-1.5 pl-2 border-l border-outline-variant/40 text-indigo-600 dark:text-indigo-400 font-semibold">
+            <span className="material-symbols-outlined text-[15px]">videocam</span>
+            <span>{t('task:calendar.legend.meeting', 'Cuộc họp')}</span>
           </div>
         </div>
 
@@ -754,9 +867,14 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
           {/* Month Day Cells Grid (7 cols x 5/6 rows) */}
           <div className="grid grid-cols-7 auto-rows-fr divide-x divide-y divide-outline-variant/30">
             {monthDays.map((day) => {
-              const dayTasks = tasksByDate.get(day.dateKey) || [];
-              const visibleTasks = dayTasks.slice(0, 3);
-              const overflowCount = dayTasks.length - visibleTasks.length;
+              const dayTasks = displayFilter !== 'MEETINGS' ? (tasksByDate.get(day.dateKey) || []) : [];
+              const dayMeetings = displayFilter !== 'TASKS' ? (meetingsByDate.get(day.dateKey) || []) : [];
+              const totalItemsCount = dayMeetings.length + dayTasks.length;
+
+              const visibleMeetings = dayMeetings.slice(0, 2);
+              const remainingSlots = Math.max(1, 3 - visibleMeetings.length);
+              const visibleTasks = dayTasks.slice(0, remainingSlots);
+              const overflowCount = totalItemsCount - (visibleMeetings.length + visibleTasks.length);
 
               return (
                 <div
@@ -796,8 +914,43 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
                     )}
                   </div>
 
-                  {/* Task Chips List (up to 3) */}
+                  {/* Items Chips List (Meetings + Tasks) */}
                   <div className="flex-1 flex flex-col gap-1 overflow-hidden">
+                    {/* Meetings Chips */}
+                    {visibleMeetings.map((meeting) => {
+                      const timeStr = formatMeetingTime(meeting.scheduledTime);
+                      const isOngoing = meeting.status === 'ONGOING';
+                      return (
+                        <div
+                          key={`meet-${meeting.id}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedMeetingId(meeting.id);
+                          }}
+                          title={`${meeting.title} (${timeStr})`}
+                          className={`px-1.5 py-0.5 rounded-lg border text-[11px] font-medium transition-all cursor-pointer truncate flex items-center gap-1 shadow-2xs ${
+                            isOngoing
+                              ? 'bg-rose-500/15 border-rose-500/40 text-rose-700 dark:text-rose-300 hover:bg-rose-500/25'
+                              : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/20'
+                          }`}
+                        >
+                          <span className="material-symbols-outlined text-[13px] text-indigo-600 dark:text-indigo-400 shrink-0">
+                            videocam
+                          </span>
+                          <span className="text-[10px] font-bold text-indigo-700 dark:text-indigo-300 shrink-0">
+                            {timeStr}
+                          </span>
+                          <span className="truncate flex-1 font-semibold text-on-surface">
+                            {meeting.title}
+                          </span>
+                          {isOngoing && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse shrink-0" />
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {/* Task Chips */}
                     {visibleTasks.map((task) => {
                       const visual = getTaskVisual(task);
                       return (
@@ -841,14 +994,14 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
                     })}
                   </div>
 
-                  {/* Overflow badge "+X việc khác" */}
+                  {/* Overflow badge "+X mục khác" */}
                   {overflowCount > 0 && (
                     <button
                       type="button"
                       onClick={() => setDayTasksModalDate(day.dateKey)}
                       className="mt-1 text-[10px] font-semibold text-primary hover:underline text-left cursor-pointer"
                     >
-                      {t('task:calendar.moreTasks', { count: overflowCount })}
+                      {t('task:calendar.moreEvents', { count: overflowCount, defaultValue: `+${overflowCount} mục khác` })}
                     </button>
                   )}
                 </div>
@@ -862,7 +1015,9 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
           {/* Week Columns Grid (7 columns) */}
           <div className="grid grid-cols-1 md:grid-cols-7 divide-y md:divide-y-0 md:divide-x divide-outline-variant/30 min-h-[460px]">
             {weekDays.map((day, idx) => {
-              const dayTasks = tasksByDate.get(day.dateKey) || [];
+              const dayTasks = displayFilter !== 'MEETINGS' ? (tasksByDate.get(day.dateKey) || []) : [];
+              const dayMeetings = displayFilter !== 'TASKS' ? (meetingsByDate.get(day.dateKey) || []) : [];
+              const totalItems = dayMeetings.length + dayTasks.length;
 
               return (
                 <div
@@ -888,7 +1043,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
 
                     <div className="flex items-center gap-1">
                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-surface-container text-outline">
-                        {dayTasks.length}
+                        {totalItems}
                       </span>
                       {!isArchived && (
                         <button
@@ -903,69 +1058,117 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
                     </div>
                   </div>
 
-                  {/* Task Cards Column */}
+                  {/* Cards Column */}
                   <div className="flex-1 flex flex-col gap-2 overflow-y-auto max-h-[600px] pr-0.5">
-                    {dayTasks.length === 0 ? (
+                    {totalItems === 0 ? (
                       <div className="flex-1 flex items-center justify-center p-4 text-center text-outline/60 text-[11px] border border-dashed border-outline-variant/30 rounded-xl my-2">
-                        {t('task:calendar.noTasksOnDate', 'Không có hạn chót')}
+                        {t('task:calendar.noEventsOnDate', 'Không có công việc hay cuộc họp nào trong ngày này')}
                       </div>
                     ) : (
-                      dayTasks.map((task) => {
-                        const visual = getTaskVisual(task);
-                        return (
-                          <div
-                            key={task.id}
-                            onClick={() => setSelectedTaskId(task.id)}
-                            className={`p-2.5 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm motion-card ${visual.bg}`}
-                          >
-                            {/* Priority & Status indicator */}
-                            <div className="flex items-center justify-between gap-1 mb-1.5">
-                              <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold">
-                                <span className={`w-2 h-2 rounded-full ${visual.badge}`} />
-                                <span>{t(`task:status.${task.status.toLowerCase()}`)}</span>
-                              </span>
-                              <span
-                                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
-                                  task.priority === 'URGENT'
-                                    ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                                    : task.priority === 'HIGH'
-                                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                                    : task.priority === 'MEDIUM'
-                                    ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300'
-                                    : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                }`}
-                              >
-                                {t(`task:priority.${task.priority.toLowerCase()}`)}
-                              </span>
+                      <>
+                        {/* Meetings */}
+                        {dayMeetings.map((meeting) => {
+                          const timeStr = formatMeetingTime(meeting.scheduledTime);
+                          const isOngoing = meeting.status === 'ONGOING';
+                          return (
+                            <div
+                              key={`meet-${meeting.id}`}
+                              onClick={() => setSelectedMeetingId(meeting.id)}
+                              className={`p-2.5 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm motion-card ${
+                                isOngoing
+                                  ? 'bg-rose-500/10 border-rose-500/40 hover:bg-rose-500/15'
+                                  : 'bg-indigo-500/10 border-indigo-500/30 hover:bg-indigo-500/15'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1 mb-1">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                                  <span className="material-symbols-outlined text-[14px]">videocam</span>
+                                  <span>{timeStr}</span>
+                                </span>
+                                <span
+                                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${
+                                    isOngoing
+                                      ? 'bg-rose-500 text-white animate-pulse'
+                                      : meeting.status === 'SCHEDULED'
+                                      ? 'bg-indigo-500/20 text-indigo-700 dark:text-indigo-300'
+                                      : 'bg-surface-container text-outline'
+                                  }`}
+                                >
+                                  {getMeetingStatusLabel(meeting.status, t)}
+                                </span>
+                              </div>
+                              <h4 className="text-xs font-bold text-on-surface line-clamp-2 mb-1.5">
+                                {meeting.title}
+                              </h4>
+                              <div className="flex items-center justify-between text-[10px] text-outline pt-1 border-t border-outline-variant/20">
+                                <span className="truncate max-w-[100px]">{meeting.organizerName}</span>
+                                <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold flex items-center gap-0.5">
+                                  <span className="material-symbols-outlined text-[12px]">open_in_new</span>
+                                  {isOngoing ? t('meeting:list.enterNow', 'Vào phòng ngay') : t('meeting:list.detailShort', 'Biên bản & AI')}
+                                </span>
+                              </div>
                             </div>
+                          );
+                        })}
 
-                            {/* Task Title */}
-                            <h4 className="text-xs font-semibold text-on-surface line-clamp-2 mb-2">
-                              {task.title}
-                            </h4>
+                        {/* Tasks */}
+                        {dayTasks.map((task) => {
+                          const visual = getTaskVisual(task);
+                          return (
+                            <div
+                              key={task.id}
+                              onClick={() => setSelectedTaskId(task.id)}
+                              className={`p-2.5 rounded-xl border transition-all cursor-pointer shadow-2xs hover:shadow-sm motion-card ${visual.bg}`}
+                            >
+                              {/* Priority & Status indicator */}
+                              <div className="flex items-center justify-between gap-1 mb-1.5">
+                                <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold">
+                                  <span className={`w-2 h-2 rounded-full ${visual.badge}`} />
+                                  <span>{t(`task:status.${task.status.toLowerCase()}`)}</span>
+                                </span>
+                                <span
+                                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                                    task.priority === 'URGENT'
+                                      ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                      : task.priority === 'HIGH'
+                                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                      : task.priority === 'MEDIUM'
+                                      ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                                      : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                  }`}
+                                >
+                                  {t(`task:priority.${task.priority.toLowerCase()}`)}
+                                </span>
+                              </div>
 
-                            {/* Assignee & Sprint info */}
-                            <div className="flex items-center justify-between text-[10px] text-outline pt-1 border-t border-outline-variant/20">
-                              <span className="truncate max-w-[80px]">
-                                {task.sprintName || 'Backlog'}
-                              </span>
-                              {task.assignees && task.assignees.length > 0 && (
-                                <div className="flex -space-x-1 overflow-hidden">
-                                  {task.assignees.slice(0, 2).map((a) => (
-                                    <div
-                                      key={a.userId}
-                                      className="w-4 h-4 rounded-full bg-primary/20 text-primary text-[8px] font-bold flex items-center justify-center ring-1 ring-surface"
-                                      title={a.fullName}
-                                    >
-                                      {a.fullName.slice(0, 1).toUpperCase()}
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
+                              {/* Task Title */}
+                              <h4 className="text-xs font-semibold text-on-surface line-clamp-2 mb-2">
+                                {task.title}
+                              </h4>
+
+                              {/* Assignee & Sprint info */}
+                              <div className="flex items-center justify-between text-[10px] text-outline pt-1 border-t border-outline-variant/20">
+                                <span className="truncate max-w-[80px]">
+                                  {task.sprintName || 'Backlog'}
+                                </span>
+                                {task.assignees && task.assignees.length > 0 && (
+                                  <div className="flex -space-x-1 overflow-hidden">
+                                    {task.assignees.slice(0, 2).map((a) => (
+                                      <div
+                                        key={a.userId}
+                                        className="w-4 h-4 rounded-full bg-primary/20 text-primary text-[8px] font-bold flex items-center justify-center ring-1 ring-surface"
+                                        title={a.fullName}
+                                      >
+                                        {a.fullName.slice(0, 1).toUpperCase()}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })
+                          );
+                        })}
+                      </>
                     )}
                   </div>
                 </div>
@@ -975,7 +1178,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
         </div>
       )}
 
-      {/* Day Tasks Modal (when clicking "+X việc khác" in Month View) */}
+      {/* Day Tasks & Meetings Modal (when clicking "+X mục khác" in Month View) */}
       {dayTasksModalDate && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-inverse-surface/40 backdrop-blur-xs animate-fade-in">
           <div className="w-full max-w-lg bg-surface rounded-2xl shadow-xl border border-outline-variant/40 overflow-hidden flex flex-col max-h-[80vh]">
@@ -985,7 +1188,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
                   event_available
                 </span>
                 <h3 className="text-sm font-bold text-on-surface">
-                  {t('task:calendar.viewTasksForDate', { date: dayTasksModalDate })}
+                  {t('task:calendar.viewEventsForDate', { date: dayTasksModalDate, defaultValue: `Lịch trình ngày ${dayTasksModalDate}` })}
                 </h3>
               </div>
               <button
@@ -997,47 +1200,104 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
               </button>
             </div>
 
-            <div className="p-4 overflow-y-auto space-y-2.5">
-              {(tasksByDate.get(dayTasksModalDate) || []).map((task) => {
-                const visual = getTaskVisual(task);
-                return (
-                  <div
-                    key={task.id}
-                    onClick={() => {
-                      setDayTasksModalDate(null);
-                      setSelectedTaskId(task.id);
-                    }}
-                    className={`p-3 rounded-xl border cursor-pointer hover:shadow-sm transition-all ${visual.bg}`}
-                  >
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className={`w-2 h-2 rounded-full shrink-0 ${visual.badge}`} />
-                        <span className="text-xs font-bold text-on-surface truncate">{task.title}</span>
-                      </div>
-                      <span
-                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
-                          task.priority === 'URGENT'
-                            ? 'bg-rose-500/10 text-rose-700'
-                            : task.priority === 'HIGH'
-                            ? 'bg-amber-500/10 text-amber-700'
-                            : task.priority === 'MEDIUM'
-                            ? 'bg-blue-500/10 text-blue-700'
-                            : 'bg-emerald-500/10 text-emerald-700'
-                        }`}
-                      >
-                        {t(`task:priority.${task.priority.toLowerCase()}`)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-outline">
-                      <span>{t(`task:status.${task.status.toLowerCase()}`)}</span>
-                      <span>
-                        {task.assignees?.map((a) => a.fullName).join(', ') ||
-                          t('task:fields.noAssignee', 'Chưa phân công')}
-                      </span>
-                    </div>
+            <div className="p-4 overflow-y-auto space-y-4">
+              {/* Section 1: Meetings */}
+              {((displayFilter !== 'TASKS' ? meetingsByDate.get(dayTasksModalDate) : []) || []).length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
+                    <span className="material-symbols-outlined text-[16px]">videocam</span>
+                    <span>{t('task:calendar.meetingsSection', 'Cuộc họp trong ngày')}</span>
                   </div>
-                );
-              })}
+                  <div className="space-y-2">
+                    {(meetingsByDate.get(dayTasksModalDate) || []).map((meeting) => {
+                      const timeStr = formatMeetingTime(meeting.scheduledTime);
+                      const isOngoing = meeting.status === 'ONGOING';
+                      return (
+                        <div
+                          key={`modal-meet-${meeting.id}`}
+                          onClick={() => {
+                            setDayTasksModalDate(null);
+                            setSelectedMeetingId(meeting.id);
+                          }}
+                          className={`p-3 rounded-xl border cursor-pointer hover:shadow-sm transition-all ${
+                            isOngoing
+                              ? 'bg-rose-500/10 border-rose-500/40 hover:bg-rose-500/15'
+                              : 'bg-indigo-500/10 border-indigo-500/30 hover:bg-indigo-500/15'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="material-symbols-outlined text-[16px] text-indigo-600 dark:text-indigo-400">videocam</span>
+                              <span className="text-xs font-bold text-on-surface truncate">{meeting.title}</span>
+                            </div>
+                            <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
+                              {timeStr}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-outline">
+                            <span>{meeting.organizerName}</span>
+                            <span className="text-indigo-600 font-semibold">
+                              {getMeetingStatusLabel(meeting.status, t)}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Section 2: Tasks */}
+              {((displayFilter !== 'MEETINGS' ? tasksByDate.get(dayTasksModalDate) : []) || []).length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-outline uppercase tracking-wider">
+                    <span className="material-symbols-outlined text-[16px]">task_alt</span>
+                    <span>{t('task:calendar.tasksSection', 'Công việc có hạn chót')}</span>
+                  </div>
+                  <div className="space-y-2">
+                    {(tasksByDate.get(dayTasksModalDate) || []).map((task) => {
+                      const visual = getTaskVisual(task);
+                      return (
+                        <div
+                          key={task.id}
+                          onClick={() => {
+                            setDayTasksModalDate(null);
+                            setSelectedTaskId(task.id);
+                          }}
+                          className={`p-3 rounded-xl border cursor-pointer hover:shadow-sm transition-all ${visual.bg}`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className={`w-2 h-2 rounded-full shrink-0 ${visual.badge}`} />
+                              <span className="text-xs font-bold text-on-surface truncate">{task.title}</span>
+                            </div>
+                            <span
+                              className={`text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0 ${
+                                task.priority === 'URGENT'
+                                  ? 'bg-rose-500/10 text-rose-700'
+                                  : task.priority === 'HIGH'
+                                  ? 'bg-amber-500/10 text-amber-700'
+                                  : task.priority === 'MEDIUM'
+                                  ? 'bg-blue-500/10 text-blue-700'
+                                  : 'bg-emerald-500/10 text-emerald-700'
+                              }`}
+                            >
+                              {t(`task:priority.${task.priority.toLowerCase()}`)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between text-[11px] text-outline">
+                            <span>{t(`task:status.${task.status.toLowerCase()}`)}</span>
+                            <span>
+                              {task.assignees?.map((a) => a.fullName).join(', ') ||
+                                t('task:fields.noAssignee', 'Chưa phân công')}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="px-5 py-3 border-t border-outline-variant/30 bg-surface-container-low flex justify-between items-center">
@@ -1079,7 +1339,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
           currentUserId={currentUserId || ''}
           defaultDeadline={createTaskDate}
           onTaskCreated={() => {
-            fetchTasksAndSprints();
+            fetchCalendarData();
             setCreateTaskDate(null);
           }}
         />
@@ -1097,13 +1357,42 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
           sprints={sprintOptions}
           members={memberOptions}
           allProjectTasks={tasks}
-          onTaskUpdated={fetchTasksAndSprints}
+          onTaskUpdated={fetchCalendarData}
           onTaskDeleted={() => {
-            fetchTasksAndSprints();
+            fetchCalendarData();
             setSelectedTaskId(null);
           }}
         />
       )}
+
+      {/* Meeting Detail Modal */}
+      {selectedMeetingId && (
+        <MeetingDetailModal
+          isOpen={Boolean(selectedMeetingId)}
+          meetingId={selectedMeetingId}
+          canManageInvitees={isPM}
+          onClose={() => setSelectedMeetingId(null)}
+          onJoinRoom={(detail) => {
+            openRoom(detail);
+          }}
+          onMeetingUpdated={fetchCalendarData}
+        />
+      )}
+
+      {/* Meeting Room Modal (Jitsi / JaaS video) */}
+      <MeetingRoomModal
+        isOpen={Boolean(activeRoomMeeting)}
+        meeting={activeRoomMeeting}
+        joinInfo={activeJoinInfo}
+        currentUserName={currentUser?.fullName || 'TnTask Member'}
+        currentUserEmail={currentUser?.email}
+        isOrganizerOrPM={activeRoomMeeting?.organizerId === currentUser?.id || isPM}
+        onClose={() => {
+          setActiveRoomMeeting(null);
+          setActiveJoinInfo(null);
+        }}
+        onMeetingEnded={fetchCalendarData}
+      />
     </div>
   );
 };

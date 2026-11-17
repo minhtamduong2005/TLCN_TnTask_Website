@@ -10,7 +10,8 @@ import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { MeetingRoomModal } from './MeetingRoomModal';
 import { MeetingDetailModal } from './MeetingDetailModal';
-import { UiMessage, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 
 interface ProjectMeetingTabProps {
   projectId: string;
@@ -43,6 +44,8 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
   const [activeRoomMeeting, setActiveRoomMeeting] = useState<MeetingItem | null>(null);
   const [activeJoinInfo, setActiveJoinInfo] = useState<MeetingJoinInfo | null>(null);
   const [selectedDetailMeetingId, setSelectedDetailMeetingId] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<UiMessage | null>(null);
+  const { confirm, ConfirmDialog } = useConfirmDialog();
 
   const fetchMeetings = async () => {
     if (!projectId) return;
@@ -114,9 +117,14 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
   };
 
   const handleDeleteMeeting = async (meetingId: string, title: string) => {
-    if (!window.confirm(t('meeting:confirm.cancelNamed', 'Bạn có chắc chắn muốn hủy cuộc họp "{{title}}"?', { title }))) {
-      return;
-    }
+    const ok = await confirm({
+      title: t('meeting:list.cancel', 'Hủy cuộc họp'),
+      description: t('meeting:confirm.cancelNamed', 'Bạn có chắc chắn muốn hủy cuộc họp "{{title}}"?', { title }),
+      type: 'danger',
+      confirmLabel: t('common:actions.delete', 'Hủy cuộc họp'),
+    });
+    if (!ok) return;
+
     try {
       await meetingApi.cancelMeeting(meetingId);
       fetchMeetings();
@@ -213,6 +221,23 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
           />
         </div>
       </div>
+
+      {/* Success banner */}
+      {successMessage && (
+        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs flex items-center justify-between animate-fade-in">
+          <div className="flex items-center gap-2">
+            <span className="material-symbols-outlined text-[18px]">check_circle</span>
+            <span>{formatUiMessage(t, successMessage)}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSuccessMessage(null)}
+            className="p-1 hover:bg-emerald-500/10 rounded-lg transition-colors"
+          >
+            <span className="material-symbols-outlined text-[16px]">close</span>
+          </button>
+        </div>
+      )}
 
       {/* Error state */}
       {error && (
@@ -357,7 +382,13 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
                         }`}
                       >
                         <span className="material-symbols-outlined text-[16px]">video_call</span>
-                        <span>{isOngoing ? t('meeting:list.enterNow', 'Vào phòng ngay') : t('meeting:list.openRoom', 'Mở phòng')}</span>
+                        <span>
+                          {isOngoing
+                            ? t('meeting:list.enterNow', 'Vào phòng ngay')
+                            : isPM || m.organizerId === currentUser?.id
+                              ? t('meeting:list.openRoom', 'Mở phòng')
+                              : t('meeting:list.joinRoom', 'Tham gia phòng')}
+                        </span>
                       </button>
                     )}
                   </div>
@@ -374,8 +405,15 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
         workspaceId={workspaceId}
         projectId={projectId}
         onClose={() => setIsCreateModalOpen(false)}
-        onMeetingCreated={(newMeeting) => {
-          openRoom(newMeeting);
+        onMeetingCreated={(_newMeeting) => {
+          fetchMeetings();
+          setActiveFilter('SCHEDULED');
+          setSuccessMessage(
+            uiKey(
+              'meeting:create.successScheduled',
+              'Đã lên lịch cuộc họp thành công! Lời mời đã được gửi đến các thành viên.'
+            )
+          );
         }}
       />
 
@@ -409,6 +447,9 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
           }}
         />
       )}
+
+      {/* Confirmation Dialog */}
+      <ConfirmDialog />
     </div>
   );
 };

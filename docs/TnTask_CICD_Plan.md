@@ -20,7 +20,7 @@
 |---|---|---|---|
 | C1 | CI: kiểm tra PR (test, build, i18n, docker build) | Deploy D1 | ✅ 2026-11-17 (ci.yml chỉ chạy khi push main; đã thử test đỏ cố ý, job báo đỏ đúng) |
 | C2 | Build + push image lên GHCR khi merge `main` | C1, Deploy D2 | ✅ 2026-11-17 (release.yml: push main → CI → đẩy 2 image GHCR tag sha+latest; cần gắn repo vào package với quyền Write) |
-| C3 | CD: deploy qua SSH, smoke test, rollback | C2, Deploy D3 | ☐ |
+| C3 | CD: deploy qua SSH, smoke test, rollback | C2, Deploy D3 | 🟡 2026-11-17 (code xong: deploy.yml, deploy.sh, rollback.sh, quy tắc migration; **chưa kiểm chứng chạy thật**, chờ NGƯỜI LÀM C3.1 rồi làm C3.6) |
 
 ## Cách làm mỗi phiên
 

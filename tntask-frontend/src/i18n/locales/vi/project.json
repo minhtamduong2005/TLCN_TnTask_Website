@@ -43,10 +43,18 @@
     "inProgress": "Đang làm",
     "review": "Đang duyệt",
     "done": "Hoàn thành",
-    "blocked": "Bị nghẽn"
+    "blocked": "Bị nghẽn",
+    "overdue": "Quá hạn",
+    "activeSprints": "Sprint đang chạy"
+  },
+  "dashboard": {
+    "scopeFilter": "Phạm vi thống kê:",
+    "allProjectTasks": "Toàn bộ công việc trong Dự án"
   },
   "tabs": {
     "overview": "Tổng quan",
+    "calendar": "Lịch biểu",
+    "activity": "Nhật ký",
     "members": "Thành viên",
     "settings": "Cài đặt"
   },

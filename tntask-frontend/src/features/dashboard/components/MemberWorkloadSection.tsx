@@ -152,20 +152,20 @@ export const MemberWorkloadSection: React.FC<MemberWorkloadSectionProps> = ({
                 {/* KPI metrics row */}
                 <div className="grid grid-cols-4 gap-2 pt-1 border-t border-outline-variant/20 text-center">
                   <div className="flex flex-col">
-                    <span className="text-[10px] text-on-surface-variant font-medium">Tổng</span>
+                    <span className="text-[10px] text-on-surface-variant font-medium">{t('task:stats.total', 'Tổng')}</span>
                     <span className="text-xs font-bold text-on-surface">{w.totalTasks}</span>
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[10px] text-secondary font-medium">Đang làm</span>
+                    <span className="text-[10px] text-secondary font-medium">{t('task:stats.inProgress', 'Đang làm')}</span>
                     <span className="text-xs font-bold text-secondary">{w.inProgressTasks}</span>
                   </div>
                   <div className="flex flex-col">
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">Đã xong</span>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">{t('task:stats.done', 'Đã xong')}</span>
                     <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400">{w.doneTasks}</span>
                   </div>
                   <div className="flex flex-col">
                     <span className={`text-[10px] font-medium ${hasOverdue ? 'text-error font-bold' : 'text-on-surface-variant'}`}>
-                      Quá hạn
+                      {t('task:stats.overdue', 'Quá hạn')}
                     </span>
                     <span className={`text-xs font-bold ${hasOverdue ? 'text-error' : 'text-on-surface-variant'}`}>
                       {w.overdueTasks}

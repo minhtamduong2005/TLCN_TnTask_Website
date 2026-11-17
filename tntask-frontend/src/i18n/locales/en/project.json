@@ -43,10 +43,18 @@
     "inProgress": "In Progress",
     "review": "In Review",
     "done": "Done",
-    "blocked": "Blocked"
+    "blocked": "Blocked",
+    "overdue": "Overdue",
+    "activeSprints": "Active Sprints"
+  },
+  "dashboard": {
+    "scopeFilter": "Scope:",
+    "allProjectTasks": "All Project Tasks"
   },
   "tabs": {
     "overview": "Overview",
+    "calendar": "Calendar",
+    "activity": "Activity Log",
     "members": "Members",
     "settings": "Settings"
   },

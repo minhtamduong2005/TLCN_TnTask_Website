@@ -118,6 +118,42 @@
     "noTasksFound": "No tasks found matching filter criteria.",
     "noTasksInProject": "Project has no tasks yet. Create the first task now!"
   },
+  "calendar": {
+    "title": "Task Calendar",
+    "subtitle": "Track deadlines and task distribution across time",
+    "monthView": "Month",
+    "weekView": "Week",
+    "today": "Today",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "prevWeek": "Previous week",
+    "nextWeek": "Next week",
+    "noTasksOnDate": "No deadlines on this day",
+    "undatedTasks": "No Deadline",
+    "undatedTasksCount": "{{count}} tasks without deadline",
+    "tasksCount": "{{count}} tasks",
+    "moreTasks": "+{{count}} more",
+    "quickAddOnDate": "Add task on {{date}}",
+    "viewTasksForDate": "Tasks on {{date}}",
+    "emptyProjectDesc": "The Task Calendar organizes deadlines for a specific Project. Select or create a project to view the calendar.",
+    "weekDays": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    },
+    "legend": {
+      "done": "Done",
+      "overdue": "Overdue",
+      "review": "Review",
+      "in_progress": "In Progress",
+      "todo": "To Do",
+      "blocked": "Blocked"
+    }
+  },
   "kanban": {
     "title": "Real-Time Kanban Board",
     "subtitle": "Drag and drop task cards across columns to update status instantly for all team members.",

@@ -118,6 +118,42 @@
     "noTasksFound": "Không tìm thấy công việc nào phù hợp với bộ lọc.",
     "noTasksInProject": "Dự án chưa có công việc nào. Hãy tạo công việc đầu tiên ngay bây giờ!"
   },
+  "calendar": {
+    "title": "Lịch biểu công việc",
+    "subtitle": "Theo dõi hạn chót và phân bổ công việc theo dòng thời gian",
+    "monthView": "Tháng",
+    "weekView": "Tuần",
+    "today": "Hôm nay",
+    "prevMonth": "Tháng trước",
+    "nextMonth": "Tháng sau",
+    "prevWeek": "Tuần trước",
+    "nextWeek": "Tuần sau",
+    "noTasksOnDate": "Không có hạn chót nào trong ngày này",
+    "undatedTasks": "Chưa có hạn chót",
+    "undatedTasksCount": "{{count}} việc chưa có hạn",
+    "tasksCount": "{{count}} việc",
+    "moreTasks": "+{{count}} việc khác",
+    "quickAddOnDate": "Thêm việc vào ngày {{date}}",
+    "viewTasksForDate": "Danh sách việc ngày {{date}}",
+    "emptyProjectDesc": "Lịch biểu công việc theo dõi hạn chót theo từng Dự án cụ thể. Hãy chọn hoặc tạo một dự án để xem lịch.",
+    "weekDays": {
+      "mon": "Thứ 2",
+      "tue": "Thứ 3",
+      "wed": "Thứ 4",
+      "thu": "Thứ 5",
+      "fri": "Thứ 6",
+      "sat": "Thứ 7",
+      "sun": "Chủ nhật"
+    },
+    "legend": {
+      "done": "Hoàn thành",
+      "overdue": "Quá hạn",
+      "review": "Đang duyệt",
+      "in_progress": "Đang làm",
+      "todo": "Cần làm",
+      "blocked": "Bị chặn"
+    }
+  },
   "kanban": {
     "title": "Bảng Kanban Thời Gian Thực",
     "subtitle": "Kéo-thả thẻ công việc giữa các cột để cập nhật trạng thái ngay lập tức trên màn hình của mọi thành viên.",

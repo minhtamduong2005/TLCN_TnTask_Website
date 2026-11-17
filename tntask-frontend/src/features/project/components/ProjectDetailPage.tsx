@@ -8,6 +8,7 @@ import { AddProjectMemberModal } from './AddProjectMemberModal';
 import { SprintManagementView } from '@/features/sprint/components/SprintManagementView';
 import { TaskManagementView } from '@/features/task/components/TaskManagementView';
 import { KanbanBoardView } from '@/features/task/components/KanbanBoardView';
+import { TaskCalendarView } from '@/features/task/components/TaskCalendarView';
 import { ProjectChatView } from '@/features/chat/components/ProjectChatView';
 import { ProjectMeetingTab } from '@/features/meeting/components/ProjectMeetingTab';
 import { ProjectDashboardView } from '@/features/dashboard/components/ProjectDashboardView';
@@ -18,7 +19,7 @@ interface ProjectDetailPageProps {
   projectId: string;
   workspaceId: string;
   isWorkspaceOwner: boolean;
-  initialTab?: 'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'activity' | 'members' | 'settings';
+  initialTab?: 'overview' | 'kanban' | 'calendar' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'activity' | 'members' | 'settings';
   onBack: () => void;
   onProjectUpdated?: () => void;
   onProjectDeleted?: () => void;
@@ -36,7 +37,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const { t } = useTranslation(['project', 'common', 'sprint', 'task', 'meeting']);
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
-  const [activeTab, setActiveTab] = useState<'overview' | 'kanban' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'activity' | 'members' | 'settings'>(initialTab || 'overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'kanban' | 'calendar' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'activity' | 'members' | 'settings'>(initialTab || 'overview');
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const currentUser = authApi.getStoredUser();
@@ -381,6 +382,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           {([
             { id: 'overview', icon: 'dashboard', label: t('project:tabs.overview', 'Tổng quan & Tiến độ'), badge: null },
             { id: 'kanban', icon: 'view_kanban', label: t('common:nav.kanban', 'Bảng Kanban'), badge: null },
+            { id: 'calendar', icon: 'calendar_month', label: t('project:tabs.calendar', 'Lịch biểu'), badge: null },
             { id: 'tasks', icon: 'check_circle', label: t('task:title', 'Công việc'), badge: stats ? stats.total : null },
             { id: 'sprints', icon: 'flag', label: t('sprint:title', 'Quản lý Sprint'), badge: null },
             { id: 'chat', icon: 'chat_bubble', label: t('common:nav.notesAndChat', 'Trò chuyện'), badge: null },
@@ -434,6 +436,17 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       {/* Tab: KANBAN BOARD (FR-KANBAN-01 -> FR-KANBAN-06) */}
       {activeTab === 'kanban' && (
         <KanbanBoardView
+          projectId={projectId}
+          isPM={isPM}
+          isArchived={isReadOnly}
+          members={project.members}
+          currentUserId={currentUser?.id}
+        />
+      )}
+
+      {/* Tab: CALENDAR VIEW (FR-TASK-12) */}
+      {activeTab === 'calendar' && (
+        <TaskCalendarView
           projectId={projectId}
           isPM={isPM}
           isArchived={isReadOnly}

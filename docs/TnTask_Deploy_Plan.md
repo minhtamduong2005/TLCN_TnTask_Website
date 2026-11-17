@@ -21,7 +21,7 @@
 | Phiên | Việc | Làm sau | Trạng thái |
 |---|---|---|---|
 | D1 | Đóng gói: Dockerfile backend + frontend, Nginx, actuator health | — | ✅ 2026-11-17 |
-| D2 | `docker-compose.prod.yml`, `.env.example`, siết cấu hình (CORS, JVM, volume) | D1 | ☐ |
+| D2 | `docker-compose.prod.yml`, `.env.example`, siết cấu hình (CORS, JVM, volume) | D1 | ✅ 2026-11-17 |
 | D3 | Dựng VM + deploy thủ công lần đầu (có bước người làm tay) | D2 | ☐ |
 | D4 | Nghiệm thu (WebSocket, AI, Jitsi, Google login...) + cập nhật tài liệu/SRS | D3 | ☐ |
 
@@ -54,11 +54,14 @@ Người dùng gõ `làm phiên D<n>` sau `/clear`. Claude: (1) đọc file này
 
 **Files:** tạo `docker-compose.prod.yml`, `.env.example` (gốc repo, mỗi biến một dòng chú thích), sửa `SecurityConfig.java`, `WebSocketConfig.java`; cập nhật `docker-compose.yml` nếu cần.
 
-- [ ] **D2.1 `docker-compose.prod.yml`.** 4 service: `nginx` (publish 80/443), `backend`, `postgres`, `redis`. `postgres`/`redis`/`backend` chỉ `expose` trong network nội bộ. `restart: unless-stopped`; `healthcheck` cho backend (curl health) và `depends_on: condition: service_healthy`. Volume: `postgres_data`, `redis_data`, `uploads` (mount vào thư mục `app.upload.dir`). Image backend/frontend lấy từ biến `${IMAGE_TAG}` (để CD ở giai đoạn 2 chỉ cần đổi tag).
-- [ ] **D2.2 `.env.example`.** Liệt kê đủ biến thật sự có trong `application.yml`: `SPRING_DATASOURCE_URL/USERNAME/PASSWORD`, `SPRING_REDIS_HOST/PORT`, `JWT_SECRET` (**tên đúng là `JWT_SECRET`, không phải `JWT_SECRET_KEY`**), `FRONTEND_URL`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `CLOUDINARY_*`, `JAAS_*`, `SPRING_MAIL_*`, `MAIL_FROM`. Ghi chú: để trống mail → link reset in ra log; để trống `JAAS_APP_ID` → dùng `meet.jit.si` công khai.
-- [ ] **D2.3 CORS/WebSocket origin.** Hiện `SecurityConfig` và `WebSocketConfig` đều `allowedOriginPatterns("*")` kèm `allowCredentials(true)`. Đổi thành đọc từ cấu hình (`app.frontend.url` đã có) với mặc định an toàn; dev (`localhost:3000`) vẫn chạy. Test đơn vị cho bean CORS.
-- [ ] **D2.4 JVM theo RAM VM.** `JAVA_OPTS=-XX:MaxRAMPercentage=60 -XX:+UseSerialGC` (VM ≤ 1GB RAM) và `mem_limit` cho từng container. Ghi cách chỉnh khi VM lớn hơn.
-- [ ] **D2.5 Kiểm chứng toàn bộ trên máy local:** `docker compose -f docker-compose.prod.yml up --build`, mở `http://localhost`, đăng nhập, mở Kanban ở 2 tab thấy realtime (WebSocket qua Nginx), upload tệp, `curl /api/v1/actuator/health`. Flyway chạy trên DB trống thành công.
+- [x] **D2.1 `docker-compose.prod.yml`.** 4 service: `nginx` (publish 80/443), `backend`, `postgres`, `redis`. `postgres`/`redis`/`backend` chỉ `expose` trong network nội bộ. `restart: unless-stopped`; `healthcheck` cho backend (curl health) và `depends_on: condition: service_healthy`. Volume: `postgres_data`, `redis_data`, `uploads` (mount vào thư mục `app.upload.dir`). Image backend/frontend lấy từ biến `${IMAGE_TAG}` (để CD ở giai đoạn 2 chỉ cần đổi tag).
+- [x] **D2.2 `.env.example`.** Liệt kê đủ biến thật sự có trong `application.yml`: `SPRING_DATASOURCE_URL/USERNAME/PASSWORD`, `SPRING_REDIS_HOST/PORT`, `JWT_SECRET` (**tên đúng là `JWT_SECRET`, không phải `JWT_SECRET_KEY`**), `FRONTEND_URL`, `GEMINI_API_KEY`, `GOOGLE_CLIENT_ID`, `CLOUDINARY_*`, `JAAS_*`, `SPRING_MAIL_*`, `MAIL_FROM`. Ghi chú: để trống mail → link reset in ra log; để trống `JAAS_APP_ID` → dùng `meet.jit.si` công khai.
+- [x] **D2.3 CORS/WebSocket origin.** Hiện `SecurityConfig` và `WebSocketConfig` đều `allowedOriginPatterns("*")` kèm `allowCredentials(true)`. Đổi thành đọc từ cấu hình (`app.frontend.url` đã có) với mặc định an toàn; dev (`localhost:3000`) vẫn chạy. Test đơn vị cho bean CORS.
+- [x] **D2.4 JVM theo RAM VM.** `JAVA_OPTS=-XX:MaxRAMPercentage=60 -XX:+UseSerialGC` (VM ≤ 1GB RAM) và `mem_limit` cho từng container. Ghi cách chỉnh khi VM lớn hơn.
+- [x] **D2.5 Kiểm chứng toàn bộ trên máy local:** `docker compose -f docker-compose.prod.yml up --build`, mở `http://localhost`, đăng nhập, mở Kanban ở 2 tab thấy realtime (WebSocket qua Nginx), upload tệp, `curl /api/v1/actuator/health`. Flyway chạy trên DB trống thành công.
+
+**Kết quả D2 (2026-11-17):** `mvn test` 475 pass (thêm `CorsConfigTest`). Chạy thật `docker compose -p tntaskd2 ... up --build` với port 8081: 4 container healthy, Flyway chạy trên DB trống, `/api/v1/actuator/health` = UP qua Nginx, F5 route SPA = 200, origin lạ bị chặn (REST 403, WebSocket 403), origin đúng WebSocket 101, tệp ghi vào volume `uploads` còn sau `--force-recreate backend` và truy cập được qua `/uploads/`, backend thấy `mem_limit` 896MB, thiếu `JWT_SECRET`/`POSTGRES_PASSWORD`/`FRONTEND_URL` thì compose báo lỗi. Chưa thử đăng nhập + Kanban 2 tab bằng trình duyệt (để D4).
+**Lệch/ghi chú cho D3:** (1) Thêm `app.cors.allowed-origins` (`CORS_ALLOWED_ORIGINS`, mặc định = `FRONTEND_URL`); **khi bật HTTPS phải đặt `FRONTEND_URL=https://<domain>`**, nếu không REST/WebSocket từ site bị 403. (2) Thêm `server.forward-headers-strategy=framework` để Spring hiểu `X-Forwarded-Proto` sau Nginx. (3) Compose dùng `IMAGE_BACKEND`/`IMAGE_FRONTEND`/`IMAGE_TAG` (mặc định build local); service `nginx` = image frontend, cổng 443 đã publish nhưng Nginx chưa `listen 443` (làm ở D3.4). (4) Giới hạn RAM cho VM t3.small 2GB: backend 896m, postgres 384m, redis 128m, nginx 64m. (5) Postgres dùng user `tntask` (không phải `postgres`) theo `.env`.
 
 **Review focus:** không còn secret thật trong file commit; `uploads` volume không bị mất khi recreate container.
 

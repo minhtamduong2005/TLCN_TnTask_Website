@@ -1,0 +1,4 @@
+# Caddy: HTTPS tự động cho {$DOMAIN}, proxy WebSocket/REST/SPA vào nginx
+{$DOMAIN} {
+	reverse_proxy nginx:80
+}

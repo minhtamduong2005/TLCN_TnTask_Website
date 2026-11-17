@@ -98,6 +98,23 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    # Chỉ nhận từ Caddy trong mạng nội bộ, không publish ra ngoài
+    expose:
+      - "80"
+    mem_limit: 64m
+
+  caddy:
+    # HTTPS tự động (Let's Encrypt) rồi proxy vào nginx. DOMAIN trống => chỉ HTTP cổng 80 (dùng khi test local)
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - nginx
+    environment:
+      DOMAIN: ${DOMAIN:-:80}
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
@@ -107,3 +124,5 @@ volumes:
   postgres_data:
   redis_data:
   uploads:
+  caddy_data:
+  caddy_config:

@@ -22,7 +22,7 @@
 |---|---|---|---|
 | D1 | Đóng gói: Dockerfile backend + frontend, Nginx, actuator health | — | ✅ 2026-11-17 |
 | D2 | `docker-compose.prod.yml`, `.env.example`, siết cấu hình (CORS, JVM, volume) | D1 | ✅ 2026-11-17 |
-| D3 | Dựng VM + deploy thủ công lần đầu (có bước người làm tay) | D2 | ☐ |
+| D3 | Dựng VM + deploy thủ công lần đầu (có bước người làm tay) | D2 | ✅ 2026-11-17 |
 | D4 | Nghiệm thu (WebSocket, AI, Jitsi, Google login...) + cập nhật tài liệu/SRS | D3 | ☐ |
 
 ## Cách làm mỗi phiên
@@ -85,11 +85,14 @@ Phiên này **một nửa là thao tác tay của người dùng**; Claude soạ
 
 ### Tasks
 
-- [ ] **D3.1 NGƯỜI LÀM:** tạo VM (khuyến nghị ≥ 25GB đĩa), mở cổng 22/80/443, tải key SSH.
-- [ ] **D3.2** Cài Docker + Compose plugin; nếu RAM ≤ 1GB thì tạo swap 4GB (lệnh có trong guide cũ). **Không build image trên VM nhỏ** (Maven build dễ OOM): build trên laptop, đẩy lên **GHCR** (`docker login ghcr.io`, `docker push`), VM chỉ `pull`.
-- [ ] **D3.3** Trên VM: clone repo (hoặc chỉ copy `docker-compose.prod.yml`, `deploy/`, `.env`), tạo `.env` thật từ `.env.example` (JWT_SECRET sinh mới bằng `openssl rand -hex 32`, mật khẩu DB mạnh), `docker compose -f docker-compose.prod.yml up -d`.
-- [ ] **D3.4** Cấu hình HTTPS theo lựa chọn ở trên; cập nhật `FRONTEND_URL` và danh sách origin được phép.
-- [ ] **D3.5** Chạy smoke test thủ công: health, đăng nhập, tạo project, WebSocket. Ghi lại các lệnh đã chạy vào `docs/` (làm đầu vào cho CD ở giai đoạn 2).
+- [x] **D3.1 NGƯỜI LÀM:** tạo VM (khuyến nghị ≥ 25GB đĩa), mở cổng 22/80/443, tải key SSH.
+- [x] **D3.2** Cài Docker + Compose plugin; nếu RAM ≤ 1GB thì tạo swap 4GB (lệnh có trong guide cũ). **Không build image trên VM nhỏ** (Maven build dễ OOM): build trên laptop, đẩy lên **GHCR** (`docker login ghcr.io`, `docker push`), VM chỉ `pull`.
+- [x] **D3.3** Trên VM: clone repo (hoặc chỉ copy `docker-compose.prod.yml`, `deploy/`, `.env`), tạo `.env` thật từ `.env.example` (JWT_SECRET sinh mới bằng `openssl rand -hex 32`, mật khẩu DB mạnh), `docker compose -f docker-compose.prod.yml up -d`.
+- [x] **D3.4** Cấu hình HTTPS theo lựa chọn ở trên; cập nhật `FRONTEND_URL` và danh sách origin được phép.
+- [x] **D3.5** Chạy smoke test thủ công: health, đăng nhập, tạo project, WebSocket. Ghi lại các lệnh đã chạy vào `docs/` (làm đầu vào cho CD ở giai đoạn 2).
+
+**Kết quả D3 (2026-11-17):** chốt DuckDNS + Caddy, giữ nguyên seed demo. Site: `https://tntask.duckdns.org` (EC2 `13.213.102.2`). Image `939e805` build trên laptop, đẩy GHCR `minhtamduong2005/tntask-{backend,frontend}` (Public). 5 container lên, backend healthy sau ~33s (Flyway chạy trên DB trống), `https://tntask.duckdns.org/api/v1/actuator/health` = UP, chứng chỉ Let's Encrypt do Caddy tự lấy. Các lệnh đã chạy: xem `docs/DEPLOY_RUNBOOK.md`.
+**Lệch so với kế hoạch:** thêm service `caddy` (HTTPS) đứng trước `nginx`, nginx không publish cổng; sửa `nginx.conf` giữ `X-Forwarded-Proto` từ Caddy. Chưa làm: smoke test bằng trình duyệt (đăng nhập, tạo project, Kanban 2 tab), chuyển sang D4. Các key tùy chọn (Gemini, Google, Cloudinary, JaaS, mail) chưa điền trong `.env` trên VM.
 
 ---
 

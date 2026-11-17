@@ -1,4 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 export interface ConfirmModalProps {
@@ -55,9 +56,9 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
 
   const defaultCancelText = cancelLabel || t('common:actions.cancel', 'Hủy');
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in"
       onClick={!isLoading ? onCancel : undefined}
       role="dialog"
       aria-modal="true"
@@ -128,6 +129,10 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 };
 
 export interface ConfirmDialogOptions {

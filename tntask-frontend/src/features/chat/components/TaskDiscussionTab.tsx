@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useChatMessages } from '../hooks/useChatMessages';
 import { MessageItem } from './MessageItem';
 import { ChatInput } from './ChatInput';
@@ -16,6 +17,7 @@ export const TaskDiscussionTab: React.FC<TaskDiscussionTabProps> = ({
   taskId,
   members,
 }) => {
+  const { t } = useTranslation(['chat', 'common']);
   const currentUser = authApi.getStoredUser();
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -40,7 +42,9 @@ export const TaskDiscussionTab: React.FC<TaskDiscussionTabProps> = ({
       <div className="px-3 py-2 bg-surface-container-low/60 border-b border-outline-variant/30 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-1.5">
           <span className="material-symbols-outlined text-[16px] text-primary">chat</span>
-          <span className="text-xs font-semibold text-on-surface">Thảo luận công việc</span>
+          <span className="text-xs font-semibold text-on-surface">
+            {t('chat:discussion.title', 'Thảo luận công việc')}
+          </span>
           <span className="text-[10px] text-outline">({messages.length})</span>
         </div>
         <div className="flex items-center gap-1 text-[10px] text-outline">
@@ -53,7 +57,13 @@ export const TaskDiscussionTab: React.FC<TaskDiscussionTabProps> = ({
                 : 'bg-rose-500'
             }`}
           />
-          <span>{isConnected ? 'Realtime' : status === 'CONNECTING' ? 'Connecting' : 'Offline'}</span>
+          <span>
+            {isConnected
+              ? t('chat:discussion.realtime', 'Realtime')
+              : status === 'CONNECTING'
+              ? t('chat:discussion.connecting', 'Connecting')
+              : t('chat:discussion.offline', 'Offline')}
+          </span>
         </div>
       </div>
 
@@ -67,7 +77,9 @@ export const TaskDiscussionTab: React.FC<TaskDiscussionTabProps> = ({
               disabled={isFetchingNextPage}
               className="text-[11px] text-primary hover:underline font-medium disabled:opacity-50"
             >
-              {isFetchingNextPage ? 'Đang tải trao đổi cũ...' : 'Xem thêm trao đổi trước đó'}
+              {isFetchingNextPage
+                ? t('chat:discussion.loadingOlder', 'Đang tải trao đổi cũ...')
+                : t('chat:discussion.loadOlder', 'Xem thêm trao đổi trước đó')}
             </button>
           </div>
         )}
@@ -77,14 +89,19 @@ export const TaskDiscussionTab: React.FC<TaskDiscussionTabProps> = ({
             <span className="material-symbols-outlined text-[16px] animate-spin text-primary">
               progress_activity
             </span>
-            <span>Đang tải trao đổi...</span>
+            <span>{t('chat:discussion.loading', 'Đang tải trao đổi...')}</span>
           </div>
         ) : messages.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center p-4 text-outline">
             <span className="material-symbols-outlined text-[20px] mb-1">chat_bubble_outline</span>
-            <p className="text-xs font-medium text-on-surface">Chưa có bình luận nào</p>
+            <p className="text-xs font-medium text-on-surface">
+              {t('chat:discussion.emptyTitle', 'Chưa có bình luận nào')}
+            </p>
             <p className="text-[10px] text-outline mt-0.5">
-              Gửi bình luận hoặc câu hỏi cho các thành viên phụ trách công việc này.
+              {t(
+                'chat:discussion.emptyDesc',
+                'Gửi bình luận hoặc câu hỏi cho các thành viên phụ trách công việc này.'
+              )}
             </p>
           </div>
         ) : (
@@ -105,7 +122,10 @@ export const TaskDiscussionTab: React.FC<TaskDiscussionTabProps> = ({
           projectId={projectId}
           members={members}
           onSendMessage={sendMessage}
-          placeholder="Viết bình luận cho công việc này... (Gõ @ để nhắc tên)"
+          placeholder={t(
+            'chat:discussion.placeholder',
+            'Viết bình luận cho công việc này... (Gõ @ để nhắc tên)'
+          )}
         />
       </div>
     </div>

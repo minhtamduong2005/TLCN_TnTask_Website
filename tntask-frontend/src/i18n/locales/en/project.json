@@ -51,6 +51,26 @@
     "scopeFilter": "Scope:",
     "allProjectTasks": "All Project Tasks"
   },
+  "aiInsights": {
+    "title": "AI Progress Insights & Intelligence",
+    "subtitle": "Natural language interpretation of quantitative project metrics (SRS FR-AI-25)",
+    "error": "Unable to generate AI insights at this time.",
+    "toneOnTrack": "On Track",
+    "toneAtRisk": "At Risk",
+    "toneCritical": "Critical Risk",
+    "analyzing": "Analyzing...",
+    "regenerate": "Regenerate",
+    "generate": "Generate AI Insights",
+    "loadingTitle": "AI Copilot is synthesizing metrics and analyzing delivery pace...",
+    "loadingDesc": "Evaluating task distribution (To Do, In Progress, Review, Done, Blocked) and overdue risks.",
+    "summaryLabel": "Executive Summary",
+    "strengthsTitle": "Strengths & Achievements",
+    "risksTitle": "Risks & Blockers",
+    "recsTitle": "Actionable Recommendations",
+    "emptyTitle": "No progress insights generated for this scope yet",
+    "emptyDesc": "Click the button to have AI analyze metrics and synthesize an objective assessment.",
+    "startAnalyze": "Start Analysis"
+  },
   "tabs": {
     "overview": "Overview",
     "calendar": "Calendar",

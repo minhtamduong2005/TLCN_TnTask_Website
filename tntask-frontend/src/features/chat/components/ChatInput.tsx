@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { chatApi } from '../api/chatApi';
 import { FileAttachmentPayload } from '../types/chat.types';
 import { FileAttachmentPreview } from './FileAttachmentPreview';
@@ -27,9 +28,15 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   projectId,
   members,
   onSendMessage,
-  placeholder = 'Nhập tin nhắn... (Gõ @ để nhắc tên, Shift+Enter để xuống dòng)',
+  placeholder,
   disabled = false,
 }) => {
+  const { t } = useTranslation(['chat', 'common']);
+  const defaultPlaceholder = t(
+    'chat:input.defaultPlaceholder',
+    'Nhập tin nhắn... (Gõ @ để nhắc tên, Shift+Enter để xuống dòng)'
+  );
+  const effectivePlaceholder = placeholder || defaultPlaceholder;
   const [content, setContent] = useState('');
   const [stagedFiles, setStagedFiles] = useState<StagedLocalFile[]>([]);
   const [mentionedUserIds, setMentionedUserIds] = useState<string[]>([]);
@@ -119,7 +126,12 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       if (file.size > MAX_FILE_SIZE) {
-        alert(`Tệp "${file.name}" vượt quá kích thước tối đa 25MB.`);
+        alert(
+          t('chat:input.fileTooLarge', {
+            fileName: file.name,
+            defaultValue: `Tệp "${file.name}" vượt quá kích thước tối đa 25MB.`,
+          })
+        );
         continue;
       }
       newStaged.push({
@@ -152,14 +164,28 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     if (!content.trim() && stagedFiles.length === 0) return;
 
     setIsSending(true);
-    setUploadStatus(stagedFiles.length > 0 ? `Đang chuẩn bị tải lên ${stagedFiles.length} tệp...` : null);
+    setUploadStatus(
+      stagedFiles.length > 0
+        ? t('chat:input.preparingUpload', {
+            count: stagedFiles.length,
+            defaultValue: `Đang chuẩn bị tải lên ${stagedFiles.length} tệp...`,
+          })
+        : null
+    );
 
     try {
       const uploadedAttachments: FileAttachmentPayload[] = [];
 
       for (let i = 0; i < stagedFiles.length; i++) {
         const item = stagedFiles[i];
-        setUploadStatus(`Đang tải tệp ${i + 1}/${stagedFiles.length}: ${item.file.name}...`);
+        setUploadStatus(
+          t('chat:input.uploadingProgress', {
+            current: i + 1,
+            total: stagedFiles.length,
+            fileName: item.file.name,
+            defaultValue: `Đang tải tệp ${i + 1}/${stagedFiles.length}: ${item.file.name}...`,
+          })
+        );
         const res = await chatApi.uploadAttachment(projectId, item.file);
         uploadedAttachments.push({
           fileName: res.fileName,
@@ -169,7 +195,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         });
       }
 
-      setUploadStatus('Đang gửi tin nhắn...');
+      setUploadStatus(t('chat:input.sendingMessage', 'Đang gửi tin nhắn...'));
       await onSendMessage(content, {
         mentionedUserIds: mentionedUserIds.length > 0 ? mentionedUserIds : undefined,
         attachments: uploadedAttachments.length > 0 ? uploadedAttachments : undefined,
@@ -190,7 +216,11 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         textareaRef.current.focus();
       }
     } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi tải tệp lên hoặc gửi tin nhắn');
+      alert(
+        err?.response?.data?.message ||
+          err?.message ||
+          t('chat:input.sendError', 'Lỗi khi tải tệp lên hoặc gửi tin nhắn')
+      );
     } finally {
       setIsSending(false);
       setUploadStatus(null);
@@ -263,7 +293,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           onClick={() => fileInputRef.current?.click()}
           disabled={disabled || isSending}
           className="w-9 h-9 rounded-xl flex items-center justify-center text-outline hover:text-on-surface hover:bg-surface-container transition-colors disabled:opacity-40 shrink-0"
-          title="Đính kèm tệp hoặc ảnh"
+          title={t('chat:input.attachTooltip', 'Đính kèm tệp hoặc ảnh')}
         >
           <span className="material-symbols-outlined text-[20px]">attach_file</span>
         </button>
@@ -276,7 +306,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             value={content}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
-            placeholder={placeholder}
+            placeholder={effectivePlaceholder}
             disabled={disabled || isSending}
             className="w-full bg-transparent resize-none text-xs text-on-surface placeholder:text-outline/70 focus:outline-none px-2 py-1 max-h-36 leading-relaxed"
           />
@@ -292,7 +322,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             (!content.trim() && stagedFiles.length === 0)
           }
           className="w-9 h-9 rounded-xl bg-primary text-on-primary hover:bg-primary/90 flex items-center justify-center transition-colors shadow-sm disabled:opacity-40 disabled:cursor-not-allowed shrink-0 motion-press"
-          title="Gửi tin nhắn (Enter)"
+          title={t('chat:input.sendTooltip', 'Gửi tin nhắn (Enter)')}
         >
           {isSending ? (
             <span className="material-symbols-outlined text-[18px] animate-spin">

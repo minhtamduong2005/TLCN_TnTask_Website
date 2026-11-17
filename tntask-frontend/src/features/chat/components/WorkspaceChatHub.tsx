@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectSummary } from '@/features/project/types';
 import { ProjectChatView } from './ProjectChatView';
@@ -14,6 +15,7 @@ export const WorkspaceChatHub: React.FC<WorkspaceChatHubProps> = ({
   selectedProjectId,
   onSelectProject,
 }) => {
+  const { t } = useTranslation(['chat', 'common']);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -47,7 +49,7 @@ export const WorkspaceChatHub: React.FC<WorkspaceChatHubProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-xs font-semibold text-on-surface transition-all motion-press"
             >
               <span className="material-symbols-outlined text-[16px]">arrow_back</span>
-              <span>Đổi kênh dự án</span>
+              <span>{t('chat:hub.switchChannel', 'Đổi kênh dự án')}</span>
             </button>
 
             {projects.length > 1 && (
@@ -85,13 +87,13 @@ export const WorkspaceChatHub: React.FC<WorkspaceChatHubProps> = ({
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold mb-2">
             <span className="material-symbols-outlined text-[16px]">chat_bubble</span>
-            <span>Kênh Trao Đổi Dự Án</span>
+            <span>{t('chat:hub.badge', 'Kênh Trao Đổi Dự Án')}</span>
           </div>
           <h1 className="text-2xl font-bold text-on-surface">
-            Trò chuyện & Hợp tác Nhóm
+            {t('chat:hub.title', 'Trò chuyện & Hợp tác Nhóm')}
           </h1>
           <p className="text-xs text-outline mt-1">
-            Chọn dự án để mở phòng chat trực tiếp thời gian thực, nhắc tên đồng đội (@mention) và quản lý phản hồi theo luồng.
+            {t('chat:hub.subtitle', 'Chọn dự án để mở phòng chat trực tiếp thời gian thực, nhắc tên đồng đội (@mention) và quản lý phản hồi theo luồng.')}
           </p>
         </div>
 
@@ -104,7 +106,7 @@ export const WorkspaceChatHub: React.FC<WorkspaceChatHubProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm kiếm kênh dự án..."
+            placeholder={t('chat:hub.searchPlaceholder', 'Tìm kiếm kênh dự án...')}
             className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-surface-container-low border border-outline-variant/40 text-xs text-on-surface placeholder:text-outline focus:outline-none focus:ring-1 focus:ring-primary/40"
           />
         </div>
@@ -116,7 +118,7 @@ export const WorkspaceChatHub: React.FC<WorkspaceChatHubProps> = ({
           <span className="material-symbols-outlined text-[32px] animate-spin text-primary">
             progress_activity
           </span>
-          <span className="text-xs font-medium">Đang tải danh sách kênh trao đổi...</span>
+          <span className="text-xs font-medium">{t('chat:hub.loading', 'Đang tải danh sách kênh trao đổi...')}</span>
         </div>
       ) : filteredProjects.length === 0 ? (
         <div className="p-16 rounded-2xl bg-surface-container-lowest border border-outline-variant/30 text-center space-y-3">
@@ -124,12 +126,14 @@ export const WorkspaceChatHub: React.FC<WorkspaceChatHubProps> = ({
             <span className="material-symbols-outlined text-[32px]">forum</span>
           </div>
           <h3 className="text-base font-semibold text-on-surface">
-            {searchQuery ? 'Không tìm thấy dự án phù hợp' : 'Chưa có dự án nào trong không gian này'}
+            {searchQuery
+              ? t('chat:hub.noMatchingProjects', 'Không tìm thấy dự án phù hợp')
+              : t('chat:hub.noProjects', 'Chưa có dự án nào trong không gian này')}
           </h3>
           <p className="text-xs text-outline max-w-sm mx-auto">
             {searchQuery
-              ? 'Hãy thử tìm kiếm với từ khóa khác.'
-              : 'Tạo một dự án mới để kích hoạt kênh thảo luận nhóm và trao đổi công việc.'}
+              ? t('chat:hub.noMatchingProjectsDesc', 'Hãy thử tìm kiếm với từ khóa khác.')
+              : t('chat:hub.noProjectsDesc', 'Tạo một dự án mới để kích hoạt kênh thảo luận nhóm và trao đổi công việc.')}
           </p>
         </div>
       ) : (
@@ -146,7 +150,7 @@ export const WorkspaceChatHub: React.FC<WorkspaceChatHubProps> = ({
                     <span className="material-symbols-outlined text-[22px]">tag</span>
                   </div>
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                    Realtime
+                    {t('chat:hub.realtime', 'Realtime')}
                   </span>
                 </div>
 
@@ -154,18 +158,23 @@ export const WorkspaceChatHub: React.FC<WorkspaceChatHubProps> = ({
                   {project.name}
                 </h3>
                 <p className="text-xs text-outline mt-1 line-clamp-2">
-                  {project.description || 'Không có mô tả chi tiết cho dự án này.'}
+                  {project.description || t('chat:hub.noDescription', 'Không có mô tả chi tiết cho dự án này.')}
                 </p>
               </div>
 
               <div className="mt-5 pt-3 border-t border-outline-variant/20 flex items-center justify-between text-xs text-outline">
                 <div className="flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-[16px]">group</span>
-                  <span>{project.memberCount} thành viên</span>
+                  <span>
+                    {t('chat:hub.memberCount', {
+                      count: project.memberCount,
+                      defaultValue: `${project.memberCount} thành viên`,
+                    })}
+                  </span>
                 </div>
 
                 <div className="flex items-center gap-1 text-primary font-semibold text-xs group-hover:translate-x-0.5 transition-transform">
-                  <span>Vào chat</span>
+                  <span>{t('chat:hub.enterChat', 'Vào chat')}</span>
                   <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
                 </div>
               </div>

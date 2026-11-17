@@ -1,8 +1,6 @@
 package com.tntask.modules.workspace.service;
 
 import com.tntask.config.WebSocketSessionRegistry;
-import com.tntask.common.exception.AppException;
-import org.springframework.http.HttpStatus;
 import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;

@@ -8,6 +8,7 @@ import { getMeetingSignalTypeLabel, getMeetingStatusLabel } from '@/shared/utils
 import { getTaskPriorityLabel } from '@/shared/utils/taskStatusLabel';
 import { getDateLocale } from '@/shared/utils/dateLocale';
 import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { EditAiSuggestionModal, EditAiSuggestionSubmitData } from '@/shared/components/EditAiSuggestionModal';
 
 // #28: DECISION và RISK chỉ để ghi nhận, không chuyển thành task (khớp CONVERTIBLE_TYPES ở backend)
 const CONVERTIBLE_TYPES = ['ACTION_ITEM', 'REQUIREMENT', 'BLOCKER', 'DEPENDENCY'];
@@ -44,6 +45,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   const [isExtractingAi, setIsExtractingAi] = useState(false);
   const [isSavingTranscript, setIsSavingTranscript] = useState(false);
   const [convertingSuggestionId, setConvertingSuggestionId] = useState<string | null>(null);
+  const [editingSuggestion, setEditingSuggestion] = useState<AiMeetingSuggestion | null>(null);
 
   const [transcriptContent, setTranscriptContent] = useState('');
   const [successMsg, setSuccessMsg] = useState<UiMessage | null>(null);
@@ -216,6 +218,32 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
     }
   };
 
+  const handleEditAndConvert = async (data: EditAiSuggestionSubmitData) => {
+    if (!editingSuggestion) return;
+    try {
+      setConvertingSuggestionId(editingSuggestion.id);
+      await meetingApi.convertSuggestionToTask(editingSuggestion.id, data);
+      setSuccessMsg(
+        uiKey('meeting:ai.convertedNamed', 'Đã chuyển đổi gợi ý "{{title}}" thành Task chính thức trên Kanban!', {
+          title: data.title,
+        })
+      );
+      setSuggestions((prev) =>
+        prev.map((s) => (s.id === editingSuggestion.id ? { ...s, status: 'ACCEPTED', title: data.title } : s))
+      );
+      onMeetingUpdated?.();
+    } catch (err: any) {
+      setErrorMsg(uiError(err, 'meeting:ai.errors.convert', 'Lỗi khi chuyển thành công việc'));
+      reloadSuggestions();
+      throw err;
+    } finally {
+      setConvertingSuggestionId(null);
+      setEditingSuggestion(null);
+    }
+  };
+
+  const [restoringSuggestionId, setRestoringSuggestionId] = useState<string | null>(null);
+
   const handleRejectSuggestion = async (suggestionId: string) => {
     try {
       await meetingApi.rejectSuggestion(suggestionId);
@@ -225,6 +253,21 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
     } catch (err: any) {
       setErrorMsg(uiError(err, 'meeting:ai.errors.reject', 'Lỗi khi từ chối gợi ý'));
       reloadSuggestions();
+    }
+  };
+
+  const handleRestoreSuggestion = async (suggestionId: string) => {
+    setRestoringSuggestionId(suggestionId);
+    try {
+      await meetingApi.restoreSuggestion(suggestionId);
+      setSuggestions((prev) =>
+        prev.map((s) => (s.id === suggestionId ? { ...s, status: 'PENDING' } : s))
+      );
+    } catch (err: any) {
+      setErrorMsg(uiError(err, 'meeting:ai.errors.restore', 'Lỗi khi khôi phục gợi ý'));
+      reloadSuggestions();
+    } finally {
+      setRestoringSuggestionId(null);
     }
   };
 
@@ -743,6 +786,26 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                               </p>
                             </div>
 
+                            {isRejected && (
+                              <div className="pt-2 border-t border-outline-variant/20 flex items-center justify-between text-xs text-outline italic">
+                                <span>{t('meeting:ai.dismissed', 'Đã bỏ qua')}</span>
+                                {item.canReview && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRestoreSuggestion(item.id)}
+                                    disabled={restoringSuggestionId === item.id}
+                                    className="not-italic text-primary hover:underline font-semibold inline-flex items-center gap-1 transition-colors motion-press cursor-pointer"
+                                    title={t('meeting:ai.restoreTooltip', 'Khôi phục lại đề xuất này để tạo Task')}
+                                  >
+                                    <span className="material-symbols-outlined text-[14px]">
+                                      {restoringSuggestionId === item.id ? 'progress_activity' : 'undo'}
+                                    </span>
+                                    <span>{t('meeting:ai.restore', 'Khôi phục')}</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
                             {isOtherProcessed && (
                               <div className="pt-2 border-t border-outline-variant/20 text-xs text-outline italic">
                                 {t('meeting:ai.processed', 'Đã xử lý')}
@@ -767,21 +830,34 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                                 </button>
 
                                 {CONVERTIBLE_TYPES.includes(item.type) ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleConvertToTask(item)}
-                                  disabled={convertingSuggestionId === item.id}
-                                  className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors motion-press"
-                                >
-                                  <span className="material-symbols-outlined text-[14px]">
-                                    {convertingSuggestionId === item.id ? 'progress_activity' : 'add_task'}
-                                  </span>
-                                  <span>
-                                    {convertingSuggestionId === item.id
-                                      ? t('meeting:ai.creating', 'Đang tạo...')
-                                      : t('meeting:ai.createTask', 'Tạo Task trên Kanban')}
-                                  </span>
-                                </button>
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingSuggestion(item)}
+                                      disabled={convertingSuggestionId === item.id}
+                                      className="px-3 py-1.5 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold flex items-center gap-1.5 transition-colors motion-press disabled:opacity-50"
+                                      title={t('meeting:ai.editAndCreate', 'Chỉnh sửa trước khi tạo Task')}
+                                    >
+                                      <span className="material-symbols-outlined text-[14px]">edit</span>
+                                      <span>{t('meeting:ai.edit', 'Sửa')}</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      onClick={() => handleConvertToTask(item)}
+                                      disabled={convertingSuggestionId === item.id}
+                                      className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-xs transition-colors motion-press disabled:opacity-50"
+                                    >
+                                      <span className="material-symbols-outlined text-[14px]">
+                                        {convertingSuggestionId === item.id ? 'progress_activity' : 'add_task'}
+                                      </span>
+                                      <span>
+                                        {convertingSuggestionId === item.id
+                                          ? t('meeting:ai.creating', 'Đang tạo...')
+                                          : t('meeting:ai.createTask', 'Tạo Task trên Kanban')}
+                                      </span>
+                                    </button>
+                                  </>
                                 ) : (
                                   <span className="text-xs text-outline italic">
                                     {t('meeting:ai.recordOnly', 'Chỉ ghi nhận, không tạo task')}
@@ -813,6 +889,25 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
           ) : null}
         </div>
       </div>
+
+      {editingSuggestion && detail && (
+        <EditAiSuggestionModal
+          isOpen={!!editingSuggestion}
+          onClose={() => setEditingSuggestion(null)}
+          suggestion={{
+            id: editingSuggestion.id,
+            title: editingSuggestion.title,
+            description: editingSuggestion.description,
+            suggestedPriority: editingSuggestion.suggestedPriority,
+            suggestedDeadline: editingSuggestion.suggestedDeadline,
+            suggestedAssignee: editingSuggestion.suggestedAssignee,
+            sourceReference: editingSuggestion.sourceReference,
+          }}
+          projectId={detail.projectId}
+          onSubmit={handleEditAndConvert}
+          isSubmitting={convertingSuggestionId === editingSuggestion.id}
+        />
+      )}
     </div>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { ChatMessage } from '../types/chat.types';
 import { useThreadReplies } from '../hooks/useThreadReplies';
 import { MessageItem } from './MessageItem';
@@ -21,6 +22,7 @@ export const ThreadReplyPanel: React.FC<ThreadReplyPanelProps> = ({
   onClose,
   compact = false,
 }) => {
+  const { t } = useTranslation(['chat', 'common']);
   const currentUser = authApi.getStoredUser();
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -51,13 +53,15 @@ export const ThreadReplyPanel: React.FC<ThreadReplyPanelProps> = ({
       <div className="p-3 border-b border-outline-variant/30 flex items-center justify-between bg-surface-container-low/60 shrink-0">
         <div className="flex items-center gap-2">
           <span className="material-symbols-outlined text-[18px] text-primary">forum</span>
-          <h3 className="text-xs font-bold text-on-surface">Luồng trao đổi</h3>
+          <h3 className="text-xs font-bold text-on-surface">
+            {t('chat:thread.headerTitle', 'Luồng trao đổi')}
+          </h3>
         </div>
         <button
           type="button"
           onClick={onClose}
           className="w-7 h-7 rounded-lg text-outline hover:text-on-surface hover:bg-surface-container flex items-center justify-center transition-colors"
-          title="Đóng luồng trao đổi"
+          title={t('chat:thread.closeTooltip', 'Đóng luồng trao đổi')}
         >
           <span className="material-symbols-outlined text-[18px]">close</span>
         </button>
@@ -68,7 +72,7 @@ export const ThreadReplyPanel: React.FC<ThreadReplyPanelProps> = ({
         {/* Tin nhắn gốc */}
         <div className="p-2.5 rounded-xl bg-surface-container/50 border border-outline-variant/30">
           <p className="text-[10px] font-semibold text-outline uppercase tracking-wider mb-2">
-            Tin nhắn gốc
+            {t('chat:thread.originalMessage', 'Tin nhắn gốc')}
           </p>
           <MessageItem
             message={parentMessage}
@@ -80,7 +84,10 @@ export const ThreadReplyPanel: React.FC<ThreadReplyPanelProps> = ({
         <div className="flex items-center gap-2 my-2">
           <div className="h-px bg-outline-variant/40 flex-1" />
           <span className="text-[10px] font-medium text-outline">
-            {replies.length} phản hồi
+            {t('chat:thread.replyCount', {
+              count: replies.length,
+              defaultValue: `${replies.length} phản hồi`,
+            })}
           </span>
           <div className="h-px bg-outline-variant/40 flex-1" />
         </div>
@@ -91,11 +98,11 @@ export const ThreadReplyPanel: React.FC<ThreadReplyPanelProps> = ({
             <span className="material-symbols-outlined text-[16px] animate-spin text-primary">
               progress_activity
             </span>
-            <span>Đang tải phản hồi...</span>
+            <span>{t('chat:thread.loading', 'Đang tải phản hồi...')}</span>
           </div>
         ) : replies.length === 0 ? (
           <p className="text-center text-xs text-outline py-8">
-            Chưa có phản hồi nào. Hãy là người đầu tiên trả lời!
+            {t('chat:thread.empty', 'Chưa có phản hồi nào. Hãy là người đầu tiên trả lời!')}
           </p>
         ) : (
           replies.map((reply) => (
@@ -117,7 +124,7 @@ export const ThreadReplyPanel: React.FC<ThreadReplyPanelProps> = ({
           onSendMessage={async (content, options) => {
             await sendReply(content, options);
           }}
-          placeholder="Trả lời tin nhắn này..."
+          placeholder={t('chat:thread.replyPlaceholder', 'Trả lời tin nhắn này...')}
         />
       </div>
     </div>

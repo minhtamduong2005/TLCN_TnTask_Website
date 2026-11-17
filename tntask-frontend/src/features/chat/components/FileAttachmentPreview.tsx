@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { FileAttachment, FileAttachmentPayload } from '../types/chat.types';
 
 interface FileAttachmentPreviewProps {
@@ -12,6 +13,7 @@ export const FileAttachmentPreview: React.FC<FileAttachmentPreviewProps> = ({
   removable = false,
   onRemove,
 }) => {
+  const { t } = useTranslation(['chat', 'common']);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
 
   const isImage =
@@ -93,7 +95,7 @@ export const FileAttachmentPreview: React.FC<FileAttachmentPreviewProps> = ({
           <div
             onClick={() => setIsLightboxOpen(true)}
             className="w-12 h-12 rounded-lg overflow-hidden bg-surface-container shrink-0 cursor-pointer relative"
-            title="Nhấn để phóng to xem ảnh"
+            title={t('chat:attachment.zoomTooltip', 'Nhấn để phóng to xem ảnh')}
           >
             <img
               src={attachment.fileUrl}
@@ -111,7 +113,10 @@ export const FileAttachmentPreview: React.FC<FileAttachmentPreviewProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             className="w-10 h-10 rounded-lg bg-primary-container/10 text-primary flex items-center justify-center shrink-0 hover:bg-primary-container/20 transition-colors"
-            title={`Nhấn để mở xem "${attachment.fileName}"`}
+            title={t('chat:attachment.viewTooltip', {
+              fileName: attachment.fileName,
+              defaultValue: `Nhấn để mở xem "${attachment.fileName}"`,
+            })}
           >
             <span className="material-symbols-outlined text-[20px]">
               {attachment.fileName.endsWith('.pdf')
@@ -131,7 +136,10 @@ export const FileAttachmentPreview: React.FC<FileAttachmentPreviewProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs font-medium text-on-surface hover:text-primary transition-colors line-clamp-1 break-all cursor-pointer"
-            title={`Nhấn để mở xem "${attachment.fileName}"`}
+            title={t('chat:attachment.viewTooltip', {
+              fileName: attachment.fileName,
+              defaultValue: `Nhấn để mở xem "${attachment.fileName}"`,
+            })}
           >
             {attachment.fileName}
           </a>
@@ -146,7 +154,10 @@ export const FileAttachmentPreview: React.FC<FileAttachmentPreviewProps> = ({
             type="button"
             onClick={handleDownload}
             className="w-7 h-7 rounded-lg text-outline hover:text-primary hover:bg-surface-container transition-colors flex items-center justify-center shrink-0"
-            title={`Tải về: ${attachment.fileName}`}
+            title={t('chat:attachment.downloadTooltip', {
+              fileName: attachment.fileName,
+              defaultValue: `Tải về: ${attachment.fileName}`,
+            })}
           >
             <span className="material-symbols-outlined text-[18px]">download</span>
           </button>

@@ -1,6 +1,7 @@
 import { apiClient } from '@/shared/lib/api-client';
 import { BaseResponse } from '@/features/auth/types';
 import {
+  AiDashboardInsights,
   MemberWorkload,
   ProjectDashboardOverview,
   SprintComparison,
@@ -34,6 +35,18 @@ export const dashboardApi = {
   async getSprintComparison(projectId: string): Promise<SprintComparison[]> {
     const res = await apiClient.get<BaseResponse<SprintComparison[]>>(
       `/projects/${projectId}/dashboard/sprint-comparison`
+    );
+    return res.data.data;
+  },
+
+  /**
+   * FR-AI-25: Yêu cầu AI tổng hợp phân tích và đánh giá tiến độ dự án/sprint.
+   */
+  async getAiInsights(projectId: string, sprintId?: string): Promise<AiDashboardInsights> {
+    const res = await apiClient.post<BaseResponse<AiDashboardInsights>>(
+      `/projects/${projectId}/dashboard/ai-insights`,
+      null,
+      { params: sprintId ? { sprintId } : undefined }
     );
     return res.data.data;
   },

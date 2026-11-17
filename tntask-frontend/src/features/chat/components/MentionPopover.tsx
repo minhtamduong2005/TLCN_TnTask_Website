@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 export interface MentionMember {
   id: string;
@@ -20,6 +21,7 @@ export const MentionPopover: React.FC<MentionPopoverProps> = ({
   onSelect,
   onClose,
 }) => {
+  const { t } = useTranslation(['chat', 'common']);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   const filteredMembers = members.filter((m) => {
@@ -68,7 +70,7 @@ export const MentionPopover: React.FC<MentionPopoverProps> = ({
   return (
     <div className="absolute bottom-full left-0 mb-2 w-72 max-h-56 overflow-y-auto bg-surface-container-lowest border border-outline-variant/60 rounded-xl shadow-xl z-30 p-1 divide-y divide-outline-variant/20 animate-in fade-in duration-150">
       <div className="px-3 py-1.5 text-[11px] font-semibold text-outline tracking-wider uppercase">
-        Gợi ý thành viên (@)
+        {t('chat:mention.header', 'Gợi ý thành viên (@)')}
       </div>
       <div className="py-1">
         {filteredMembers.map((member, idx) => {

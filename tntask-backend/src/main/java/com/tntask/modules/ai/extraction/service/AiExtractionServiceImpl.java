@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tntask.common.exception.AppException;
 import com.tntask.modules.ai.client.GeminiAiClient;
 import com.tntask.modules.ai.suggestion.dto.AiSuggestionResponse;
+import com.tntask.modules.ai.suggestion.dto.ConvertSuggestionRequest;
 import com.tntask.modules.ai.suggestion.entity.AiSuggestion;
 import com.tntask.modules.ai.suggestion.repository.AiSuggestionRepository;
 import com.tntask.modules.ai.trace.entity.AiTraceLink;
@@ -138,6 +139,12 @@ public class AiExtractionServiceImpl implements AiExtractionService {
     @Override
     @Transactional
     public TaskDetailResponse convertSuggestionToTask(UUID suggestionId, UUID currentUserId) {
+        return convertSuggestionToTask(suggestionId, currentUserId, null);
+    }
+
+    @Override
+    @Transactional
+    public TaskDetailResponse convertSuggestionToTask(UUID suggestionId, UUID currentUserId, ConvertSuggestionRequest request) {
         AiSuggestion suggestion = aiSuggestionRepository.findById(suggestionId)
                 .orElseThrow(() -> new AppException("Không tìm thấy gợi ý AI", HttpStatus.NOT_FOUND));
         // BR-AI-05: gợi ý đã xử lý (ACCEPTED/EDITED/REJECTED) không quay lại được (#28)
@@ -177,25 +184,51 @@ public class AiExtractionServiceImpl implements AiExtractionService {
         if (aiSuggestionRepository.markAcceptedIfPending(suggestion.getId()) == 0) {
             throw new AppException("Gợi ý này vừa được người khác xử lý", HttpStatus.CONFLICT);
         }
+
+        // Quyết định các trường giá trị (áp dụng chỉnh sửa nếu có - FR-AI-18)
+        String finalTitle = (request != null && request.title() != null && !request.title().isBlank())
+                ? request.title().trim()
+                : suggestion.getTitle();
+
+        String finalDesc = (request != null && request.description() != null)
+                ? request.description()
+                : suggestion.getDescription();
+
+        String finalPriority = (request != null && request.priority() != null && !request.priority().isBlank())
+                ? request.priority().trim().toUpperCase()
+                : (suggestion.getSuggestedPriority() != null ? suggestion.getSuggestedPriority() : "MEDIUM");
+
+        java.time.LocalDate finalDeadline = (request != null && request.deadline() != null)
+                ? request.deadline()
+                : suggestion.getSuggestedDeadline();
+
         // Tạo công việc mới trong Project
         CreateTaskRequest createRequest = CreateTaskRequest.builder()
-                .title(suggestion.getTitle())
-                .description(suggestion.getDescription() + "\n\n*(Nguồn: Trích xuất tự động bởi AI từ " + sourceLabel + " | Tham chiếu: " + suggestion.getSourceReference() + ")*")
-                .priority(suggestion.getSuggestedPriority() != null ? suggestion.getSuggestedPriority() : "MEDIUM")
-                .deadline(suggestion.getSuggestedDeadline())
+                .title(finalTitle)
+                .description(finalDesc + "\n\n*(Nguồn: Trích xuất tự động bởi AI từ " + sourceLabel + " | Tham chiếu: " + suggestion.getSourceReference() + ")*")
+                .priority(finalPriority)
+                .deadline(finalDeadline)
                 .label("AI-Extracted")
                 .build();
 
-        // Tự động gán người nhận việc nếu tên trùng khớp thành viên trong dự án, hoặc gán cho người chuyển đổi
-        try {
-            UUID matchedUserId = resolveAssigneeUserId(suggestion, project, currentUserId, message, transcript);
-            createRequest.setAssigneeIds(List.of(matchedUserId));
-        } catch (Exception e) {
-            log.warn("[AI Convert] Lỗi khi map assignee: {}", e.getMessage());
-            createRequest.setAssigneeIds(List.of(currentUserId));
+        // Người nhận việc: nếu request có assigneeId thì dùng, nếu không thì tự động nhận diện
+        if (request != null && request.assigneeId() != null) {
+            createRequest.setAssigneeIds(List.of(request.assigneeId()));
+        } else {
+            try {
+                UUID matchedUserId = resolveAssigneeUserId(suggestion, project, currentUserId, message, transcript);
+                createRequest.setAssigneeIds(List.of(matchedUserId));
+            } catch (Exception e) {
+                log.warn("[AI Convert] Lỗi khi map assignee: {}", e.getMessage());
+                createRequest.setAssigneeIds(List.of(currentUserId));
+            }
         }
         TaskDetailResponse createdTask = taskService.createTask(project.getId(), currentUserId, createRequest);
-        // Cập nhật trạng thái AiSuggestion
+        // Cập nhật trạng thái và nội dung AiSuggestion phản ánh bản duyệt cuối cùng
+        suggestion.setTitle(finalTitle);
+        suggestion.setDescription(finalDesc);
+        suggestion.setSuggestedPriority(finalPriority);
+        suggestion.setSuggestedDeadline(finalDeadline);
         suggestion.setStatus("ACCEPTED");
         suggestion.setRelatedTaskId(createdTask.getId());
         aiSuggestionRepository.save(suggestion);
@@ -432,6 +465,37 @@ public class AiExtractionServiceImpl implements AiExtractionService {
         return mapToResponse(saved, true);
     }
 
+    @Override
+    @Transactional
+    public AiSuggestionResponse restoreSuggestion(UUID suggestionId, UUID currentUserId) {
+        AiSuggestion suggestion = aiSuggestionRepository.findById(suggestionId)
+                .orElseThrow(() -> new AppException("Không tìm thấy gợi ý AI", HttpStatus.NOT_FOUND));
+
+        if (!"REJECTED".equalsIgnoreCase(suggestion.getStatus())) {
+            throw new AppException("Chỉ có thể khôi phục các gợi ý đã bị bỏ qua (từ chối)", HttpStatus.BAD_REQUEST);
+        }
+
+        Project project = resolveSourceProject(suggestion);
+        requireReviewPermission(suggestion, project, currentUserId);
+        projectSecurityService.requireWritable(project);
+
+        suggestion.setStatus("PENDING");
+        AiSuggestion saved = aiSuggestionRepository.save(suggestion);
+
+        activityLogService.log(
+                currentUserId,
+                project.getId(),
+                ActivityAction.AI_PROPOSAL_CONFIRMED,
+                "AI_SUGGESTION",
+                saved.getId(),
+                saved.getTitle(),
+                "Khôi phục đề xuất AI: " + saved.getTitle()
+        );
+
+        log.info("[AI] Đã khôi phục thành công đề xuất {} về trạng thái PENDING", saved.getId());
+        return mapToResponse(saved, true);
+    }
+
     /**
      * Tìm project nguồn của gợi ý: tin nhắn chat -> project của tin nhắn; biên bản họp -> project của cuộc họp. Project hoặc workspace đã xóa -> 404.
      */
@@ -464,7 +528,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
         List<AiSuggestion> list = new ArrayList<>();
         if (text == null || text.isBlank()) return list;
         String[] lines = text.split("\n");
-        Pattern actionPattern = Pattern.compile("(?i)(cần|hãy|nhờ|phải|làm|fix|sửa|implement|tạo|update|viết|kiểm tra|review|test)\\s+([^.!?\\n]+)");
+        Pattern actionPattern = Pattern.compile("(?i)(cần|hãy|nhờ|phải|làm|fix|sửa|implement|tạo|update|viết|kiểm tra|review|test|code|lập trình|phát triển|xây dựng|thiết kế|cấu hình|setup|cài đặt|triển khai|deploy|tích hợp|integrate|tối ưu|optimize|refactor|xử lý|handle|bổ sung|thêm|add|hoàn thiện|hoàn thành|nghiên cứu|chức năng|module|task|nhiệm vụ)\\s+([^.!?\\n]+)");
         for (String line : lines) {
             String trimmed = line.trim();
             if (trimmed.endsWith(":") || trimmed.endsWith("：")) {

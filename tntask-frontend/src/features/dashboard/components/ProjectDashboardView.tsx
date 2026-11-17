@@ -7,6 +7,7 @@ import { sprintApi } from '@/features/sprint/api/sprintApi';
 import { SprintSummary } from '@/features/sprint/types';
 import { MemberWorkloadSection } from './MemberWorkloadSection';
 import { SprintComparisonSection } from './SprintComparisonSection';
+import { AiInsightsSection } from './AiInsightsSection';
 
 interface ProjectDashboardViewProps {
   projectId: string;
@@ -298,6 +299,12 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* AI Progress Insights & Intelligence (FR-AI-25) */}
+      <AiInsightsSection
+        projectId={projectId}
+        selectedSprintId={selectedSprintId === 'ALL' ? undefined : selectedSprintId}
+      />
 
       {/* Member Workload Section (FR-DASH-02) */}
       <MemberWorkloadSection

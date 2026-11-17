@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
 import { AiSuggestion, ChatMessage } from '../types/chat.types';
-
 import { FileAttachmentPreview } from './FileAttachmentPreview';
-
 import { chatApi } from '../api/chatApi';
+import { EditAiSuggestionModal, EditAiSuggestionSubmitData } from '@/shared/components/EditAiSuggestionModal';
 
 
 
@@ -35,9 +33,8 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   const [isExtracting, setIsExtracting] = useState(false);
 
   const [suggestions, setSuggestions] = useState<AiSuggestion[]>([]);
-
   const [convertingId, setConvertingId] = useState<string | null>(null);
-
+  const [editingSuggestion, setEditingSuggestion] = useState<AiSuggestion | null>(null);
   const [actionError, setActionError] = useState<{ id: string; message: string } | null>(null);
 
 
@@ -103,6 +100,29 @@ export const MessageItem: React.FC<MessageItemProps> = ({
     }
   };
 
+  const handleEditAndConvert = async (data: EditAiSuggestionSubmitData) => {
+    if (!editingSuggestion) return;
+    setConvertingId(editingSuggestion.id);
+    setActionError(null);
+    try {
+      await chatApi.convertSuggestionToTask(editingSuggestion.id, data);
+      setSuggestions((prev) =>
+        prev.map((s) => (s.id === editingSuggestion.id ? { ...s, status: 'ACCEPTED', title: data.title } : s))
+      );
+    } catch (err) {
+      handleSuggestionActionError(
+        editingSuggestion.id,
+        err,
+        t('chat:ai.errors.convert', 'Không tạo được công việc từ gợi ý')
+      );
+      throw err;
+    } finally {
+      setConvertingId(null);
+    }
+  };
+
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+
   const handleRejectSuggestion = async (suggestionId: string) => {
     setActionError(null);
     try {
@@ -116,6 +136,25 @@ export const MessageItem: React.FC<MessageItemProps> = ({
         err,
         t('chat:ai.errors.reject', 'Không bỏ qua được gợi ý')
       );
+    }
+  };
+
+  const handleRestoreSuggestion = async (suggestionId: string) => {
+    setRestoringId(suggestionId);
+    setActionError(null);
+    try {
+      await chatApi.restoreSuggestion(suggestionId);
+      setSuggestions((prev) =>
+        prev.map((s) => (s.id === suggestionId ? { ...s, status: 'PENDING' } : s))
+      );
+    } catch (err) {
+      handleSuggestionActionError(
+        suggestionId,
+        err,
+        t('chat:ai.errors.restore', 'Không khôi phục được gợi ý')
+      );
+    } finally {
+      setRestoringId(null);
     }
   };
 
@@ -539,7 +578,23 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                       </span>
 
                     ) : s.status === 'REJECTED' ? (
-                      <span className="text-[11px] text-outline italic">{t('chat:ai.dismissed', 'Đã bỏ qua')}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-outline italic">{t('chat:ai.dismissed', 'Đã bỏ qua')}</span>
+                        {s.canReview && (
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreSuggestion(s.id)}
+                            disabled={restoringId === s.id}
+                            className="text-[11px] text-primary hover:underline font-semibold inline-flex items-center gap-0.5 ml-1 transition-colors motion-press cursor-pointer"
+                            title={t('chat:ai.restoreTooltip', 'Khôi phục lại đề xuất này để tạo Task')}
+                          >
+                            <span className="material-symbols-outlined text-[13px]">
+                              {restoringId === s.id ? 'progress_activity' : 'undo'}
+                            </span>
+                            <span>{t('chat:ai.restore', 'Khôi phục')}</span>
+                          </button>
+                        )}
+                      </div>
                     ) : s.status !== 'PENDING' ? (
                       // #69: EDITED (hoặc trạng thái khác) đã xử lý, không còn nút thao tác
                       <span className="text-[11px] text-outline italic">{t('chat:ai.processed', 'Đã xử lý')}</span>
@@ -582,6 +637,17 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                         </button>
 
                         <button
+                          type="button"
+                          onClick={() => setEditingSuggestion(s)}
+                          disabled={convertingId === s.id}
+                          className="px-2 py-1 rounded-lg bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-medium text-[11px] flex items-center gap-1 transition-all motion-press disabled:opacity-50"
+                          title={t('chat:ai.editAndAccept', 'Chỉnh sửa trước khi tạo Task')}
+                        >
+                          <span className="material-symbols-outlined text-[13px]">edit</span>
+                          <span>{t('chat:ai.edit', 'Sửa')}</span>
+                        </button>
+
+                        <button
 
                           type="button"
 
@@ -619,6 +685,24 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
       </div>
 
+      {editingSuggestion && (
+        <EditAiSuggestionModal
+          isOpen={!!editingSuggestion}
+          onClose={() => setEditingSuggestion(null)}
+          suggestion={{
+            id: editingSuggestion.id,
+            title: editingSuggestion.title,
+            description: editingSuggestion.description,
+            suggestedPriority: editingSuggestion.suggestedPriority,
+            suggestedDeadline: editingSuggestion.suggestedDeadline,
+            suggestedAssignee: editingSuggestion.suggestedAssignee,
+            sourceReference: editingSuggestion.sourceReference,
+          }}
+          projectId={message.projectId}
+          onSubmit={handleEditAndConvert}
+          isSubmitting={convertingId === editingSuggestion.id}
+        />
+      )}
     </div>
 
   );

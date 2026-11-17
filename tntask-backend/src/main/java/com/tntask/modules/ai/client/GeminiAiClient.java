@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import java.util.List;
 import java.util.Map;
@@ -46,7 +47,19 @@ public class GeminiAiClient {
             return null;
         }
 
-        String url = GEMINI_API_BASE + "/" + model + ":generateContent?key=" + apiKey;
+        String trimmedKey = apiKey.trim();
+        if (!trimmedKey.startsWith("AIzaSy")) {
+            log.warn("[GeminiAiClient] CẢNH BÁO: GEMINI_API_KEY hiện tại (bắt đầu bằng '{}') có thể không hợp lệ. " +
+                     "Khóa Google AI Studio API thường bắt đầu bằng 'AIzaSy...'. " +
+                     "Lấy key miễn phí tại: https://aistudio.google.com/app/apikey", 
+                     trimmedKey.substring(0, Math.min(8, trimmedKey.length())));
+        }
+
+        String effectiveModel = (model != null && !model.isBlank())
+                ? model.trim().toLowerCase().replaceAll("\\s+", "-")
+                : "gemini-1.5-flash";
+
+        String url = GEMINI_API_BASE + "/" + effectiveModel + ":generateContent?key=" + trimmedKey;
 
         Map<String, Object> requestBody = Map.of(
                 "contents", List.of(
@@ -74,8 +87,12 @@ public class GeminiAiClient {
                     .path("content").path("parts").get(0)
                     .path("text").asText();
 
+        } catch (RestClientResponseException e) {
+            log.error("[GeminiAiClient] Lỗi HTTP {} từ Google Gemini API (model={}): {}",
+                    e.getStatusCode(), effectiveModel, e.getResponseBodyAsString());
+            return null;
         } catch (Exception e) {
-            log.error("[GeminiAiClient] Lỗi khi gọi Gemini API: {}", e.getMessage());
+            log.error("[GeminiAiClient] Lỗi khi gọi Gemini API (model={}): {}", effectiveModel, e.getMessage());
             return null;
         }
     }

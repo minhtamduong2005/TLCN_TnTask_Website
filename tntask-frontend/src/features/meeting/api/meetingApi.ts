@@ -155,11 +155,21 @@ export const meetingApi = {
   },
 
   /**
-   * Chuyển đổi gợi ý AI thành Task chính thức trên Kanban (BR-AI-01, BR-AI-06)
+   * Chuyển đổi gợi ý AI thành Task chính thức trên Kanban (BR-AI-01, BR-AI-06, FR-AI-18)
    */
-  async convertSuggestionToTask(suggestionId: string): Promise<any> {
+  async convertSuggestionToTask(
+    suggestionId: string,
+    data?: {
+      title?: string;
+      description?: string;
+      priority?: string;
+      deadline?: string;
+      assigneeId?: string;
+    }
+  ): Promise<any> {
     const res = await apiClient.post<BaseResponse<any>>(
-      `/ai-suggestions/${suggestionId}/convert-to-task`
+      `/ai-suggestions/${suggestionId}/convert-to-task`,
+      data || {}
     );
     return res.data.data;
   },
@@ -170,6 +180,16 @@ export const meetingApi = {
   async rejectSuggestion(suggestionId: string): Promise<AiMeetingSuggestion> {
     const res = await apiClient.patch<BaseResponse<AiMeetingSuggestion>>(
       `/ai-suggestions/${suggestionId}/reject`
+    );
+    return res.data.data;
+  },
+
+  /**
+   * Khôi phục đề xuất AI đã bị từ chối
+   */
+  async restoreSuggestion(suggestionId: string): Promise<AiMeetingSuggestion> {
+    const res = await apiClient.patch<BaseResponse<AiMeetingSuggestion>>(
+      `/ai-suggestions/${suggestionId}/restore`
     );
     return res.data.data;
   },

@@ -1,0 +1,18 @@
+# Profile "demo" — chỉ dùng cho buổi demo seminar Chủ đề 8 (Reliability, Observability & Production Readiness)
+# trên máy local. Không bao giờ bật profile này ở production.
+# Chạy: mvn spring-boot:run "-Dspring-boot.run.profiles=demo"
+# Kịch bản: demo/seminar-ch8/KICH_BAN_DEMO.md
+
+integration:
+  ai:
+    gemini:
+      # Gemini "giả" chạy ở máy mình (demo/seminar-ch8/slow_gemini.py), chỉnh được độ trễ khi đang demo
+      base-url: http://localhost:9999/v1beta/models
+      api-key: demo-key
+      model: gemini-demo
+      fallback-model: ""   # tắt model dự phòng để mỗi request chỉ gọi đúng 1 lần
+
+management:
+  endpoint:
+    health:
+      show-details: always   # cho khán giả thấy thành phần nào DOWN (db, redis...)

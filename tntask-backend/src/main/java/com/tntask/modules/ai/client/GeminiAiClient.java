@@ -21,7 +21,9 @@ import java.util.Map;
 @Component
 public class GeminiAiClient {
 
-    private static final String GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+    /** Mặc định là Gemini thật; profile demo (seminar Chủ đề 8) trỏ sang stub chậm ở localhost. */
+    @Value("${integration.ai.gemini.base-url:https://generativelanguage.googleapis.com/v1beta/models}")
+    private String apiBase;
 
     @Value("${integration.ai.gemini.api-key:}")
     private String apiKey;
@@ -83,7 +85,7 @@ public class GeminiAiClient {
     }
 
     private String callModel(String modelName, Map<String, Object> requestBody) throws Exception {
-        String url = GEMINI_API_BASE + "/" + modelName + ":generateContent?key=" + apiKey;
+        String url = apiBase + "/" + modelName + ":generateContent?key=" + apiKey;
         String responseStr = restClient.post()
                 .uri(url)
                 .contentType(MediaType.APPLICATION_JSON)

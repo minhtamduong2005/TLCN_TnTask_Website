@@ -77,6 +77,12 @@ UI styling follows the "warm minimal brown" mockups in `stitch_tntask_project_wo
 
 Site chạy tại `https://tntask.duckdns.org` (AWS EC2 t3.small, Docker Compose `docker-compose.prod.yml`: Caddy HTTPS → Nginx → backend → postgres/redis, một origin). Image build trên laptop, đẩy lên GHCR, VM chỉ `pull`. Lệnh deploy: `docs/DEPLOY_RUNBOOK.md`; tài nguyên AWS: `docs/AWS_RESOURCES.md`; hướng dẫn tổng quan: `docs/DEPLOYMENT_FREE_GUIDE.md`. Kế hoạch theo phiên: `TnTask_Deploy_Plan.md` (D1–D4) → `TnTask_CICD_Plan.md` (C1–C3) → `TnTask_Backup_Plan.md` (B1–B3). Biến môi trường prod: `.env.example` (gốc repo). Khi đổi `FRONTEND_URL` phải khớp `https://<domain>`, nếu không REST/WebSocket bị 403.
 
+## CI/CD
+
+- `ci.yml`: test backend, build + i18n frontend, docker build (gọi lại từ `release.yml`). `release.yml`: push `main` → CI → đẩy image GHCR (tag sha 7 ký tự + `latest`) → gọi `deploy.yml`. `deploy.yml` (cũng chạy tay bằng `workflow_dispatch` + `image_tag` để rollback/triển khai lại tag cũ): SSH vào VM, đồng bộ compose + `deploy/`, chạy `deploy/scripts/deploy.sh <tag>`, smoke test qua URL công khai, lỗi thì chạy `rollback.sh` (về `.last_good_tag`).
+- Environment `production` cần secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (key riêng cho CI), `DEPLOY_KNOWN_HOSTS` và variable `DEPLOY_DOMAIN`.
+- **Migration Flyway phải tương thích ngược một phiên bản**: rollback chỉ đổi image, không hoàn tác schema. Migration phá huỷ (drop/rename cột, bảng) cần backup thủ công trước và tách làm 2 lần release.
+
 ## Git
 
 Feature branches (`feat/*`) are merged into `develop`; `main` is the release branch.

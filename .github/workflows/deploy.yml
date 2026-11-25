@@ -1,0 +1,94 @@
+# Deploy lên VM qua SSH (phiên C3). Dùng 2 cách:
+#  - workflow_call từ release.yml sau khi đẩy image (tag = sha ngắn)
+#  - workflow_dispatch thủ công với image_tag: rollback/triển khai lại một tag cũ
+# Secrets (Environment `production`): DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS
+# Variable (Environment `production`): DEPLOY_DOMAIN (vd tntask.duckdns.org)
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      image_tag:
+        required: true
+        type: string
+    # Không khai báo `secrets:` ở đây: secret nằm trong Environment `production`, không phải
+    # repo secret, nên `required: true` bị kiểm ở phía release.yml và báo thiếu.
+    # release.yml truyền `secrets: inherit`; job bên dưới có `environment: production` nên tự đọc được.
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: Tag image cần triển khai (sha ngắn đã có trên GHCR)
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      DEPLOY_DOMAIN: ${{ vars.DEPLOY_DOMAIN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kiểm tra tag và biến
+        run: |
+          [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "image_tag không hợp lệ"; exit 1; }
+          [[ -n "$DEPLOY_DOMAIN" ]] || { echo "Thiếu variable DEPLOY_DOMAIN trong Environment production"; exit 1; }
+
+      - name: Cấu hình SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<CFG
+          Host deploy-target
+            HostName ${{ secrets.DEPLOY_HOST }}
+            User ${{ secrets.DEPLOY_USER }}
+            IdentityFile ~/.ssh/id_deploy
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+          CFG
+          sed -i 's/^ *//' ~/.ssh/config
+
+      - name: Đồng bộ compose và deploy/ lên VM
+        run: |
+          scp docker-compose.prod.yml deploy-target:~/tntask/docker-compose.prod.yml
+          tar -C deploy -cf - . | ssh deploy-target 'mkdir -p ~/tntask/deploy && tar -C ~/tntask/deploy -xf - && chmod +x ~/tntask/deploy/scripts/*.sh'
+
+      - name: Deploy
+        id: deploy
+        run: ssh deploy-target "~/tntask/deploy/scripts/deploy.sh '$IMAGE_TAG'"
+
+      - name: Smoke test
+        id: smoke
+        run: |
+          ok=0
+          for i in $(seq 1 12); do
+            if curl --fail --silent --show-error --max-time 10 "https://$DEPLOY_DOMAIN/api/v1/actuator/health" | grep -q '"UP"' \
+               && curl --fail --silent --show-error --max-time 10 -o /dev/null "https://$DEPLOY_DOMAIN/"; then
+              ok=1; break
+            fi
+            echo "Thử lần $i chưa đạt, đợi 10s"; sleep 10
+          done
+          [[ $ok -eq 1 ]] || { echo "Smoke test thất bại" >&2; exit 1; }
+          echo "Smoke test đạt"
+
+      - name: Rollback khi deploy hoặc smoke test lỗi
+        if: ${{ always() && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure') }}
+        run: |
+          ssh deploy-target '~/tntask/deploy/scripts/rollback.sh'
+          echo "::error::Đã rollback về bản trước do deploy/smoke test lỗi"

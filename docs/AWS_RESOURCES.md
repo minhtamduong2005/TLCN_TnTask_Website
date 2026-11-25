@@ -7,7 +7,8 @@ Ghi lại để dọn dẹp sau bảo vệ. Thứ tự dọn: tải backup cuố
 | Region | `ap-southeast-1` (Singapore) | 2026-11-17 |
 | IAM user dùng hằng ngày | `tntask-admin` (AdministratorAccess, có MFA) | 2026-11-17 |
 | Key pair | `tntask-key` (ED25519). File `.pem` ở `C:\Users\duong\.ssh\tntask-key.pem` trên máy người dùng, **ngoài repo** | 2026-11-17 |
-| Security group | `tntask-sg`: 22 từ My IP, 80 và 443 từ Internet | 2026-11-17 |
+| Security group | `tntask-sg`: 22, 80 và 443 từ Internet. Cổng 22 mở `0.0.0.0/0` (sửa 2026-11-25) vì IP nhà đổi theo wifi và runner GitHub Actions không có IP cố định; SSH chỉ nhận key | 2026-11-17 |
+| Key SSH cho CI | `tntask-ci` (ED25519). Private key chỉ ở `C:\Users\duong\.ssh\tntask-ci` trên laptop và secret `DEPLOY_SSH_KEY`; trên VM nằm trong `authorized_keys` với tiền tố `restrict` | 2026-11-25 |
 | IAM role | `tntask-ec2-role` (hiện có `AmazonSSMManagedInstanceCore`; **chưa có quyền S3**, thêm ở E5.2) | 2026-11-17 |
 | EC2 | `tntask-server`, `i-00403b4d820286c6e`, t3.small, Ubuntu 24.04, AZ `ap-southeast-1a`, gp3 30GB mã hóa, CPU Standard, IMDSv2 | 2026-11-17 |
 | Elastic IP | `13.213.102.2` (gắn với `tntask-server`) | 2026-11-17 |

@@ -139,7 +139,9 @@ export const meetingApi = {
    */
   async extractSignals(meetingId: string): Promise<AiMeetingSuggestion[]> {
     const res = await apiClient.post<BaseResponse<AiMeetingSuggestion[]>>(
-      `/meetings/${meetingId}/extract-signals`
+      `/meetings/${meetingId}/extract-signals`,
+      null,
+      { timeout: 60000 }
     );
     return res.data.data;
   },

@@ -69,7 +69,9 @@
     "recsTitle": "Actionable Recommendations",
     "emptyTitle": "No progress insights generated for this scope yet",
     "emptyDesc": "Click the button to have AI analyze metrics and synthesize an objective assessment.",
-    "startAnalyze": "Start Analysis"
+    "startAnalyze": "Start Analysis",
+    "loadingSaved": "Loading latest saved insights...",
+    "generatedAt": "Updated at {{time}}"
   },
   "tabs": {
     "overview": "Overview",

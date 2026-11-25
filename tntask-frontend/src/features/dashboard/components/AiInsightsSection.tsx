@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dashboardApi } from '../api/dashboardApi';
 import { AiDashboardInsights } from '../types';
@@ -14,9 +14,32 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
 }) => {
   const { t } = useTranslation(['project', 'common']);
   const [insights, setInsights] = useState<AiDashboardInsights | null>(null);
+  const [isFetchingSaved, setIsFetchingSaved] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+    setIsFetchingSaved(true);
+    setError(null);
+
+    dashboardApi
+      .getLatestAiInsights(projectId, selectedSprintId)
+      .then((saved) => {
+        if (isMounted) setInsights(saved);
+      })
+      .catch((err) => {
+        console.error('[AiInsights] Failed to load latest saved insight:', err);
+      })
+      .finally(() => {
+        if (isMounted) setIsFetchingSaved(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [projectId, selectedSprintId]);
 
   const handleGenerate = async () => {
     setIsLoading(true);
@@ -123,7 +146,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
           <button
             type="button"
             onClick={handleGenerate}
-            disabled={isLoading}
+            disabled={isLoading || isFetchingSaved}
             className="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-2 shadow-xs transition-colors motion-press disabled:opacity-50"
           >
             <span className={`material-symbols-outlined text-[16px] ${isLoading ? 'animate-spin' : ''}`}>
@@ -162,14 +185,34 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
               )}
             </p>
           </div>
+        ) : isFetchingSaved ? (
+          <div className="py-6 flex items-center justify-center gap-2 text-xs text-on-surface-variant">
+            <span className="material-symbols-outlined text-[18px] animate-spin text-primary">
+              progress_activity
+            </span>
+            <span>{t('project:aiInsights.loadingSaved', 'Đang tải bản phân tích gần nhất...')}</span>
+          </div>
         ) : insights ? (
           <div className="space-y-5 animate-fade-in">
             {/* Tone & Summary banner */}
             <div className="p-4.5 rounded-2xl bg-surface-container-low border border-outline-variant/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex-1 space-y-1">
-                <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">
-                  {t('project:aiInsights.summaryLabel', 'Đánh giá tổng quan')}
-                </span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider">
+                    {t('project:aiInsights.summaryLabel', 'Đánh giá tổng quan')}
+                  </span>
+                  {insights.generatedAt && (
+                    <span className="text-[11px] text-on-surface-variant inline-flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[13px]">schedule</span>
+                      <span>
+                        {t('project:aiInsights.generatedAt', {
+                          time: new Date(insights.generatedAt).toLocaleString(),
+                          defaultValue: `Cập nhật lúc ${new Date(insights.generatedAt).toLocaleString()}`,
+                        })}
+                      </span>
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs sm:text-sm text-on-surface font-medium leading-relaxed">
                   {insights.summary}
                 </p>

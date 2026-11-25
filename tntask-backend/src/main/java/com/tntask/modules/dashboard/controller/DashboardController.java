@@ -76,10 +76,26 @@ public class DashboardController {
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
 
+    @GetMapping("/ai-insights")
+    @Operation(
+            summary = "Lấy bản phân tích tiến độ AI gần nhất đã lưu",
+            description = "Trả về bản phân tích AI gần nhất theo phạm vi Project hoặc Sprint (null nếu chưa từng phân tích)"
+    )
+    public ResponseEntity<BaseResponse<AiDashboardInsightsResponse>> getLatestAiInsights(
+            @PathVariable UUID projectId,
+            @RequestParam(required = false) UUID sprintId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        AiDashboardInsightsResponse response = dashboardService.getLatestAiInsights(
+                projectId, currentUser.getId(), sprintId
+        );
+        return ResponseEntity.ok(BaseResponse.ok(response));
+    }
+
     @PostMapping("/ai-insights")
     @Operation(
             summary = "AI tổng hợp nhận xét báo cáo tiến độ (FR-AI-25)",
-            description = "AI phân tích số liệu định lượng của dự án/sprint và đưa ra nhận xét tự nhiên, điểm nghẽn và khuyến nghị"
+            description = "AI phân tích số liệu định lượng của dự án/sprint, lưu bản phân tích gần nhất và trả về kết quả"
     )
     public ResponseEntity<BaseResponse<AiDashboardInsightsResponse>> generateAiInsights(
             @PathVariable UUID projectId,

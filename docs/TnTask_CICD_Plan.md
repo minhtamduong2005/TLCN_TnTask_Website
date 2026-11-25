@@ -20,7 +20,7 @@
 |---|---|---|---|
 | C1 | CI: kiểm tra PR (test, build, i18n, docker build) | Deploy D1 | ✅ 2026-11-17 (ci.yml chỉ chạy khi push main; đã thử test đỏ cố ý, job báo đỏ đúng) |
 | C2 | Build + push image lên GHCR khi merge `main` | C1, Deploy D2 | ✅ 2026-11-17 (release.yml: push main → CI → đẩy 2 image GHCR tag sha+latest; cần gắn repo vào package với quyền Write) |
-| C3 | CD: deploy qua SSH, smoke test, rollback | C2, Deploy D3 | 🟡 2026-11-17 (code xong: deploy.yml, deploy.sh, rollback.sh, quy tắc migration; **chưa kiểm chứng chạy thật**, chờ NGƯỜI LÀM C3.1 rồi làm C3.6) |
+| C3 | CD: deploy qua SSH, smoke test, rollback | C2, Deploy D3 | ✅ 2026-11-26 (đã chạy thật: tự deploy `40bf7ef`, tự rollback khi deploy lỗi, rollback thủ công; xem "Kết quả C3") |
 
 ## Cách làm mỗi phiên
 
@@ -58,13 +58,13 @@ Người dùng gõ `làm phiên C<n>` sau `/clear`. Claude đọc file này, `CL
 
 **Files:** mở rộng `release.yml` (job `deploy`) hoặc tạo `deploy.yml`; tạo `deploy/scripts/deploy.sh`, `deploy/scripts/rollback.sh`.
 
-- [ ] **C3.1 NGƯỜI LÀM:** tạo GitHub Environment `production` (bật required reviewer nếu muốn duyệt tay) với secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (key riêng cho CI, **không** dùng key cá nhân), `DEPLOY_KNOWN_HOSTS`. Trên VM chỉ cho key này quyền cần thiết.
-- [ ] **C3.2 `deploy.sh` (chạy trên VM):** nhận `IMAGE_TAG`; ghi tag hiện tại vào `.last_good_tag`; **gọi backup trước deploy** (hook sẵn cho giai đoạn Backup; nếu script chưa có thì bỏ qua có cảnh báo); `docker compose pull` → `up -d` (không `down`); chờ health backend tối đa N giây.
-- [ ] **C3.3 Smoke test:** sau deploy, `curl --fail` tới `/api/v1/actuator/health` qua URL công khai và trang chủ; có retry. Fail → tự gọi `rollback.sh` (đặt lại `IMAGE_TAG` = tag cũ, `up -d`) và đánh job đỏ.
-- [ ] **C3.4 Cơ chế SSH:** dùng `appleboy/ssh-action` pin phiên bản, hoặc `ssh` thuần với `known_hosts` cố định (ưu tiên, ít phụ thuộc bên thứ ba). Không dùng `StrictHostKeyChecking=no`.
-- [ ] **C3.5 Rollback thủ công:** workflow `workflow_dispatch` nhận input `image_tag` để triển khai lại một tag cũ.
-- [ ] **C3.6 Kiểm chứng:** (1) merge thay đổi → tự deploy, site đổi; (2) cố tình đẩy bản làm health fail → thấy tự rollback về bản cũ; (3) chạy rollback thủ công. Ghi kết quả cuối file này.
-- [ ] **C3.7 Migration an toàn:** ghi quy tắc vào `CLAUDE.md` gốc: migration phải tương thích ngược một phiên bản (vì rollback chỉ đổi image, **không** hoàn tác Flyway); migration phá huỷ cần backup thủ công trước.
+- [x] **C3.1 NGƯỜI LÀM:** tạo GitHub Environment `production` (bật required reviewer nếu muốn duyệt tay) với secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (key riêng cho CI, **không** dùng key cá nhân), `DEPLOY_KNOWN_HOSTS`. Trên VM chỉ cho key này quyền cần thiết.
+- [x] **C3.2 `deploy.sh` (chạy trên VM):** nhận `IMAGE_TAG`; ghi tag hiện tại vào `.last_good_tag`; **gọi backup trước deploy** (hook sẵn cho giai đoạn Backup; nếu script chưa có thì bỏ qua có cảnh báo); `docker compose pull` → `up -d` (không `down`); chờ health backend tối đa N giây.
+- [x] **C3.3 Smoke test:** sau deploy, `curl --fail` tới `/api/v1/actuator/health` qua URL công khai và trang chủ; có retry. Fail → tự gọi `rollback.sh` (đặt lại `IMAGE_TAG` = tag cũ, `up -d`) và đánh job đỏ.
+- [x] **C3.4 Cơ chế SSH:** dùng `appleboy/ssh-action` pin phiên bản, hoặc `ssh` thuần với `known_hosts` cố định (ưu tiên, ít phụ thuộc bên thứ ba). Không dùng `StrictHostKeyChecking=no`.
+- [x] **C3.5 Rollback thủ công:** workflow `workflow_dispatch` nhận input `image_tag` để triển khai lại một tag cũ.
+- [x] **C3.6 Kiểm chứng:** (1) merge thay đổi → tự deploy, site đổi; (2) cố tình đẩy bản làm health fail → thấy tự rollback về bản cũ; (3) chạy rollback thủ công. Ghi kết quả cuối file này.
+- [x] **C3.7 Migration an toàn:** ghi quy tắc vào `CLAUDE.md` gốc: migration phải tương thích ngược một phiên bản (vì rollback chỉ đổi image, **không** hoàn tác Flyway); migration phá huỷ cần backup thủ công trước.
 
 **Review focus:** secret không lộ log; rollback thật sự chạy được; không có downtime kéo dài khi deploy thành công.
 
@@ -73,3 +73,22 @@ Người dùng gõ `làm phiên C<n>` sau `/clear`. Claude đọc file này, `CL
 ## Đóng giai đoạn
 
 Cập nhật `docs/SRS.md` mục 2.4.2/2.5 (thêm yêu cầu CI/CD cụ thể dạng NFR: PR phải qua test+build; merge `main` tự deploy; có smoke test và rollback) và thêm một đoạn "CI/CD" vào `CLAUDE.md` gốc (workflow nào làm gì, secrets cần có).
+
+---
+
+## Kết quả C3 (2026-11-26)
+
+**Chuẩn bị (C3.1):** Environment `production` có 4 secret + variable `DEPLOY_DOMAIN`. Key CI `tntask-ci` (ED25519) tạo trên laptop, trên VM nằm trong `authorized_keys` với tiền tố `restrict`; xoá cặp key cũ từng tạo ngay trên VM. Security group mở cổng 22 cho `0.0.0.0/0` (runner GitHub không có IP cố định; SSH chỉ nhận key). GHCR: 2 package Public nên VM pull không cần login.
+
+**Lỗi gặp khi chạy thật và cách sửa:**
+- `deploy.yml` khai báo `workflow_call.secrets` với `required: true` trong khi secret nằm ở Environment → bỏ khối này (commit `66a8cf3`), job đọc secret nhờ `environment: production`.
+- `Connection timed out` cổng 22: SG đang "My IP" → mở `0.0.0.0/0`.
+- `Host key verification failed`: secret `DEPLOY_KNOWN_HOSTS` sai định dạng (bản `ssh-keyscan` của Windows không hỗ trợ KEX của server nên không in ra key). Lấy từ VM: `sed s/^/13.213.102.2\ / /etc/ssh/ssh_host_ed25519_key.pub`.
+- Thêm key bằng `Get-Content ... | ssh ... >> authorized_keys` từ PowerShell làm dòng key có ký tự ẩn, sshd bỏ qua → viết lại dòng trực tiếp trên VM. PowerShell 5.1 cũng làm mất nháy kép trong lệnh `ssh '... --format "{{...}}"'`.
+
+**Kiểm chứng (C3.6):**
+1. Push `main` (`40bf7ef`) → Release: CI → đẩy image GHCR (~80s) → Deploy xanh, smoke test đạt; health `UP` liên tục khi deploy (không gián đoạn).
+2. Deploy tay `image_tag=khongtontai` → pull lỗi → bước Rollback tự chạy, VM về `40bf7ef`, job đỏ đúng, site không gián đoạn. Chưa thử kịch bản "image lên nhưng health fail" (cần một commit làm backend chết khi khởi động).
+3. Rollback thủ công bằng `workflow_dispatch` về một tag cũ trên GHCR, xác nhận bằng `docker ps`, rồi triển khai lại `40bf7ef`: đạt.
+
+**Còn lại:** C1.5 branch protection chưa bật; CI chỉ chạy khi push `main` (chưa chạy cho PR); hook backup trong `deploy.sh` đang bỏ qua có cảnh báo cho tới giai đoạn Backup (B1).

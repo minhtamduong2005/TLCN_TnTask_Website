@@ -1804,6 +1804,9 @@ Hệ thống tích hợp JaaS (Jitsi as a Service) thông qua SDK/iframe đượ
 | NFR-MAINT-01 | Mã nguồn tổ chức theo kiến trúc Modular Monolith với ranh giới module rõ ràng (đặc biệt module AI và Meeting), hỗ trợ khả năng tách thành Microservices trong tương lai (Mục 2.5.1). |
 | NFR-MAINT-02 | Lớp tích hợp AI Provider và JaaS được tách biệt khỏi logic nghiệp vụ, cho phép thay đổi nhà cung cấp mà không ảnh hưởng các phân hệ khác. |
 | NFR-MAINT-03 | Có tài liệu hướng dẫn cài đặt và vận hành (README) đi kèm mã nguồn. |
+| NFR-MAINT-04 | Mỗi thay đổi đưa vào nhánh phát hành (`main`) phải tự động qua kiểm thử backend, build frontend (kiểm tra kiểu), kiểm tra i18n và build Docker trước khi tạo bản phát hành (GitHub Actions). |
+| NFR-MAINT-05 | Bản phát hành được đóng gói thành image gắn tag theo commit và tự động triển khai lên máy chủ; sau triển khai có smoke test qua URL công khai (health + trang chủ). |
+| NFR-MAINT-06 | Khi triển khai hoặc smoke test thất bại, hệ thống tự rollback về image trước đó; có thể triển khai lại thủ công một tag cũ. Migration CSDL phải tương thích ngược một phiên bản vì rollback không hoàn tác schema. |
 
 ## **5.7. Khả năng mở rộng**
 

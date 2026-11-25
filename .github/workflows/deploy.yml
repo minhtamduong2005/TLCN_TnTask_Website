@@ -11,15 +11,9 @@ on:
       image_tag:
         required: true
         type: string
-    secrets:
-      DEPLOY_HOST:
-        required: true
-      DEPLOY_USER:
-        required: true
-      DEPLOY_SSH_KEY:
-        required: true
-      DEPLOY_KNOWN_HOSTS:
-        required: true
+    # Không khai báo `secrets:` ở đây: secret nằm trong Environment `production`, không phải
+    # repo secret, nên `required: true` bị kiểm ở phía release.yml và báo thiếu.
+    # release.yml truyền `secrets: inherit`; job bên dưới có `environment: production` nên tự đọc được.
   workflow_dispatch:
     inputs:
       image_tag:

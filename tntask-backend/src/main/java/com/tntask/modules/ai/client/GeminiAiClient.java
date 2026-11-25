@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
@@ -26,17 +28,22 @@ public class GeminiAiClient {
     @Value("${integration.ai.gemini.api-key:}")
     private String apiKey;
 
-    @Value("${integration.ai.gemini.model:gemini-1.5-flash}")
+    @Value("${integration.ai.gemini.model:gemini-3.5-flash}")
     private String model;
 
-    @Value("${integration.ai.gemini.fallback-model:}")
+    @Value("${integration.ai.gemini.fallback-model:gemini-3.5-flash-lite}")
     private String fallbackModel;
 
     private final RestClient restClient;
     private final ObjectMapper objectMapper;
 
     public GeminiAiClient(ObjectMapper objectMapper) {
-        this.restClient = RestClient.builder().build();
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(5_000);
+        requestFactory.setReadTimeout(20_000);
+        this.restClient = RestClient.builder()
+                .requestFactory(requestFactory)
+                .build();
         this.objectMapper = objectMapper;
     }
 
@@ -97,12 +104,12 @@ public class GeminiAiClient {
                 .path("text").asText();
     }
 
-    /** 429 (hết quota) hoặc 5xx (503 high demand) — đáng thử model khác. */
+    /** 429 (hết quota), 5xx (503 high demand), hoặc lỗi mạng/timeout — đáng thử model khác. */
     private static boolean isOverloaded(Exception e) {
         if (e instanceof RestClientResponseException re) {
             int code = re.getStatusCode().value();
             return code == 429 || code >= 500;
         }
-        return false;
+        return e instanceof ResourceAccessException;
     }
 }

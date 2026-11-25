@@ -69,7 +69,9 @@
     "recsTitle": "Khuyến nghị hành động",
     "emptyTitle": "Chưa có phân tích tiến độ nào cho phạm vi này",
     "emptyDesc": "Nhấn nút bên cạnh để Trợ lý AI đọc số liệu và tổng hợp báo cáo nhận xét khách quan.",
-    "startAnalyze": "Bắt đầu phân tích"
+    "startAnalyze": "Bắt đầu phân tích",
+    "loadingSaved": "Đang tải bản phân tích gần nhất...",
+    "generatedAt": "Cập nhật lúc {{time}}"
   },
   "tabs": {
     "overview": "Tổng quan",

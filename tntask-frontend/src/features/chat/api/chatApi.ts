@@ -133,7 +133,9 @@ export const chatApi = {
    */
   async extractTasksFromMessage(messageId: string): Promise<AiSuggestion[]> {
     const res = await apiClient.post<BaseResponse<AiSuggestion[]>>(
-      `/chat/messages/${messageId}/extract-tasks`
+      `/chat/messages/${messageId}/extract-tasks`,
+      null,
+      { timeout: 60000 }
     );
     return res.data.data;
   },

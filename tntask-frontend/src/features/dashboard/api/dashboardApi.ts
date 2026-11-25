@@ -40,13 +40,27 @@ export const dashboardApi = {
   },
 
   /**
+   * Lấy bản phân tích tiến độ AI gần nhất đã lưu theo phạm vi Project hoặc Sprint.
+   */
+  async getLatestAiInsights(projectId: string, sprintId?: string): Promise<AiDashboardInsights | null> {
+    const res = await apiClient.get<BaseResponse<AiDashboardInsights | null>>(
+      `/projects/${projectId}/dashboard/ai-insights`,
+      { params: sprintId ? { sprintId } : undefined }
+    );
+    return res.data.data ?? null;
+  },
+
+  /**
    * FR-AI-25: Yêu cầu AI tổng hợp phân tích và đánh giá tiến độ dự án/sprint.
    */
   async getAiInsights(projectId: string, sprintId?: string): Promise<AiDashboardInsights> {
     const res = await apiClient.post<BaseResponse<AiDashboardInsights>>(
       `/projects/${projectId}/dashboard/ai-insights`,
       null,
-      { params: sprintId ? { sprintId } : undefined }
+      {
+        params: sprintId ? { sprintId } : undefined,
+        timeout: 60000,
+      }
     );
     return res.data.data;
   },

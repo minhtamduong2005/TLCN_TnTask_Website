@@ -12,6 +12,8 @@ import com.tntask.modules.dashboard.dto.MemberWorkloadResponse;
 import com.tntask.modules.dashboard.dto.ProjectDashboardOverviewResponse;
 import com.tntask.modules.dashboard.dto.SprintComparisonResponse;
 import com.tntask.modules.dashboard.dto.SprintTaskStatsProjection;
+import com.tntask.modules.dashboard.entity.AiDashboardInsight;
+import com.tntask.modules.dashboard.repository.AiDashboardInsightRepository;
 import com.tntask.modules.project.dto.ProjectTaskStatsResponse;
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectMember;
@@ -25,11 +27,16 @@ import com.tntask.modules.sprint.repository.SprintRepository;
 import com.tntask.modules.task.repository.TaskRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -49,8 +56,10 @@ public class DashboardServiceImpl implements DashboardService {
     private final ProjectSecurityService projectSecurityService;
     private final SprintRepository sprintRepository;
     private final TaskRepository taskRepository;
+    private final AiDashboardInsightRepository aiDashboardInsightRepository;
     private final GeminiAiClient geminiAiClient;
     private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
 
     @Override
     @Transactional(readOnly = true)
@@ -224,29 +233,62 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     @Transactional(readOnly = true)
-    public AiDashboardInsightsResponse generateAiInsights(UUID projectId, UUID currentUserId, UUID sprintId) {
+    public AiDashboardInsightsResponse getLatestAiInsights(UUID projectId, UUID currentUserId, UUID sprintId) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectMember(project, currentUserId);
 
-        ProjectDashboardOverviewResponse overview = getProjectOverview(projectId, currentUserId, sprintId);
-        List<MemberWorkloadResponse> workloads = getMemberWorkload(projectId, currentUserId);
-
-        String scopeName = "Toàn bộ công việc trong Dự án";
         if (sprintId != null) {
-            scopeName = sprintRepository.findById(sprintId)
-                    .map(s -> "Sprint: " + s.getName())
-                    .orElse("Sprint đã chọn");
+            sprintRepository.findByIdAndProjectId(sprintId, projectId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Sprint trong Dự án này"));
         }
 
-        // Tạo prompt phân tích cho Gemini
-        String prompt = buildAiInsightsPrompt(project.getName(), scopeName, overview, workloads);
+        return findSavedInsight(projectId, sprintId)
+                .map(this::toInsightsResponse)
+                .orElse(null);
+    }
+
+    @Override
+    public AiDashboardInsightsResponse generateAiInsights(UUID projectId, UUID currentUserId, UUID sprintId) {
+        // Đọc số liệu trong giao dịch ngắn để không giữ kết nối DB trong lúc chờ Gemini phản hồi
+        InsightsContext context = prepareInsightsContext(projectId, currentUserId, sprintId);
+
         String aiResponse = null;
         try {
-            aiResponse = geminiAiClient.generate(prompt);
+            aiResponse = geminiAiClient.generate(context.prompt());
         } catch (Exception e) {
             log.warn("[AI Dashboard Insights] Gọi Gemini thất bại, chuyển sang chế độ quy tắc: {}", e.getMessage());
         }
 
+        AiDashboardInsightsResponse result = parseAiInsightsOrFallback(aiResponse, context.overview());
+        return saveLatestInsight(projectId, sprintId, currentUserId, result);
+    }
+
+    private record InsightsContext(ProjectDashboardOverviewResponse overview, String prompt) {}
+
+    private InsightsContext prepareInsightsContext(UUID projectId, UUID currentUserId, UUID sprintId) {
+        return transactionTemplate.execute(status -> {
+            Project project = getProjectOrThrow(projectId);
+            projectSecurityService.requireProjectMember(project, currentUserId);
+
+            ProjectDashboardOverviewResponse overview = getProjectOverview(projectId, currentUserId, sprintId);
+            List<MemberWorkloadResponse> workloads = getMemberWorkload(projectId, currentUserId);
+
+            String scopeName = "Toàn bộ công việc trong Dự án";
+            if (sprintId != null) {
+                scopeName = sprintRepository.findByIdAndProjectId(sprintId, projectId)
+                        .map(s -> "Sprint: " + s.getName())
+                        .orElse("Sprint đã chọn");
+            }
+
+            String prompt = buildAiInsightsPrompt(project.getName(), scopeName, overview, workloads);
+            return new InsightsContext(overview, prompt);
+        });
+    }
+
+    private AiDashboardInsightsResponse parseAiInsightsOrFallback(
+            String aiResponse,
+            ProjectDashboardOverviewResponse overview
+    ) {
         if (aiResponse != null && !aiResponse.isBlank()) {
             try {
                 String cleanJson = aiResponse.trim();
@@ -273,7 +315,7 @@ public class DashboardServiceImpl implements DashboardService {
                         strengths != null ? strengths : List.of(),
                         risks != null ? risks : List.of(),
                         recommendations != null ? recommendations : List.of(),
-                        java.time.LocalDateTime.now()
+                        LocalDateTime.now()
                 );
             } catch (Exception e) {
                 log.warn("[AI Dashboard Insights] Lỗi phân tích JSON từ Gemini: {}. Chuyển sang fallback quy tắc.", e.getMessage());
@@ -282,6 +324,84 @@ public class DashboardServiceImpl implements DashboardService {
 
         // Chế độ dự phòng (Rule-based Fallback)
         return buildFallbackInsights(overview);
+    }
+
+    private AiDashboardInsightsResponse saveLatestInsight(
+            UUID projectId,
+            UUID sprintId,
+            UUID currentUserId,
+            AiDashboardInsightsResponse result
+    ) {
+        try {
+            return upsertInsightInTx(projectId, sprintId, currentUserId, result);
+        } catch (DataIntegrityViolationException ex) {
+            // Hai request cùng tạo lần đầu cho cùng phạm vi -> thử cập nhật lại bản ghi vừa được commit
+            return upsertInsightInTx(projectId, sprintId, currentUserId, result);
+        }
+    }
+
+    private AiDashboardInsightsResponse upsertInsightInTx(
+            UUID projectId,
+            UUID sprintId,
+            UUID currentUserId,
+            AiDashboardInsightsResponse result
+    ) {
+        return transactionTemplate.execute(status -> {
+            AiDashboardInsight entity = findSavedInsight(projectId, sprintId)
+                    .orElseGet(() -> AiDashboardInsight.builder()
+                            .projectId(projectId)
+                            .sprintId(sprintId)
+                            .build());
+
+            entity.setSummary(result.summary());
+            entity.setEvaluationTone(result.evaluationTone());
+            entity.setStrengthsJson(writeJsonList(result.strengths()));
+            entity.setRisksJson(writeJsonList(result.risks()));
+            entity.setRecommendationsJson(writeJsonList(result.recommendations()));
+            entity.setGeneratedBy(currentUserId);
+            entity.setGeneratedAt(Instant.now());
+
+            AiDashboardInsight saved = aiDashboardInsightRepository.saveAndFlush(entity);
+            return toInsightsResponse(saved);
+        });
+    }
+
+    private Optional<AiDashboardInsight> findSavedInsight(UUID projectId, UUID sprintId) {
+        return sprintId == null
+                ? aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNull(projectId)
+                : aiDashboardInsightRepository.findByProjectIdAndSprintId(projectId, sprintId);
+    }
+
+    private AiDashboardInsightsResponse toInsightsResponse(AiDashboardInsight entity) {
+        LocalDateTime generatedAt = LocalDateTime.ofInstant(entity.getGeneratedAt(), ZoneId.systemDefault());
+        return new AiDashboardInsightsResponse(
+                entity.getSummary(),
+                entity.getEvaluationTone(),
+                readJsonList(entity.getStrengthsJson()),
+                readJsonList(entity.getRisksJson()),
+                readJsonList(entity.getRecommendationsJson()),
+                generatedAt
+        );
+    }
+
+    private String writeJsonList(List<String> items) {
+        try {
+            return objectMapper.writeValueAsString(items != null ? items : List.of());
+        } catch (Exception e) {
+            return "[]";
+        }
+    }
+
+    private List<String> readJsonList(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            List<String> list = objectMapper.readValue(json, new TypeReference<List<String>>() {});
+            return list != null ? list : List.of();
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 
     private String buildAiInsightsPrompt(String projectName, String scopeName, ProjectDashboardOverviewResponse o, List<MemberWorkloadResponse> workloads) {

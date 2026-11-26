@@ -597,7 +597,13 @@ public class MeetingServiceImpl implements MeetingService {
             if (transcript.getSource() == TranscriptSource.AUDIO && transcript.getAiStatus() == TranscriptAiStatus.DONE) {
                 throw new AppException("Biên bản đã được phân tích; hãy sửa biên bản rồi phân tích lại", HttpStatus.BAD_REQUEST);
             }
-            AfterCommit.run(() -> recordingProcessor.submitAi(meetingId, currentUserId));
+            // Nhận việc ngay trong transaction này (khoá hàng ở trên) để lần bấm thứ hai thấy RUNNING → 409
+            Instant token = MeetingRecordingProcessor.newToken();
+            transcript.setAiStatus(TranscriptAiStatus.RUNNING);
+            transcript.setProcessingStartedAt(token);
+            transcript.setErrorMessage(null);
+            transcript = meetingTranscriptRepository.save(transcript);
+            AfterCommit.run(() -> recordingProcessor.submitClaimedAi(meetingId, currentUserId, token));
         }
         return mapToTranscriptDto(transcript);
     }

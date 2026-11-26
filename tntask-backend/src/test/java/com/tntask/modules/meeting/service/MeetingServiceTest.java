@@ -49,6 +49,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -1056,7 +1057,7 @@ class MeetingServiceTest {
         assertNull(t.getErrorMessage());
         assertNull(t.getProcessingStartedAt());
         verify(recordingProcessor).submitTranscription(testMeeting.getId());
-        verify(recordingProcessor, never()).submitAi(any(), any());
+        verify(recordingProcessor, never()).submitClaimedAi(any(), any(), any());
     }
 
     @Test
@@ -1064,9 +1065,11 @@ class MeetingServiceTest {
     void reprocess_AiFailed_RerunsAiOnly() {
         audioTranscript(TranscriptStatus.COMPLETED, com.tntask.modules.meeting.entity.TranscriptAiStatus.FAILED);
 
-        meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId());
+        MeetingTranscriptDto dto = meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId());
 
-        verify(recordingProcessor).submitAi(testMeeting.getId(), testUser.getId());
+        // Nhận việc ngay trong request: lần bấm sau thấy RUNNING → 409
+        assertEquals("RUNNING", dto.getAiStatus());
+        verify(recordingProcessor).submitClaimedAi(eq(testMeeting.getId()), eq(testUser.getId()), any(Instant.class));
         verify(recordingProcessor, never()).submitTranscription(any());
     }
 
@@ -1078,7 +1081,7 @@ class MeetingServiceTest {
 
         meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId());
 
-        verify(recordingProcessor).submitAi(testMeeting.getId(), testUser.getId());
+        verify(recordingProcessor).submitClaimedAi(eq(testMeeting.getId()), eq(testUser.getId()), any(Instant.class));
     }
 
     @Test

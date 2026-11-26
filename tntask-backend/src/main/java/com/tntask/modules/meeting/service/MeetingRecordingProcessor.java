@@ -117,6 +117,11 @@ public class MeetingRecordingProcessor {
 
     /** Sau khi kết thúc cuộc họp (đã commit): chờ {@code wait-seconds} cho mọi người gửi file rồi tạo biên bản. */
     public void scheduleTranscription(UUID meetingId) {
+        // Mọi người đã gửi file trước khi kết thúc (organizer upload rồi mới gọi end) thì không cần chờ
+        if (Boolean.TRUE.equals(tx(() -> everyJoinedParticipantHasAudio(meetingId)))) {
+            submitTranscription(meetingId);
+            return;
+        }
         Instant at = Instant.now().plusSeconds(Math.max(0, properties.getWaitSeconds()));
         taskScheduler.schedule(() -> submitTranscription(meetingId), at);
     }
@@ -143,13 +148,23 @@ public class MeetingRecordingProcessor {
         }
     }
 
-    /** Đưa riêng bước AI vào hàng đợi (chạy lại sau khi sửa biên bản tay hoặc AI lỗi). */
-    public void submitAi(UUID meetingId, UUID preferredActorId) {
+    /**
+     * Đưa riêng bước AI vào hàng đợi khi người dùng bấm "Phân tích lại". Nơi gọi đã nhận việc trong transaction
+     * của request (ai_status = RUNNING, processing_started_at = {@code token}), nên lần bấm thứ hai thấy RUNNING → 409.
+     */
+    public void submitClaimedAi(UUID meetingId, UUID preferredActorId, Instant token) {
         try {
-            executor.execute(() -> runAi(meetingId, preferredActorId));
+            executor.execute(() -> runAi(meetingId, preferredActorId, token));
         } catch (RejectedExecutionException e) {
             log.warn("[Recording] Hàng đợi đầy, không chạy được AI cho cuộc họp {}", meetingId);
-            failAiWithoutRun(meetingId, "Hệ thống đang bận, hãy bấm \"Phân tích lại\"");
+            try {
+                AiJob job = tx(() -> loadAiJob(meetingId, null, token));
+                if (job != null) {
+                    finishAi(job, TranscriptAiStatus.FAILED, "Hệ thống đang bận, hãy bấm \"Phân tích lại\"");
+                }
+            } catch (RuntimeException ex) {
+                log.error("[Recording] Không đánh FAILED được AI cuộc họp {}: {}", meetingId, ex.getMessage(), ex);
+            }
         }
     }
 
@@ -233,7 +248,7 @@ public class MeetingRecordingProcessor {
                 return;
             }
             if (finishTranscription(job, content, TranscriptStatus.COMPLETED, null)) {
-                runAi(meetingId, null);
+                runAi(meetingId, null, null);
             }
         } catch (RuntimeException e) {
             log.error("[Recording] Tạo biên bản cho cuộc họp {} lỗi: {}", meetingId, e.getMessage(), e);
@@ -353,10 +368,12 @@ public class MeetingRecordingProcessor {
      * Chạy extractSignalsFromMeeting với một người có quyền thật: người bấm "Phân tích lại" (nếu có),
      * rồi organizer (nếu còn trong dự án), rồi một Trưởng dự án / OWNER; không còn ai thì FAILED.
      */
-    void runAi(UUID meetingId, UUID preferredActorId) {
+    void runAi(UUID meetingId, UUID preferredActorId, Instant presetToken) {
         AiJob job;
         try {
-            job = tx(() -> claimAiJob(meetingId, preferredActorId));
+            job = tx(() -> presetToken != null
+                    ? loadAiJob(meetingId, preferredActorId, presetToken)
+                    : claimAiJob(meetingId, preferredActorId));
         } catch (RuntimeException e) {
             log.error("[Recording] Không nhận được job AI cho cuộc họp {}: {}", meetingId, e.getMessage(), e);
             return;
@@ -388,6 +405,20 @@ public class MeetingRecordingProcessor {
         if (transcriptRepository.claimAi(transcript.getId(), token) == 0) {
             return null;
         }
+        return buildAiJob(transcript, meetingId, preferredActorId, token);
+    }
+
+    /** Việc AI đã được nơi gọi nhận sẵn: chỉ chạy khi vé vẫn còn đúng (chưa bị nộp tay chen ngang). */
+    private AiJob loadAiJob(UUID meetingId, UUID preferredActorId, Instant token) {
+        MeetingTranscript transcript = transcriptRepository.findByMeetingId(meetingId).orElse(null);
+        if (transcript == null || transcript.getAiStatus() != TranscriptAiStatus.RUNNING
+                || !token.equals(transcript.getProcessingStartedAt())) {
+            return null;
+        }
+        return buildAiJob(transcript, meetingId, preferredActorId, token);
+    }
+
+    private AiJob buildAiJob(MeetingTranscript transcript, UUID meetingId, UUID preferredActorId, Instant token) {
         Meeting meeting = meetingRepository.findById(meetingId).orElse(null);
         if (meeting == null) {
             return null;
@@ -421,17 +452,6 @@ public class MeetingRecordingProcessor {
         }
         if (done) {
             broadcast(job.projectId(), job.meetingId(), "MEETING_AI_READY", TranscriptStatus.COMPLETED, status, error);
-        }
-    }
-
-    private void failAiWithoutRun(UUID meetingId, String error) {
-        try {
-            AiJob job = tx(() -> claimAiJob(meetingId, null));
-            if (job != null) {
-                finishAi(job, TranscriptAiStatus.FAILED, error);
-            }
-        } catch (RuntimeException e) {
-            log.error("[Recording] Không đánh FAILED được AI cuộc họp {}: {}", meetingId, e.getMessage(), e);
         }
     }
 
@@ -587,7 +607,7 @@ public class MeetingRecordingProcessor {
     // ===================================================================================
 
     /** Vé = thời điểm hiện tại cắt tới mili giây (cột TIMESTAMPTZ giữ micro giây, so sánh bằng phải khớp). */
-    private static Instant newToken() {
+    public static Instant newToken() {
         return Instant.now().truncatedTo(ChronoUnit.MILLIS);
     }
 

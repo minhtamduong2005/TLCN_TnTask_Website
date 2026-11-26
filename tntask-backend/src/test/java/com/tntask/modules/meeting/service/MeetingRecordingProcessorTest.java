@@ -347,7 +347,7 @@ class MeetingRecordingProcessorTest {
         when(projectSecurityService.getCurrentUserRole(project, organizer.getId())).thenReturn(null);
         when(projectSecurityService.getManagerUserIds(project)).thenReturn(Set.of(pmId));
 
-        processor.runAi(meeting.getId(), null);
+        processor.runAi(meeting.getId(), null, null);
 
         verify(aiExtractionService).extractSignalsFromMeeting(meeting.getId(), pmId);
     }
@@ -359,7 +359,7 @@ class MeetingRecordingProcessorTest {
         when(projectSecurityService.getCurrentUserRole(project, organizer.getId())).thenReturn(null);
         when(projectSecurityService.getManagerUserIds(project)).thenReturn(Set.of());
 
-        processor.runAi(meeting.getId(), null);
+        processor.runAi(meeting.getId(), null, null);
 
         verifyNoInteractions(aiExtractionService);
         verify(transcriptRepository).finishAi(eq(transcript.getId()), any(), eq(TranscriptAiStatus.FAILED), anyString());
@@ -372,7 +372,7 @@ class MeetingRecordingProcessorTest {
         UUID clicker = UUID.randomUUID();
         when(projectSecurityService.getCurrentUserRole(project, clicker)).thenReturn(ProjectRole.PROJECT_MANAGER);
 
-        processor.runAi(meeting.getId(), clicker);
+        processor.runAi(meeting.getId(), clicker, null);
 
         verify(aiExtractionService).extractSignalsFromMeeting(meeting.getId(), clicker);
     }
@@ -383,7 +383,7 @@ class MeetingRecordingProcessorTest {
         transcript.setProcessingStatus(TranscriptStatus.COMPLETED);
         when(transcriptRepository.claimAi(eq(transcript.getId()), any())).thenReturn(0);
 
-        processor.runAi(meeting.getId(), null);
+        processor.runAi(meeting.getId(), null, null);
 
         verifyNoInteractions(aiExtractionService);
     }
@@ -482,5 +482,36 @@ class MeetingRecordingProcessorTest {
         assertEquals(1, segs.size());
         assertEquals(65.0, segs.get(0).startSec());
         assertEquals("Xin chào", segs.get(0).text());
+    }
+
+    @Test
+    @DisplayName("R2.5: việc AI đã nhận sẵn (vé khớp) → chạy, không nhận lại; vé không khớp (đã nộp tay) → bỏ")
+    void runAi_PresetToken() {
+        transcript.setProcessingStatus(TranscriptStatus.COMPLETED);
+        transcript.setAiStatus(TranscriptAiStatus.RUNNING);
+        Instant token = MeetingRecordingProcessor.newToken();
+        transcript.setProcessingStartedAt(token);
+
+        processor.runAi(meeting.getId(), null, token);
+        verify(transcriptRepository, never()).claimAi(any(), any());
+        verify(aiExtractionService).extractSignalsFromMeeting(meeting.getId(), organizer.getId());
+        verify(transcriptRepository).finishAi(transcript.getId(), token, TranscriptAiStatus.DONE, null);
+
+        processor.runAi(meeting.getId(), null, token.plusMillis(1));
+        verify(aiExtractionService, times(1)).extractSignalsFromMeeting(any(), any());
+    }
+
+    @Test
+    @DisplayName("R2.3: mọi người đã gửi file trước khi kết thúc → chạy ngay, không hẹn 20 s")
+    void scheduleTranscription_EveryoneUploaded_RunsNow() {
+        MeetingParticipant p1 = MeetingParticipant.builder().meeting(meeting).user(organizer).joinedAt(meetingStart).build();
+        when(participantRepository.findByMeetingIdWithUser(meeting.getId())).thenReturn(List.of(p1));
+        when(audioRepository.findDistinctUserIdsByMeetingId(meeting.getId())).thenReturn(List.of(organizer.getId()));
+        List<Runnable> submitted = new ArrayList<>();
+
+        newProcessor(submitted::add).scheduleTranscription(meeting.getId());
+
+        assertEquals(1, submitted.size());
+        verifyNoInteractions(taskScheduler);
     }
 }

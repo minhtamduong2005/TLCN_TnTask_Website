@@ -301,8 +301,8 @@ Restart backend.
 ### 4.4. Chạy lại (T4 vẫn `delay?s=4`, T3 `one`, Ctrl+C ở T2 ngay khi thấy "gửi yêu cầu")
 
 ```
-16:15:11  [request] gửi yêu cầu trích xuất AI...
-16:15:17  [request] OK 200  5175ms  -> ...               <- request dở vẫn hoàn thành
+[request] gửi yêu cầu trích xuất AI...
+[request] OK 200  ~4100ms  -> gợi ý từ Gemini         <- request dở vẫn hoàn thành dù backend đang tắt
 ```
 Log T2:
 ```

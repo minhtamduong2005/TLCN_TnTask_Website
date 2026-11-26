@@ -54,7 +54,7 @@
     "noTranscript": "No transcript yet",
     "noTranscriptHint": "Open the <b>Transcript</b> tab to enter the meeting content before running the AI assistant.",
     "noSignals": "No action items or decisions found",
-    "noSignalsHint": "The current transcript has no clear tasks or decisions. You can press <b>\"Re-run AI\"</b> above to try again.",
+    "noSignalsHint": "The current transcript has no clear tasks or decisions. You can edit it in the <b>Transcript</b> tab, save it, then press <b>\"Analyze again\"</b>.",
     "filterAll": "All",
     "filterActionItem": "Action items",
     "filterDecision": "Decisions",
@@ -215,5 +215,32 @@
     "required": "Please enter the transcript content",
     "saved": "Transcript saved!",
     "saveFailed": "Could not save the transcript"
+  },
+  "pipeline": {
+    "transcript": {
+      "processing": "Creating minutes from the recording…",
+      "completed": "Minutes ready",
+      "failed": "Could not create the minutes",
+      "no_data": "No data to analyze"
+    },
+    "ai": {
+      "none": "The minutes have not been analyzed by AI",
+      "running": "AI is analyzing…",
+      "done": "Analyzed by AI",
+      "failed": "AI analysis failed"
+    },
+    "autoSource": "Created automatically from the recording",
+    "processingHint": "The minutes will appear here when processing finishes, usually in under a minute. You can still type the minutes yourself.",
+    "noDataHint": "This meeting has no recordings to create minutes from. Type or paste the minutes in the box below.",
+    "noDataAiHint": "Type the minutes in the Transcript tab, save them, then press \"Analyze again\".",
+    "waitingHint": "AI will analyze the minutes as soon as they are ready.",
+    "failedFallback": "Something went wrong while processing.",
+    "reprocess": "Analyze again",
+    "reprocessing": "Sending request...",
+    "reprocessStarted": "Analysis restarted. The results will appear when it finishes.",
+    "reprocessFailed": "Could not restart the analysis",
+    "savedManual": "Minutes saved. Press \"Analyze again\" to let AI create suggestions.",
+    "aiNotRunHint": "Press \"Analyze again\" to let AI create suggestions from these minutes.",
+    "aiNotRunHintViewer": "The organizer or a project manager can run the AI analysis for these minutes."
   }
 }

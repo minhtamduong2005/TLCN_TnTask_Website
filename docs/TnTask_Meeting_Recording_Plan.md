@@ -33,7 +33,7 @@ Không có nút thứ hai để "tạo gợi ý". Nút **"Phân tích lại"** c
 | R1 | Backend: schema, lưu file ghi âm, API upload | — | ✅ 2026-11-26 |
 | R2 | Backend: job nền (Gemini audio → transcript → AI), sự kiện, chạy lại | R1 | ✅ 2026-11-26 |
 | R3 | Frontend: ghi âm trong phòng họp và upload | R1 | ✅ 2026-11-26 |
-| R4 | Frontend: trạng thái transcript/AI, bỏ tự trích xuất, kiểm chứng end-to-end, tài liệu | R2, R3 | ⬜ |
+| R4 | Frontend: trạng thái transcript/AI, bỏ tự trích xuất, kiểm chứng end-to-end, tài liệu | R2, R3 | 🟡 2026-11-26 (code + tài liệu xong; còn R4.5 NGƯỜI LÀM) |
 
 ## Cách làm mỗi phiên
 
@@ -128,16 +128,16 @@ Người dùng gõ `làm phiên R<n>` sau `/clear`. Claude đọc file này, `CL
 
 **Files:** `MeetingDetailModal.tsx`, `ProjectMeetingTab.tsx`, `WorkspaceMeetingHub.tsx`, `shared/utils/meetingLabel.ts`, `meetingApi.ts`, i18n; `modules/meeting/CLAUDE.md`, `modules/ai/CLAUDE.md`, `docs/KNOWN_BUGS.md`, `docs/SRS.md` (nếu cần ghi cách đáp ứng).
 
-- [ ] **R4.1 Bỏ tự trích xuất khi mở tab AI** (`useEffect` gọi `handleExtractSignals` trong `MeetingDetailModal`, khoảng dòng 182). Tab AI chỉ đọc `aiStatus` và danh sách gợi ý. Lý do: khi đã có job nền, mở tab AI lúc job đang chạy sẽ trích xuất hai lần, gửi trùng thông báo cho PM (#78) và tốn quota.
-- [ ] **R4.2 Hiển thị trạng thái:**
+- [x] **R4.1 Bỏ tự trích xuất khi mở tab AI** (`useEffect` gọi `handleExtractSignals` trong `MeetingDetailModal`, khoảng dòng 182). Tab AI chỉ đọc `aiStatus` và danh sách gợi ý. Lý do: khi đã có job nền, mở tab AI lúc job đang chạy sẽ trích xuất hai lần, gửi trùng thông báo cho PM (#78) và tốn quota.
+- [x] **R4.2 Hiển thị trạng thái:**
   - transcript `PROCESSING` → "Đang tạo biên bản từ ghi âm…" (có vòng xoay);
   - `COMPLETED` + `aiStatus=RUNNING` → hiện biên bản, tab AI "Đang phân tích AI…";
   - `NO_DATA` → "Không có dữ liệu phân tích" + ô nhập biên bản tay (FR-AI-07);
   - `FAILED` / `aiStatus=FAILED` → thông báo lỗi + nút **"Phân tích lại"** (`reprocess`), chỉ hiện cho organizer/PM;
   - biên bản có `source=AUDIO` hiện nhãn "Tạo tự động từ ghi âm".
   Nhãn trạng thái đi qua `meetingLabel.ts`. Banner lỗi dùng `UiMessage` (#88).
-- [ ] **R4.3 Realtime:** `MeetingDetailModal` (khi đang mở) và `ProjectMeetingTab` nghe 3 sự kiện mới và tải lại chi tiết/danh sách. Thêm polling dự phòng 5 s khi đang `PROCESSING`/`RUNNING`, dừng khi hết trạng thái chờ.
-- [ ] **R4.4 Nút "Phân tích lại" khi sửa biên bản tay:** sau khi lưu biên bản tay, hiện nút để PM tự chạy AI (thay cho việc tự gọi khi mở tab).
+- [x] **R4.3 Realtime:** `MeetingDetailModal` (khi đang mở) và `ProjectMeetingTab` nghe 3 sự kiện mới và tải lại chi tiết/danh sách. Thêm polling dự phòng 5 s khi đang `PROCESSING`/`RUNNING`, dừng khi hết trạng thái chờ.
+- [x] **R4.4 Nút "Phân tích lại" khi sửa biên bản tay:** sau khi lưu biên bản tay, hiện nút để PM tự chạy AI (thay cho việc tự gọi khi mở tab).
 - [ ] **R4.5 Kiểm chứng end-to-end — NGƯỜI LÀM** (cần 2 thiết bị có micro, đeo tai nghe, có `GEMINI_API_KEY`):
   1. Tạo cuộc họp, 2 người vào phòng, đồng ý ghi âm, nói 2–3 phút theo kịch bản có từ khoá công việc (ví dụ "Tâm làm API đăng nhập, hạn thứ Sáu, ưu tiên cao").
   2. Organizer bấm Kết thúc → thấy "Đang tạo biên bản…" → biên bản đúng tên người nói, mốc giờ tăng dần → "Đang phân tích AI…" → có gợi ý. Đo thời gian từ lúc bấm tới lúc có gợi ý (mục tiêu < 60 s).
@@ -145,8 +145,15 @@ Người dùng gõ `làm phiên R<n>` sau `/clear`. Claude đọc file này, `CL
   4. Không ai đồng ý ghi âm → `NO_DATA`, nhập tay được.
   5. Tạm bỏ `GEMINI_API_KEY` → `FAILED`, bấm "Phân tích lại" sau khi trả lại key thì chạy được.
   Ghi kết quả vào cuối file này.
-- [ ] **R4.6 Tài liệu:** cập nhật `modules/meeting/CLAUDE.md` (Data, Lifecycle, Side effects, Endpoints, Frontend, `Phụ thuộc` / `Được dùng bởi` với lời gọi sang `ai`) và `modules/ai/CLAUDE.md` (gọi từ job nền, actor organizer/PM, bỏ tự trích xuất ở frontend). Trong `KNOWN_BUGS.md`: cập nhật #40 (phần đã đáp ứng, phần còn lại: mất file khi đóng tab, chất lượng phụ thuộc tai nghe, chỉ phù hợp cuộc họp ngắn). Cập nhật kịch bản demo nếu có.
-- [ ] **R4.7** `mvn test`, `npm run build`, `npm run check:i18n` xanh.
+- [x] **R4.6 Tài liệu:** cập nhật `modules/meeting/CLAUDE.md` (Data, Lifecycle, Side effects, Endpoints, Frontend, `Phụ thuộc` / `Được dùng bởi` với lời gọi sang `ai`) và `modules/ai/CLAUDE.md` (gọi từ job nền, actor organizer/PM, bỏ tự trích xuất ở frontend). Trong `KNOWN_BUGS.md`: cập nhật #40 (phần đã đáp ứng, phần còn lại: mất file khi đóng tab, chất lượng phụ thuộc tai nghe, chỉ phù hợp cuộc họp ngắn). Cập nhật kịch bản demo nếu có.
+- [x] **R4.7** `mvn test`, `npm run build`, `npm run check:i18n` xanh.
+
+**Ghi chú R4 (2026-11-26):**
+- Bỏ `useEffect` tự trích xuất (nó còn nằm sau `if (!isOpen) return null`, sai thứ tự hook). Nút "Kích hoạt AI trích xuất" thay bằng **"Phân tích lại"** (`POST /transcript/reprocess`) ở cả tab Biên bản và tab AI, chỉ hiện cho organizer / `canManageInvitees` và chỉ khi backend sẽ nhận (`FAILED` + `AUDIO`, hoặc `COMPLETED` trừ `AUDIO` + `DONE`, không có bước nào đang chạy). `meetingApi.extractSignals` giữ lại nhưng không còn ai gọi.
+- Tải lại nền (WS / polling 5 s) không hiện vòng xoay, không ghi đè biên bản người dùng đang gõ, bỏ phản hồi của cuộc họp đã đóng. Đang `PROCESSING` vẫn nhập tay được (nộp tay thắng job, R2.7).
+- Thêm so với kế hoạch: nhãn trạng thái trên thẻ cuộc họp ở `ProjectMeetingTab` và `WorkspaceMeetingHub` (`getMeetingPipelineLabel`); `ProjectMeetingTab` tải lại im lặng khi có sự kiện và poll 5 s khi có cuộc họp đang chờ; `BentoPulseDashboard` chỉ lấy cuộc họp có biên bản `COMPLETED`. Câu gợi ý `noSignalsHint` đổi theo nút mới.
+- `WorkspaceMeetingHub` không biết vai trò project, nên ở đó chỉ organizer thấy "Phân tích lại" (backend vẫn cho PM/owner).
+- `npm run build`, `npm run check:i18n`, `mvn test` xanh. Chưa chạy UI trên trình duyệt: gộp vào R4.5.
 
 ---
 

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getMeetingStatusLabel } from '@/shared/utils/meetingLabel';
+import { getMeetingPipelineLabel, getMeetingStatusLabel, meetingPipelineToneClass } from '@/shared/utils/meetingLabel';
 import { getDateLocale } from '@/shared/utils/dateLocale';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectSummary } from '@/features/project/types';
@@ -362,12 +362,27 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
                       </span>
                     </div>
 
-                    {m.hasTranscript && (
-                      <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-medium">
-                        <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
-                        <span>{t('meeting:list.hasTranscript', 'Đã có biên bản thoại (Transcript)')}</span>
-                      </div>
-                    )}
+                    {(() => {
+                      // Phiên R4: trạng thái biên bản / AI (dữ liệu cũ không có transcriptStatus thì giữ nhãn cũ)
+                      const pipeline = getMeetingPipelineLabel(m, t);
+                      if (!pipeline && !m.hasTranscript) return null;
+                      return (
+                        <div
+                          className={`flex items-center gap-2 font-medium ${
+                            pipeline ? meetingPipelineToneClass(pipeline.tone) : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        >
+                          <span
+                            className={`material-symbols-outlined text-[16px] ${
+                              pipeline?.tone === 'progress' ? 'animate-spin' : ''
+                            }`}
+                          >
+                            {pipeline?.tone === 'progress' ? 'progress_activity' : 'auto_awesome'}
+                          </span>
+                          <span>{pipeline ? pipeline.text : t('meeting:list.hasTranscript', 'Đã có biên bản thoại (Transcript)')}</span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 

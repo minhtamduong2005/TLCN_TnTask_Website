@@ -150,6 +150,15 @@ export const meetingApi = {
   },
 
   /**
+   * Chạy lại job nền (phiên R2): biên bản ghi âm lỗi thì tạo lại từ ghi âm, biên bản đã có thì chỉ chạy AI.
+   * Organizer / Trưởng dự án; đang chạy → 409.
+   */
+  async reprocessTranscript(meetingId: string): Promise<MeetingTranscript> {
+    const res = await apiClient.post<BaseResponse<MeetingTranscript>>(`/meetings/${meetingId}/transcript/reprocess`);
+    return res.data.data;
+  },
+
+  /**
    * Lấy nội dung biên bản thoại transcript của cuộc họp
    */
   async getTranscript(meetingId: string): Promise<MeetingTranscript> {

@@ -74,11 +74,15 @@ services:
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
       SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-noreply@tntask.dev}
+      MEETING_AUDIO_ENABLED: ${MEETING_AUDIO_ENABLED:-true}
+      MEETING_AUDIO_DIR: /app/data/meeting-audio
       JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC}
       TZ: Asia/Ho_Chi_Minh
     volumes:
       # Tệp tải lên cục bộ (app.upload.dir mặc định "uploads" => /app/uploads), giữ qua lần recreate
       - uploads:/app/uploads
+      # Ghi âm cuộc họp (dữ liệu tạm, KHÔNG phục vụ qua /uploads/**, không cần backup)
+      - meeting_audio:/app/data/meeting-audio
     expose:
       - "8080"
     mem_limit: ${BACKEND_MEM_LIMIT:-896m}
@@ -125,5 +129,6 @@ volumes:
   postgres_data:
   redis_data:
   uploads:
+  meeting_audio:
   caddy_data:
   caddy_config:

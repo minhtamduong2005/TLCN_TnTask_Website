@@ -50,6 +50,24 @@ public class MeetingTranscript {
     @Builder.Default
     private TranscriptStatus processingStatus = TranscriptStatus.PROCESSING;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "source", nullable = false, length = 20)
+    @Builder.Default
+    private TranscriptSource source = TranscriptSource.MANUAL;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ai_status", nullable = false, length = 20)
+    @Builder.Default
+    private TranscriptAiStatus aiStatus = TranscriptAiStatus.NONE;
+
+    /** Lý do lỗi của bước tạo biên bản hoặc bước AI (khi FAILED). */
+    @Column(name = "error_message", columnDefinition = "TEXT")
+    private String errorMessage;
+
+    /** Lúc job nền bắt đầu bước hiện tại; dùng phát hiện job treo khi server khởi động lại. */
+    @Column(name = "processing_started_at")
+    private Instant processingStartedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     @Builder.Default

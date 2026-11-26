@@ -189,4 +189,16 @@ public class MeetingController {
         MeetingTranscriptDto response = meetingService.getTranscript(meetingId, currentUser.getId());
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
+
+    @PostMapping("/meetings/{meetingId}/transcript/reprocess")
+    @Operation(summary = "Phân tích lại biên bản (FR-AI-06)",
+            description = "Biên bản ghi âm lỗi: chạy lại chép lời; biên bản đã có (AI lỗi hoặc sửa tay): chạy lại phân tích AI. Chạy nền, kết quả báo qua WebSocket")
+    public ResponseEntity<BaseResponse<MeetingTranscriptDto>> reprocessTranscript(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        MeetingTranscriptDto response = meetingService.reprocessTranscript(meetingId, currentUser.getId());
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(BaseResponse.ok("Đã đưa biên bản vào hàng chờ phân tích", response));
+    }
 }

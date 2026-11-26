@@ -31,7 +31,7 @@ Không có nút thứ hai để "tạo gợi ý". Nút **"Phân tích lại"** c
 | Phiên | Việc | Làm sau | Trạng thái |
 |---|---|---|---|
 | R1 | Backend: schema, lưu file ghi âm, API upload | — | ✅ 2026-11-26 |
-| R2 | Backend: job nền (Gemini audio → transcript → AI), sự kiện, chạy lại | R1 | ⬜ |
+| R2 | Backend: job nền (Gemini audio → transcript → AI), sự kiện, chạy lại | R1 | ✅ 2026-11-26 |
 | R3 | Frontend: ghi âm trong phòng họp và upload | R1 | ⬜ |
 | R4 | Frontend: trạng thái transcript/AI, bỏ tự trích xuất, kiểm chứng end-to-end, tài liệu | R2, R3 | ⬜ |
 
@@ -72,25 +72,32 @@ Người dùng gõ `làm phiên R<n>` sau `/clear`. Claude đọc file này, `CL
 
 **Files:** `GeminiAiClient` (thêm hàm gọi audio), service mới `MeetingRecordingProcessor` (module `meeting`), `AsyncConfig` (executor `meetingAiExecutor`), `MeetingServiceImpl.endMeeting / submitTranscript`, `MeetingController` (API chạy lại), `AiExtractionService` (nếu cần tách phần không transaction), test.
 
-- [ ] **R2.1 `GeminiAiClient.transcribeAudio(List<AudioInput>, String prompt)`:** gửi nhiều phần `inline_data` (base64, `mime_type`) cùng một request, mỗi phần có một phần `text` đứng trước ghi người nói và mốc thời gian. Read timeout riêng **90 s** (request factory riêng; client văn bản giữ 20 s), có thử `fallback-model` khi 429/5xx giống `generate`. Không có API key → trả null. Tổng dung lượng inline giữ dưới giới hạn của Gemini (**kiểm tra giới hạn hiện hành**); vượt thì báo lỗi rõ ràng, không cắt file.
-- [ ] **R2.2 Prompt + ghép kết quả:** yêu cầu Gemini trả JSON `[{fileIndex, startSec, text}]`, tiếng Việt, bỏ câu trùng do tiếng vọng giữa các file chồng thời gian, bỏ đoạn im lặng. Backend tính mốc tuyệt đối = `recording_started_at(file) + startSec − meeting.startedAt` (âm thì về 0), gắn tên người nói từ `user` của file, sắp xếp, xuất `[mm:ss] Tên: câu` (đúng định dạng các parser AI đang đọc). JSON hỏng → `FAILED` kèm `error_message`.
-- [ ] **R2.3 Kích hoạt:**
+- [x] **R2.1 `GeminiAiClient.transcribeAudio(List<AudioInput>, String prompt)`:** gửi nhiều phần `inline_data` (base64, `mime_type`) cùng một request, mỗi phần có một phần `text` đứng trước ghi người nói và mốc thời gian. Read timeout riêng **90 s** (request factory riêng; client văn bản giữ 20 s), có thử `fallback-model` khi 429/5xx giống `generate`. Không có API key → trả null. Tổng dung lượng inline giữ dưới giới hạn của Gemini (**kiểm tra giới hạn hiện hành**); vượt thì báo lỗi rõ ràng, không cắt file.
+- [x] **R2.2 Prompt + ghép kết quả:** yêu cầu Gemini trả JSON `[{fileIndex, startSec, text}]`, tiếng Việt, bỏ câu trùng do tiếng vọng giữa các file chồng thời gian, bỏ đoạn im lặng. Backend tính mốc tuyệt đối = `recording_started_at(file) + startSec − meeting.startedAt` (âm thì về 0), gắn tên người nói từ `user` của file, sắp xếp, xuất `[mm:ss] Tên: câu` (đúng định dạng các parser AI đang đọc). JSON hỏng → `FAILED` kèm `error_message`.
+- [x] **R2.3 Kích hoạt:**
   - `endMeeting`: nếu `app.meeting-audio.enabled` và chưa có transcript thì tạo transcript `PROCESSING`, `source=AUDIO`; sau commit lên lịch job với độ trễ `app.meeting-audio.wait-seconds` (mặc định 20 s).
   - Hook "đủ file" của R1: khi mọi participant có `joinedAt` đều đã có ít nhất một file thì chạy job ngay, không chờ hết thời gian.
   - Job chỉ chạy một lần cho mỗi transcript: chuyển trạng thái có điều kiện (`UPDATE ... WHERE processing_status='PROCESSING' AND ai_status='NONE'` hoặc khoá hàng), tránh lỗi kiểu #81.
-- [ ] **R2.4 Job (`@Async("meetingAiExecutor")`, core 1, max 2, `CallerRunsPolicy` không dùng: hàng đợi đầy thì đánh `FAILED`):**
+- [x] **R2.4 Job (`@Async("meetingAiExecutor")`, core 1, max 2, `CallerRunsPolicy` không dùng: hàng đợi đầy thì đánh `FAILED`):**
   1. Không có file nào → `NO_DATA`, gửi WS, dừng.
   2. Đọc file, gọi `transcribeAudio` (ngoài transaction). Lỗi/null → `FAILED` + `error_message`.
   3. Lưu `content`, `COMPLETED`, ghi activity log `MEETING_TRANSCRIPT_SUBMITTED` (actor = organizer, chi tiết "tự động từ ghi âm"), WS `MEETING_TRANSCRIPT_READY`.
   4. `ai_status=RUNNING` → gọi `extractSignalsFromMeeting(meetingId, organizerId)`. Organizer không còn quyền (bị loại khỏi project) thì dùng một PM của project; không còn ai → `ai_status=FAILED`. Thành công → `DONE`, WS `MEETING_AI_READY`; lỗi → `FAILED`.
   5. Xoá file âm thanh sau khi transcript `COMPLETED` (giữ lại khi `FAILED` để chạy lại). Có cờ `app.meeting-audio.keep-files` cho lúc debug.
-- [ ] **R2.5 Chạy lại** `POST /meetings/{id}/transcript/reprocess` (organizer/PM/owner, `requireWritable`): transcript `FAILED` thì chạy lại từ bước 2; `COMPLETED` mà `ai_status` `FAILED` hoặc biên bản đã sửa tay thì chỉ chạy bước 4. Đang chạy → 409.
-- [ ] **R2.6 Treo do khởi động lại server:** lúc khởi động, transcript `PROCESSING` hoặc `ai_status=RUNNING` quá 10 phút → `FAILED` ("Bị gián đoạn, hãy chạy lại").
-- [ ] **R2.7 Nộp tay:** `submitTranscript` vẫn dùng được: đặt `source=MANUAL`, `ai_status=NONE`, ghi đè cả khi đang `PROCESSING`/`FAILED` (job đang chạy thấy trạng thái đổi thì bỏ kết quả của mình).
-- [ ] **R2.8 Response + WS:** `MeetingTranscriptDto` / `MeetingDetailResponse` / `MeetingResponse` thêm `source`, `aiStatus`, `errorMessage`, `audioCount`. Sự kiện mới trên `/topic/project/{projectId}/meetings`: `MEETING_TRANSCRIPT_READY`, `MEETING_TRANSCRIPT_FAILED`, `MEETING_AI_READY` (kèm `meetingId`).
-- [ ] **R2.9 Test:** mock `GeminiAiClient`: không file → `NO_DATA`; Gemini null → `FAILED`; ghép đúng thứ tự và mốc `[mm:ss]` với 2 file lệch giờ bắt đầu; job không chạy hai lần; AI lỗi → transcript vẫn `COMPLETED`, `ai_status=FAILED`; reprocess đúng quyền và trạng thái.
+- [x] **R2.5 Chạy lại** `POST /meetings/{id}/transcript/reprocess` (organizer/PM/owner, `requireWritable`): transcript `FAILED` thì chạy lại từ bước 2; `COMPLETED` mà `ai_status` `FAILED` hoặc biên bản đã sửa tay thì chỉ chạy bước 4. Đang chạy → 409.
+- [x] **R2.6 Treo do khởi động lại server:** lúc khởi động, transcript `PROCESSING` hoặc `ai_status=RUNNING` quá 10 phút → `FAILED` ("Bị gián đoạn, hãy chạy lại").
+- [x] **R2.7 Nộp tay:** `submitTranscript` vẫn dùng được: đặt `source=MANUAL`, `ai_status=NONE`, ghi đè cả khi đang `PROCESSING`/`FAILED` (job đang chạy thấy trạng thái đổi thì bỏ kết quả của mình).
+- [x] **R2.8 Response + WS:** `MeetingTranscriptDto` / `MeetingDetailResponse` / `MeetingResponse` thêm `source`, `aiStatus`, `errorMessage`, `audioCount`. Sự kiện mới trên `/topic/project/{projectId}/meetings`: `MEETING_TRANSCRIPT_READY`, `MEETING_TRANSCRIPT_FAILED`, `MEETING_AI_READY` (kèm `meetingId`).
+- [x] **R2.9 Test:** mock `GeminiAiClient`: không file → `NO_DATA`; Gemini null → `FAILED`; ghép đúng thứ tự và mốc `[mm:ss]` với 2 file lệch giờ bắt đầu; job không chạy hai lần; AI lỗi → transcript vẫn `COMPLETED`, `ai_status=FAILED`; reprocess đúng quyền và trạng thái.
 
 **Review focus:** không gọi Gemini trong transaction; không chạy trùng job; actor của bước AI có quyền thật; file bị xoá đúng lúc.
+
+**Ghi chú R2 (2026-11-26):**
+- Giới hạn Gemini đã kiểm tra (tài liệu audio understanding, 11/2026): cả request inline tối đa **20 MB** gồm prompt; trang file-input chung ghi 100 MB nhưng trang audio vẫn ghi 20 MB nên chọn mức thấp. `MAX_INLINE_AUDIO_BYTES` = 14 MB dữ liệu gốc (base64 ×4/3 ≈ 18,7 MB). Demo 3–5 phút ở 24 kbps chỉ ~1 MB/người.
+- Không có cột mới: `processing_started_at` làm "vé" của lần chạy (UPDATE có điều kiện nhận việc, chỉ vé khớp mới ghi kết quả). Job gửi thẳng vào `meetingAiExecutor` (không dùng `@Async` tự gọi), hẹn giờ bằng `TaskScheduler` của Spring Boot. Watchdog (`MeetingRecordingWatchdog`) chạy lúc khởi động và mỗi 5 phút; lúc khởi động hẹn lại các biên bản đang chờ mà chưa ai nhận.
+- Thêm so với kế hoạch: backend bỏ câu trùng (tiếng vọng) giữa hai file trong 3 s; NO_DATA cả khi có file nhưng Gemini trả `[]`; nộp tay xoá luôn ghi âm tạm; sự kiện WS kèm `transcriptStatus` / `aiStatus` / `message`.
+- `extractSignalsFromMeeting` vẫn là một transaction bao cả lúc chờ Gemini (có từ trước, ghi #98); job không mở transaction bao ngoài. Việc nhỏ còn lại ghi #99.
+- **NGƯỜI LÀM:** Docker không chạy lúc làm R2 nên chưa khởi động app thật. Bật Docker, `docker compose up -d`, `mvn spring-boot:run`: xem Flyway áp V11, app lên không lỗi wiring (`TaskScheduler`, `meetingAiExecutor`), log watchdog không báo lỗi. Thử nhanh không cần frontend R3: tạo cuộc họp, vào phòng, kết thúc → sau ~20 s `GET /meetings/{id}` có `transcriptStatus=NO_DATA`.
 
 ---
 

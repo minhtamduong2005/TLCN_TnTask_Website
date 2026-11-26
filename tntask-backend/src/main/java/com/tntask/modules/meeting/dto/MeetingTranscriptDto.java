@@ -23,5 +23,11 @@ public class MeetingTranscriptDto {
     private UUID meetingId;
     private String content;
     private String processingStatus;
+    /** MANUAL (nhập tay) | AUDIO (tạo tự động từ ghi âm). */
+    private String source;
+    /** NONE | RUNNING | DONE | FAILED — trạng thái phân tích AI của biên bản. */
+    private String aiStatus;
+    /** Lý do lỗi khi processingStatus hoặc aiStatus là FAILED. */
+    private String errorMessage;
     private Instant createdAt;
 }

@@ -39,4 +39,20 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * Phiên R2: job nền tạo biên bản từ ghi âm rồi chạy AI. Ít luồng (mỗi job giữ vài MB âm thanh và chờ Gemini lâu).
+     * Không dùng CallerRunsPolicy: hàng đợi đầy thì ném TaskRejectedException để nơi gọi đánh FAILED (hiện nút "Phân tích lại").
+     */
+    @Bean(name = "meetingAiExecutor")
+    public Executor meetingAiExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(10);
+        executor.setThreadNamePrefix("meeting-ai-exec-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.AbortPolicy());
+        executor.initialize();
+        return executor;
+    }
 }

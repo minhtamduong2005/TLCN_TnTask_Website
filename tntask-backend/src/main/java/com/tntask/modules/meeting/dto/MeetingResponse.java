@@ -35,5 +35,9 @@ public class MeetingResponse {
     private int participantCount;
     private boolean hasTranscript;
     private String transcriptStatus;
+    private String transcriptSource;
+    private String aiStatus;
+    /** Số file ghi âm đang lưu (về 0 sau khi biên bản tạo xong, vì file bị xoá). */
+    private long audioCount;
     private Instant createdAt;
 }

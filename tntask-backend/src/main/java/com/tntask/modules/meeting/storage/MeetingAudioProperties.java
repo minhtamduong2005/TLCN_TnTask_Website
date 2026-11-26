@@ -29,4 +29,13 @@ public class MeetingAudioProperties {
 
     /** Số file tối đa một người được gửi cho một cuộc họp (mỗi lần vào lại phòng = một file). */
     private int maxFilesPerUser = 10;
+
+    /** Sau khi kết thúc cuộc họp, chờ tối đa bao nhiêu giây để mọi người kịp gửi file rồi mới tạo biên bản. */
+    private int waitSeconds = 20;
+
+    /** Giữ file ghi âm sau khi biên bản đã tạo xong (chỉ dùng lúc debug). */
+    private boolean keepFiles = false;
+
+    /** Job (bước tạo biên bản hoặc bước AI) chạy quá số phút này coi như treo và bị đánh FAILED. */
+    private int staleMinutes = 10;
 }

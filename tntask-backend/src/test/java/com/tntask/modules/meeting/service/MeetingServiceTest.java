@@ -90,6 +90,18 @@ class MeetingServiceTest {
     @Mock
     private com.tntask.modules.activitylog.service.ActivityLogService activityLogService;
 
+    @Mock
+    private com.tntask.modules.meeting.repository.MeetingAudioRepository meetingAudioRepository;
+
+    @Mock
+    private com.tntask.modules.meeting.storage.MeetingAudioProperties meetingAudioProperties;
+
+    @Mock
+    private com.tntask.modules.meeting.storage.MeetingAudioStorage meetingAudioStorage;
+
+    @Mock
+    private MeetingRecordingProcessor recordingProcessor;
+
     @InjectMocks
     private MeetingServiceImpl meetingService;
 
@@ -963,5 +975,163 @@ class MeetingServiceTest {
                 () -> meetingService.removeParticipant(testMeeting.getId(), UUID.randomUUID(), other));
         assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatus());
         verify(meetingParticipantRepository, never()).delete(any());
+    }
+
+    // ===================== Phiên R2: ghi âm → biên bản tự động =====================
+
+    private MeetingTranscript audioTranscript(TranscriptStatus status, com.tntask.modules.meeting.entity.TranscriptAiStatus ai) {
+        MeetingTranscript t = MeetingTranscript.builder().meeting(testMeeting).content("")
+                .processingStatus(status)
+                .source(com.tntask.modules.meeting.entity.TranscriptSource.AUDIO)
+                .aiStatus(ai).build();
+        t.setId(UUID.randomUUID());
+        testMeeting.setStatus(MeetingStatus.ENDED);
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        lenient().when(meetingTranscriptRepository.findByMeetingId(testMeeting.getId())).thenReturn(Optional.of(t));
+        lenient().when(meetingTranscriptRepository.lockById(t.getId())).thenReturn(Optional.of(t));
+        lenient().when(meetingTranscriptRepository.save(any(MeetingTranscript.class))).thenAnswer(inv -> inv.getArgument(0));
+        return t;
+    }
+
+    @Test
+    @DisplayName("R2.3: kết thúc cuộc họp khi bật ghi âm → tạo biên bản PROCESSING/AUDIO và hẹn job sau commit")
+    void endMeeting_AudioEnabled_CreatesProcessingTranscriptAndSchedules() {
+        testMeeting.setStatus(MeetingStatus.ONGOING);
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(meetingAudioProperties.isEnabled()).thenReturn(true);
+        when(meetingTranscriptRepository.existsByMeetingId(testMeeting.getId())).thenReturn(false);
+        when(meetingTranscriptRepository.save(any(MeetingTranscript.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        meetingService.endMeeting(testMeeting.getId(), testUser.getId());
+
+        org.mockito.ArgumentCaptor<MeetingTranscript> saved = org.mockito.ArgumentCaptor.forClass(MeetingTranscript.class);
+        verify(meetingTranscriptRepository).save(saved.capture());
+        assertEquals(TranscriptStatus.PROCESSING, saved.getValue().getProcessingStatus());
+        assertEquals(com.tntask.modules.meeting.entity.TranscriptSource.AUDIO, saved.getValue().getSource());
+        verify(recordingProcessor).scheduleTranscription(testMeeting.getId());
+    }
+
+    @Test
+    @DisplayName("R2.3: tắt ghi âm → kết thúc cuộc họp không tạo biên bản, không hẹn job")
+    void endMeeting_AudioDisabled_NoTranscript() {
+        when(meetingRepository.findById(testMeeting.getId())).thenReturn(Optional.of(testMeeting));
+        when(meetingRepository.save(any(Meeting.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(meetingAudioProperties.isEnabled()).thenReturn(false);
+
+        meetingService.endMeeting(testMeeting.getId(), testUser.getId());
+
+        verify(meetingTranscriptRepository, never()).save(any());
+        verifyNoInteractions(recordingProcessor);
+    }
+
+    @Test
+    @DisplayName("R2.7: nộp tay khi job đang PROCESSING → MANUAL/COMPLETED, xoá vé và ghi âm tạm")
+    void submitTranscript_OverridesProcessingAudio() {
+        MeetingTranscript t = audioTranscript(TranscriptStatus.PROCESSING, com.tntask.modules.meeting.entity.TranscriptAiStatus.NONE);
+        t.setProcessingStartedAt(Instant.now());
+        t.setErrorMessage("cũ");
+        when(meetingAudioRepository.deleteByMeetingId(testMeeting.getId())).thenReturn(2);
+
+        MeetingTranscriptDto dto = meetingService.submitTranscript(testMeeting.getId(),
+                SubmitTranscriptRequest.builder().content("[00:01] Tâm: Bắt đầu").build(), testUser.getId());
+
+        assertEquals("COMPLETED", dto.getProcessingStatus());
+        assertEquals("MANUAL", dto.getSource());
+        assertEquals("NONE", dto.getAiStatus());
+        assertNull(t.getProcessingStartedAt());
+        assertNull(t.getErrorMessage());
+        verify(meetingAudioStorage).deleteMeetingDir(testMeeting.getId());
+    }
+
+    @Test
+    @DisplayName("R2.5: biên bản ghi âm FAILED → chạy lại từ bước chép lời")
+    void reprocess_FailedAudio_RerunsTranscription() {
+        MeetingTranscript t = audioTranscript(TranscriptStatus.FAILED, com.tntask.modules.meeting.entity.TranscriptAiStatus.NONE);
+        t.setErrorMessage("Gemini lỗi");
+
+        MeetingTranscriptDto dto = meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId());
+
+        assertEquals("PROCESSING", dto.getProcessingStatus());
+        assertNull(t.getErrorMessage());
+        assertNull(t.getProcessingStartedAt());
+        verify(recordingProcessor).submitTranscription(testMeeting.getId());
+        verify(recordingProcessor, never()).submitAi(any(), any());
+    }
+
+    @Test
+    @DisplayName("R2.5: biên bản COMPLETED mà AI lỗi → chỉ chạy lại bước AI, người bấm là actor")
+    void reprocess_AiFailed_RerunsAiOnly() {
+        audioTranscript(TranscriptStatus.COMPLETED, com.tntask.modules.meeting.entity.TranscriptAiStatus.FAILED);
+
+        meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId());
+
+        verify(recordingProcessor).submitAi(testMeeting.getId(), testUser.getId());
+        verify(recordingProcessor, never()).submitTranscription(any());
+    }
+
+    @Test
+    @DisplayName("R2.5: biên bản nhập tay → chạy bước AI")
+    void reprocess_Manual_RerunsAi() {
+        MeetingTranscript t = audioTranscript(TranscriptStatus.COMPLETED, com.tntask.modules.meeting.entity.TranscriptAiStatus.DONE);
+        t.setSource(com.tntask.modules.meeting.entity.TranscriptSource.MANUAL);
+
+        meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId());
+
+        verify(recordingProcessor).submitAi(testMeeting.getId(), testUser.getId());
+    }
+
+    @Test
+    @DisplayName("R2.5: đang chạy (PROCESSING hoặc AI RUNNING) → 409")
+    void reprocess_Running_Conflict() {
+        audioTranscript(TranscriptStatus.COMPLETED, com.tntask.modules.meeting.entity.TranscriptAiStatus.RUNNING);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId()));
+        assertEquals(org.springframework.http.HttpStatus.CONFLICT, ex.getStatus());
+        verifyNoInteractions(recordingProcessor);
+    }
+
+    @Test
+    @DisplayName("R2.5: ghi âm đã phân tích xong (AUDIO + DONE) hoặc NO_DATA → 400")
+    void reprocess_DoneOrNoData_BadRequest() {
+        audioTranscript(TranscriptStatus.COMPLETED, com.tntask.modules.meeting.entity.TranscriptAiStatus.DONE);
+        AppException done = assertThrows(AppException.class,
+                () -> meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId()));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, done.getStatus());
+
+        audioTranscript(TranscriptStatus.NO_DATA, com.tntask.modules.meeting.entity.TranscriptAiStatus.NONE);
+        AppException noData = assertThrows(AppException.class,
+                () -> meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId()));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, noData.getStatus());
+        verifyNoInteractions(recordingProcessor);
+    }
+
+    @Test
+    @DisplayName("R2.5: thành viên thường (không phải organizer/PM/owner) → 403")
+    void reprocess_Member_Forbidden() {
+        audioTranscript(TranscriptStatus.FAILED, com.tntask.modules.meeting.entity.TranscriptAiStatus.NONE);
+        UUID other = UUID.randomUUID();
+        when(projectSecurityService.getCurrentUserRole(testProject, other)).thenReturn(ProjectRole.PROJECT_MEMBER);
+
+        AppException ex = assertThrows(AppException.class,
+                () -> meetingService.reprocessTranscript(testMeeting.getId(), other));
+        assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, ex.getStatus());
+        verifyNoInteractions(recordingProcessor);
+    }
+
+    @Test
+    @DisplayName("R2.8: chi tiết cuộc họp trả source, aiStatus, errorMessage và audioCount")
+    void getMeetingDetail_IncludesRecordingFields() {
+        MeetingTranscript t = audioTranscript(TranscriptStatus.FAILED, com.tntask.modules.meeting.entity.TranscriptAiStatus.NONE);
+        t.setErrorMessage("Gemini lỗi");
+        when(meetingAudioRepository.countByMeetingId(testMeeting.getId())).thenReturn(2L);
+
+        var detail = meetingService.getMeetingDetail(testMeeting.getId(), testUser.getId());
+
+        assertEquals("AUDIO", detail.getTranscriptSource());
+        assertEquals("NONE", detail.getAiStatus());
+        assertEquals(2L, detail.getAudioCount());
+        assertEquals("Gemini lỗi", detail.getTranscript().getErrorMessage());
     }
 }

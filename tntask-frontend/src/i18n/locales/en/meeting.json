@@ -95,6 +95,18 @@
     "endFailed": "Could not end the meeting",
     "ending": "Ending..."
   },
+  "recording": {
+    "consentTitle": "Meeting recording",
+    "consentBody": "This meeting is recorded to create minutes automatically. Only your microphone is recorded, and nothing is recorded while you are muted in the room.",
+    "accept": "I agree",
+    "decline": "Join without recording",
+    "on": "Recording",
+    "muted": "Muted, not recording",
+    "off": "Not recording",
+    "starting": "Starting recording…",
+    "unsupported": "Recording is not supported in this browser",
+    "denied": "No microphone permission, the meeting is not being recorded"
+  },
   "participants": {
     "remove": "Remove from invitees",
     "removed": "Invitee removed",

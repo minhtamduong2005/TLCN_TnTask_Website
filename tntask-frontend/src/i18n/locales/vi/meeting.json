@@ -94,6 +94,18 @@
     "endFailed": "Không thể kết thúc cuộc họp",
     "ending": "Đang kết thúc..."
   },
+  "recording": {
+    "consentTitle": "Ghi âm cuộc họp",
+    "consentBody": "Cuộc họp này được ghi âm để tạo biên bản tự động. Chỉ micro của bạn được ghi, và khi bạn tắt micro trong phòng thì không ghi.",
+    "accept": "Đồng ý",
+    "decline": "Vào không ghi âm",
+    "on": "Đang ghi âm",
+    "muted": "Micro tắt, không ghi",
+    "off": "Không ghi âm",
+    "starting": "Đang bật ghi âm…",
+    "unsupported": "Không ghi âm được trên trình duyệt này",
+    "denied": "Không có quyền dùng micro, cuộc họp không được ghi âm"
+  },
   "participants": {
     "remove": "Gỡ khỏi danh sách mời",
     "removed": "Đã gỡ người khỏi danh sách mời",

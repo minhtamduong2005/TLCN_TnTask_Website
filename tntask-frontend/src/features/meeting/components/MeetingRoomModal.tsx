@@ -4,6 +4,7 @@ import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { meetingApi } from '../api/meetingApi';
 import { wsManager } from '@/shared/lib/websocket-client';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
+import { useMeetingRecorder } from '../hooks/useMeetingRecorder';
 
 interface MeetingRoomModalProps {
   isOpen: boolean;
@@ -49,11 +50,22 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
   const [useIframeFallback, setUseIframeFallback] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
+  // Phiên R3: hỏi đồng ý ghi âm trước khi nhúng Jitsi; mỗi lần mở phòng hỏi lại
+  const [recordConsent, setRecordConsent] = useState<'pending' | 'granted' | 'declined'>('pending');
+  const recorder = useMeetingRecorder();
+  // Các hàm của hook ổn định, nhưng giữ trong ref để cleanup / listener Jitsi luôn gọi đúng bản
+  const recorderRef = useRef(recorder);
+  recorderRef.current = recorder;
+  // Trạng thái micro trong Jitsi; null = chưa vào hội nghị
+  const jitsiMutedRef = useRef<boolean | null>(null);
+
   // Buộc người dùng rời khỏi phòng họp khi cuộc họp kết thúc
   const forceExitRoom = useCallback(
     (reason: string) => {
       if (hasExitedRef.current) return;
       hasExitedRef.current = true;
+      // Dừng ghi và gửi file ngay, không chờ người dùng bấm OK của alert
+      void recorderRef.current.stopAndUpload();
 
       if (jitsiApiRef.current) {
         try {
@@ -87,6 +99,8 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
       // #86: modal luôn được mount (cha chỉ đổi isOpen), nên khung lỗi tải script phải được gỡ khi đóng;
       // không đặt lại lúc mở vì initJitsi chạy đồng bộ có thể gặp container chưa render
       setUseIframeFallback(false);
+      setRecordConsent('pending');
+      jitsiMutedRef.current = null;
     }
   }, [isOpen]);
 
@@ -149,7 +163,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
 
   // Khởi tạo Jitsi Meet External API SDK
   useEffect(() => {
-    if (!isOpen || !meeting || !joinInfo) return;
+    if (!isOpen || !meeting || !joinInfo || recordConsent === 'pending') return;
 
     // #36: tên phòng, domain và JWT lấy từ API join thay vì cắt chuỗi roomUrl
     const roomName = joinInfo.roomName;
@@ -248,6 +262,28 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
           readyToClose: () => {
             onCloseRef.current();
           },
+          // R3.3: tắt micro trong Jitsi = không ghi (ghi im lặng để giữ dòng thời gian)
+          audioMuteStatusChanged: (e: { muted: boolean }) => {
+            if (cancelled) return;
+            jitsiMutedRef.current = !!e?.muted;
+            recorderRef.current.setMuted(!!e?.muted);
+          },
+          // Trước khi vào hội nghị track micro để tắt; vào rồi mới lấy trạng thái thật
+          videoConferenceJoined: () => {
+            if (cancelled) return;
+            const sync = (value: boolean) => {
+              if (cancelled) return;
+              jitsiMutedRef.current = value;
+              recorderRef.current.setMuted(value);
+            };
+            try {
+              Promise.resolve(api.isAudioMuted())
+                .then((value: unknown) => sync(!!value))
+                .catch(() => sync(false));
+            } catch {
+              sync(false);
+            }
+          },
         });
       } catch (err) {
         console.error('[Meeting] Error initializing Jitsi External API:', err);
@@ -268,14 +304,24 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
         jitsiApiRef.current = null;
       }
     };
-  }, [isOpen, meeting, joinInfo, currentUserName, currentUserEmail, loadAttempt]);
+  }, [isOpen, meeting, joinInfo, currentUserName, currentUserEmail, loadAttempt, recordConsent]);
 
-  // #39: ghi nhận rời phòng khi modal đóng hoặc unmount (best-effort)
+  // R3.3: phòng công khai rơi về iframe (không có External API) thì không biết trạng thái micro: không ghi
+  useEffect(() => {
+    if (useIframeFallback && joinInfo && !joinInfo.jwt) recorderRef.current.discard();
+  }, [useIframeFallback, joinInfo]);
+
+  // #39: ghi nhận rời phòng khi modal đóng hoặc unmount (best-effort).
+  // R3.4: dừng ghi và gửi file trước, rồi mới báo rời phòng (không có phiên ghi thì báo rời ngay)
   const meetingId = meeting?.id;
   useEffect(() => {
     if (!isOpen || !meetingId || !joinInfo) return;
     return () => {
-      meetingApi.leaveMeeting(meetingId).catch((err) => console.warn('[Meeting] leave failed', err));
+      recorderRef.current
+        .stopAndUpload()
+        .finally(() =>
+          meetingApi.leaveMeeting(meetingId).catch((err) => console.warn('[Meeting] leave failed', err))
+        );
     };
   }, [isOpen, meetingId, joinInfo]);
 
@@ -297,6 +343,8 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
     try {
       setIsEnding(true);
       hasExitedRef.current = true;
+      // R3.4: gửi file của người kết thúc xong rồi mới kết thúc, để file kịp vào job tạo biên bản
+      await recorderRef.current.stopAndUpload();
       const ended = await meetingApi.endMeeting(meeting.id);
       if (jitsiApiRef.current) {
         try {
@@ -315,6 +363,10 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
       onClose();
     } catch (err: any) {
       hasExitedRef.current = false;
+      // Vẫn ở trong phòng: ghi tiếp sang một file mới
+      if (recordConsent === 'granted') {
+        void recorderRef.current.start(meeting.id, { muted: jitsiMutedRef.current ?? true });
+      }
       alert(err?.response?.data?.message || err?.message || t('meeting:room.endFailed', 'Không thể kết thúc cuộc họp'));
     } finally {
       setIsEnding(false);
@@ -337,6 +389,34 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
     currentUserName || 'TnTask Member'
   )}"&config.prejoinPageEnabled=false&config.disableDeepLinking=true`;
 
+  const handleConsent = (accept: boolean) => {
+    setRecordConsent(accept ? 'granted' : 'declined');
+    // Bắt đầu ngay trong sự kiện bấm (không trong effect, nên StrictMode không tạo hai recorder)
+    if (accept) void recorder.start(meeting.id, { muted: true });
+  };
+
+  const recordingBadge = ((): { tone: 'on' | 'muted' | 'off' | 'warn'; text: string } | null => {
+    if (recordConsent === 'pending') return null;
+    if (recordConsent === 'declined') return { tone: 'off', text: t('meeting:recording.off', 'Không ghi âm') };
+    switch (recorder.status) {
+      case 'starting':
+        return { tone: 'off', text: t('meeting:recording.starting', 'Đang bật ghi âm…') };
+      case 'recording':
+        return recorder.muted
+          ? { tone: 'muted', text: t('meeting:recording.muted', 'Micro tắt, không ghi') }
+          : { tone: 'on', text: t('meeting:recording.on', 'Đang ghi âm') };
+      case 'unsupported':
+        return { tone: 'warn', text: t('meeting:recording.unsupported', 'Không ghi âm được trên trình duyệt này') };
+      case 'denied':
+        return {
+          tone: 'warn',
+          text: t('meeting:recording.denied', 'Không có quyền dùng micro, cuộc họp không được ghi âm'),
+        };
+      default:
+        return { tone: 'off', text: t('meeting:recording.off', 'Không ghi âm') };
+    }
+  })();
+
   const handleRetryLoad = () => {
     // Gỡ thẻ script lỗi để lần thử sau tải lại từ đầu
     document.getElementById('jitsi-external-api')?.remove();
@@ -355,6 +435,27 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
               <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
               <span>{t('meeting:room.live', 'TRỰC TIẾP')}</span>
             </div>
+
+            {recordingBadge && (
+              <div
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
+                  recordingBadge.tone === 'on'
+                    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30'
+                    : recordingBadge.tone === 'warn'
+                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                      : 'bg-surface-container-high text-on-surface-variant border-outline-variant/40'
+                }`}
+              >
+                {recordingBadge.tone === 'on' ? (
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                ) : (
+                  <span className="material-symbols-outlined text-[14px]">
+                    {recordingBadge.tone === 'warn' ? 'warning' : 'mic_off'}
+                  </span>
+                )}
+                <span>{recordingBadge.text}</span>
+              </div>
+            )}
 
             <div>
               <h2 className="text-sm font-bold text-on-surface truncate max-w-md">{meeting.title}</h2>
@@ -393,7 +494,38 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
 
         {/* Video Conference Container */}
         <div className="flex-1 w-full h-full relative bg-black/95">
-          {useIframeFallback && joinInfo.jwt ? (
+          {recordConsent === 'pending' ? (
+            <div className="w-full h-full flex items-center justify-center p-6">
+              <div className="max-w-md w-full rounded-2xl bg-surface border border-outline-variant/40 p-6 text-center shadow-xl">
+                <span className="material-symbols-outlined text-[36px] text-primary">mic</span>
+                <h3 className="mt-2 text-base font-bold text-on-surface">
+                  {t('meeting:recording.consentTitle', 'Ghi âm cuộc họp')}
+                </h3>
+                <p className="mt-2 text-sm text-on-surface-variant">
+                  {t(
+                    'meeting:recording.consentBody',
+                    'Cuộc họp này được ghi âm để tạo biên bản tự động. Chỉ micro của bạn được ghi, và khi bạn tắt micro trong phòng thì không ghi.'
+                  )}
+                </p>
+                <div className="mt-5 flex flex-col sm:flex-row gap-2 justify-center">
+                  <button
+                    type="button"
+                    onClick={() => handleConsent(true)}
+                    className="px-4 py-2 rounded-xl bg-primary text-on-primary text-sm font-semibold motion-press"
+                  >
+                    {t('meeting:recording.accept', 'Đồng ý')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleConsent(false)}
+                    className="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-sm font-semibold motion-press"
+                  >
+                    {t('meeting:recording.decline', 'Vào không ghi âm')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : useIframeFallback && joinInfo.jwt ? (
             <div className="w-full h-full flex flex-col items-center justify-center gap-4 p-6 text-center">
               <span className="material-symbols-outlined text-[40px] text-white/70">wifi_off</span>
               <p className="max-w-md text-sm text-white/80">

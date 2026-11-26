@@ -32,7 +32,7 @@ Không có nút thứ hai để "tạo gợi ý". Nút **"Phân tích lại"** c
 |---|---|---|---|
 | R1 | Backend: schema, lưu file ghi âm, API upload | — | ✅ 2026-11-26 |
 | R2 | Backend: job nền (Gemini audio → transcript → AI), sự kiện, chạy lại | R1 | ✅ 2026-11-26 |
-| R3 | Frontend: ghi âm trong phòng họp và upload | R1 | ⬜ |
+| R3 | Frontend: ghi âm trong phòng họp và upload | R1 | ✅ 2026-11-26 |
 | R4 | Frontend: trạng thái transcript/AI, bỏ tự trích xuất, kiểm chứng end-to-end, tài liệu | R2, R3 | ⬜ |
 
 ## Cách làm mỗi phiên
@@ -105,15 +105,22 @@ Người dùng gõ `làm phiên R<n>` sau `/clear`. Claude đọc file này, `CL
 
 **Files:** hook mới `features/meeting/hooks/useMeetingRecorder.ts`, `MeetingRoomModal.tsx`, `api/meetingApi.ts`, `types/meeting.types.ts`, `i18n/locales/{vi,en}/meeting.json`.
 
-- [ ] **R3.1 Đồng ý ghi âm:** trước khi nhúng Jitsi, `MeetingRoomModal` hỏi "Cuộc họp này được ghi âm để tạo biên bản tự động" với hai nút Đồng ý / Vào không ghi âm. Trong phòng hiện chấm đỏ "Đang ghi âm" (hoặc "Không ghi âm").
-- [ ] **R3.2 `useMeetingRecorder`:** `getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}})` (stream riêng, Jitsi vẫn dùng micro bình thường), `MediaRecorder` chọn MIME đầu tiên được hỗ trợ trong `audio/webm;codecs=opus` → `audio/ogg;codecs=opus` → `audio/mp4`, `audioBitsPerSecond` 24000. Thu các mảnh vào mảng, lúc dừng gộp thành một Blob. Ghi `recordingStartedAt = Date.now()` lúc bắt đầu.
-- [ ] **R3.3 Tắt micro trong Jitsi = không ghi:** nghe sự kiện `audioMuteStatusChanged` của Jitsi External API và đặt `track.enabled = false/true`. Dùng cách này, **không** dùng `pause()`, để file vẫn giữ đúng dòng thời gian (ghi im lặng) và mốc `[mm:ss]` không bị lệch. Phòng fallback iframe (không có External API) thì không ghi âm.
-- [ ] **R3.4 Dừng và upload** trong mọi trường hợp rời phòng: đóng modal, nhận `MEETING_ENDED`/`CANCELLED` (đường tự thoát hiện có), organizer bấm "Kết thúc" (**upload xong rồi mới gọi `endMeeting`**, để file của organizer kịp vào job). Upload một lần, thử lại 1 lần nếu lỗi mạng. Gọi trước `leaveMeeting` hiện có. `beforeunload`: thử `navigator.sendBeacon` không được vì cần Bearer token, nên chấp nhận mất file khi đóng tab (ghi rõ trong CLAUDE.md module).
-- [ ] **R3.5 Dọn dẹp:** dừng mọi track micro khi đóng modal (tắt đèn micro của trình duyệt); không để effect chạy hai lần tạo hai recorder (StrictMode); listener của lần mở cũ không được upload sau khi lần mới đã bắt đầu (cùng kiểu bảo vệ như #86).
-- [ ] **R3.6 Trình duyệt không hỗ trợ / bị từ chối quyền micro:** vào phòng bình thường, hiện "Không ghi âm được trên trình duyệt này" (i18n), không chặn cuộc họp.
-- [ ] **R3.7** `npm run build` + `npm run check:i18n` xanh.
+- [x] **R3.1 Đồng ý ghi âm:** trước khi nhúng Jitsi, `MeetingRoomModal` hỏi "Cuộc họp này được ghi âm để tạo biên bản tự động" với hai nút Đồng ý / Vào không ghi âm. Trong phòng hiện chấm đỏ "Đang ghi âm" (hoặc "Không ghi âm").
+- [x] **R3.2 `useMeetingRecorder`:** `getUserMedia({audio: {echoCancellation: true, noiseSuppression: true}})` (stream riêng, Jitsi vẫn dùng micro bình thường), `MediaRecorder` chọn MIME đầu tiên được hỗ trợ trong `audio/webm;codecs=opus` → `audio/ogg;codecs=opus` → `audio/mp4`, `audioBitsPerSecond` 24000. Thu các mảnh vào mảng, lúc dừng gộp thành một Blob. Ghi `recordingStartedAt = Date.now()` lúc bắt đầu.
+- [x] **R3.3 Tắt micro trong Jitsi = không ghi:** nghe sự kiện `audioMuteStatusChanged` của Jitsi External API và đặt `track.enabled = false/true`. Dùng cách này, **không** dùng `pause()`, để file vẫn giữ đúng dòng thời gian (ghi im lặng) và mốc `[mm:ss]` không bị lệch. Phòng fallback iframe (không có External API) thì không ghi âm.
+- [x] **R3.4 Dừng và upload** trong mọi trường hợp rời phòng: đóng modal, nhận `MEETING_ENDED`/`CANCELLED` (đường tự thoát hiện có), organizer bấm "Kết thúc" (**upload xong rồi mới gọi `endMeeting`**, để file của organizer kịp vào job). Upload một lần, thử lại 1 lần nếu lỗi mạng. Gọi trước `leaveMeeting` hiện có. `beforeunload`: thử `navigator.sendBeacon` không được vì cần Bearer token, nên chấp nhận mất file khi đóng tab (ghi rõ trong CLAUDE.md module).
+- [x] **R3.5 Dọn dẹp:** dừng mọi track micro khi đóng modal (tắt đèn micro của trình duyệt); không để effect chạy hai lần tạo hai recorder (StrictMode); listener của lần mở cũ không được upload sau khi lần mới đã bắt đầu (cùng kiểu bảo vệ như #86).
+- [x] **R3.6 Trình duyệt không hỗ trợ / bị từ chối quyền micro:** vào phòng bình thường, hiện "Không ghi âm được trên trình duyệt này" (i18n), không chặn cuộc họp.
+- [x] **R3.7** `npm run build` + `npm run check:i18n` xanh.
 
 **Review focus:** không ghi lúc người dùng đã tắt micro; upload trước `endMeeting`; không rò track micro sau khi đóng phòng.
+
+**Ghi chú R3 (2026-11-26):**
+- Ghi âm bắt đầu ngay trong sự kiện bấm "Đồng ý" (không trong effect, nên StrictMode không tạo hai recorder); Jitsi chỉ được nhúng sau khi người dùng chọn. Track micro để `enabled = false` cho tới `videoConferenceJoined`, lúc đó lấy `isAudioMuted()` rồi bám theo `audioMuteStatusChanged`.
+- Mỗi lần `start` là một phiên riêng; `stopAndUpload` / `discard` tách phiên ra ngay (đồng bộ), nên gọi lần hai không làm gì và upload muộn của lần mở cũ không đụng tới lần mở mới. Listener Jitsi của lần chạy cũ bị chặn bằng cờ `cancelled` như #86.
+- Thêm so với kế hoạch: organizer bấm "Kết thúc" mà API lỗi thì ghi tiếp sang file mới (file cũ đã gửi); "Không có quyền dùng micro" tách khỏi "trình duyệt không hỗ trợ"; phòng có JWT mà không tải được External API (khung lỗi + "Thử lại") vẫn giữ phiên ghi, chỉ phòng công khai rơi về iframe mới bỏ ghi. Types frontend thêm `NO_DATA`, `source`, `aiStatus`, `errorMessage`, `audioCount`.
+- Không tự dừng ghi ở 30 phút phía trình duyệt (backend trả 400, file mất): ngoài phạm vi demo 3–5 phút.
+- Chưa thử trên trình duyệt thật với micro (cần thiết bị): để R4.5, **NGƯỜI LÀM**.
 
 ---
 

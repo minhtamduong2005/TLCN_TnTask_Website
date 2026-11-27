@@ -11,13 +11,18 @@ import com.tntask.modules.meeting.dto.MeetingTranscriptDto;
 import com.tntask.modules.meeting.dto.SubmitTranscriptRequest;
 import com.tntask.modules.meeting.dto.UpdateMeetingRequest;
 import com.tntask.modules.meeting.entity.MeetingStatus;
+import com.tntask.modules.meeting.dto.MeetingAudioUploadResponse;
+import com.tntask.modules.meeting.service.MeetingAudioService;
 import com.tntask.modules.meeting.service.MeetingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,6 +45,23 @@ import java.util.UUID;
 public class MeetingController {
 
     private final MeetingService meetingService;
+    private final MeetingAudioService meetingAudioService;
+
+    @PostMapping(value = "/meetings/{meetingId}/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Gửi file ghi âm micro của mình (FR-MEET-05, BR-MEET-02)",
+            description = "Mỗi lần vào phòng một file (webm/ogg/mp4, tối đa 15 MB, 30 phút); dùng để tạo biên bản tự động")
+    public ResponseEntity<BaseResponse<MeetingAudioUploadResponse>> uploadAudio(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestPart("file") MultipartFile file,
+            @RequestParam Long recordingStartedAt,
+            @RequestParam Long durationMs
+    ) {
+        MeetingAudioUploadResponse response = meetingAudioService.uploadAudio(
+                meetingId, file, recordingStartedAt, durationMs, currentUser.getId());
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(BaseResponse.ok("Đã nhận file ghi âm", response));
+    }
 
     @PostMapping("/projects/{projectId}/meetings")
     @Operation(summary = "Tạo và lên lịch cuộc họp mới trong Dự án (FR-MEET-01)", description = "Lên lịch cuộc họp, tự sinh đường dẫn JaaS và gửi thông báo mời thành viên")
@@ -166,5 +188,17 @@ public class MeetingController {
     ) {
         MeetingTranscriptDto response = meetingService.getTranscript(meetingId, currentUser.getId());
         return ResponseEntity.ok(BaseResponse.ok(response));
+    }
+
+    @PostMapping("/meetings/{meetingId}/transcript/reprocess")
+    @Operation(summary = "Phân tích lại biên bản (FR-AI-06)",
+            description = "Biên bản ghi âm lỗi: chạy lại chép lời; biên bản đã có (AI lỗi hoặc sửa tay): chạy lại phân tích AI. Chạy nền, kết quả báo qua WebSocket")
+    public ResponseEntity<BaseResponse<MeetingTranscriptDto>> reprocessTranscript(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+        MeetingTranscriptDto response = meetingService.reprocessTranscript(meetingId, currentUser.getId());
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(BaseResponse.ok("Đã đưa biên bản vào hàng chờ phân tích", response));
     }
 }

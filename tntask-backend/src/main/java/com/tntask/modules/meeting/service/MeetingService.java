@@ -40,6 +40,9 @@ public interface MeetingService {
 
     MeetingTranscriptDto getTranscript(UUID meetingId, UUID currentUserId);
 
+    /** Phiên R2.5: chạy lại job tạo biên bản từ ghi âm (khi FAILED) hoặc chỉ bước AI. */
+    MeetingTranscriptDto reprocessTranscript(UUID meetingId, UUID currentUserId);
+
     /** #41: gỡ người khỏi danh sách mời. */
     void removeParticipant(UUID meetingId, UUID userId, UUID currentUserId);
 }

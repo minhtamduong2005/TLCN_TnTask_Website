@@ -72,7 +72,10 @@ export const BentoPulseDashboard: React.FC<BentoPulseDashboardProps> = ({
         setSuggestions([]);
         try {
           const meetings = await meetingApi.getProjectMeetings(targetProject.id);
-          const latestWithTranscript = meetings.find((m) => m.hasTranscript);
+          // Phiên R4: bỏ qua biên bản đang tạo / lỗi / không có dữ liệu (chưa có gợi ý nào)
+          const latestWithTranscript = meetings.find(
+            (m) => m.hasTranscript && (!m.transcriptStatus || m.transcriptStatus === 'COMPLETED')
+          );
           if (latestWithTranscript) {
             const aiItems = await meetingApi.getSuggestions(latestWithTranscript.id);
             if (isMounted) setSuggestions(aiItems || []);

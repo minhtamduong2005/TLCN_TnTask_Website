@@ -2,6 +2,11 @@ export type MeetingStatus = 'SCHEDULED' | 'ONGOING' | 'ENDED' | 'CANCELLED';
 export type ParticipantStatus = 'INVITED' | 'JOINED' | 'DECLINED';
 export type SignalType = 'ACTION_ITEM' | 'DECISION' | 'REQUIREMENT' | 'BLOCKER' | 'DEPENDENCY' | 'RISK';
 
+/** NO_DATA = không có ghi âm để tạo biên bản (FR-AI-07) */
+export type TranscriptStatus = 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'NO_DATA';
+export type TranscriptSource = 'MANUAL' | 'AUDIO';
+export type TranscriptAiStatus = 'NONE' | 'RUNNING' | 'DONE' | 'FAILED';
+
 export interface MeetingParticipant {
   id: string;
   userId: string;
@@ -27,8 +32,19 @@ export interface MeetingTranscript {
   id: string;
   meetingId: string;
   content: string;
-  processingStatus: 'PROCESSING' | 'COMPLETED' | 'FAILED';
+  processingStatus: TranscriptStatus;
+  /** MANUAL = nhập/dán tay; AUDIO = tạo tự động từ ghi âm (phiên R2) */
+  source?: TranscriptSource | null;
+  aiStatus?: TranscriptAiStatus | null;
+  errorMessage?: string | null;
   createdAt: string;
+}
+
+/** Kết quả POST /meetings/{id}/audio */
+export interface MeetingAudioUploadResult {
+  id: string;
+  /** Số file ghi âm cuộc họp đã nhận (của mọi người) */
+  receivedCount: number;
 }
 
 export interface MeetingItem {
@@ -47,7 +63,11 @@ export interface MeetingItem {
   roomUrl: string;
   participantCount: number;
   hasTranscript: boolean;
-  transcriptStatus?: 'PROCESSING' | 'COMPLETED' | 'FAILED' | null;
+  transcriptStatus?: TranscriptStatus | null;
+  transcriptSource?: TranscriptSource | null;
+  aiStatus?: TranscriptAiStatus | null;
+  /** Số file ghi âm còn lưu trên server (về 0 khi biên bản đã tạo xong) */
+  audioCount?: number;
   createdAt: string;
 }
 

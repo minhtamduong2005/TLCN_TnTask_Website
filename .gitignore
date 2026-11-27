@@ -66,6 +66,8 @@ desktop.ini
 
 # --- Docker & Databases ---
 postgres_data/
+# Ghi âm cuộc họp khi chạy dev (app.meeting-audio.dir)
+tntask-backend/data/
 redis_data/
 *.db
 *.sqlite

@@ -39,5 +39,8 @@ public class MeetingDetailResponse {
     private MeetingTranscriptDto transcript;
     private boolean hasTranscript;
     private String transcriptStatus;
+    private String transcriptSource;
+    private String aiStatus;
+    private long audioCount;
     private int aiSuggestionCount;
 }

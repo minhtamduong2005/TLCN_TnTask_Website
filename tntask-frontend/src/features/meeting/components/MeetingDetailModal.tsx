@@ -4,7 +4,13 @@ import { meetingApi } from '../api/meetingApi';
 import { authApi } from '@/features/auth/api/authApi';
 import { MeetingDetail, AiMeetingSuggestion } from '../types/meeting.types';
 import { buildDemoTranscript } from '../constants/demoTranscript';
-import { getMeetingSignalTypeLabel, getMeetingStatusLabel } from '@/shared/utils/meetingLabel';
+import {
+  getMeetingSignalTypeLabel,
+  getMeetingStatusLabel,
+  getTranscriptAiStatusLabel,
+  getTranscriptStatusLabel,
+} from '@/shared/utils/meetingLabel';
+import { useSubscription } from '@/shared/hooks/useWebSocket';
 import { getTaskPriorityLabel } from '@/shared/utils/taskStatusLabel';
 import { getDateLocale } from '@/shared/utils/dateLocale';
 import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
@@ -42,7 +48,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   const [signalFilter, setSignalFilter] = useState<'ALL' | 'ACTION_ITEM' | 'DECISION' | 'RISK_BLOCKER' | 'REQUIREMENT'>('ALL');
 
   const [isLoading, setIsLoading] = useState(true);
-  const [isExtractingAi, setIsExtractingAi] = useState(false);
+  const [isReprocessing, setIsReprocessing] = useState(false);
   const [isSavingTranscript, setIsSavingTranscript] = useState(false);
   const [convertingSuggestionId, setConvertingSuggestionId] = useState<string | null>(null);
   const [editingSuggestion, setEditingSuggestion] = useState<AiMeetingSuggestion | null>(null);
@@ -50,9 +56,31 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   const [transcriptContent, setTranscriptContent] = useState('');
   const [successMsg, setSuccessMsg] = useState<UiMessage | null>(null);
   const [errorMsg, setErrorMsg] = useState<UiMessage | null>(null);
-  const autoExtractedMeetingIdRef = useRef<string | null>(null);
+  // Người dùng đang gõ biên bản: tải lại nền (WS / polling) không được ghi đè ô nhập
+  const transcriptDirtyRef = useRef(false);
+  // Phản hồi của cuộc họp đã đóng / đã đổi không được ghi vào state
+  const activeMeetingIdRef = useRef<string | null>(null);
+  activeMeetingIdRef.current = isOpen ? meetingId : null;
 
-  const hasTranscript = Boolean(detail?.hasTranscript || detail?.transcript);
+  // Phiên R4: trạng thái job nền (ghi âm → biên bản → AI)
+  const transcript = detail?.transcript ?? null;
+  const transcriptStatus = transcript?.processingStatus ?? detail?.transcriptStatus ?? null;
+  const transcriptSource = transcript?.source ?? detail?.transcriptSource ?? null;
+  const aiStatus = transcript?.aiStatus ?? detail?.aiStatus ?? null;
+  const isWaiting = transcriptStatus === 'PROCESSING' || aiStatus === 'RUNNING';
+  // Chỉ biên bản đã xong mới dùng được cho AI
+  const hasTranscript = transcriptStatus === 'COMPLETED';
+  const canManage = canManageInvitees || (!!detail && detail.organizerId === currentUserId);
+  // Khớp điều kiện của POST /transcript/reprocess: ghi âm lỗi → tạo lại; biên bản xong → chạy AI,
+  // trừ biên bản tự động mà AI đã chạy xong (muốn chạy lại thì sửa biên bản trước)
+  const canReprocess =
+    canManage &&
+    !!transcript &&
+    !isWaiting &&
+    (transcriptStatus === 'FAILED'
+      ? transcriptSource === 'AUDIO'
+      : transcriptStatus === 'COMPLETED' && !(transcriptSource === 'AUDIO' && aiStatus === 'DONE'));
+  const pipelineError = transcript?.errorMessage || t('meeting:pipeline.failedFallback', 'Đã xảy ra lỗi khi xử lý.');
 
   const handleInsertSampleTranscript = () => {
     // Tự động lấy tên thành viên thực tế của cuộc họp/dự án để AI nhận diện và tự gán đúng thành viên
@@ -81,36 +109,57 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
     }
   };
 
-  const fetchMeetingData = async (targetMeetingId = meetingId) => {
+  /** `silent`: tải lại nền (WS, polling) — không hiện vòng xoay, không xoá banner, không ghi đè biên bản đang gõ */
+  const fetchMeetingData = async (targetMeetingId = meetingId, options?: { silent?: boolean }) => {
     if (!targetMeetingId) return;
+    const silent = options?.silent ?? false;
+    const stillActive = () => activeMeetingIdRef.current === targetMeetingId;
     try {
-      setIsLoading(true);
-      setErrorMsg(null);
+      if (!silent) {
+        setIsLoading(true);
+        setErrorMsg(null);
+      }
       const data = await meetingApi.getMeetingDetail(targetMeetingId);
+      if (!stillActive()) return;
       setDetail(data);
-      if (data.transcript && data.transcript.content) {
-        setTranscriptContent(data.transcript.content);
-      } else {
-        setTranscriptContent('');
+      if (!silent || !transcriptDirtyRef.current) {
+        transcriptDirtyRef.current = false;
+        setTranscriptContent(data.transcript?.content || '');
       }
 
       // Tải danh sách gợi ý AI nếu có transcript
       if (data.transcript || data.hasTranscript) {
         try {
           const aiItems = await meetingApi.getSuggestions(targetMeetingId);
-          setSuggestions(aiItems || []);
+          if (stillActive()) setSuggestions(aiItems || []);
         } catch {
-          setSuggestions([]);
+          if (stillActive() && !silent) setSuggestions([]);
         }
       } else {
         setSuggestions([]);
       }
     } catch (err: any) {
-      setErrorMsg(uiError(err, 'meeting:detail.errors.load', 'Không thể tải thông tin cuộc họp'));
+      if (!silent && stillActive()) {
+        setErrorMsg(uiError(err, 'meeting:detail.errors.load', 'Không thể tải thông tin cuộc họp'));
+      }
     } finally {
-      setIsLoading(false);
+      if (!silent && stillActive()) setIsLoading(false);
     }
   };
+
+  // R4.3: job nền xong (biên bản / AI) hoặc cuộc họp đổi trạng thái → tải lại chi tiết
+  useSubscription(isOpen && detail?.projectId ? `/topic/project/${detail.projectId}/meetings` : null, (data: any) => {
+    if (data?.meetingId === meetingId) fetchMeetingData(meetingId, { silent: true });
+  });
+
+  // R4.3: polling dự phòng 5 s khi đang chờ job nền (mất sự kiện WS), dừng khi hết trạng thái chờ
+  useEffect(() => {
+    if (!isOpen || !meetingId || !isWaiting) return;
+    const timer = setInterval(() => fetchMeetingData(meetingId, { silent: true }), 5000);
+    return () => clearInterval(timer);
+    // fetchMeetingData chỉ đọc tham số, ref và setter
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, meetingId, isWaiting]);
 
   // Reset toàn bộ state khi meetingId thay đổi hoặc khi đóng mở modal
   useEffect(() => {
@@ -121,7 +170,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setErrorMsg(null);
       setSuccessMsg(null);
       setActiveTab('overview');
-      autoExtractedMeetingIdRef.current = null;
+      transcriptDirtyRef.current = false;
       fetchMeetingData(meetingId);
     } else if (!isOpen) {
       setDetail(null);
@@ -130,7 +179,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setErrorMsg(null);
       setSuccessMsg(null);
       setActiveTab('overview');
-      autoExtractedMeetingIdRef.current = null;
+      transcriptDirtyRef.current = false;
     }
   }, [isOpen, meetingId]);
 
@@ -145,8 +194,13 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setIsSavingTranscript(true);
       setErrorMsg(null);
       await meetingApi.submitTranscript(meetingId, { content: transcriptContent.trim() });
-      setSuccessMsg(uiKey('meeting:transcript.saved', 'Đã lưu biên bản thoại thành công!'));
-      autoExtractedMeetingIdRef.current = null;
+      // R4.4: biên bản tay không tự chạy AI; người có quyền bấm "Phân tích lại"
+      setSuccessMsg(
+        canManage
+          ? uiKey('meeting:pipeline.savedManual', 'Đã lưu biên bản. Bấm "Phân tích lại" để AI tạo gợi ý.')
+          : uiKey('meeting:transcript.saved', 'Đã lưu biên bản thoại thành công!')
+      );
+      transcriptDirtyRef.current = false;
       await fetchMeetingData(meetingId);
       onMeetingUpdated?.();
     } catch (err: any) {
@@ -156,37 +210,68 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
     }
   };
 
-  const handleExtractSignals = async () => {
+  // R4.1: không còn tự trích xuất khi mở tab AI (job nền đã chạy AI; mở tab lúc job chạy sẽ trích xuất hai lần, #78).
+  // "Phân tích lại" chỉ dùng khi lỗi hoặc khi biên bản được nhập/sửa tay.
+  const handleReprocess = async () => {
     try {
-      setIsExtractingAi(true);
+      setIsReprocessing(true);
       setErrorMsg(null);
-      const extracted = await meetingApi.extractSignals(meetingId);
-      setSuggestions(extracted);
-      if (extracted.length > 0) {
-        setSuccessMsg(
-          uiKey('meeting:ai.extractedCount', 'Đã trích xuất thành công {{count}} tín hiệu nghiệp vụ từ cuộc họp!', {
-            count: extracted.length,
-          })
-        );
-      }
-      await fetchMeetingData(meetingId);
+      await meetingApi.reprocessTranscript(meetingId);
+      setSuccessMsg(uiKey('meeting:pipeline.reprocessStarted', 'Đã bắt đầu phân tích lại, kết quả sẽ tự hiện khi xong.'));
+      await fetchMeetingData(meetingId, { silent: true });
       onMeetingUpdated?.();
     } catch (err: any) {
-      setErrorMsg(uiError(err, 'meeting:ai.errors.extract', 'Không thể trích xuất tín hiệu AI'));
+      setErrorMsg(uiError(err, 'meeting:pipeline.reprocessFailed', 'Không thể phân tích lại'));
+      fetchMeetingData(meetingId, { silent: true });
     } finally {
-      setIsExtractingAi(false);
+      setIsReprocessing(false);
     }
   };
 
-  // Tự động kích hoạt AI khi chuyển sang tab 'ai' nếu cuộc họp đã có transcript
-  useEffect(() => {
-    if (activeTab === 'ai' && detail && (detail.transcript || detail.hasTranscript)) {
-      if (suggestions.length === 0 && !isExtractingAi && autoExtractedMeetingIdRef.current !== meetingId) {
-        autoExtractedMeetingIdRef.current = meetingId;
-        handleExtractSignals();
-      }
-    }
-  }, [activeTab, detail, suggestions.length, isExtractingAi, meetingId]);
+  const renderReprocessButton = () =>
+    canReprocess ? (
+      <button
+        type="button"
+        onClick={handleReprocess}
+        disabled={isReprocessing}
+        className="px-3.5 py-1.5 rounded-xl bg-linear-to-r from-primary to-indigo-600 hover:opacity-90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
+      >
+        <span className={`material-symbols-outlined text-[16px] ${isReprocessing ? 'animate-spin' : ''}`}>
+          {isReprocessing ? 'progress_activity' : 'psychology'}
+        </span>
+        <span>
+          {isReprocessing
+            ? t('meeting:pipeline.reprocessing', 'Đang gửi yêu cầu...')
+            : t('meeting:pipeline.reprocess', 'Phân tích lại')}
+        </span>
+      </button>
+    ) : null;
+
+  const renderPipelinePanel = (
+    tone: 'progress' | 'error' | 'empty',
+    title: string,
+    body?: string
+  ) => (
+    <div
+      className={`p-6 rounded-2xl border flex flex-col items-center justify-center gap-2 text-center ${
+        tone === 'progress'
+          ? 'border-primary/20 bg-primary/5'
+          : tone === 'error'
+            ? 'border-error/30 bg-error/5'
+            : 'border-dashed border-outline-variant text-on-surface-variant'
+      }`}
+    >
+      <span
+        className={`material-symbols-outlined text-[30px] ${
+          tone === 'progress' ? 'text-primary animate-spin' : tone === 'error' ? 'text-error' : 'text-outline'
+        }`}
+      >
+        {tone === 'progress' ? 'progress_activity' : tone === 'error' ? 'error' : 'mic_off'}
+      </span>
+      <p className={`text-xs font-semibold ${tone === 'error' ? 'text-error' : 'text-on-surface'}`}>{title}</p>
+      {body && <p className="text-[11px] text-on-surface-variant max-w-md leading-relaxed">{body}</p>}
+    </div>
+  );
 
   // #69: sau lỗi convert/reject (ví dụ người khác vừa xử lý) tải lại gợi ý để trạng thái và nút khớp server
   const reloadSuggestions = () => {
@@ -553,6 +638,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
+                      {renderReprocessButton()}
                       <button
                         type="button"
                         onClick={handleInsertSampleTranscript}
@@ -578,10 +664,45 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                     </div>
                   </div>
 
+                  {/* R4.2: trạng thái biên bản tạo từ ghi âm */}
+                  {transcriptStatus === 'PROCESSING' &&
+                    renderPipelinePanel(
+                      'progress',
+                      t('meeting:pipeline.transcript.processing', 'Đang tạo biên bản từ ghi âm…'),
+                      t(
+                        'meeting:pipeline.processingHint',
+                        'Biên bản sẽ tự hiện ở đây khi xử lý xong, thường dưới một phút. Bạn vẫn có thể nhập biên bản tay.'
+                      )
+                    )}
+                  {transcriptStatus === 'NO_DATA' &&
+                    renderPipelinePanel(
+                      'empty',
+                      t('meeting:pipeline.transcript.no_data', 'Không có dữ liệu phân tích'),
+                      t(
+                        'meeting:pipeline.noDataHint',
+                        'Cuộc họp không có ghi âm nào để tạo biên bản. Hãy nhập hoặc dán biên bản vào ô bên dưới.'
+                      )
+                    )}
+                  {transcriptStatus === 'FAILED' &&
+                    renderPipelinePanel(
+                      'error',
+                      t('meeting:pipeline.transcript.failed', 'Tạo biên bản thất bại'),
+                      pipelineError
+                    )}
+                  {transcriptStatus === 'COMPLETED' && transcriptSource === 'AUDIO' && (
+                    <div className="self-start inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-primary/10 text-primary border border-primary/20">
+                      <span className="material-symbols-outlined text-[14px]">graphic_eq</span>
+                      <span>{t('meeting:pipeline.autoSource', 'Tạo tự động từ ghi âm')}</span>
+                    </div>
+                  )}
+
                   <textarea
                     rows={12}
                     value={transcriptContent}
-                    onChange={(e) => setTranscriptContent(e.target.value)}
+                    onChange={(e) => {
+                      transcriptDirtyRef.current = true;
+                      setTranscriptContent(e.target.value);
+                    }}
                     placeholder={t(
                       'meeting:transcript.placeholder',
                       '[00:05] PM: Bắt đầu cuộc họp sprint planning\n[02:15] Nam: Chúng ta thống nhất dùng mô hình Modular Monolith (DECISION)\n[05:40] Minh: Tôi sẽ hoàn thành API Meeting trước thứ Sáu (ACTION_ITEM)'
@@ -608,27 +729,37 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                       </p>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={handleExtractSignals}
-                      disabled={isExtractingAi || !hasTranscript}
-                      title={!hasTranscript ? t('meeting:ai.needTranscript', 'Cần có biên bản transcript trước khi trích xuất') : undefined}
-                      className="px-4 py-2 rounded-xl bg-linear-to-r from-primary to-indigo-600 hover:opacity-90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
-                    >
-                      <span className={`material-symbols-outlined text-[16px] ${isExtractingAi ? 'animate-spin' : ''}`}>
-                        {isExtractingAi ? 'progress_activity' : 'psychology'}
-                      </span>
-                      <span>
-                        {isExtractingAi
-                          ? t('meeting:ai.analyzing', 'Đang phân tích...')
-                          : suggestions.length > 0
-                            ? t('meeting:ai.rerun', 'Phân tích lại AI')
-                            : t('meeting:ai.run', 'Kích hoạt AI trích xuất')}
-                      </span>
-                    </button>
+                    {renderReprocessButton()}
                   </div>
 
-                  {isExtractingAi ? (
+                  {/* R4.2: bước AI chạy lại thất bại nhưng vẫn còn gợi ý cũ → báo lỗi phía trên danh sách */}
+                  {aiStatus === 'FAILED' && suggestions.length > 0 && (
+                    <div className="p-3 rounded-2xl bg-error/10 border border-error/30 text-error text-xs flex items-center gap-2">
+                      <span className="material-symbols-outlined text-[18px]">error</span>
+                      <span>
+                        {getTranscriptAiStatusLabel('FAILED', t)}: {pipelineError}
+                      </span>
+                    </div>
+                  )}
+
+                  {transcriptStatus === 'PROCESSING' ? (
+                    renderPipelinePanel(
+                      'progress',
+                      getTranscriptStatusLabel('PROCESSING', t),
+                      t('meeting:pipeline.waitingHint', 'AI sẽ tự phân tích ngay khi biên bản tạo xong.')
+                    )
+                  ) : transcriptStatus === 'NO_DATA' ? (
+                    renderPipelinePanel(
+                      'empty',
+                      getTranscriptStatusLabel('NO_DATA', t),
+                      t(
+                        'meeting:pipeline.noDataAiHint',
+                        'Hãy nhập biên bản ở tab Biên bản đàm thoại, lưu lại rồi bấm "Phân tích lại".'
+                      )
+                    )
+                  ) : transcriptStatus === 'FAILED' ? (
+                    renderPipelinePanel('error', getTranscriptStatusLabel('FAILED', t), pipelineError)
+                  ) : aiStatus === 'RUNNING' ? (
                     <div className="p-10 rounded-2xl border border-primary/20 bg-primary/5 flex flex-col items-center justify-center gap-3 text-center animate-pulse">
                       <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
                         <span className="material-symbols-outlined text-[30px] animate-spin">progress_activity</span>
@@ -659,6 +790,19 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                         />
                       </p>
                     </div>
+                  ) : suggestions.length === 0 && aiStatus === 'FAILED' ? (
+                    renderPipelinePanel('error', getTranscriptAiStatusLabel('FAILED', t), pipelineError)
+                  ) : suggestions.length === 0 && aiStatus === 'NONE' ? (
+                    renderPipelinePanel(
+                      'empty',
+                      getTranscriptAiStatusLabel('NONE', t),
+                      canManage
+                        ? t('meeting:pipeline.aiNotRunHint', 'Bấm "Phân tích lại" để AI tạo gợi ý từ biên bản này.')
+                        : t(
+                            'meeting:pipeline.aiNotRunHintViewer',
+                            'Người tổ chức hoặc Trưởng dự án có thể chạy phân tích AI cho biên bản này.'
+                          )
+                    )
                   ) : suggestions.length === 0 ? (
                     <div className="p-8 rounded-2xl border border-dashed border-outline-variant flex flex-col items-center justify-center gap-2 text-center text-on-surface-variant">
                       <span className="material-symbols-outlined text-[36px] text-primary">auto_awesome</span>

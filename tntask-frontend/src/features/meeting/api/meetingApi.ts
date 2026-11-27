@@ -10,6 +10,7 @@ import {
   SubmitTranscriptPayload,
   AiMeetingSuggestion,
   MeetingStatus,
+  MeetingAudioUploadResult,
 } from '../types/meeting.types';
 
 interface BaseResponse<T> {
@@ -116,6 +117,28 @@ export const meetingApi = {
   },
 
   /**
+   * Gửi file ghi âm micro của mình (FR-MEET-05, phiên R3): một file mỗi lần vào phòng
+   */
+  async uploadAudio(
+    meetingId: string,
+    audio: Blob,
+    recordingStartedAt: number,
+    durationMs: number
+  ): Promise<MeetingAudioUploadResult> {
+    const ext = audio.type.startsWith('audio/ogg') ? 'ogg' : audio.type.startsWith('audio/mp4') ? 'm4a' : 'webm';
+    const formData = new FormData();
+    formData.append('file', audio, `recording.${ext}`);
+    formData.append('recordingStartedAt', String(recordingStartedAt));
+    formData.append('durationMs', String(durationMs));
+    const res = await apiClient.post<BaseResponse<MeetingAudioUploadResult>>(
+      `/meetings/${meetingId}/audio`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60000 }
+    );
+    return res.data.data;
+  },
+
+  /**
    * Nộp hoặc cập nhật biên bản thoại transcript (FR-MEET-05)
    */
   async submitTranscript(meetingId: string, payload: SubmitTranscriptPayload): Promise<MeetingTranscript> {
@@ -123,6 +146,15 @@ export const meetingApi = {
       `/meetings/${meetingId}/transcript`,
       payload
     );
+    return res.data.data;
+  },
+
+  /**
+   * Chạy lại job nền (phiên R2): biên bản ghi âm lỗi thì tạo lại từ ghi âm, biên bản đã có thì chỉ chạy AI.
+   * Organizer / Trưởng dự án; đang chạy → 409.
+   */
+  async reprocessTranscript(meetingId: string): Promise<MeetingTranscript> {
+    const res = await apiClient.post<BaseResponse<MeetingTranscript>>(`/meetings/${meetingId}/transcript/reprocess`);
     return res.data.data;
   },
 

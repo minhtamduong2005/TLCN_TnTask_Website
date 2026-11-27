@@ -21,10 +21,15 @@ import com.tntask.modules.meeting.entity.MeetingParticipant;
 import com.tntask.modules.meeting.entity.MeetingStatus;
 import com.tntask.modules.meeting.entity.MeetingTranscript;
 import com.tntask.modules.meeting.entity.ParticipantStatus;
+import com.tntask.modules.meeting.entity.TranscriptAiStatus;
+import com.tntask.modules.meeting.entity.TranscriptSource;
 import com.tntask.modules.meeting.entity.TranscriptStatus;
+import com.tntask.modules.meeting.repository.MeetingAudioRepository;
 import com.tntask.modules.meeting.repository.MeetingParticipantRepository;
 import com.tntask.modules.meeting.repository.MeetingRepository;
 import com.tntask.modules.meeting.repository.MeetingTranscriptRepository;
+import com.tntask.modules.meeting.storage.MeetingAudioProperties;
+import com.tntask.modules.meeting.storage.MeetingAudioStorage;
 import com.tntask.modules.notification.service.NotificationService;
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectRole;
@@ -68,6 +73,10 @@ public class MeetingServiceImpl implements MeetingService {
     private final JaaSTokenService jaaSTokenService;
     private final SimpMessagingTemplate messagingTemplate;
     private final ActivityLogService activityLogService;
+    private final MeetingAudioRepository meetingAudioRepository;
+    private final MeetingAudioProperties meetingAudioProperties;
+    private final MeetingAudioStorage meetingAudioStorage;
+    private final MeetingRecordingProcessor recordingProcessor;
 
     /** #41: cho phép lệch 5 phút để "họp ngay" (giờ client gửi sớm hơn giờ server nhận). */
     static final long PAST_TOLERANCE_SECONDS = 5 * 60;
@@ -176,8 +185,10 @@ public class MeetingServiceImpl implements MeetingService {
         // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1
         Map<UUID, MeetingTranscript> transcriptMap = buildTranscriptMap(meetings);
         Map<UUID, Long> participantCounts = buildParticipantCountMap(meetings);
+        Map<UUID, Long> audioCounts = buildAudioCountMap(meetings);
         return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()),
-                participantCounts.getOrDefault(m.getId(), 0L).intValue())).toList();
+                participantCounts.getOrDefault(m.getId(), 0L).intValue(),
+                audioCounts.getOrDefault(m.getId(), 0L))).toList();
     }
 
     @Override
@@ -197,8 +208,10 @@ public class MeetingServiceImpl implements MeetingService {
         // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1
         Map<UUID, MeetingTranscript> transcriptMap = buildTranscriptMap(meetings);
         Map<UUID, Long> participantCounts = buildParticipantCountMap(meetings);
+        Map<UUID, Long> audioCounts = buildAudioCountMap(meetings);
         return meetings.stream().map(m -> mapToResponse(m, transcriptMap.get(m.getId()),
-                participantCounts.getOrDefault(m.getId(), 0L).intValue())).toList();
+                participantCounts.getOrDefault(m.getId(), 0L).intValue(),
+                audioCounts.getOrDefault(m.getId(), 0L))).toList();
     }
 
     @Override
@@ -235,6 +248,9 @@ public class MeetingServiceImpl implements MeetingService {
                 .transcript(transcriptOpt.map(this::mapToTranscriptDto).orElse(null))
                 .hasTranscript(transcriptOpt.isPresent())
                 .transcriptStatus(transcriptOpt.map(t -> t.getProcessingStatus().name()).orElse(null))
+                .transcriptSource(transcriptOpt.map(t -> t.getSource().name()).orElse(null))
+                .aiStatus(transcriptOpt.map(t -> t.getAiStatus().name()).orElse(null))
+                .audioCount(meetingAudioRepository.countByMeetingId(meetingId))
                 .aiSuggestionCount(aiSuggestionCount)
                 .build();
     }
@@ -465,6 +481,19 @@ public class MeetingServiceImpl implements MeetingService {
         meeting.setEndedAt(now);
         meeting = meetingRepository.save(meeting);
 
+        // Phiên R2 (FR-MEET-05): tạo biên bản PROCESSING, job nền chờ file ghi âm của mọi người rồi chép lời
+        if (meetingAudioProperties.isEnabled() && !meetingTranscriptRepository.existsByMeetingId(meetingId)) {
+            MeetingTranscript transcript = meetingTranscriptRepository.save(MeetingTranscript.builder()
+                    .meeting(meeting)
+                    .content("")
+                    .processingStatus(TranscriptStatus.PROCESSING)
+                    .source(TranscriptSource.AUDIO)
+                    .aiStatus(TranscriptAiStatus.NONE)
+                    .build());
+            meeting.setTranscript(transcript);
+            AfterCommit.run(() -> recordingProcessor.scheduleTranscription(meetingId));
+        }
+
         notifyParticipantsExcept(meeting, currentUserId, "MEETING_ENDED", "Cuộc họp đã kết thúc",
                 "Cuộc họp \"" + meeting.getTitle() + "\" đã kết thúc.");
         logMeeting(currentUserId, meeting, ActivityAction.MEETING_ENDED, "Kết thúc cuộc họp: " + meeting.getTitle());
@@ -498,10 +527,19 @@ public class MeetingServiceImpl implements MeetingService {
                         .content("")
                         .build());
 
+        // R2.7: nộp tay ghi đè cả khi job đang PROCESSING/FAILED; xoá vé (processingStartedAt) để job đang chạy bỏ kết quả
         transcript.setContent(request.getContent().trim());
         transcript.setProcessingStatus(TranscriptStatus.COMPLETED);
+        transcript.setSource(TranscriptSource.MANUAL);
+        transcript.setAiStatus(TranscriptAiStatus.NONE);
+        transcript.setErrorMessage(null);
+        transcript.setProcessingStartedAt(null);
         transcript = meetingTranscriptRepository.save(transcript);
         meeting.setTranscript(transcript);
+        // Ghi âm không còn dùng tới (biên bản đã có bản tay): xoá dữ liệu tạm
+        if (!meetingAudioProperties.isKeepFiles() && meetingAudioRepository.deleteByMeetingId(meetingId) > 0) {
+            AfterCommit.run(() -> meetingAudioStorage.deleteMeetingDir(meetingId));
+        }
         logMeeting(currentUserId, meeting, ActivityAction.MEETING_TRANSCRIPT_SUBMITTED, "Nộp biên bản cuộc họp: " + meeting.getTitle());
 
         return mapToTranscriptDto(transcript);
@@ -517,6 +555,56 @@ public class MeetingServiceImpl implements MeetingService {
         MeetingTranscript transcript = meetingTranscriptRepository.findByMeetingId(meetingId)
                 .orElseThrow(() -> new AppException("Cuộc họp chưa có biên bản thoại", HttpStatus.NOT_FOUND));
 
+        return mapToTranscriptDto(transcript);
+    }
+
+    /**
+     * R2.5: "Phân tích lại". Biên bản ghi âm FAILED → chạy lại từ bước chép lời (file vẫn còn);
+     * biên bản COMPLETED mà AI lỗi, chưa chạy, hoặc là bản nhập tay → chỉ chạy bước AI. Đang chạy → 409.
+     */
+    @Override
+    @Transactional
+    public MeetingTranscriptDto reprocessTranscript(UUID meetingId, UUID currentUserId) {
+        Meeting meeting = getAccessibleMeeting(meetingId);
+        requireOrganizerOrManager(meeting, currentUserId);
+        projectSecurityService.requireWritable(meeting.getProject());
+
+        MeetingTranscript found = meetingTranscriptRepository.findByMeetingId(meetingId)
+                .orElseThrow(() -> new AppException("Cuộc họp chưa có biên bản", HttpStatus.BAD_REQUEST));
+        // Khoá hàng để hai lần bấm cùng lúc không cùng qua kiểm tra trạng thái
+        MeetingTranscript transcript = meetingTranscriptRepository.lockById(found.getId()).orElse(found);
+
+        if (transcript.getProcessingStatus() == TranscriptStatus.PROCESSING
+                || transcript.getAiStatus() == TranscriptAiStatus.RUNNING) {
+            throw new AppException("Biên bản đang được xử lý, hãy chờ", HttpStatus.CONFLICT);
+        }
+        if (transcript.getProcessingStatus() == TranscriptStatus.NO_DATA) {
+            throw new AppException("Cuộc họp không có ghi âm để phân tích, hãy nhập biên bản tay", HttpStatus.BAD_REQUEST);
+        }
+
+        if (transcript.getProcessingStatus() == TranscriptStatus.FAILED) {
+            if (transcript.getSource() != TranscriptSource.AUDIO) {
+                throw new AppException("Biên bản này không tạo từ ghi âm, hãy nộp lại biên bản", HttpStatus.BAD_REQUEST);
+            }
+            transcript.setProcessingStatus(TranscriptStatus.PROCESSING);
+            transcript.setAiStatus(TranscriptAiStatus.NONE);
+            transcript.setErrorMessage(null);
+            transcript.setProcessingStartedAt(null);
+            transcript = meetingTranscriptRepository.save(transcript);
+            AfterCommit.run(() -> recordingProcessor.submitTranscription(meetingId));
+        } else {
+            // COMPLETED: biên bản ghi âm đã phân tích xong thì không chạy lại (sửa tay rồi mới phân tích lại)
+            if (transcript.getSource() == TranscriptSource.AUDIO && transcript.getAiStatus() == TranscriptAiStatus.DONE) {
+                throw new AppException("Biên bản đã được phân tích; hãy sửa biên bản rồi phân tích lại", HttpStatus.BAD_REQUEST);
+            }
+            // Nhận việc ngay trong transaction này (khoá hàng ở trên) để lần bấm thứ hai thấy RUNNING → 409
+            Instant token = MeetingRecordingProcessor.newToken();
+            transcript.setAiStatus(TranscriptAiStatus.RUNNING);
+            transcript.setProcessingStartedAt(token);
+            transcript.setErrorMessage(null);
+            transcript = meetingTranscriptRepository.save(transcript);
+            AfterCommit.run(() -> recordingProcessor.submitClaimedAi(meetingId, currentUserId, token));
+        }
         return mapToTranscriptDto(transcript);
     }
 
@@ -639,6 +727,14 @@ public class MeetingServiceImpl implements MeetingService {
                 .collect(Collectors.toMap(IdCountProjection::getId, IdCountProjection::getCount));
     }
 
+    /** Số file ghi âm theo cuộc họp, 1 truy vấn GROUP BY. */
+    private Map<UUID, Long> buildAudioCountMap(List<Meeting> meetings) {
+        if (meetings.isEmpty()) return Map.of();
+        List<UUID> meetingIds = meetings.stream().map(Meeting::getId).toList();
+        return meetingAudioRepository.countGroupedByMeetingIdIn(meetingIds).stream()
+                .collect(Collectors.toMap(IdCountProjection::getId, IdCountProjection::getCount));
+    }
+
     private Map<UUID, MeetingTranscript> buildTranscriptMap(List<Meeting> meetings) {
         if (meetings.isEmpty()) return Map.of();
         List<UUID> meetingIds = meetings.stream().map(Meeting::getId).toList();
@@ -652,10 +748,10 @@ public class MeetingServiceImpl implements MeetingService {
      */
     private MeetingResponse mapToResponse(Meeting meeting, MeetingTranscript transcript) {
         int participantCount = meeting.getParticipants() != null ? meeting.getParticipants().size() : 0;
-        return mapToResponse(meeting, transcript, participantCount);
+        return mapToResponse(meeting, transcript, participantCount, meetingAudioRepository.countByMeetingId(meeting.getId()));
     }
 
-    private MeetingResponse mapToResponse(Meeting meeting, MeetingTranscript transcript, int participantCount) {
+    private MeetingResponse mapToResponse(Meeting meeting, MeetingTranscript transcript, int participantCount, long audioCount) {
 
         return MeetingResponse.builder()
                 .id(meeting.getId())
@@ -674,6 +770,9 @@ public class MeetingServiceImpl implements MeetingService {
                 .participantCount(participantCount)
                 .hasTranscript(transcript != null)
                 .transcriptStatus(transcript != null ? transcript.getProcessingStatus().name() : null)
+                .transcriptSource(transcript != null ? transcript.getSource().name() : null)
+                .aiStatus(transcript != null ? transcript.getAiStatus().name() : null)
+                .audioCount(audioCount)
                 .createdAt(meeting.getCreatedAt())
                 .build();
     }
@@ -705,6 +804,9 @@ public class MeetingServiceImpl implements MeetingService {
                 .meetingId(t.getMeeting().getId())
                 .content(t.getContent())
                 .processingStatus(t.getProcessingStatus().name())
+                .source(t.getSource().name())
+                .aiStatus(t.getAiStatus().name())
+                .errorMessage(t.getErrorMessage())
                 .createdAt(t.getCreatedAt())
                 .build();
     }

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getMeetingStatusLabel } from '@/shared/utils/meetingLabel';
+import { getMeetingPipelineLabel, getMeetingStatusLabel, meetingPipelineToneClass } from '@/shared/utils/meetingLabel';
 import { getDateLocale } from '@/shared/utils/dateLocale';
 import { authApi } from '@/features/auth/api/authApi';
 import { useSubscription } from '@/shared/hooks/useWebSocket';
@@ -61,14 +61,34 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
     }
   };
 
+  // Tải lại nền (sự kiện WS, polling): không hiện vòng xoay, lỗi thì giữ danh sách cũ
+  const refreshMeetingsSilently = async () => {
+    if (!projectId) return;
+    try {
+      setMeetings(await meetingApi.getProjectMeetings(projectId));
+    } catch (err) {
+      console.warn('[Meeting] background refresh failed', err);
+    }
+  };
+
   useEffect(() => {
     fetchMeetings();
   }, [projectId]);
 
-  // #41: cuộc họp được tạo/sửa/bắt đầu/hủy/kết thúc ở phiên khác → tải lại danh sách
+  // #41: cuộc họp được tạo/sửa/bắt đầu/hủy/kết thúc ở phiên khác → tải lại danh sách.
+  // Phiên R4: kể cả MEETING_TRANSCRIPT_READY / MEETING_TRANSCRIPT_FAILED / MEETING_AI_READY của job nền.
   useSubscription(projectId ? `/topic/project/${projectId}/meetings` : null, () => {
-    fetchMeetings();
+    refreshMeetingsSilently();
   });
+
+  // R4.3: polling dự phòng 5 s khi có cuộc họp đang tạo biên bản / đang phân tích AI
+  const hasWaitingMeeting = meetings.some((m) => m.transcriptStatus === 'PROCESSING' || m.aiStatus === 'RUNNING');
+  useEffect(() => {
+    if (!hasWaitingMeeting) return;
+    const timer = setInterval(refreshMeetingsSilently, 5000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasWaitingMeeting, projectId]);
 
   // Lọc cuộc họp
   const filteredMeetings = meetings.filter((m) => {
@@ -345,6 +365,24 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
                       <span className="material-symbols-outlined text-[16px]">account_circle</span>
                       <span>{t('meeting:list.createdBy', 'Tạo bởi {{name}}', { name: m.organizerName })}</span>
                     </div>
+
+                    {(() => {
+                      // Phiên R4: trạng thái biên bản / AI của job nền
+                      const pipeline = getMeetingPipelineLabel(m, t);
+                      if (!pipeline) return null;
+                      return (
+                        <div className={`flex items-center gap-1.5 text-[11px] font-medium ${meetingPipelineToneClass(pipeline.tone)}`}>
+                          <span
+                            className={`material-symbols-outlined text-[16px] ${
+                              pipeline.tone === 'progress' ? 'animate-spin' : ''
+                            }`}
+                          >
+                            {pipeline.tone === 'progress' ? 'progress_activity' : 'auto_awesome'}
+                          </span>
+                          <span>{pipeline.text}</span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 

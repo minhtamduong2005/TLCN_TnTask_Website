@@ -54,7 +54,7 @@
     "noTranscript": "Chưa có dữ liệu biên bản thoại (Transcript)",
     "noTranscriptHint": "Hãy chuyển qua tab <b>Biên bản đàm thoại</b> để nhập nội dung cuộc họp trước khi chạy trợ lý AI phân tích.",
     "noSignals": "Chưa phát hiện việc cần làm hoặc quyết định nào",
-    "noSignalsHint": "Biên bản thoại hiện tại không chứa công việc hoặc quyết định rõ ràng. Bạn có thể bấm nút <b>\"Phân tích lại AI\"</b> phía trên để chạy lại.",
+    "noSignalsHint": "Biên bản thoại hiện tại không chứa công việc hoặc quyết định rõ ràng. Có thể sửa biên bản ở tab <b>Biên bản đàm thoại</b>, lưu lại rồi bấm <b>\"Phân tích lại\"</b>.",
     "filterAll": "Tất cả",
     "filterActionItem": "Việc cần làm",
     "filterDecision": "Quyết định",
@@ -93,6 +93,18 @@
     "confirmEnd": "Bạn có chắc chắn muốn kết thúc cuộc họp này cho tất cả thành viên không? Mọi người trong phòng sẽ tự động rời khỏi phòng họp.",
     "endFailed": "Không thể kết thúc cuộc họp",
     "ending": "Đang kết thúc..."
+  },
+  "recording": {
+    "consentTitle": "Ghi âm cuộc họp",
+    "consentBody": "Cuộc họp này được ghi âm để tạo biên bản tự động. Chỉ micro của bạn được ghi, và khi bạn tắt micro trong phòng thì không ghi.",
+    "accept": "Đồng ý",
+    "decline": "Vào không ghi âm",
+    "on": "Đang ghi âm",
+    "muted": "Micro tắt, không ghi",
+    "off": "Không ghi âm",
+    "starting": "Đang bật ghi âm…",
+    "unsupported": "Không ghi âm được trên trình duyệt này",
+    "denied": "Không có quyền dùng micro, cuộc họp không được ghi âm"
   },
   "participants": {
     "remove": "Gỡ khỏi danh sách mời",
@@ -201,5 +213,32 @@
     "required": "Vui lòng nhập nội dung biên bản thoại",
     "saved": "Đã lưu biên bản thoại thành công!",
     "saveFailed": "Không thể lưu biên bản"
+  },
+  "pipeline": {
+    "transcript": {
+      "processing": "Đang tạo biên bản từ ghi âm…",
+      "completed": "Đã có biên bản",
+      "failed": "Tạo biên bản thất bại",
+      "no_data": "Không có dữ liệu phân tích"
+    },
+    "ai": {
+      "none": "Biên bản chưa được AI phân tích",
+      "running": "Đang phân tích AI…",
+      "done": "AI đã phân tích",
+      "failed": "Phân tích AI thất bại"
+    },
+    "autoSource": "Tạo tự động từ ghi âm",
+    "processingHint": "Biên bản sẽ tự hiện ở đây khi xử lý xong, thường dưới một phút. Bạn vẫn có thể nhập biên bản tay.",
+    "noDataHint": "Cuộc họp không có ghi âm nào để tạo biên bản. Hãy nhập hoặc dán biên bản vào ô bên dưới.",
+    "noDataAiHint": "Hãy nhập biên bản ở tab Biên bản đàm thoại, lưu lại rồi bấm \"Phân tích lại\".",
+    "waitingHint": "AI sẽ tự phân tích ngay khi biên bản tạo xong.",
+    "failedFallback": "Đã xảy ra lỗi khi xử lý.",
+    "reprocess": "Phân tích lại",
+    "reprocessing": "Đang gửi yêu cầu...",
+    "reprocessStarted": "Đã bắt đầu phân tích lại, kết quả sẽ tự hiện khi xong.",
+    "reprocessFailed": "Không thể phân tích lại",
+    "savedManual": "Đã lưu biên bản. Bấm \"Phân tích lại\" để AI tạo gợi ý.",
+    "aiNotRunHint": "Bấm \"Phân tích lại\" để AI tạo gợi ý từ biên bản này.",
+    "aiNotRunHintViewer": "Người tổ chức hoặc Trưởng dự án có thể chạy phân tích AI cho biên bản này."
   }
 }

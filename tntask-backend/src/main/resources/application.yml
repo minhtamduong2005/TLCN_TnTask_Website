@@ -75,6 +75,17 @@ app:
       minutes-ahead: ${MEETING_REMINDER_MINUTES_AHEAD:15}
   notification:
     max-page-size: ${NOTIFICATION_MAX_PAGE_SIZE:50}
+  # Ghi âm cuộc họp → biên bản tự động (FR-MEET-05). Thư mục phải nằm NGOÀI uploads/ (uploads/** công khai)
+  meeting-audio:
+    enabled: ${MEETING_AUDIO_ENABLED:true}
+    dir: ${MEETING_AUDIO_DIR:data/meeting-audio}
+    max-bytes: ${MEETING_AUDIO_MAX_BYTES:15728640} # 15 MB/file (multipart max-file-size 25MB vẫn cao hơn)
+    max-duration-ms: ${MEETING_AUDIO_MAX_DURATION_MS:1800000} # 30 phút
+    max-files-per-user: ${MEETING_AUDIO_MAX_FILES_PER_USER:10}
+    wait-seconds: ${MEETING_AUDIO_WAIT_SECONDS:20} # chờ file của mọi người sau khi kết thúc rồi mới tạo biên bản
+    keep-files: ${MEETING_AUDIO_KEEP_FILES:false} # true = giữ file sau khi tạo biên bản (debug)
+    stale-minutes: ${MEETING_AUDIO_STALE_MINUTES:10} # job chạy quá lâu (server khởi động lại) -> FAILED
+    retention-days: ${MEETING_AUDIO_RETENTION_DAYS:7} # file ghi âm bị bỏ lại (biên bản FAILED, họp không kết thúc) tự xoá sau N ngày; 0 = tắt
 
 # Security JWT
 jwt:

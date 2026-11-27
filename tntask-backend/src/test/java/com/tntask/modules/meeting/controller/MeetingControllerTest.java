@@ -50,6 +50,9 @@ class MeetingControllerTest {
     @Mock
     private MeetingService meetingService;
 
+    @Mock
+    private com.tntask.modules.meeting.service.MeetingAudioService meetingAudioService;
+
     @InjectMocks
     private MeetingController meetingController;
 

@@ -70,16 +70,20 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   const isWaiting = transcriptStatus === 'PROCESSING' || aiStatus === 'RUNNING';
   // Chỉ biên bản đã xong mới dùng được cho AI
   const hasTranscript = transcriptStatus === 'COMPLETED';
-  const canManage = canManageInvitees || (!!detail && detail.organizerId === currentUserId);
-  // Khớp điều kiện của POST /transcript/reprocess: ghi âm lỗi → tạo lại; biên bản xong → chạy AI,
-  // trừ biên bản tự động mà AI đã chạy xong (muốn chạy lại thì sửa biên bản trước)
+  // Backend tính quyền (organizer còn trong dự án / PM / OWNER); WorkspaceMeetingHub không biết vai trò dự án
+  const canManage =
+    detail?.canManage ?? (canManageInvitees || (!!detail && detail.organizerId === currentUserId));
+  // Khớp điều kiện của POST /transcript/reprocess: ghi âm lỗi → tạo lại; biên bản xong (ghi âm hay nhập tay,
+  // AI đã chạy hay chưa) → trích xuất lại, gợi ý đã duyệt/từ chối được giữ
   const canReprocess =
     canManage &&
     !!transcript &&
     !isWaiting &&
-    (transcriptStatus === 'FAILED'
-      ? transcriptSource === 'AUDIO'
-      : transcriptStatus === 'COMPLETED' && !(transcriptSource === 'AUDIO' && aiStatus === 'DONE'));
+    (transcriptStatus === 'FAILED' ? transcriptSource === 'AUDIO' : transcriptStatus === 'COMPLETED');
+  // Biên bản đang gõ chưa lưu (hoặc chưa có biên bản): một nút lưu rồi phân tích luôn
+  const hasUnsavedTranscript =
+    !!transcriptContent.trim() && (!transcript || transcriptDirtyRef.current);
+  const canSaveAndAnalyze = canManage && !isWaiting && detail?.status === 'ENDED' && hasUnsavedTranscript;
   const pipelineError = transcript?.errorMessage || t('meeting:pipeline.failedFallback', 'Đã xảy ra lỗi khi xử lý.');
 
   const handleInsertSampleTranscript = () => {
@@ -89,6 +93,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
     const member2 = detail?.participants?.find(p => p.fullName && p.fullName !== host && p.fullName !== member1)?.fullName || 'Nam';
 
     const sample = buildDemoTranscript(host, member1, member2);
+    transcriptDirtyRef.current = true;
     setTranscriptContent(sample);
   };
 
@@ -185,28 +190,44 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSaveTranscript = async () => {
+  /** `analyze`: lưu xong gọi luôn "Phân tích lại" (biên bản tay không tự chạy AI, R4.4) */
+  const handleSaveTranscript = async (analyze = false) => {
     if (!transcriptContent.trim()) {
       setErrorMsg(uiKey('meeting:transcript.required', 'Vui lòng nhập nội dung biên bản thoại'));
       return;
     }
+    let saved = false;
     try {
       setIsSavingTranscript(true);
       setErrorMsg(null);
       await meetingApi.submitTranscript(meetingId, { content: transcriptContent.trim() });
-      // R4.4: biên bản tay không tự chạy AI; người có quyền bấm "Phân tích lại"
-      setSuccessMsg(
-        canManage
-          ? uiKey('meeting:pipeline.savedManual', 'Đã lưu biên bản. Bấm "Phân tích lại" để AI tạo gợi ý.')
-          : uiKey('meeting:transcript.saved', 'Đã lưu biên bản thoại thành công!')
-      );
+      saved = true;
       transcriptDirtyRef.current = false;
-      await fetchMeetingData(meetingId);
+      if (analyze) {
+        await meetingApi.reprocessTranscript(meetingId);
+        setSuccessMsg(
+          uiKey(
+            'meeting:pipeline.savedAndAnalyzing',
+            'Đã lưu biên bản, AI đang phân tích. Kết quả sẽ tự hiện ở tab Trợ lý AI.'
+          )
+        );
+      } else {
+        setSuccessMsg(
+          canManage
+            ? uiKey('meeting:pipeline.savedManual', 'Đã lưu biên bản. Bấm "Phân tích lại" để AI tạo gợi ý.')
+            : uiKey('meeting:transcript.saved', 'Đã lưu biên bản thoại thành công!')
+        );
+      }
       onMeetingUpdated?.();
     } catch (err: any) {
-      setErrorMsg(uiError(err, 'meeting:transcript.saveFailed', 'Không thể lưu biên bản'));
+      setErrorMsg(
+        saved
+          ? uiError(err, 'meeting:pipeline.reprocessFailed', 'Không thể phân tích lại')
+          : uiError(err, 'meeting:transcript.saveFailed', 'Không thể lưu biên bản')
+      );
     } finally {
       setIsSavingTranscript(false);
+      if (saved) fetchMeetingData(meetingId, { silent: true });
     }
   };
 
@@ -234,7 +255,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
         type="button"
         onClick={handleReprocess}
         disabled={isReprocessing}
-        className="px-3.5 py-1.5 rounded-xl bg-linear-to-r from-primary to-indigo-600 hover:opacity-90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
+        className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-primary to-indigo-600 hover:opacity-90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
       >
         <span className={`material-symbols-outlined text-[16px] ${isReprocessing ? 'animate-spin' : ''}`}>
           {isReprocessing ? 'progress_activity' : 'psychology'}
@@ -638,7 +659,21 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      {renderReprocessButton()}
+                      {canSaveAndAnalyze ? (
+                        <button
+                          type="button"
+                          onClick={() => handleSaveTranscript(true)}
+                          disabled={isSavingTranscript}
+                          className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-primary to-indigo-600 hover:opacity-90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
+                        >
+                          <span className={`material-symbols-outlined text-[16px] ${isSavingTranscript ? 'animate-spin' : ''}`}>
+                            {isSavingTranscript ? 'progress_activity' : 'psychology'}
+                          </span>
+                          <span>{t('meeting:pipeline.saveAndAnalyze', 'Lưu & phân tích')}</span>
+                        </button>
+                      ) : (
+                        renderReprocessButton()
+                      )}
                       <button
                         type="button"
                         onClick={handleInsertSampleTranscript}
@@ -650,7 +685,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
 
                       <button
                         type="button"
-                        onClick={handleSaveTranscript}
+                        onClick={() => handleSaveTranscript()}
                         disabled={isSavingTranscript}
                         className="px-3.5 py-1.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary text-xs font-semibold flex items-center gap-1.5 shadow-sm motion-press disabled:opacity-50"
                       >

@@ -43,4 +43,6 @@ public class MeetingDetailResponse {
     private String aiStatus;
     private long audioCount;
     private int aiSuggestionCount;
+    /** Người xem là người tổ chức (còn trong dự án), Trưởng dự án hoặc OWNER: được sửa biên bản, phân tích lại. */
+    private boolean canManage;
 }

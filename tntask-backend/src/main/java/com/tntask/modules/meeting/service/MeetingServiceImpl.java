@@ -252,6 +252,7 @@ public class MeetingServiceImpl implements MeetingService {
                 .aiStatus(transcriptOpt.map(t -> t.getAiStatus().name()).orElse(null))
                 .audioCount(meetingAudioRepository.countByMeetingId(meetingId))
                 .aiSuggestionCount(aiSuggestionCount)
+                .canManage(isOrganizerOrManager(meeting, currentUserId))
                 .build();
     }
 
@@ -560,7 +561,7 @@ public class MeetingServiceImpl implements MeetingService {
 
     /**
      * R2.5: "Phân tích lại". Biên bản ghi âm FAILED → chạy lại từ bước chép lời (file vẫn còn);
-     * biên bản COMPLETED mà AI lỗi, chưa chạy, hoặc là bản nhập tay → chỉ chạy bước AI. Đang chạy → 409.
+     * biên bản COMPLETED (kể cả AI đã chạy xong) → chỉ chạy lại bước AI. Đang chạy → 409.
      */
     @Override
     @Transactional
@@ -593,10 +594,9 @@ public class MeetingServiceImpl implements MeetingService {
             transcript = meetingTranscriptRepository.save(transcript);
             AfterCommit.run(() -> recordingProcessor.submitTranscription(meetingId));
         } else {
-            // COMPLETED: biên bản ghi âm đã phân tích xong thì không chạy lại (sửa tay rồi mới phân tích lại)
-            if (transcript.getSource() == TranscriptSource.AUDIO && transcript.getAiStatus() == TranscriptAiStatus.DONE) {
-                throw new AppException("Biên bản đã được phân tích; hãy sửa biên bản rồi phân tích lại", HttpStatus.BAD_REQUEST);
-            }
+            // COMPLETED (ghi âm hay nhập tay, AI đã chạy hay chưa): chỉ chạy lại bước AI. Trích xuất lại giữ gợi ý
+            // đã duyệt/từ chối, chỉ thay gợi ý PENDING và không báo lại gợi ý trùng (#78), nên chạy lại là an toàn —
+            // cần khi lần trước AI lỗi tạm thời và rơi về bộ luật từ khoá.
             // Nhận việc ngay trong transaction này (khoá hàng ở trên) để lần bấm thứ hai thấy RUNNING → 409
             Instant token = MeetingRecordingProcessor.newToken();
             transcript.setAiStatus(TranscriptAiStatus.RUNNING);

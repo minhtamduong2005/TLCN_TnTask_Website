@@ -212,7 +212,7 @@ public class MeetingRecordingProcessor {
             }
             if (!geminiAiClient.isConfigured()) {
                 finishTranscription(job, "", TranscriptStatus.FAILED,
-                        "Chưa cấu hình GEMINI_API_KEY nên không chép được ghi âm");
+                        "Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY nên không chép được ghi âm");
                 return;
             }
 
@@ -228,7 +228,7 @@ public class MeetingRecordingProcessor {
             String raw = geminiAiClient.transcribeAudio(inputs, buildPrompt(inputs.size()));
             if (raw == null) {
                 finishTranscription(job, "", TranscriptStatus.FAILED,
-                        "AI không chép được ghi âm (lỗi gọi Gemini), hãy thử \"Phân tích lại\"");
+                        "AI không chép được ghi âm (lỗi gọi Gemini/Groq), hãy thử \"Phân tích lại\"");
                 return;
             }
 

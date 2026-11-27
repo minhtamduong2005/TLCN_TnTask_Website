@@ -237,6 +237,8 @@
     "reprocessing": "Đang gửi yêu cầu...",
     "reprocessStarted": "Đã bắt đầu phân tích lại, kết quả sẽ tự hiện khi xong.",
     "reprocessFailed": "Không thể phân tích lại",
+    "saveAndAnalyze": "Lưu & phân tích",
+    "savedAndAnalyzing": "Đã lưu biên bản, AI đang phân tích. Kết quả sẽ tự hiện ở tab Trợ lý AI.",
     "savedManual": "Đã lưu biên bản. Bấm \"Phân tích lại\" để AI tạo gợi ý.",
     "aiNotRunHint": "Bấm \"Phân tích lại\" để AI tạo gợi ý từ biên bản này.",
     "aiNotRunHintViewer": "Người tổ chức hoặc Trưởng dự án có thể chạy phân tích AI cho biên bản này."

@@ -33,7 +33,7 @@ Không có nút thứ hai để "tạo gợi ý". Nút **"Phân tích lại"** c
 | R1 | Backend: schema, lưu file ghi âm, API upload | — | ✅ 2026-11-26 |
 | R2 | Backend: job nền (Gemini audio → transcript → AI), sự kiện, chạy lại | R1 | ✅ 2026-11-26 |
 | R3 | Frontend: ghi âm trong phòng họp và upload | R1 | ✅ 2026-11-26 |
-| R4 | Frontend: trạng thái transcript/AI, bỏ tự trích xuất, kiểm chứng end-to-end, tài liệu | R2, R3 | 🟡 2026-11-26 (code + tài liệu xong; còn R4.5 NGƯỜI LÀM) |
+| R4 | Frontend: trạng thái transcript/AI, bỏ tự trích xuất, kiểm chứng end-to-end, tài liệu | R2, R3 | ✅ 2026-11-27 |
 
 ## Cách làm mỗi phiên
 
@@ -138,7 +138,7 @@ Người dùng gõ `làm phiên R<n>` sau `/clear`. Claude đọc file này, `CL
   Nhãn trạng thái đi qua `meetingLabel.ts`. Banner lỗi dùng `UiMessage` (#88).
 - [x] **R4.3 Realtime:** `MeetingDetailModal` (khi đang mở) và `ProjectMeetingTab` nghe 3 sự kiện mới và tải lại chi tiết/danh sách. Thêm polling dự phòng 5 s khi đang `PROCESSING`/`RUNNING`, dừng khi hết trạng thái chờ.
 - [x] **R4.4 Nút "Phân tích lại" khi sửa biên bản tay:** sau khi lưu biên bản tay, hiện nút để PM tự chạy AI (thay cho việc tự gọi khi mở tab).
-- [ ] **R4.5 Kiểm chứng end-to-end — NGƯỜI LÀM** (cần 2 thiết bị có micro, đeo tai nghe, có `GEMINI_API_KEY`):
+- [x] **R4.5 Kiểm chứng end-to-end — NGƯỜI LÀM** (cần 2 thiết bị có micro, đeo tai nghe, có `GEMINI_API_KEY`):
   1. Tạo cuộc họp, 2 người vào phòng, đồng ý ghi âm, nói 2–3 phút theo kịch bản có từ khoá công việc (ví dụ "Tâm làm API đăng nhập, hạn thứ Sáu, ưu tiên cao").
   2. Organizer bấm Kết thúc → thấy "Đang tạo biên bản…" → biên bản đúng tên người nói, mốc giờ tăng dần → "Đang phân tích AI…" → có gợi ý. Đo thời gian từ lúc bấm tới lúc có gợi ý (mục tiêu < 60 s).
   3. Một người tắt micro một đoạn → đoạn đó không có trong biên bản.
@@ -159,4 +159,6 @@ Người dùng gõ `làm phiên R<n>` sau `/clear`. Claude đọc file này, `CL
 
 ## Kết quả kiểm chứng
 
-_(điền ở R4.5)_
+**R4.5 (2026-11-27, người dùng tự thử trên trình duyệt thật với micro):** luồng ghi âm → biên bản → AI chạy đạt, người dùng xác nhận OK. Hai lỗi phát hiện trong lúc thử, đã sửa ở commit `9bad651`:
+- Biên bản đúng nhưng gợi ý AI "kém thông minh": `gemini-3.5-flash` trả 503 "high demand" nên kết quả rơi về bộ luật. `GeminiAiClient` nay thử model chính → dự phòng nhiều vòng, có chờ (2 s, 5 s), và coi phản hồi rỗng là lỗi tạm thời.
+- File ghi âm của biên bản `FAILED` (và cuộc họp không kết thúc) nằm mãi trên đĩa. Watchdog nay xoá sau `MEETING_AUDIO_RETENTION_DAYS` (7) ngày và dọn thư mục mồ côi. Dữ liệu thử "R2 test audio giả" đã xoá khỏi DB dev.

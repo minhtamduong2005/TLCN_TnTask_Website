@@ -1,8 +1,39 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectSummary } from '@/features/project/types';
 import { ProjectChatView } from './ProjectChatView';
+
+// Nút chat nổi kéo được: vị trí tính theo khoảng cách tới mép phải/dưới, lưu trong localStorage
+const FAB_SIZE = 56;
+const FAB_EDGE = 8; // khoảng cách tối thiểu tới mép màn hình
+const FAB_DEFAULT = { right: 24, bottom: 24 };
+const DRAG_THRESHOLD = 5; // di chuyển ít hơn chừng này px thì vẫn tính là bấm
+const PANEL_GAP = 8; // khoảng cách giữa nút và cửa sổ chat
+const PANEL_MARGIN = 16;
+const PANEL_MAX_WIDTH = 440;
+const PANEL_MAX_HEIGHT = 580;
+const PANEL_MIN_HEIGHT = 240;
+const FAB_POS_KEY = 'tntask_quick_chat_fab_pos';
+
+type FabPos = { right: number; bottom: number };
+
+const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
+
+const clampFabPos = (p: FabPos, vw: number, vh: number): FabPos => ({
+  right: clamp(p.right, FAB_EDGE, vw - FAB_SIZE - FAB_EDGE),
+  bottom: clamp(p.bottom, FAB_EDGE, vh - FAB_SIZE - FAB_EDGE),
+});
+
+const loadFabPos = (): FabPos => {
+  try {
+    const p = JSON.parse(localStorage.getItem(FAB_POS_KEY) || 'null');
+    if (typeof p?.right === 'number' && typeof p?.bottom === 'number') return { right: p.right, bottom: p.bottom };
+  } catch {
+    // dữ liệu hỏng: dùng vị trí mặc định
+  }
+  return FAB_DEFAULT;
+};
 
 interface QuickChatFloatingWidgetProps {
   workspaceId: string;
@@ -19,6 +50,92 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
   const [isLoading, setIsLoading] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [searchChannelQuery, setSearchChannelQuery] = useState('');
+
+  // Vị trí nút nổi (kéo thả) và kích thước cửa sổ trình duyệt để giữ nút trong màn hình
+  const [fabPos, setFabPos] = useState<FabPos>(loadFabPos);
+  const [viewport, setViewport] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const [isDragging, setIsDragging] = useState(false);
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; startPos: FabPos; moved: boolean } | null>(
+    null
+  );
+  // Vừa kéo xong thì bỏ qua sự kiện click đi kèm (không mở/đóng chat)
+  const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    const handleResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const fab = clampFabPos(fabPos, viewport.w, viewport.h);
+
+  const handleFabPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    dragRef.current = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, startPos: fab, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handleFabPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+    if (!drag.moved) {
+      drag.moved = true;
+      setIsDragging(true);
+    }
+    setFabPos(
+      clampFabPos({ right: drag.startPos.right - dx, bottom: drag.startPos.bottom - dy }, window.innerWidth, window.innerHeight)
+    );
+  };
+
+  const handleFabPointerEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+    if (!drag.moved) return;
+    setIsDragging(false);
+    suppressClickRef.current = true;
+    setFabPos((current) => {
+      const next = clampFabPos(current, window.innerWidth, window.innerHeight);
+      localStorage.setItem(FAB_POS_KEY, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const handleFabClick = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    setIsOpen((prev) => !prev);
+  };
+
+  // Cửa sổ chat mở cạnh nút: nút ở nửa phải thì canh phải, nửa dưới thì mở lên trên
+  const panelWidth = Math.min(PANEL_MAX_WIDTH, viewport.w - PANEL_MARGIN * 2);
+  const fabLeft = viewport.w - fab.right - FAB_SIZE;
+  const fabTop = viewport.h - fab.bottom - FAB_SIZE;
+  const alignRight = fabLeft + FAB_SIZE / 2 > viewport.w / 2;
+  const openUp = fabTop + FAB_SIZE / 2 > viewport.h / 2;
+  const panelLeft = clamp(
+    alignRight ? fabLeft + FAB_SIZE - panelWidth : fabLeft,
+    PANEL_MARGIN,
+    viewport.w - panelWidth - PANEL_MARGIN
+  );
+  const panelSpace = openUp
+    ? fabTop - PANEL_GAP - PANEL_MARGIN
+    : viewport.h - (fabTop + FAB_SIZE + PANEL_GAP) - PANEL_MARGIN;
+  const panelHeight = Math.max(PANEL_MIN_HEIGHT, Math.min(PANEL_MAX_HEIGHT, panelSpace));
+  const panelStyle: React.CSSProperties = {
+    left: panelLeft,
+    width: panelWidth,
+    height: panelHeight,
+    ...(openUp
+      ? { bottom: Math.max(PANEL_MARGIN, viewport.h - fabTop + PANEL_GAP) }
+      : { top: Math.max(PANEL_MARGIN, fabTop + FAB_SIZE + PANEL_GAP) }),
+  };
 
   // Tải danh sách các dự án đang hoạt động trong workspace
   useEffect(() => {
@@ -87,7 +204,8 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
         <aside
           role="dialog"
           aria-label={t('chat:widget.ariaLabel', 'Cửa sổ chat nhanh')}
-          className="fixed bottom-[88px] right-4 sm:right-6 z-50 w-[calc(100vw-2rem)] sm:w-[440px] h-[580px] max-h-[calc(100vh-105px)] flex flex-col bg-surface border border-outline-variant/50 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl"
+          style={panelStyle}
+          className="fixed z-50 flex flex-col bg-surface border border-outline-variant/50 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl"
         >
           {validCurrentProject ? (
             /* View phòng chat của dự án */
@@ -243,15 +361,22 @@ export const QuickChatFloatingWidget: React.FC<QuickChatFloatingWidgetProps> = (
         </aside>
       )}
 
-      {/* Floating Action Button (FAB) ở góc dưới phải */}
-      <div className="fixed bottom-6 right-6 z-50">
+      {/* Floating Action Button (FAB): mặc định góc dưới phải, kéo để đổi chỗ */}
+      <div className="fixed z-50" style={{ right: fab.right, bottom: fab.bottom }}>
         <button
           type="button"
-          onClick={() => setIsOpen((prev) => !prev)}
-          className={`relative group flex items-center justify-center w-14 h-14 rounded-full shadow-2xl transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-primary/20 ${
+          onClick={handleFabClick}
+          onPointerDown={handleFabPointerDown}
+          onPointerMove={handleFabPointerMove}
+          onPointerUp={handleFabPointerEnd}
+          onPointerCancel={handleFabPointerEnd}
+          style={{ touchAction: 'none' }}
+          className={`relative group flex items-center justify-center w-14 h-14 rounded-full shadow-2xl transition-all duration-300 focus:outline-none focus:ring-4 focus:ring-primary/20 select-none ${
+            isDragging ? 'cursor-grabbing scale-105' : 'cursor-pointer'
+          } ${
             isOpen
               ? 'bg-surface-container-highest text-on-surface hover:bg-surface-container-high'
-              : 'bg-primary text-on-primary hover:bg-primary-container hover:scale-105 active:scale-95'
+              : `bg-primary text-on-primary hover:bg-primary-container ${isDragging ? '' : 'hover:scale-105 active:scale-95'}`
           }`}
           title={
             isOpen

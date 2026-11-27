@@ -76,6 +76,7 @@ services:
       MAIL_FROM: ${MAIL_FROM:-noreply@tntask.dev}
       MEETING_AUDIO_ENABLED: ${MEETING_AUDIO_ENABLED:-true}
       MEETING_AUDIO_WAIT_SECONDS: ${MEETING_AUDIO_WAIT_SECONDS:-20}
+      MEETING_AUDIO_RETENTION_DAYS: ${MEETING_AUDIO_RETENTION_DAYS:-7}
       MEETING_AUDIO_DIR: /app/data/meeting-audio
       JAVA_OPTS: ${JAVA_OPTS:--XX:MaxRAMPercentage=60 -XX:+UseSerialGC}
       TZ: Asia/Ho_Chi_Minh

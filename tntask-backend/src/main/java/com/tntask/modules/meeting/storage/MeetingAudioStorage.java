@@ -9,7 +9,10 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -68,6 +71,39 @@ public class MeetingAudioStorage {
         } catch (IOException e) {
             log.warn("Không xoá được thư mục ghi âm {}: {}", dir, e.getMessage());
         }
+    }
+
+    /** Thư mục con (tên là id cuộc họp) kèm thời điểm sửa cuối; thư mục tên lạ bị bỏ qua. */
+    public record MeetingDir(UUID meetingId, Instant lastModified) {
+    }
+
+    /** Liệt kê thư mục ghi âm của các cuộc họp (watchdog dùng để dọn thư mục mồ côi). */
+    public List<MeetingDir> listMeetingDirs() {
+        List<MeetingDir> result = new ArrayList<>();
+        if (!Files.isDirectory(baseDir)) {
+            return result;
+        }
+        try (Stream<Path> children = Files.list(baseDir)) {
+            for (Path child : (Iterable<Path>) children::iterator) {
+                if (!Files.isDirectory(child)) {
+                    continue;
+                }
+                UUID id;
+                try {
+                    id = UUID.fromString(child.getFileName().toString());
+                } catch (IllegalArgumentException e) {
+                    continue;
+                }
+                try {
+                    result.add(new MeetingDir(id, Files.getLastModifiedTime(child).toInstant()));
+                } catch (IOException e) {
+                    log.warn("Không đọc được thời gian của {}: {}", child, e.getMessage());
+                }
+            }
+        } catch (IOException e) {
+            log.warn("Không liệt kê được thư mục ghi âm {}: {}", baseDir, e.getMessage());
+        }
+        return result;
     }
 
     private Path meetingDir(UUID meetingId) {

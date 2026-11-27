@@ -38,4 +38,10 @@ public class MeetingAudioProperties {
 
     /** Job (bước tạo biên bản hoặc bước AI) chạy quá số phút này coi như treo và bị đánh FAILED. */
     private int staleMinutes = 10;
+
+    /**
+     * File ghi âm cũ hơn số ngày này mà không có job đang chờ/chạy thì bị xoá
+     * (biên bản FAILED không ai chạy lại, cuộc họp không bao giờ kết thúc). 0 = tắt.
+     */
+    private int retentionDays = 7;
 }

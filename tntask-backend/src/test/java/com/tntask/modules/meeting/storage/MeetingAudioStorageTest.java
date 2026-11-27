@@ -51,4 +51,19 @@ class MeetingAudioStorageTest {
         assertThrows(IllegalArgumentException.class, () -> storage.read("../outside.webm"));
         assertThrows(IllegalArgumentException.class, () -> storage.delete("../../etc/passwd"));
     }
+
+    @Test
+    @DisplayName("Liệt kê thư mục cuộc họp, bỏ qua file lẻ và thư mục tên không phải UUID")
+    void listMeetingDirs() throws Exception {
+        UUID meetingId = UUID.randomUUID();
+        storage.save(meetingId, "webm", new ByteArrayInputStream(new byte[]{1}));
+        Files.createDirectory(tempDir.resolve("khong-phai-uuid"));
+        Files.writeString(tempDir.resolve("README.txt"), "x");
+
+        var dirs = storage.listMeetingDirs();
+
+        assertEquals(1, dirs.size());
+        assertEquals(meetingId, dirs.get(0).meetingId());
+        assertNotNull(dirs.get(0).lastModified());
+    }
 }

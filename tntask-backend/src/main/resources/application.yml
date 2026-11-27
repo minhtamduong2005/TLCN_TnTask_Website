@@ -111,8 +111,13 @@ integration:
     provider: ${AI_PROVIDER:gemini} # gemini or openai
     gemini:
       api-key: ${GEMINI_API_KEY:}
-      model: ${GEMINI_MODEL:gemini-3.5-flash}
-      fallback-model: ${GEMINI_FALLBACK_MODEL:gemini-3.5-flash-lite} # thử khi model chính 429/5xx; để trống = tắt
+      model: ${GEMINI_MODEL:gemini-3.5-flash-lite} # lite trước: nhanh (~1 s), hạn mức free cao hơn flash (20 request/ngày)
+      fallback-model: ${GEMINI_FALLBACK_MODEL:gemini-3.5-flash} # thử khi model chính lỗi; để trống = tắt
+      thinking-level: ${GEMINI_THINKING_LEVEL:low} # thinkingConfig.thinkingLevel (Gemini 3.x); để trống = không gửi
+    groq: # nhà cung cấp dự phòng khi Gemini quá tải; để trống key = tắt
+      api-key: ${GROQ_API_KEY:}
+      model: ${GROQ_MODEL:openai/gpt-oss-120b}
+      audio-model: ${GROQ_AUDIO_MODEL:whisper-large-v3}
     openai:
       api-key: ${OPENAI_API_KEY:}
       model: ${OPENAI_MODEL:gpt-4o-mini}

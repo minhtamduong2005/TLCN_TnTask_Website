@@ -239,6 +239,8 @@
     "reprocessing": "Sending request...",
     "reprocessStarted": "Analysis restarted. The results will appear when it finishes.",
     "reprocessFailed": "Could not restart the analysis",
+    "saveAndAnalyze": "Save & analyze",
+    "savedAndAnalyzing": "Minutes saved, AI is analyzing them. The results will appear in the AI assistant tab.",
     "savedManual": "Minutes saved. Press \"Analyze again\" to let AI create suggestions.",
     "aiNotRunHint": "Press \"Analyze again\" to let AI create suggestions from these minutes.",
     "aiNotRunHintViewer": "The organizer or a project manager can run the AI analysis for these minutes."

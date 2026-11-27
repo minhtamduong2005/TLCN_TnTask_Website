@@ -75,6 +75,8 @@ export interface MeetingDetail extends MeetingItem {
   participants: MeetingParticipant[];
   transcript?: MeetingTranscript | null;
   aiSuggestionCount: number;
+  /** Người xem là người tổ chức, Trưởng dự án hoặc OWNER (được lưu biên bản, phân tích lại) */
+  canManage?: boolean;
 }
 
 export interface CreateMeetingPayload {

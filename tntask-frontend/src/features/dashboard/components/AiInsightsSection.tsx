@@ -101,14 +101,14 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
   };
 
   return (
-    <div className="p-6 sm:p-7 rounded-3xl bg-linear-to-br from-surface to-surface-container-lowest border border-outline-variant/40 shadow-xs relative overflow-hidden">
+    <div className="p-6 sm:p-7 rounded-3xl bg-gradient-to-br from-surface to-surface-container-lowest border border-outline-variant/40 shadow-xs relative overflow-hidden">
       {/* Decorative background glow */}
       <div className="absolute top-0 right-0 w-80 h-80 bg-primary/5 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-outline-variant/20 relative z-10">
         <div className="flex items-start sm:items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-linear-to-tr from-primary/20 via-indigo-500/20 to-purple-500/20 text-primary flex items-center justify-center shrink-0 border border-primary/20 shadow-xs">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-primary/20 via-indigo-500/20 to-purple-500/20 text-primary flex items-center justify-center shrink-0 border border-primary/20 shadow-xs">
             <span className="material-symbols-outlined text-[26px]">auto_awesome</span>
           </div>
           <div>

@@ -133,7 +133,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
       {/* Top Header Card */}
       <div className="p-6 sm:p-7 rounded-3xl bg-surface border border-outline-variant/40 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex items-start gap-4">
-          <div className="w-13 h-13 rounded-2xl bg-linear-to-tr from-primary/20 to-indigo-500/20 text-primary flex items-center justify-center shrink-0 border border-primary/20 shadow-xs">
+          <div className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-primary/20 to-indigo-500/20 text-primary flex items-center justify-center shrink-0 border border-primary/20 shadow-xs">
             <span className="material-symbols-outlined text-[32px]">video_chat</span>
           </div>
           <div>

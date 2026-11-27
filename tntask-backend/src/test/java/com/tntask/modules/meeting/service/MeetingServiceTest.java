@@ -1096,13 +1096,20 @@ class MeetingServiceTest {
     }
 
     @Test
-    @DisplayName("R2.5: ghi âm đã phân tích xong (AUDIO + DONE) hoặc NO_DATA → 400")
-    void reprocess_DoneOrNoData_BadRequest() {
+    @DisplayName("Ghi âm đã phân tích xong (AUDIO + DONE) → được trích xuất lại, chỉ chạy bước AI")
+    void reprocess_AudioDone_RerunsAi() {
         audioTranscript(TranscriptStatus.COMPLETED, com.tntask.modules.meeting.entity.TranscriptAiStatus.DONE);
-        AppException done = assertThrows(AppException.class,
-                () -> meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId()));
-        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, done.getStatus());
 
+        MeetingTranscriptDto dto = meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId());
+
+        assertEquals("RUNNING", dto.getAiStatus());
+        verify(recordingProcessor).submitClaimedAi(eq(testMeeting.getId()), eq(testUser.getId()), any(Instant.class));
+        verify(recordingProcessor, never()).submitTranscription(any());
+    }
+
+    @Test
+    @DisplayName("R2.5: NO_DATA → 400")
+    void reprocess_NoData_BadRequest() {
         audioTranscript(TranscriptStatus.NO_DATA, com.tntask.modules.meeting.entity.TranscriptAiStatus.NONE);
         AppException noData = assertThrows(AppException.class,
                 () -> meetingService.reprocessTranscript(testMeeting.getId(), testUser.getId()));

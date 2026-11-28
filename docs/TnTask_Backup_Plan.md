@@ -22,7 +22,7 @@
 
 | Phiên | Việc | Làm sau | Trạng thái |
 |---|---|---|---|
-| B1 | Script backup + lịch chạy + xoay vòng | Deploy D3 | ☐ |
+| B1 | Script backup + lịch chạy + xoay vòng | Deploy D3 | ✅ 2026-11-28 (chạy thử local; chưa cài cron trên VM) |
 | B2 | Lưu ngoài VM (offsite) + mã hoá | B1 | ☐ |
 | B3 | Diễn tập khôi phục + runbook + nối vào CD | B2, (CI/CD C3 nếu đã có) | ☐ |
 
@@ -36,11 +36,11 @@ Người dùng gõ `làm phiên B<n>` sau `/clear`. Claude đọc file này, `CL
 
 **Files:** tạo `deploy/scripts/backup.sh`, `deploy/scripts/backup.env.example` (nếu cần), cập nhật `docker-compose.prod.yml` hoặc tạo crontab mẫu `deploy/cron/tntask-backup`.
 
-- [ ] **B1.1 `backup.sh`:** `docker compose exec -T postgres pg_dump -U $USER -Fc $DB` (định dạng custom, nén, restore được từng phần) ra `backups/db-<UTC timestamp>.dump`; tar `uploads/` thành `backups/uploads-<timestamp>.tar.gz`. Dùng `set -euo pipefail`, ghi ra tệp tạm rồi `mv` để không để lại bản dở dang; kiểm tra kích thước > 0 và `pg_restore --list` đọc được.
-- [ ] **B1.2 Xoay vòng:** giữ 7 bản hằng ngày + 4 bản hằng tuần (script hoặc `find -mtime`); không bao giờ xoá khi bản mới tạo thất bại.
-- [ ] **B1.3 Lịch chạy:** cron trên VM hằng đêm (ví dụ 02:00 giờ VN), log vào `backups/backup.log`. Ghi rõ cách xem log và cách biết backup đã lỡ chạy (kiểm tra tuổi tệp mới nhất).
-- [ ] **B1.4 Backup theo yêu cầu:** `backup.sh --tag pre-deploy` dùng được từ CD (C3.2) và chạy tay trước thay đổi lớn.
-- [ ] **B1.5 Kiểm chứng local:** nạp dữ liệu mẫu, chạy script, xác nhận tệp sinh ra và `pg_restore --list` liệt kê đủ bảng chính (đặc biệt `tasks`, `sprints`, `projects`, bảng `AiTraceLink`).
+- [x] **B1.1 `backup.sh`:** `docker compose exec -T postgres pg_dump -U $USER -Fc $DB` (định dạng custom, nén, restore được từng phần) ra `backups/db-<UTC timestamp>.dump`; tar `uploads/` thành `backups/uploads-<timestamp>.tar.gz`. Dùng `set -euo pipefail`, ghi ra tệp tạm rồi `mv` để không để lại bản dở dang; kiểm tra kích thước > 0 và `pg_restore --list` đọc được.
+- [x] **B1.2 Xoay vòng:** giữ 7 bản hằng ngày + 4 bản hằng tuần (script hoặc `find -mtime`); không bao giờ xoá khi bản mới tạo thất bại.
+- [x] **B1.3 Lịch chạy:** cron trên VM hằng đêm (ví dụ 02:00 giờ VN), log vào `backups/backup.log`. Ghi rõ cách xem log và cách biết backup đã lỡ chạy (kiểm tra tuổi tệp mới nhất).
+- [x] **B1.4 Backup theo yêu cầu:** `backup.sh --tag pre-deploy` dùng được từ CD (C3.2) và chạy tay trước thay đổi lớn.
+- [x] **B1.5 Kiểm chứng local:** nạp dữ liệu mẫu, chạy script, xác nhận tệp sinh ra và `pg_restore --list` liệt kê đủ bảng chính (đặc biệt `tasks`, `sprints`, `projects`, bảng `AiTraceLink`).
 
 ---
 

@@ -81,3 +81,6 @@ temp/
 
 # CodeGraph index
 .codegraph/
+
+# Backup cục bộ (chứa dữ liệu thật, không đưa vào Git)
+backups/

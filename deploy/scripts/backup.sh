@@ -5,6 +5,9 @@
 #   deploy/scripts/backup.sh --tag pre-deploy   # trước deploy / thay đổi lớn
 # Biến môi trường (tuỳ chọn): BACKUP_DIR, ENV_FILE, COMPOSE_PROJECT (mặc định tntask),
 #   KEEP_DAILY=7, KEEP_WEEKLY=4, KEEP_OTHER=5, MIN_FREE_MB=500.
+# Offsite (phiên B2): đặt BACKUP_S3_BUCKET + BACKUP_AGE_RECIPIENT (biến môi trường hoặc trong .env)
+#   để mã hoá bằng age rồi đẩy lên S3. Tuỳ chọn: BACKUP_S3_PREFIX (mặc định tntask),
+#   BACKUP_S3_ENDPOINT (chỉ để test với MinIO), BACKUP_HEALTHCHECK_URL (ping khi xong/lỗi).
 # Thoát khác 0 khi lỗi; chỉ xoá bản cũ sau khi bản mới đã tạo và kiểm tra xong.
 set -euo pipefail
 
@@ -30,6 +33,32 @@ COMPOSE="docker compose -p $PROJECT -f docker-compose.prod.yml --env-file $ENV_F
 log() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
 die() { log "LỖI: $*" >&2; exit 1; }
 
+# Đọc BACKUP_* từ biến môi trường, nếu không có thì từ ENV_FILE (không `source` để tránh chạy mã lạ)
+envval() {
+  local k="$1" v="${!1:-}"
+  if [[ -z "$v" && -f "$ENV_FILE" ]]; then
+    v="$(grep -E "^$k=" "$ENV_FILE" | tail -1 | cut -d= -f2- | sed -E "s/^[\"']|[\"']$//g" || true)"
+  fi
+  printf '%s' "$v"
+}
+S3_BUCKET="$(envval BACKUP_S3_BUCKET)"
+S3_PREFIX="$(envval BACKUP_S3_PREFIX)"; S3_PREFIX="${S3_PREFIX:-tntask}"
+S3_ENDPOINT="$(envval BACKUP_S3_ENDPOINT)"
+AGE_RECIPIENT="$(envval BACKUP_AGE_RECIPIENT)"
+HC_URL="$(envval BACKUP_HEALTHCHECK_URL)"
+
+TMP_DB=""; TMP_UP=""
+# Dọn tệp tạm; báo healthchecks khi thành công hoặc lỗi (cả khi chết giữa chừng)
+on_exit() {
+  local rc=$?
+  rm -f ${TMP_DB:+"$TMP_DB"} ${TMP_UP:+"$TMP_UP"} 2>/dev/null || true
+  if [[ -n "$HC_URL" ]] && command -v curl >/dev/null 2>&1; then
+    if [[ $rc -eq 0 ]]; then curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL" || true
+    else curl -fsS -m 10 --retry 3 -o /dev/null "$HC_URL/fail" || true; fi
+  fi
+}
+trap on_exit EXIT
+
 mkdir -p "$BACKUP_DIR"
 
 # Chỉ cho một tiến trình backup chạy tại một thời điểm
@@ -50,7 +79,6 @@ DB_FILE="$BACKUP_DIR/db-$TAG-$TS.dump"
 UP_FILE="$BACKUP_DIR/uploads-$TAG-$TS.tar.gz"
 TMP_DB="$DB_FILE.part"
 TMP_UP="$UP_FILE.part"
-trap 'rm -f "$TMP_DB" "$TMP_UP"' EXIT
 
 # 1) Database. pg_dump dùng snapshot nên không cần dừng app. Biến lấy từ môi trường container.
 log "Dump database ($TAG)..."
@@ -83,14 +111,40 @@ mv "$TMP_DB" "$DB_FILE"
 [[ -f "$TMP_UP" ]] && mv "$TMP_UP" "$UP_FILE"
 log "Xong: $DB_FILE ($(du -h "$DB_FILE" | cut -f1))"
 
-# 3) Bản tuần: bản daily chạy vào Chủ nhật được sao thêm sang tag "weekly"
+# 3) Offsite: mã hoá bằng age rồi đẩy lên S3. Lỗi ở đây KHÔNG chặn xoay vòng nhưng làm script thoát 1.
+UPLOAD_FAILED=0
+upload_offsite() {
+  [[ -n "$AGE_RECIPIENT" ]] || { log "LỖI: có BACKUP_S3_BUCKET nhưng thiếu BACKUP_AGE_RECIPIENT, không đẩy tệp chưa mã hoá" >&2; return 1; }
+  command -v age >/dev/null 2>&1 || { log "LỖI: chưa cài age (sudo apt install -y age)" >&2; return 1; }
+  command -v aws >/dev/null 2>&1 || { log "LỖI: chưa cài AWS CLI v2" >&2; return 1; }
+  local aws_args=(); [[ -n "$S3_ENDPOINT" ]] && aws_args+=(--endpoint-url "$S3_ENDPOINT")
+  local f enc key size remote
+  for f in "$DB_FILE" "$UP_FILE"; do
+    [[ -f "$f" ]] || continue
+    enc="$f.age"; key="$S3_PREFIX/$(basename "$f").age"
+    age -r "$AGE_RECIPIENT" -o "$enc" "$f" || { rm -f "$enc"; return 1; }
+    size="$(wc -c < "$enc" | tr -d ' ')"
+    aws "${aws_args[@]}" s3 cp --only-show-errors "$enc" "s3://$S3_BUCKET/$key" || { rm -f "$enc"; return 1; }
+    remote="$(aws "${aws_args[@]}" s3api head-object --bucket "$S3_BUCKET" --key "$key" --query ContentLength --output text)"       || { rm -f "$enc"; return 1; }
+    rm -f "$enc"
+    [[ "$remote" == "$size" ]] || { log "LỖI: kích thước trên S3 ($remote) khác bản mã hoá ($size): $key" >&2; return 1; }
+    log "Đã đẩy s3://$S3_BUCKET/$key ($size byte)"
+  done
+}
+if [[ -n "$S3_BUCKET" ]]; then
+  upload_offsite || UPLOAD_FAILED=1
+else
+  log "CẢNH BÁO: chưa cấu hình BACKUP_S3_BUCKET, backup chỉ nằm trên VM"
+fi
+
+# 4) Bản tuần: bản daily chạy vào Chủ nhật được sao thêm sang tag "weekly"
 if [[ "$TAG" == "daily" && "$(date -u +%u)" == "7" ]]; then
   cp "$DB_FILE" "$BACKUP_DIR/db-weekly-$TS.dump"
   [[ -f "$UP_FILE" ]] && cp "$UP_FILE" "$BACKUP_DIR/uploads-weekly-$TS.tar.gz"
   log "Đã tạo bản weekly"
 fi
 
-# 4) Xoay vòng (chỉ chạy tới đây khi bản mới đã thành công)
+# 5) Xoay vòng (chỉ chạy tới đây khi bản mới đã thành công)
 prune() { # prune <tag> <số bản giữ>
   local tag="$1" keep="$2" f
   for prefix in db uploads; do
@@ -107,4 +161,7 @@ for f in "$BACKUP_DIR"/db-*; do
   [[ "$t" == daily || "$t" == weekly ]] || echo "$t"
 done | sort -u | while read -r t; do prune "$t" "$KEEP_OTHER"; done
 
+if [[ "$UPLOAD_FAILED" -ne 0 ]]; then
+  die "Backup cục bộ xong nhưng đẩy lên S3 thất bại"
+fi
 log "Hoàn tất backup. Đang giữ $(ls -1 "$BACKUP_DIR"/db-* | wc -l) bản DB."

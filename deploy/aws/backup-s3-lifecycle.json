@@ -1,0 +1,12 @@
+{
+  "Rules": [
+    {
+      "ID": "expire-tntask-backups",
+      "Status": "Enabled",
+      "Filter": { "Prefix": "tntask/" },
+      "Expiration": { "Days": 30 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 7 },
+      "AbortIncompleteMultipartUpload": { "DaysAfterInitiation": 2 }
+    }
+  ]
+}

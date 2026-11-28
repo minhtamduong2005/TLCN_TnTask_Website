@@ -23,7 +23,7 @@
 | Phiên | Việc | Làm sau | Trạng thái |
 |---|---|---|---|
 | B1 | Script backup + lịch chạy + xoay vòng | Deploy D3 | ✅ 2026-11-28 (chạy thử local; chưa cài cron trên VM) |
-| B2 | Lưu ngoài VM (offsite) + mã hoá | B1 | ☐ |
+| B2 | Lưu ngoài VM (S3) + mã hoá age | B1 | ◐ 2026-11-28 code + kiểm chứng local xong; chờ NGƯỜI LÀM B2.1 (bucket/IAM/khoá age) và chạy thử S3 thật |
 | B3 | Diễn tập khôi phục + runbook + nối vào CD | B2, (CI/CD C3 nếu đã có) | ☐ |
 
 ## Cách làm mỗi phiên
@@ -44,20 +44,20 @@ Người dùng gõ `làm phiên B<n>` sau `/clear`. Claude đọc file này, `CL
 
 ---
 
-## Phiên B2 — Lưu ngoài VM
+## Phiên B2 — Lưu ngoài VM (S3)
 
-Backup chỉ nằm trên VM thì mất VM là mất cả hai. Chọn một đích miễn phí (xác minh hạn mức hiện hành; hỏi người dùng đầu phiên):
+Backup chỉ nằm trên VM thì mất VM là mất cả hai. **Đích đã chốt: Amazon S3** (cùng tài khoản AWS, vùng `ap-southeast-1`), vì VM đã có IAM role nên **không cần khoá API** lưu trên VM; chi phí vài MB-GB là gần 0 so với credit. Đã bỏ phương án Cloudflare R2/`rclone`.
 
-- **Cloudflare R2** (khoảng 10GB free, tương thích S3, thường không tính phí egress) qua `rclone`. **Mặc định.**
-- Google Drive qua `rclone` (dễ có sẵn tài khoản, quản lý token phức tạp hơn).
-- Một repo/bucket riêng tư khác (không khuyến nghị dùng Git cho dump lớn).
+Thiết kế: `backup.sh` đọc `BACKUP_S3_BUCKET`, `BACKUP_AGE_RECIPIENT` (và tuỳ chọn `BACKUP_S3_PREFIX`, `BACKUP_HEALTHCHECK_URL`) từ biến môi trường hoặc `.env`. Sau khi backup cục bộ thành công: mã hoá từng tệp bằng `age` (khoá công khai) → `aws s3 cp` → kiểm tra kích thước bằng `head-object`. **Không bao giờ đẩy tệp chưa mã hoá**: có bucket mà thiếu recipient thì script lỗi. Upload lỗi thì script thoát khác 0 (bản cục bộ vẫn giữ).
 
-- [ ] **B2.1 NGƯỜI LÀM:** tạo bucket/đích và khoá API quyền tối thiểu (chỉ ghi + liệt kê, hạn chế xoá nếu có thể).
-- [ ] **B2.2 Mã hoá trước khi đẩy:** `age` hoặc `gpg` với khoá công khai; khoá riêng giữ **ngoài VM** (người dùng tự cất, ghi rõ trong runbook). Mất khoá = mất khả năng đọc backup.
-- [ ] **B2.3 Đẩy bằng `rclone copy`** sau mỗi lần backup; chính sách vòng đời trên bucket (ví dụ giữ 30 ngày). Lỗi upload phải làm script thất bại và để lại cảnh báo trong log.
-- [ ] **B2.4 Cảnh báo lỗi (tùy chọn nhưng nên có):** gửi thông báo khi backup hoặc upload thất bại (healthchecks.io gói free hoặc Discord/Telegram webhook): backup im lặng hỏng là lỗi hay gặp nhất.
-- [ ] **B2.5 Backup `.env`:** hướng dẫn người dùng tự cất bản sao mã hoá của `.env` ở nơi riêng (trình quản lý mật khẩu), ghi vào runbook; **không** tự động đẩy secret lên bucket chung.
-- [ ] **B2.6 Kiểm chứng:** chạy end-to-end, tải bản về máy khác, giải mã được.
+Công cụ trên VM: `age` (`sudo apt install -y age`) và AWS CLI v2 (bản cài chính thức, `apt` của Ubuntu 24.04 không còn `awscli`).
+
+- [ ] **B2.1 NGƯỜI LÀM:** tạo bucket S3 riêng tư (Block Public Access bật, **Versioning bật**, mã hoá mặc định SSE-S3), gắn tag `Project=tntask`; thêm quyền cho `tntask-ec2-role` theo `deploy/aws/backup-s3-policy.json` (chỉ `PutObject`/`GetObject`/`ListBucket`, **không có DeleteObject**); đặt vòng đời theo `deploy/aws/backup-s3-lifecycle.json` (xoá bản hiện tại sau 30 ngày, bản cũ sau 7 ngày). Lệnh chi tiết ở `deploy/aws/README.md`.
+- [x] **B2.2 Mã hoá trước khi đẩy:** `age`, khoá công khai trên VM (`BACKUP_AGE_RECIPIENT`), **khoá riêng sinh trên laptop và cất ngoài VM** (trình quản lý mật khẩu + USB). Mất khoá = mất khả năng đọc backup.
+- [x] **B2.3 Đẩy bằng `aws s3 cp`** sau mỗi lần backup, kiểm tra kích thước; lỗi upload làm script thất bại và ghi log.
+- [x] **B2.4 Cảnh báo lỗi:** `BACKUP_HEALTHCHECK_URL` (healthchecks.io gói free): ping khi thành công, ping `/fail` khi lỗi; không ping tự động trong 1 ngày cũng báo, bắt được trường hợp cron không chạy.
+- [x] **B2.5 Backup `.env`:** hướng dẫn người dùng tự cất bản sao mã hoá của `.env` ở nơi riêng (trình quản lý mật khẩu), ghi ở `deploy/aws/README.md`; **không** tự động đẩy secret lên bucket.
+- [ ] **B2.6 Kiểm chứng:** chạy end-to-end (local dùng MinIO thay S3), tải bản về, giải mã bằng khoá riêng, `pg_restore --list` đọc được. Đã chạy 2026-11-28: upload + giải mã đạt, khoá sai bị từ chối, thiếu recipient/S3 chết đều thoát 1, ping healthcheck đúng. **Còn lại cho NGƯỜI LÀM:** lặp lại một lần với S3 thật sau khi tạo bucket (B2.1).
 
 ---
 

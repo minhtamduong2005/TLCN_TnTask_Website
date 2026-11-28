@@ -1,0 +1,6 @@
+# Cron backup TnTask trên VM. Cài đặt (NGƯỜI LÀM, chạy trong ~/tntask):
+#   crontab -l 2>/dev/null | cat - deploy/cron/tntask-backup | crontab -
+# 02:00 giờ VN hằng đêm. Log: ~/tntask/backups/backup.log
+# Lỡ chạy? kiểm tra tuổi bản mới nhất: ls -lt ~/tntask/backups/db-daily-* | head -1
+CRON_TZ=Asia/Ho_Chi_Minh
+0 2 * * * cd $HOME/tntask && deploy/scripts/backup.sh >> backups/backup.log 2>&1

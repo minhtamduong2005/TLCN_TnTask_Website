@@ -16,9 +16,9 @@ if [[ -n "$CURRENT" && "$CURRENT" != "$TAG" ]]; then
   echo "Lưu tag hiện tại để rollback: $CURRENT"
 fi
 
-# Hook backup trước deploy (giai đoạn Backup sẽ tạo deploy/scripts/backup.sh)
+# Backup trước deploy (B1.4); lỗi thì dừng deploy
 if [[ -x deploy/scripts/backup.sh ]]; then
-  deploy/scripts/backup.sh || { echo "Backup lỗi, dừng deploy" >&2; exit 3; }
+  deploy/scripts/backup.sh --tag pre-deploy || { echo "Backup lỗi, dừng deploy" >&2; exit 3; }
 else
   echo "CẢNH BÁO: chưa có deploy/scripts/backup.sh, bỏ qua backup trước deploy"
 fi

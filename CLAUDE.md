@@ -77,6 +77,10 @@ UI styling follows the "warm minimal brown" mockups in `stitch_tntask_project_wo
 
 Site chạy tại `https://tntask.duckdns.org` (AWS EC2 t3.small, Docker Compose `docker-compose.prod.yml`: Caddy HTTPS → Nginx → backend → postgres/redis, một origin). Image build trên laptop, đẩy lên GHCR, VM chỉ `pull`. Lệnh deploy: `docs/DEPLOY_RUNBOOK.md`; tài nguyên AWS: `docs/AWS_RESOURCES.md`; hướng dẫn tổng quan: `docs/DEPLOYMENT_FREE_GUIDE.md`. Kế hoạch theo phiên: `TnTask_Deploy_Plan.md` (D1–D4) → `TnTask_CICD_Plan.md` (C1–C3) → `TnTask_Backup_Plan.md` (B1–B3). Biến môi trường prod: `.env.example` (gốc repo). Khi đổi `FRONTEND_URL` phải khớp `https://<domain>`, nếu không REST/WebSocket bị 403.
 
+## Backup & khôi phục
+
+`deploy/scripts/backup.sh` (pg_dump + uploads, xoay vòng, mã hoá `age` + đẩy S3 nếu có `BACKUP_S3_BUCKET`; cron hằng đêm `deploy/cron/tntask-backup`; `deploy.sh` gọi `--tag pre-deploy` và dừng nếu lỗi). `deploy/scripts/restore.sh` mặc định khôi phục vào DB mới, đè DB đang chạy phải có `--live --yes-overwrite-live`. Tình huống và lệnh đã diễn tập: `docs/RUNBOOK.md`; thiết lập S3/age: `deploy/aws/README.md`. Khoá riêng age không bao giờ nằm trên VM. `docker compose down -v` xoá DB, không dùng trên VM.
+
 ## CI/CD
 
 - `ci.yml`: test backend, build + i18n frontend, docker build (gọi lại từ `release.yml`). `release.yml`: push `main` → CI → đẩy image GHCR (tag sha 7 ký tự + `latest`) → gọi `deploy.yml`. `deploy.yml` (cũng chạy tay bằng `workflow_dispatch` + `image_tag` để rollback/triển khai lại tag cũ): SSH vào VM, đồng bộ compose + `deploy/`, chạy `deploy/scripts/deploy.sh <tag>`, smoke test qua URL công khai, lỗi thì chạy `rollback.sh` (về `.last_good_tag`).

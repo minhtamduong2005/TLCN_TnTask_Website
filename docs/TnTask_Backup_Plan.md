@@ -23,7 +23,7 @@
 | Phiên | Việc | Làm sau | Trạng thái |
 |---|---|---|---|
 | B1 | Script backup + lịch chạy + xoay vòng | Deploy D3 | ✅ 2026-11-28 (chạy thử local; chưa cài cron trên VM) |
-| B2 | Lưu ngoài VM (S3) + mã hoá age | B1 | ◐ 2026-11-28 code + kiểm chứng local xong; chờ NGƯỜI LÀM B2.1 (bucket/IAM/khoá age) và chạy thử S3 thật |
+| B2 | Lưu ngoài VM (S3) + mã hoá age | B1 | ✅ 2026-11-28 (S3 thật, role EC2, mã hoá age, cron đã bật) |
 | B3 | Diễn tập khôi phục + runbook + nối vào CD | B2, (CI/CD C3 nếu đã có) | ☐ |
 
 ## Cách làm mỗi phiên
@@ -52,12 +52,12 @@ Thiết kế: `backup.sh` đọc `BACKUP_S3_BUCKET`, `BACKUP_AGE_RECIPIENT` (và
 
 Công cụ trên VM: `age` (`sudo apt install -y age`) và AWS CLI v2 (bản cài chính thức, `apt` của Ubuntu 24.04 không còn `awscli`).
 
-- [ ] **B2.1 NGƯỜI LÀM:** tạo bucket S3 riêng tư (Block Public Access bật, **Versioning bật**, mã hoá mặc định SSE-S3), gắn tag `Project=tntask`; thêm quyền cho `tntask-ec2-role` theo `deploy/aws/backup-s3-policy.json` (chỉ `PutObject`/`GetObject`/`ListBucket`, **không có DeleteObject**); đặt vòng đời theo `deploy/aws/backup-s3-lifecycle.json` (xoá bản hiện tại sau 30 ngày, bản cũ sau 7 ngày). Lệnh chi tiết ở `deploy/aws/README.md`.
+- [x] **B2.1 NGƯỜI LÀM:** tạo bucket S3 riêng tư (Block Public Access bật, **Versioning bật**, mã hoá mặc định SSE-S3), gắn tag `Project=tntask`; thêm quyền cho `tntask-ec2-role` theo `deploy/aws/backup-s3-policy.json` (chỉ `PutObject`/`GetObject`/`ListBucket`, **không có DeleteObject**); đặt vòng đời theo `deploy/aws/backup-s3-lifecycle.json` (xoá bản hiện tại sau 30 ngày, bản cũ sau 7 ngày). Lệnh chi tiết ở `deploy/aws/README.md`.
 - [x] **B2.2 Mã hoá trước khi đẩy:** `age`, khoá công khai trên VM (`BACKUP_AGE_RECIPIENT`), **khoá riêng sinh trên laptop và cất ngoài VM** (trình quản lý mật khẩu + USB). Mất khoá = mất khả năng đọc backup.
 - [x] **B2.3 Đẩy bằng `aws s3 cp`** sau mỗi lần backup, kiểm tra kích thước; lỗi upload làm script thất bại và ghi log.
 - [x] **B2.4 Cảnh báo lỗi:** `BACKUP_HEALTHCHECK_URL` (healthchecks.io gói free): ping khi thành công, ping `/fail` khi lỗi; không ping tự động trong 1 ngày cũng báo, bắt được trường hợp cron không chạy.
 - [x] **B2.5 Backup `.env`:** hướng dẫn người dùng tự cất bản sao mã hoá của `.env` ở nơi riêng (trình quản lý mật khẩu), ghi ở `deploy/aws/README.md`; **không** tự động đẩy secret lên bucket.
-- [ ] **B2.6 Kiểm chứng:** chạy end-to-end (local dùng MinIO thay S3), tải bản về, giải mã bằng khoá riêng, `pg_restore --list` đọc được. Đã chạy 2026-11-28: upload + giải mã đạt, khoá sai bị từ chối, thiếu recipient/S3 chết đều thoát 1, ping healthcheck đúng. **Còn lại cho NGƯỜI LÀM:** lặp lại một lần với S3 thật sau khi tạo bucket (B2.1).
+- [x] **B2.6 Kiểm chứng:** chạy end-to-end (local dùng MinIO thay S3), tải bản về, giải mã bằng khoá riêng, `pg_restore --list` đọc được. Đã chạy 2026-11-28: upload + giải mã đạt, khoá sai bị từ chối, thiếu recipient/S3 chết đều thoát 1, ping healthcheck đúng. **Còn lại cho NGƯỜI LÀM:** lặp lại một lần với S3 thật sau khi tạo bucket (B2.1).
 
 ---
 

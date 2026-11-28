@@ -24,7 +24,7 @@
 |---|---|---|---|
 | B1 | Script backup + lịch chạy + xoay vòng | Deploy D3 | ✅ 2026-11-28 (chạy thử local; chưa cài cron trên VM) |
 | B2 | Lưu ngoài VM (S3) + mã hoá age | B1 | ✅ 2026-11-28 (S3 thật, role EC2, mã hoá age, cron đã bật) |
-| B3 | Diễn tập khôi phục + runbook + nối vào CD | B2, (CI/CD C3 nếu đã có) | ✅ 2026-11-28 (diễn tập local đạt; còn B3.3 mất VM thật + restore từ S3/age: NGƯỜI LÀM) |
+| B3 | Diễn tập khôi phục + runbook + nối vào CD | B2, (CI/CD C3 nếu đã có) | ✅ 2026-11-28 (diễn tập local + VM thật qua S3/age đạt; còn B3.3 mất VM thật: NGƯỜI LÀM) |
 
 ## Cách làm mỗi phiên
 

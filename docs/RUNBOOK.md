@@ -16,7 +16,9 @@ Mọi lệnh chạy trong `~/tntask` trên VM, trừ khi ghi khác. Viết tắt
 | Dump có checksum migration lệch | App **không khởi động** (xem mục 5) |
 | backup khi postgres chưa chạy | thoát 1 (deploy.sh sẽ dừng, thoát 3) |
 
-Chưa diễn tập ở đây: tải từ S3 thật + giải mã `.age` trong `restore.sh` (backup/giải mã tay đã kiểm ở B2), và mất VM thật (B3.3, NGƯỜI LÀM).
+Diễn tập trên VM thật (2026-11-28, EC2, S3 thật): `backup.sh --tag manual` → `restore.sh db-manual-<ts>.dump.age --s3 --identity <khoá>` vào DB mới. Tải S3, giải mã age và `pg_restore` đều đạt (restore 0s với DB nhỏ), số dòng khớp DB đang chạy (7 user, 11 task, 4 project). Khoá riêng xoá khỏi VM sau khi xong.
+
+Chưa diễn tập: restore `uploads` từ S3 và mất VM thật (B3.3, NGƯỜI LÀM). Lưu ý khi chạy: thay `<ts>` bằng tên thật, không gõ nguyên.
 
 ## 1. Lỡ xoá/sửa nhầm dữ liệu
 

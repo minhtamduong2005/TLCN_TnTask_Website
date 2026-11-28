@@ -1869,7 +1869,7 @@ Dữ liệu nghiệp vụ chính được lưu trữ trong PostgreSQL; dữ li�
 
 ## **6.5. Sao lưu và phục hồi dữ liệu**
 
-Do hệ thống vận hành ở quy mô thử nghiệm/trình diễn (Mục 2.4.5), cơ chế sao lưu áp dụng ở mức cơ bản: sao lưu PostgreSQL định kỳ trên máy chủ EC2 (kế hoạch tại `docs/TnTask_Backup_Plan.md`), không yêu cầu xây dựng hệ thống backup/disaster-recovery riêng ở mức doanh nghiệp. Dữ liệu quan trọng cần ưu tiên khả năng phục hồi bao gồm: Task/Sprint/Project (dữ liệu nghiệp vụ cốt lõi) và AITraceLink (đảm bảo tính toàn vẹn truy vết).
+Do hệ thống vận hành ở quy mô thử nghiệm/trình diễn (Mục 2.4.5), cơ chế sao lưu áp dụng ở mức cơ bản: sao lưu PostgreSQL bằng `pg_dump` mỗi đêm và trước mỗi lần triển khai (kèm thư mục `uploads/`), xoay vòng 7 bản ngày + 4 bản tuần trên máy chủ EC2, đồng thời mã hoá bằng `age` và đẩy lên Amazon S3 riêng tư (khoá giải mã giữ ngoài máy chủ, cảnh báo qua healthchecks.io). Quy trình khôi phục đã được diễn tập (RPO ≤ 24 giờ, RTO ≤ 30 phút) và mô tả tại `docs/RUNBOOK.md`; không yêu cầu xây dựng hệ thống backup/disaster-recovery riêng ở mức doanh nghiệp. Dữ liệu quan trọng cần ưu tiên khả năng phục hồi bao gồm: Task/Sprint/Project (dữ liệu nghiệp vụ cốt lõi) và AITraceLink (đảm bảo tính toàn vẹn truy vết).
 
 # **QUY TẮC NGHIỆP VỤ VÀ RÀNG BUỘC HỆ THỐNG**
 

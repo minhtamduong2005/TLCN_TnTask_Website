@@ -37,7 +37,7 @@ public record ProjectTaskStatsResponse(
             long blocked,
             long overdue
     ) {
-        int percent = total > 0 ? (int) Math.round(((double) done / total) * 100) : 0;
+        int percent = total > 0 ? (int) Math.round((double) done / total * 100) : 0;
         return new ProjectTaskStatsResponse(total, todo, inProgress, review, done, blocked, overdue, percent);
     }
 

@@ -721,7 +721,9 @@ public class MeetingServiceImpl implements MeetingService {
      * #41: số người tham gia theo cuộc họp bằng 1 truy vấn GROUP BY (không nạp collection participants).
      */
     private Map<UUID, Long> buildParticipantCountMap(List<Meeting> meetings) {
-        if (meetings.isEmpty()) return Map.of();
+        if (meetings.isEmpty()) {
+            return Map.of();
+        }
         List<UUID> meetingIds = meetings.stream().map(Meeting::getId).toList();
         return meetingParticipantRepository.countGroupedByMeetingIdIn(meetingIds).stream()
                 .collect(Collectors.toMap(IdCountProjection::getId, IdCountProjection::getCount));
@@ -729,14 +731,18 @@ public class MeetingServiceImpl implements MeetingService {
 
     /** Số file ghi âm theo cuộc họp, 1 truy vấn GROUP BY. */
     private Map<UUID, Long> buildAudioCountMap(List<Meeting> meetings) {
-        if (meetings.isEmpty()) return Map.of();
+        if (meetings.isEmpty()) {
+            return Map.of();
+        }
         List<UUID> meetingIds = meetings.stream().map(Meeting::getId).toList();
         return meetingAudioRepository.countGroupedByMeetingIdIn(meetingIds).stream()
                 .collect(Collectors.toMap(IdCountProjection::getId, IdCountProjection::getCount));
     }
 
     private Map<UUID, MeetingTranscript> buildTranscriptMap(List<Meeting> meetings) {
-        if (meetings.isEmpty()) return Map.of();
+        if (meetings.isEmpty()) {
+            return Map.of();
+        }
         List<UUID> meetingIds = meetings.stream().map(Meeting::getId).toList();
         return meetingTranscriptRepository.findByMeetingIdIn(meetingIds).stream()
                 .collect(Collectors.toMap(t -> t.getMeeting().getId(), t -> t));

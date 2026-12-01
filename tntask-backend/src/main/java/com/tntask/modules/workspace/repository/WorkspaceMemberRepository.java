@@ -34,7 +34,8 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
     Optional<WorkspaceMember> findFirstByWorkspaceIdAndRoleAndStatus(UUID workspaceId, WorkspaceRole role, MemberStatus status);
 
     /** #58: user id của mọi OWNER ACTIVE trong workspace. */
-    @Query("SELECT wm.user.id FROM WorkspaceMember wm WHERE wm.workspace.id = :workspaceId AND wm.role = com.tntask.modules.workspace.entity.WorkspaceRole.OWNER AND wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE")
+    @Query("SELECT wm.user.id FROM WorkspaceMember wm WHERE wm.workspace.id = :workspaceId AND wm.role = com.tntask.modules.workspace.entity.WorkspaceRole.OWNER AND " +
+            "wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE")
     Set<UUID> findActiveOwnerIdsByWorkspaceId(@Param("workspaceId") UUID workspaceId);
 
     boolean existsByWorkspaceIdAndUserIdAndStatus(UUID workspaceId, UUID userId, MemberStatus status);
@@ -80,11 +81,13 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
     long countByUserIdAndStatus(UUID userId, MemberStatus status);
 
     /** #47: số workspace ACTIVE của nhiều user (danh sách admin). */
-    @Query("SELECT wm.user.id AS id, COUNT(wm) AS count FROM WorkspaceMember wm WHERE wm.user.id IN :userIds AND wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE AND wm.workspace.deletedAt IS NULL GROUP BY wm.user.id")
+    @Query("SELECT wm.user.id AS id, COUNT(wm) AS count FROM WorkspaceMember wm WHERE wm.user.id IN :userIds AND wm.status = " +
+            "com.tntask.modules.workspace.entity.MemberStatus.ACTIVE AND wm.workspace.deletedAt IS NULL GROUP BY wm.user.id")
     List<IdCountProjection> countActiveGroupedByUserIdIn(@Param("userIds") Collection<UUID> userIds);
 
     /** #47: số thành viên ACTIVE của nhiều workspace (danh sách admin). */
-    @Query("SELECT wm.workspace.id AS id, COUNT(wm) AS count FROM WorkspaceMember wm WHERE wm.workspace.id IN :workspaceIds AND wm.status = com.tntask.modules.workspace.entity.MemberStatus.ACTIVE GROUP BY wm.workspace.id")
+    @Query("SELECT wm.workspace.id AS id, COUNT(wm) AS count FROM WorkspaceMember wm WHERE wm.workspace.id IN :workspaceIds AND wm.status = " +
+            "com.tntask.modules.workspace.entity.MemberStatus.ACTIVE GROUP BY wm.workspace.id")
     List<IdCountProjection> countActiveGroupedByWorkspaceIdIn(@Param("workspaceIds") Collection<UUID> workspaceIds);
 
     /** #47: thành viên (kèm user) theo vai trò và trạng thái của nhiều workspace. */

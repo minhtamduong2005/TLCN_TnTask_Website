@@ -162,7 +162,8 @@ public class EmailServiceImpl implements EmailService {
               <meta charset="UTF-8">
               <style>
                 body { margin: 0; padding: 0; background-color: #fff8f6; font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #211a18; }
-                .container { max-width: 580px; margin: 30px auto; background: #ffffff; border-radius: 12px; border: 1px solid #d4c3bb; overflow: hidden; box-shadow: 0 4px 12px rgba(65, 40, 25, 0.05); }
+                .container { max-width: 580px; margin: 30px auto; background: #ffffff; border-radius: 12px; border: 1px solid #d4c3bb; overflow: hidden; box-shadow: 0 4px
+                12px rgba(65, 40, 25, 0.05); }
                 .header { background: #412819; padding: 26px; text-align: center; color: #ffffff; }
                 .header h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
                 .content { padding: 32px 30px; line-height: 1.6; font-size: 15px; }
@@ -263,7 +264,8 @@ public class EmailServiceImpl implements EmailService {
               <meta charset="UTF-8">
               <style>
                 body { margin: 0; padding: 0; background-color: #fff8f6; font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #211a18; }
-                .container { max-width: 580px; margin: 30px auto; background: #ffffff; border-radius: 12px; border: 1px solid #d4c3bb; overflow: hidden; box-shadow: 0 4px 12px rgba(65, 40, 25, 0.05); }
+                .container { max-width: 580px; margin: 30px auto; background: #ffffff; border-radius: 12px; border: 1px solid #d4c3bb; overflow: hidden; box-shadow: 0 4px
+                12px rgba(65, 40, 25, 0.05); }
                 .header { background: #b91c1c; padding: 26px; text-align: center; color: #ffffff; }
                 .header h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
                 .content { padding: 32px 30px; line-height: 1.6; font-size: 15px; }

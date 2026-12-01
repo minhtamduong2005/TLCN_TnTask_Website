@@ -75,12 +75,12 @@ public class TaskService {
      * SRS 3.5.4: chuyển trạng thái hợp lệ. Blocked chỉ phát sinh từ To Do/In Progress và quay về In Progress;
      * Done phải qua Review; Done có thể mở lại về In Progress.
      */
-    private static final Map<String, java.util.Set<String>> ALLOWED_STATUS_TRANSITIONS = Map.of(
-            "TODO", java.util.Set.of("IN_PROGRESS", "BLOCKED"),
-            "IN_PROGRESS", java.util.Set.of("TODO", "REVIEW", "BLOCKED"),
-            "REVIEW", java.util.Set.of("IN_PROGRESS", "DONE"),
-            "DONE", java.util.Set.of("IN_PROGRESS"),
-            "BLOCKED", java.util.Set.of("IN_PROGRESS")
+    private static final Map<String, Set<String>> ALLOWED_STATUS_TRANSITIONS = Map.of(
+            "TODO", Set.of("IN_PROGRESS", "BLOCKED"),
+            "IN_PROGRESS", Set.of("TODO", "REVIEW", "BLOCKED"),
+            "REVIEW", Set.of("IN_PROGRESS", "DONE"),
+            "DONE", Set.of("IN_PROGRESS"),
+            "BLOCKED", Set.of("IN_PROGRESS")
     );
 
     private final TaskRepository taskRepository;
@@ -325,7 +325,7 @@ public class TaskService {
         // Đổi Sprint hoặc đưa về Backlog (null) — chỉ PM
         if (request.getSprintId().isPresent()) {
             UUID targetSprintId = request.getSprintId().get();
-            if (!java.util.Objects.equals(targetSprintId, task.getSprintId()) && !isPM) {
+            if (!Objects.equals(targetSprintId, task.getSprintId()) && !isPM) {
                 throw new AppException("Chỉ Trưởng dự án mới có quyền di chuyển công việc giữa các Sprint", HttpStatus.FORBIDDEN);
             }
             applySprintChange(task, targetSprintId);
@@ -413,7 +413,7 @@ public class TaskService {
         // #24: máy trạng thái SRS 3.5.4; giữ nguyên trạng thái luôn được phép
         String currentStatus = task.getStatus();
         if (currentStatus != null && !currentStatus.equals(targetStatus)
-                && !ALLOWED_STATUS_TRANSITIONS.getOrDefault(currentStatus, java.util.Set.of()).contains(targetStatus)) {
+                && !ALLOWED_STATUS_TRANSITIONS.getOrDefault(currentStatus, Set.of()).contains(targetStatus)) {
             throw new AppException("Không thể chuyển công việc từ trạng thái \"" + statusLabelVi(currentStatus) + "\" sang \"" + statusLabelVi(targetStatus) + "\"",
                     HttpStatus.BAD_REQUEST);
         }
@@ -519,7 +519,7 @@ public class TaskService {
             current.put(ta.getUser().getId(), ta);
         }
 
-        java.util.Set<UUID> kept = new java.util.HashSet<>();
+        Set<UUID> kept = new java.util.HashSet<>();
         List<User> added = new ArrayList<>();
         if (request.getAssigneeIds() != null) {
             for (UUID assigneeId : request.getAssigneeIds()) {
@@ -724,7 +724,7 @@ public class TaskService {
      */
     private boolean wouldCreateCycle(UUID taskId, UUID dependsOnTaskId) {
         java.util.Deque<UUID> stack = new java.util.ArrayDeque<>();
-        java.util.Set<UUID> visited = new java.util.HashSet<>();
+        Set<UUID> visited = new java.util.HashSet<>();
         stack.push(dependsOnTaskId);
         while (!stack.isEmpty()) {
             UUID current = stack.pop();
@@ -986,7 +986,7 @@ public class TaskService {
      * Không cho chuyển task DONE ra khỏi Sprint COMPLETED để giữ số liệu tiến độ đã chốt.
      */
     private boolean applySprintChange(Task task, UUID targetSprintId) {
-        if (java.util.Objects.equals(task.getSprintId(), targetSprintId)) {
+        if (Objects.equals(task.getSprintId(), targetSprintId)) {
             return false;
         }
         // Chỉ task DONE bị giữ lại trong Sprint COMPLETED; task đã mở lại phải lên kế hoạch lại được
@@ -1181,7 +1181,9 @@ public class TaskService {
         Map<UUID, Set<UUID>> activeByProject = new HashMap<>();
         for (TaskAssignee ta : taskAssigneeRepository.findByTaskIdInWithUser(taskById.keySet())) {
             Task task = taskById.get(ta.getTask().getId());
-            if (task == null) continue;
+            if (task == null) {
+                continue;
+            }
             boolean visible = "DONE".equals(task.getStatus())
                     || activeByProject.computeIfAbsent(task.getProjectId(), projectMemberRepository::findActiveUserIdsByProjectId)
                             .contains(ta.getUser().getId());

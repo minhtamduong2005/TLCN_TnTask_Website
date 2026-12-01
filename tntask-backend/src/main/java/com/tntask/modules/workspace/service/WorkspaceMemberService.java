@@ -163,10 +163,8 @@ public class WorkspaceMemberService {
         }
 
         // Project Manager chỉ được loại bỏ Member, không được xóa PM khác hoặc Owner
-        if (actor.getRole() == WorkspaceRole.PROJECT_MANAGER) {
-            if (targetMember.getRole() != WorkspaceRole.PROJECT_MEMBER) {
-                throw new AppException("Trưởng dự án chỉ có quyền loại bỏ Thành viên thông thường", HttpStatus.FORBIDDEN);
-            }
+        if (actor.getRole() == WorkspaceRole.PROJECT_MANAGER && targetMember.getRole() != WorkspaceRole.PROJECT_MEMBER) {
+            throw new AppException("Trưởng dự án chỉ có quyền loại bỏ Thành viên thông thường", HttpStatus.FORBIDDEN);
         }
 
         targetMember.setStatus(MemberStatus.REMOVED);

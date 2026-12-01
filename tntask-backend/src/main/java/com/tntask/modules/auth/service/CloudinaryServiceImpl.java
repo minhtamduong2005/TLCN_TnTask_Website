@@ -154,7 +154,9 @@ public class CloudinaryServiceImpl implements CloudinaryService {
 
     @Override
     public void deleteImage(String imageUrl) {
-        if (imageUrl == null || imageUrl.isBlank()) return;
+        if (imageUrl == null || imageUrl.isBlank()) {
+            return;
+        }
 
         // Xóa trên Cloudinary nếu là URL từ Cloudinary
         if (imageUrl.contains("cloudinary.com") && isConfigured()) {
@@ -341,7 +343,9 @@ public class CloudinaryServiceImpl implements CloudinaryService {
         //   https://res.cloudinary.com/demo/image/upload/v123/tntask/avatars/avatar_xyz.jpg
         //   https://res.cloudinary.com/demo/raw/upload/v123/tntask/chat/projectId/file_123.pdf
         int folderIndex = imageUrl.indexOf("tntask/");
-        if (folderIndex == -1) return null;
+        if (folderIndex == -1) {
+            return null;
+        }
 
         String sub = imageUrl.substring(folderIndex);
         // Xóa bỏ phần extension (ánh xạ đến public_id không chứa extension)

@@ -66,7 +66,8 @@ public class AdminController {
     }
 
     @GetMapping("/users/{userId}")
-    @Operation(summary = "Xem chi tiết người dùng và kiểm toán phân quyền (FR-ADMIN-01)", description = "Xem chi tiết tài khoản kèm danh mục Workspace và Project tham gia ở chế độ Read-only Audit View")
+    @Operation(summary = "Xem chi tiết người dùng và kiểm toán phân quyền (FR-ADMIN-01)", description = "Xem chi tiết tài khoản kèm danh mục Workspace và Project tham gia " +
+            "ở chế độ Read-only Audit View")
     public ResponseEntity<BaseResponse<AdminUserDetailResponse>> getUserDetail(
             @PathVariable UUID userId
     ) {

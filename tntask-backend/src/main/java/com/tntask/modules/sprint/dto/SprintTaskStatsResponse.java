@@ -32,7 +32,7 @@ public class SprintTaskStatsResponse {
             long done,
             long blocked
     ) {
-        int percent = total > 0 ? (int) Math.round(((double) done / total) * 100) : 0;
+        int percent = total > 0 ? (int) Math.round((double) done / total * 100) : 0;
         return new SprintTaskStatsResponse(total, todo, inProgress, review, done, blocked, percent);
     }
 }

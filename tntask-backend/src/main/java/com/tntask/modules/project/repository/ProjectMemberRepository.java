@@ -40,7 +40,8 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
     Set<UUID> findActiveUserIdsByProjectId(@Param("projectId") UUID projectId);
 
     /** #15: số thành viên ACTIVE theo project. */
-    @Query("SELECT pm.project.id AS id, COUNT(pm) AS count FROM ProjectMember pm WHERE pm.project.id IN :projectIds AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE GROUP BY pm.project.id")
+    @Query("SELECT pm.project.id AS id, COUNT(pm) AS count FROM ProjectMember pm WHERE pm.project.id IN :projectIds AND pm.status = " +
+            "com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE GROUP BY pm.project.id")
     List<IdCountProjection> countActiveGroupedByProjectIdIn(@Param("projectIds") Collection<UUID> projectIds);
 
     /** #15: dòng thành viên của một user trong nhiều project (vai trò trong danh sách project). */
@@ -60,7 +61,8 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
     long countByUserIdAndStatus(UUID userId, ProjectMemberStatus status);
 
     /** #47: số project ACTIVE của nhiều user (danh sách admin). */
-    @Query("SELECT pm.user.id AS id, COUNT(pm) AS count FROM ProjectMember pm WHERE pm.user.id IN :userIds AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE AND pm.project.deletedAt IS NULL AND pm.project.workspace.deletedAt IS NULL GROUP BY pm.user.id")
+    @Query("SELECT pm.user.id AS id, COUNT(pm) AS count FROM ProjectMember pm WHERE pm.user.id IN :userIds AND pm.status = " +
+            "com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE AND pm.project.deletedAt IS NULL AND pm.project.workspace.deletedAt IS NULL GROUP BY pm.user.id")
     List<IdCountProjection> countActiveGroupedByUserIdIn(@Param("userIds") Collection<UUID> userIds);
 
     /** #47: project (và workspace) chưa xóa mà user là PROJECT_MANAGER ACTIVE duy nhất. */
@@ -114,5 +116,5 @@ public interface ProjectMemberRepository extends JpaRepository<ProjectMember, UU
 
     /** #45: user id của thành viên ACTIVE có vai trò cho trước. */
     @Query("SELECT pm.user.id FROM ProjectMember pm WHERE pm.project.id = :projectId AND pm.role = :role AND pm.status = com.tntask.modules.project.entity.ProjectMemberStatus.ACTIVE")
-    Set<UUID> findActiveUserIdsByProjectIdAndRole(@Param("projectId") UUID projectId, @Param("role") com.tntask.modules.project.entity.ProjectRole role);
+    Set<UUID> findActiveUserIdsByProjectIdAndRole(@Param("projectId") UUID projectId, @Param("role") ProjectRole role);
 }

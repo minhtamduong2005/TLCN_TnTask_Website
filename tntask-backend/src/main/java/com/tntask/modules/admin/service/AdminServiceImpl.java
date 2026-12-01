@@ -279,7 +279,8 @@ public class AdminServiceImpl implements AdminService {
             log.info("System Admin {} permanently deleted user {}", currentAdminId, targetUserId);
         } catch (DataIntegrityViolationException ex) {
             log.warn("Cannot delete user {} due to foreign key constraints: {}", targetUserId, ex.getMessage());
-            throw new AppException("Không thể xóa vĩnh viễn tài khoản do có ràng buộc dữ liệu lịch sử (Task, Chat, Cuộc họp...). Bạn hãy sử dụng tính năng Khóa tài khoản (Lock) để vô hiệu hóa tài khoản an toàn.");
+            throw new AppException("Không thể xóa vĩnh viễn tài khoản do có ràng buộc dữ liệu lịch sử (Task, Chat, Cuộc họp...). Bạn hãy sử dụng tính năng Khóa tài khoản " +
+                    "(Lock) để vô hiệu hóa tài khoản an toàn.");
         }
     }
 

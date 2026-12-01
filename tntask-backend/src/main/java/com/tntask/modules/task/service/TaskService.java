@@ -379,6 +379,18 @@ public class TaskService {
         return buildTaskDetailResponse(task, null);
     }
 
+    /** #65: nhãn tiếng Việt của trạng thái để đưa vào thông báo lỗi (thay vì mã enum thô). */
+    private static String statusLabelVi(String status) {
+        return switch (status == null ? "" : status) {
+            case "TODO" -> "Cần làm";
+            case "IN_PROGRESS" -> "Đang làm";
+            case "REVIEW" -> "Chờ duyệt";
+            case "DONE" -> "Hoàn thành";
+            case "BLOCKED" -> "Bị chặn";
+            default -> String.valueOf(status);
+        };
+    }
+
     /**
      * FR-TASK-08: Cập nhật trạng thái Task (hỗ trợ kéo-thả Kanban và cảnh báo mềm Dependency / Subtask).
      */
@@ -402,7 +414,7 @@ public class TaskService {
         String currentStatus = task.getStatus();
         if (currentStatus != null && !currentStatus.equals(targetStatus)
                 && !ALLOWED_STATUS_TRANSITIONS.getOrDefault(currentStatus, java.util.Set.of()).contains(targetStatus)) {
-            throw new AppException("Không thể chuyển công việc từ trạng thái " + currentStatus + " sang " + targetStatus,
+            throw new AppException("Không thể chuyển công việc từ trạng thái \"" + statusLabelVi(currentStatus) + "\" sang \"" + statusLabelVi(targetStatus) + "\"",
                     HttpStatus.BAD_REQUEST);
         }
         String warningMsg = null;

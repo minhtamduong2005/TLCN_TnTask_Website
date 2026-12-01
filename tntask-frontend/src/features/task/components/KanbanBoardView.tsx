@@ -1,3 +1,5 @@
+import { canTransition } from '@/shared/utils/taskStatusTransitions';
+import { getTaskStatusLabel } from '@/shared/utils/taskStatusLabel';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { taskApi } from '../api/taskApi';
@@ -260,6 +262,19 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
           'task:kanban.dragDisabledError',
           'Bạn không có quyền chuyển trạng thái công việc này (chỉ Trưởng dự án hoặc người được phân công)'
         ),
+      });
+      return;
+    }
+
+    // #65: kiểm máy trạng thái trước, không đổi lạc quan rồi mới bật lại
+    if (!canTransition(task.status, targetStatus)) {
+      setAlertNotification({
+        type: 'error',
+        message: t('task:kanban.invalidTransitionError', {
+          defaultValue: 'Không thể chuyển từ "{{from}}" sang "{{to}}" theo quy trình trạng thái',
+          from: getTaskStatusLabel(task.status, t),
+          to: getTaskStatusLabel(targetStatus, t),
+        }),
       });
       return;
     }

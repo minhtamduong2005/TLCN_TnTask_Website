@@ -179,6 +179,7 @@
     "sortPriority": "Highest Priority",
     "dropHere": "Drop task here",
     "emptyColumn": "No tasks in this column",
+    "invalidTransitionError": "Cannot move from \"{{from}}\" to \"{{to}}\" by the status workflow",
     "dragDisabledError": "You do not have permission to move this task (Project Managers or assigned members only)",
     "cardTitle": "Real-time Interactive Kanban Board",
     "cardSubtitle": "Drag and drop task cards with instant WebSocket live sync",

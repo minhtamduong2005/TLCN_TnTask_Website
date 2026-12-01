@@ -23,7 +23,7 @@ Checks go through `ProjectSecurityService` (see `modules/project/CLAUDE.md`).
 `POST /projects/{projectId}/tasks/quick?sprintId=` builds a `CreateTaskRequest` and calls `TaskService.createTask` (#9), so it gets the same sprint/priority/assignee checks (non-member assignee → 400), activity log, notifications and WebSocket event. Status is always `TODO`. Returns `SprintTaskResponse`.
 
 ## Assign / remove task
-`assignTaskToSprint` and `removeTaskFromSprint` call `TaskService.moveTaskToSprint` (PM only, sprint rules, log + WS; see `modules/task/CLAUDE.md`). `removeTaskFromSprint` first checks the task is in that sprint (400).
+`assignTaskToSprint` and `removeTaskFromSprint` call `TaskService.moveTaskToSprint` (PM only, sprint rules, log + WS; see `modules/task/CLAUDE.md`). `removeTaskFromSprint` checks PM rights first (#66), then that the task is in that sprint (400).
 
 ## Side effects
 Activity log: `SPRINT_CREATED`, `SPRINT_UPDATED` (#44), `SPRINT_STARTED`, `SPRINT_COMPLETED`, `SPRINT_DELETED`. Quick-create and assign/remove log and push WebSocket events through `TaskService`; this module itself sends no notifications and pushes no WebSocket messages.

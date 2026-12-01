@@ -17,6 +17,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -56,6 +59,14 @@ public class TaskDeadlineScheduler {
 
     @Value("${app.scheduling.deadline-reminder.cooldown-hours:24}")
     private int cooldownHours;
+
+    /** #79: chỉ báo quá hạn cho task có hạn chót trong N ngày gần đây, để lần chạy đầu không báo hàng loạt task cũ. */
+    @Value("${app.scheduling.deadline-reminder.overdue-lookback-days:2}")
+    private int overdueLookbackDays = 2;
+
+    /** Mỗi thông báo quá hạn chạy trong một giao dịch REQUIRES_NEW (#79). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private PlatformTransactionManager txManager;
 
     /**
      * Chạy định kỳ để kiểm tra các task sắp đến hạn chót trong vòng 24 giờ.
@@ -165,7 +176,11 @@ public class TaskDeadlineScheduler {
             return;
         }
         try {
-            List<Task> overdue = taskRepository.findOverdueTasks(LocalDate.now());
+            LocalDate today = LocalDate.now();
+            LocalDate earliest = today.minusDays(Math.max(1, overdueLookbackDays));
+            List<Task> overdue = taskRepository.findOverdueTasks(today).stream()
+                    .filter(t -> t.getDeadline() != null && !t.getDeadline().isBefore(earliest))
+                    .toList();
             if (overdue.isEmpty()) {
                 return;
             }
@@ -191,15 +206,28 @@ public class TaskDeadlineScheduler {
                     if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) continue;
                     if (!allowed.contains(user.getId())) continue;
                     if (notificationRepository.existsByUserIdAndTypeAndResourceId(user.getId(), "TASK_OVERDUE", task.getId())) continue;
-                    notificationService.createNotification(user.getId(), "TASK_OVERDUE", "Công việc đã quá hạn",
-                            "Công việc \"" + task.getTitle() + "\" thuộc dự án \"" + project.getName() + "\" đã quá hạn từ " + task.getDeadline() + ".",
-                            "TASK", task.getId());
-                    sent++;
+                    // #79: mỗi thông báo một giao dịch riêng; một lỗi không làm rollback-only cả lượt quét
+                    String content = "Công việc \"" + task.getTitle() + "\" thuộc dự án \"" + project.getName() + "\" đã quá hạn từ " + task.getDeadline() + ".";
+                    UUID userId = user.getId();
+                    UUID taskId = task.getId();
+                    try {
+                        requiresNewTx().executeWithoutResult(status -> notificationService.createNotification(
+                                userId, "TASK_OVERDUE", "Công việc đã quá hạn", content, "TASK", taskId));
+                        sent++;
+                    } catch (Exception e) {
+                        log.warn("[DeadlineScheduler] Không gửi được TASK_OVERDUE cho user {} task {}: {}", userId, taskId, e.getMessage());
+                    }
                 }
             }
             log.info("[DeadlineScheduler] Đã gửi {} thông báo task quá hạn.", sent);
         } catch (Exception e) {
             log.error("[DeadlineScheduler] Lỗi khi quét task quá hạn: {}", e.getMessage(), e);
         }
+    }
+
+    private TransactionTemplate requiresNewTx() {
+        TransactionTemplate template = new TransactionTemplate(txManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template;
     }
 }

@@ -320,7 +320,9 @@ public class SprintService {
      */
     @Transactional
     public void removeTaskFromSprint(UUID sprintId, UUID taskId, UUID currentUserId) {
-        getValidSprint(sprintId);
+        Sprint sprint = getValidSprint(sprintId);
+        // #66: kiểm quyền trước, để người không có quyền không phân biệt được 404/400
+        projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);
 
         Task task = taskRepository.findByIdAndDeletedAtIsNull(taskId)
                 .orElseThrow(() -> new AppException("Công việc không tồn tại", HttpStatus.NOT_FOUND));

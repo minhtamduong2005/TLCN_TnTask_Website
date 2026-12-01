@@ -655,7 +655,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                       >
                         <option value="">{t('task:filters.backlogOnly', 'Backlog')}</option>
                         {sprints
-                          .filter((s) => s.status !== 'COMPLETED')
+                          .filter((s) => s.status !== 'COMPLETED' || s.id === task.sprintId)
                           .map((s) => (
                             <option key={s.id} value={s.id}>
                               {s.name} ({s.status})

@@ -56,6 +56,9 @@ class TaskDeadlineSchedulerTest {
     @Mock
     private ProjectSecurityService projectSecurityService;
 
+    @Mock
+    private org.springframework.transaction.PlatformTransactionManager txManager;
+
     @InjectMocks
     private TaskDeadlineScheduler taskDeadlineScheduler;
 
@@ -73,6 +76,7 @@ class TaskDeadlineSchedulerTest {
         ReflectionTestUtils.setField(taskDeadlineScheduler, "reminderEnabled", true);
         ReflectionTestUtils.setField(taskDeadlineScheduler, "hoursAhead", 24);
         ReflectionTestUtils.setField(taskDeadlineScheduler, "cooldownHours", 24);
+        ReflectionTestUtils.setField(taskDeadlineScheduler, "txManager", txManager);
 
         projectId = UUID.randomUUID();
         taskId = UUID.randomUUID();
@@ -269,6 +273,37 @@ class TaskDeadlineSchedulerTest {
         taskDeadlineScheduler.scanAndNotifyOverdue();
 
         verify(notificationService).createNotification(eq(userId), eq("TASK_OVERDUE"), any(), any(), eq("TASK"), eq(taskId));
+    }
+
+    @Test
+    void scanOverdue_OldOverdueTask_Skipped() {
+        // #79: task quá hạn từ trước khoảng nhìn lại thì không báo
+        testTask.setDeadline(LocalDate.now().minusDays(30));
+        when(taskRepository.findOverdueTasks(any(LocalDate.class))).thenReturn(List.of(testTask));
+
+        taskDeadlineScheduler.scanAndNotifyOverdue();
+
+        verify(notificationService, never()).createNotification(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void scanOverdue_OneFailure_DoesNotStopOthers() {
+        // #79: createNotification lỗi cho một người thì vẫn xử lý người còn lại
+        stubOverdue();
+        UUID otherId = UUID.randomUUID();
+        User other = User.builder().fullName("B").email("b@example.com").build();
+        other.setId(otherId);
+        TaskAssignee otherAssignee = TaskAssignee.builder()
+                .id(new TaskAssigneeId(taskId, otherId)).task(testTask).user(other).build();
+        when(taskAssigneeRepository.findByTaskIdInWithUser(any())).thenReturn(List.of(testAssignee, otherAssignee));
+        when(projectSecurityService.getUserIdsWithProjectAccess(testProject)).thenReturn(java.util.Set.of(userId, otherId));
+        when(notificationRepository.existsByUserIdAndTypeAndResourceId(any(), eq("TASK_OVERDUE"), eq(taskId))).thenReturn(false);
+        when(notificationService.createNotification(eq(userId), any(), any(), any(), any(), any()))
+                .thenThrow(new RuntimeException("db"));
+
+        taskDeadlineScheduler.scanAndNotifyOverdue();
+
+        verify(notificationService).createNotification(eq(otherId), eq("TASK_OVERDUE"), any(), any(), eq("TASK"), eq(taskId));
     }
 
     @Test

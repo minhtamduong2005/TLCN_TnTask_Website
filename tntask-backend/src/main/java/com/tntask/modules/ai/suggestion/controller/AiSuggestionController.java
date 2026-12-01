@@ -11,7 +11,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
@@ -48,7 +53,8 @@ public class AiSuggestionController {
     }
 
     @PostMapping("/ai-suggestions/{id}/convert-to-task")
-    @Operation(summary = "Phê duyệt gợi ý AI và tạo Task mới trong Dự án (FR-AI-17, FR-AI-18)", description = "Chuyển trạng thái sang ACCEPTED, hỗ trợ chỉnh sửa (Edit & Accept) và ghi nhận liên kết truy vết ai_trace_link")
+    @Operation(summary = "Phê duyệt gợi ý AI và tạo Task mới trong Dự án (FR-AI-17, FR-AI-18)", description = "Chuyển trạng thái sang ACCEPTED, hỗ trợ chỉnh sửa (Edit & " +
+            "Accept) và ghi nhận liên kết truy vết ai_trace_link")
     public ResponseEntity<BaseResponse<TaskDetailResponse>> convertToTask(
             @PathVariable UUID id,
             @RequestBody(required = false) ConvertSuggestionRequest request,
@@ -85,7 +91,8 @@ public class AiSuggestionController {
     }
 
     @PostMapping({"/meetings/{meetingId}/extract-signals", "/meetings/{meetingId}/ai-extract"})
-    @Operation(summary = "Kích hoạt Meeting Intelligence trích xuất 6 nhóm tín hiệu từ Transcript (SRS Mục 3.9.3, FR-AI-06 -> FR-AI-09)", description = "Phân tích biên bản cuộc họp và trích xuất Action Item, Decision, Requirement, Blocker, Dependency, Risk kèm mốc thời gian")
+    @Operation(summary = "Kích hoạt Meeting Intelligence trích xuất 6 nhóm tín hiệu từ Transcript (SRS Mục 3.9.3, FR-AI-06 -> FR-AI-09)",
+            description = "Phân tích biên bản cuộc họp và trích xuất Action Item,Decision, Requirement, Blocker, Dependency, Risk kèm mốc thời gian")
     public ResponseEntity<BaseResponse<List<AiSuggestionResponse>>> extractSignalsFromMeeting(
             @PathVariable UUID meetingId,
             @AuthenticationPrincipal UserPrincipal currentUser

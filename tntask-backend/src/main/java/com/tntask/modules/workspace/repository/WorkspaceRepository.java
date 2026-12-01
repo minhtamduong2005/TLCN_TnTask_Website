@@ -54,7 +54,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, UUID> {
     @Query("""
         SELECT w FROM Workspace w
         WHERE w.deletedAt IS NULL
-          AND (CAST(:keyword AS string) IS NULL OR LOWER(w.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR LOWER(COALESCE(w.description, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(w.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR LOWER(COALESCE(w.description, '')) LIKE
+          LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
           AND (:suspended IS NULL OR (:suspended = true AND w.suspendedAt IS NOT NULL) OR (:suspended = false AND w.suspendedAt IS NULL))
         ORDER BY w.createdAt DESC
     """)

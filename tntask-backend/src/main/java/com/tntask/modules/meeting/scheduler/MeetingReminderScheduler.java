@@ -61,11 +61,17 @@ public class MeetingReminderScheduler {
                 Set<UUID> allowed = accessByProject.computeIfAbsent(meeting.getProject().getId(),
                         id -> projectSecurityService.getUserIdsWithProjectAccess(meeting.getProject()));
                 for (MeetingParticipant p : meetingParticipantRepository.findByMeetingIdWithUser(meeting.getId())) {
-                    if (p.getUser() == null) continue;
+                    if (p.getUser() == null) {
+                        continue;
+                    }
                     UUID userId = p.getUser().getId();
                     // Người đã bị loại khỏi project không nhận nhắc (người bị khóa do createNotification bỏ qua)
-                    if (!allowed.contains(userId)) continue;
-                    if (notificationRepository.existsByUserIdAndTypeAndResourceId(userId, TYPE, meeting.getId())) continue;
+                    if (!allowed.contains(userId)) {
+                        continue;
+                    }
+                    if (notificationRepository.existsByUserIdAndTypeAndResourceId(userId, TYPE, meeting.getId())) {
+                        continue;
+                    }
                     try {
                         notificationService.createNotification(userId, TYPE, "Cuộc họp sắp diễn ra",
                                 "Cuộc họp \"" + meeting.getTitle() + "\" bắt đầu lúc " + TIME_FORMAT.format(meeting.getScheduledTime()) + ".",

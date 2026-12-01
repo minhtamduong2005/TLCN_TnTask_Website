@@ -173,7 +173,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
             throw new AppException("Gợi ý AI không có nguồn hợp lệ", HttpStatus.BAD_REQUEST);
         }
         // BR-AI-02: quyền duyệt dùng chung cho convert và reject
-        requireReviewPermission(suggestion, project, currentUserId);
+        requireReviewPermission(project, currentUserId);
         // #8: chặn trước khi tạo task / đổi trạng thái gợi ý
         projectSecurityService.requireWritable(project);
         // DECISION / RISK chỉ để ghi nhận (#28)
@@ -196,9 +196,9 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
         String finalPriority = (request != null && request.priority() != null && !request.priority().isBlank())
                 ? request.priority().trim().toUpperCase()
-                : (suggestion.getSuggestedPriority() != null ? suggestion.getSuggestedPriority() : "MEDIUM");
+                : suggestion.getSuggestedPriority() != null ? suggestion.getSuggestedPriority() : "MEDIUM";
 
-        java.time.LocalDate finalDeadline = (request != null && request.deadline() != null)
+        LocalDate finalDeadline = request != null && request.deadline() != null
                 ? request.deadline()
                 : suggestion.getSuggestedDeadline();
 
@@ -352,13 +352,17 @@ public class AiExtractionServiceImpl implements AiExtractionService {
     }
     private List<AiSuggestion> parseSignalsFromMeetingTranscript(String text, MeetingTranscript transcript) {
         List<AiSuggestion> list = new ArrayList<>();
-        if (text == null || text.isBlank()) return list;
+        if (text == null || text.isBlank()) {
+            return list;
+        }
         String[] lines = text.split("\n");
         Pattern timePattern = Pattern.compile("\\[?(\\d{1,2}:\\d{2}(?:\\s*-\\s*\\d{1,2}:\\d{2})?)\\]?");
         Pattern speakerPattern = Pattern.compile("(?:\\]|^)\\s*([A-Za-zÀ-ỹ0-9_\\s]{2,25}):\\s*(.+)");
         for (String rawLine : lines) {
             String line = rawLine.trim();
-            if (line.isEmpty() || line.length() < 10) continue;
+            if (line.isEmpty() || line.length() < 10) {
+                continue;
+            }
             String timestamp = "[00:00]";
             Matcher timeMatcher = timePattern.matcher(line);
             if (timeMatcher.find()) {
@@ -444,7 +448,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
 
         // BR-AI-02: cùng quyền với chuyển đổi thành task (#26)
         Project project = resolveSourceProject(suggestion);
-        requireReviewPermission(suggestion, project, currentUserId);
+        requireReviewPermission(project, currentUserId);
         projectSecurityService.requireWritable(project);
         // Chống từ chối đè lên một lần chuyển đổi đồng thời (#28): chỉ một yêu cầu đổi được trạng thái PENDING
         if (aiSuggestionRepository.markRejectedIfPending(suggestion.getId()) == 0) {
@@ -476,7 +480,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
         }
 
         Project project = resolveSourceProject(suggestion);
-        requireReviewPermission(suggestion, project, currentUserId);
+        requireReviewPermission(project, currentUserId);
         projectSecurityService.requireWritable(project);
 
         suggestion.setStatus("PENDING");
@@ -517,7 +521,7 @@ public class AiExtractionServiceImpl implements AiExtractionService {
      * BR-AI-02: quyền xác nhận/từ chối đề xuất AI là độc quyền của Project Manager (Workspace Owner được coi là PM),
      * cho mọi nguồn (chat và cuộc họp). Convert và reject cùng gọi hàm này (#27).
      */
-    private void requireReviewPermission(AiSuggestion s, Project project, UUID userId) {
+    private void requireReviewPermission(Project project, UUID userId) {
         projectSecurityService.requireProjectManager(project, userId);
     }
     /** Người dùng có được duyệt gợi ý của project không (trả cho frontend qua canReview). */
@@ -526,9 +530,13 @@ public class AiExtractionServiceImpl implements AiExtractionService {
     }
     private List<AiSuggestion> parseActionItemsFromText(String text, ChatMessage message) {
         List<AiSuggestion> list = new ArrayList<>();
-        if (text == null || text.isBlank()) return list;
+        if (text == null || text.isBlank()) {
+            return list;
+        }
         String[] lines = text.split("\n");
-        Pattern actionPattern = Pattern.compile("(?i)(cần|hãy|nhờ|phải|làm|fix|sửa|implement|tạo|update|viết|kiểm tra|review|test|code|lập trình|phát triển|xây dựng|thiết kế|cấu hình|setup|cài đặt|triển khai|deploy|tích hợp|integrate|tối ưu|optimize|refactor|xử lý|handle|bổ sung|thêm|add|hoàn thiện|hoàn thành|nghiên cứu|chức năng|module|task|nhiệm vụ)\\s+([^.!?\\n]+)");
+        Pattern actionPattern = Pattern.compile("(?i)(cần|hãy|nhờ|phải|làm|fix|sửa|implement|tạo|update|viết|kiểm tra|review|test|code|lập trình|phát triển|xây dựng|thiết " +
+                "kế|cấu hình|setup|cài đặt|triển khai|deploy|tích hợp|integrate|tối ưu|optimize|refactor|xử lý|handle|bổ sung|thêm|add|hoàn thiện|hoàn thành|nghiên " +
+                        "cứu|chức năng|module|task|nhiệm vụ)\\s+([^.!?\\n]+)");
         for (String line : lines) {
             String trimmed = line.trim();
             if (trimmed.endsWith(":") || trimmed.endsWith("：")) {
@@ -554,19 +562,43 @@ public class AiExtractionServiceImpl implements AiExtractionService {
     }
 
     private LocalDate parseDeadlineToDate(String text, LocalDate baseDate) {
-        if (text == null) return baseDate.plusDays(3);
+        if (text == null) {
+            return baseDate.plusDays(3);
+        }
         String lower = text.toLowerCase();
-        if (lower.contains("hôm nay")) return baseDate;
-        if (lower.contains("ngày mai")) return baseDate.plusDays(1);
-        if (lower.contains("ngày kia") || lower.contains("mốt")) return baseDate.plusDays(2);
-        if (lower.contains("tuần sau")) return baseDate.plusWeeks(1);
-        if (lower.contains("thứ hai") || lower.contains("thứ 2")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.MONDAY);
-        if (lower.contains("thứ ba") || lower.contains("thứ 3")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.TUESDAY);
-        if (lower.contains("thứ tư") || lower.contains("thứ 4")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.WEDNESDAY);
-        if (lower.contains("thứ năm") || lower.contains("thứ 5")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.THURSDAY);
-        if (lower.contains("thứ sáu") || lower.contains("thứ 6")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.FRIDAY);
-        if (lower.contains("thứ bảy") || lower.contains("thứ 7")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.SATURDAY);
-        if (lower.contains("chủ nhật") || lower.contains("cn")) return nextDayOfWeek(baseDate, java.time.DayOfWeek.SUNDAY);
+        if (lower.contains("hôm nay")) {
+            return baseDate;
+        }
+        if (lower.contains("ngày mai")) {
+            return baseDate.plusDays(1);
+        }
+        if (lower.contains("ngày kia") || lower.contains("mốt")) {
+            return baseDate.plusDays(2);
+        }
+        if (lower.contains("tuần sau")) {
+            return baseDate.plusWeeks(1);
+        }
+        if (lower.contains("thứ hai") || lower.contains("thứ 2")) {
+            return nextDayOfWeek(baseDate, java.time.DayOfWeek.MONDAY);
+        }
+        if (lower.contains("thứ ba") || lower.contains("thứ 3")) {
+            return nextDayOfWeek(baseDate, java.time.DayOfWeek.TUESDAY);
+        }
+        if (lower.contains("thứ tư") || lower.contains("thứ 4")) {
+            return nextDayOfWeek(baseDate, java.time.DayOfWeek.WEDNESDAY);
+        }
+        if (lower.contains("thứ năm") || lower.contains("thứ 5")) {
+            return nextDayOfWeek(baseDate, java.time.DayOfWeek.THURSDAY);
+        }
+        if (lower.contains("thứ sáu") || lower.contains("thứ 6")) {
+            return nextDayOfWeek(baseDate, java.time.DayOfWeek.FRIDAY);
+        }
+        if (lower.contains("thứ bảy") || lower.contains("thứ 7")) {
+            return nextDayOfWeek(baseDate, java.time.DayOfWeek.SATURDAY);
+        }
+        if (lower.contains("chủ nhật") || lower.contains("cn")) {
+            return nextDayOfWeek(baseDate, java.time.DayOfWeek.SUNDAY);
+        }
         return baseDate.plusDays(3);
     }
 
@@ -724,7 +756,8 @@ LUU Y NGHIEP VU QUAN TRONG:
 2. TUYỆT ĐỐI BỎ QUA các câu chào hỏi xã giao, rủ rê ăn uống, cà phê, hẹn hò, chuyện phiếm hoặc tán gẫu đời sống.
 3. Nếu không có bất kỳ công việc, quyết định hay vấn đề nào liên quan đến dự án, hãy trả về mảng rỗng: []
 4. Voi suggestedAssignee: Hay xac dinh ro nguoi nhan viec hoac nguoi noi phu trach:
-   - BAT BUOC ghi ro Ho Ten kem Email theo dinh dang: "Ho Ten (email)" (vi du: 'Duong Minh Tam (duongminhtam199@gmail.com)' hoac 'Duong Minh Tam (23110311@student.hcmute.edu.vn)') de phan biet chinh xac giua cac thanh vien co ten giong nhau trong du an.
+   - BAT BUOC ghi ro Ho Ten kem Email theo dinh dang: "Ho Ten (email)" (vi du: 'Duong Minh Tam (duongminhtam199@gmail.com)' hoac 'Duong Minh Tam \
+(23110311@student.hcmute.edu.vn)') de phan biet chinh xac giua cac thanh vien co ten giong nhau trong du an.
    - Uu tien khop ten va email thanh vien du an; neu khong khop thi ghi ten nguoi noi trong bien ban, khong de trong.
 5. Quy doi thoi han tuong doi (vd: 'thu Sau toi', 'ngay mai', 'cuoi thang') thanh ngay cu the YYYY-MM-DD dua tren ngay hom nay (%s).
 
@@ -761,7 +794,9 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
             for (Map<String, Object> item : items) {
                 String type = getString(item, "type");
                 String title = getString(item, "title");
-                if (type == null || title == null) continue;
+                if (type == null || title == null) {
+                    continue;
+                }
                 // Validate type nam trong 6 nhom hop le
                 if (!List.of("ACTION_ITEM", "DECISION", "REQUIREMENT", "BLOCKER", "DEPENDENCY", "RISK").contains(type)) {
                     continue;
@@ -807,7 +842,9 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
     }
     /** Cắt chuỗi về tối đa max ký tự (BR-AI-04: khớp độ dài cột). */
     private static String truncate(String s, int max) {
-        if (s == null || s.length() <= max) return s;
+        if (s == null || s.length() <= max) {
+            return s;
+        }
         return s.substring(0, max - 3) + "...";
     }
     /** Chuẩn hóa priority Gemini trả về; giá trị lạ thì suy từ nội dung (BR-AI-04). */
@@ -819,7 +856,9 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
     }
     private String getString(Map<String, Object> map, String key) {
         Object val = map.get(key);
-        if (val == null || "null".equals(val.toString())) return null;
+        if (val == null || "null".equals(val.toString())) {
+            return null;
+        }
         return val.toString().trim();
     }
     /**
@@ -889,7 +928,8 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
         sb.append("Nội dung tin nhắn:\n\"").append(content).append("\"\n\n");
 
         sb.append("LỚP BẢO VỆ CHẶN TÁC VỤ RÁC (STRICT WORK-RELEVANCE GUARDRAIL):\n");
-        sb.append("- CHỈ trích xuất khi nội dung là công việc/nhiệm vụ chuyên môn trong dự án (lập trình, sửa lỗi bug, thiết kế UI, viết tài liệu, cấu hình server, kiểm thử, phân tích yêu cầu, deploy, database...).\n");
+        sb.append("- CHỈ trích xuất khi nội dung là công việc/nhiệm vụ chuyên môn trong dự án (lập trình, sửa lỗi bug, thiết kế UI, viết tài liệu, cấu hình server, kiểm " +
+                "thử, phân tích yêu cầu, deploy, database...).\n");
         sb.append("- TUYỆT ĐỐI BỎ QUA VÀ BẮT BUỘC TRẢ VỀ [] đối với:\n");
         sb.append("  + Rủ rê ăn uống, hẹn hò, giải trí cá nhân (ví dụ: 'đi ăn tối với tôi không', 'uống trà sữa nhé', 'đi nhậu không', 'đi cafe', 'xem phim').\n");
         sb.append("  + Đời sống cá nhân, than phiền, tâm trạng (ví dụ: 'buồn ngủ quá', 'mệt thật sự', 'ốm rồi', 'hôm nay mưa to', 'kẹt xe quá').\n");
@@ -897,7 +937,8 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
 
         sb.append("QUY TẮC PHÂN CÔNG (ASSIGNEE) VÀ HẠN CHÓT (DEADLINE):\n");
         sb.append("1. suggestedAssignee: Hãy xác định rõ người thực hiện nhiệm vụ:\n");
-        sb.append("   - BẮT BUỘC ghi rõ Họ Tên kèm Email theo cú pháp: 'Họ Tên (email)' (ví dụ: 'Dương Minh Tâm (duongminhtam199@gmail.com)' hoặc 'Duong Minh Tam (23110311@student.hcmute.edu.vn)'), ĐẶC BIỆT khi dự án có nhiều người trùng tên hoặc tên gần giống nhau.\n");
+        sb.append("   - BẮT BUỘC ghi rõ Họ Tên kèm Email theo cú pháp: 'Họ Tên (email)' (ví dụ: 'Dương Minh Tâm (duongminhtam199@gmail.com)' hoặc 'Duong Minh Tam " +
+                "(23110311@student.hcmute.edu.vn)'), ĐẶC BIỆT khi dự án có nhiều người trùng tên hoặc tên gần giống nhau.\n");
         sb.append("   - Nếu tin nhắn giao việc cho ai (nhắc tên hoặc @mention), hãy gán cho người đó (ưu tiên tuyệt đối thành viên được @nhắc tên trong tin nhắn).\n");
         sb.append("   - Nếu người gửi tự nhận làm ('tôi sẽ...', 'mình sẽ làm...', 'tớ nhận fix bug...'), hãy gán người gửi (").append(senderName).append(").\n");
         sb.append("   - Nếu không rõ, hãy gán cho người được @mention hoặc người gửi kèm email, KHÔNG để null.\n");
@@ -936,7 +977,9 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
             }
             for (Map<String, Object> item : items) {
                 String title = getString(item, "title");
-                if (title == null || title.isBlank()) continue;
+                if (title == null || title.isBlank()) {
+                    continue;
+                }
                 String deadlineStr = getString(item, "suggestedDeadline");
                 LocalDate deadline = null;
                 if (deadlineStr != null && !deadlineStr.isBlank() && !"null".equalsIgnoreCase(deadlineStr)) {
@@ -997,12 +1040,10 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
                 .toLowerCase().trim();
 
         // #67: find() thay cho matches() với .* — matches() không qua được ký tự xuống dòng nên nội dung nhiều dòng luôn lọt
-        if (NON_WORK_PATTERN.matcher(combined).find()) {
-            // Ngoại lệ: có thuật ngữ kỹ thuật/dự án rõ ràng thì vẫn giữ
-            if (!TECH_KEYWORD_PATTERN.matcher(combined).find()) {
-                log.info("[AI Guardrail] Đã chặn đề xuất không liên quan đến công việc dự án: '{}'", title);
-                return false;
-            }
+        // Ngoại lệ: có thuật ngữ kỹ thuật/dự án rõ ràng thì vẫn giữ
+        if (NON_WORK_PATTERN.matcher(combined).find() && !TECH_KEYWORD_PATTERN.matcher(combined).find()) {
+            log.info("[AI Guardrail] Đã chặn đề xuất không liên quan đến công việc dự án: '{}'", title);
+            return false;
         }
         return title.trim().length() >= 5;
     }
@@ -1019,7 +1060,9 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
             return;
         }
         for (UUID managerId : projectSecurityService.getManagerUserIds(project)) {
-            if (managerId.equals(actorId)) continue;
+            if (managerId.equals(actorId)) {
+                continue;
+            }
             try {
                 notificationService.createNotification(managerId, "AI_SUGGESTION_PENDING", "Có đề xuất AI chờ duyệt",
                         count + " đề xuất AI mới từ " + sourceLabel + " trong dự án \"" + project.getName() + "\" đang chờ bạn xác nhận.",
@@ -1073,13 +1116,13 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
 
         String rawAssignee = suggestion.getSuggestedAssignee().trim();
         // #30: người được mention / người gửi chỉ được chọn khi còn là thành viên ACTIVE của dự án
-        java.util.Set<UUID> activeIds = activeMembers.stream()
+        Set<UUID> activeIds = activeMembers.stream()
                 .filter(pm -> pm.getUser() != null)
                 .map(pm -> pm.getUser().getId())
                 .collect(java.util.stream.Collectors.toSet());
 
         // 1. Ưu tiên tuyệt đối: Tìm Email trong rawAssignee (vd: "Duong Minh Tam (23110311@student.hcmute.edu.vn)")
-        java.util.regex.Matcher emailMatcher = java.util.regex.Pattern.compile("(?i)[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}").matcher(rawAssignee);
+        Matcher emailMatcher = Pattern.compile("(?i)[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}").matcher(rawAssignee);
         if (emailMatcher.find()) {
             String foundEmail = emailMatcher.group().toLowerCase();
             for (ProjectMember pm : activeMembers) {
@@ -1161,7 +1204,9 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
         int highestScore = 0;
 
         for (ProjectMember pm : activeMembers) {
-            if (pm.getUser() == null || pm.getUser().getFullName() == null) continue;
+            if (pm.getUser() == null || pm.getUser().getFullName() == null) {
+                continue;
+            }
             int score = calculateMatchScore(rawAssignee, pm);
             if (score > highestScore) {
                 highestScore = score;
@@ -1178,7 +1223,9 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
     }
 
     public String disambiguateChatAssignee(String rawAssignee, ChatMessage message) {
-        if (message == null) return rawAssignee;
+        if (message == null) {
+            return rawAssignee;
+        }
 
         if (rawAssignee != null && rawAssignee.matches("(?i).*\\([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}\\).*")) {
             return rawAssignee;
@@ -1252,7 +1299,9 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
     }
 
     public String formatMemberWithEmail(User user) {
-        if (user == null) return null;
+        if (user == null) {
+            return null;
+        }
         if (user.getEmail() != null && !user.getEmail().isBlank()) {
             return user.getFullName() + " (" + user.getEmail() + ")";
         }
@@ -1260,13 +1309,17 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
     }
 
     public boolean isNameOrEmailMatch(String rawQuery, User user) {
-        if (user == null || rawQuery == null) return false;
+        if (user == null || rawQuery == null) {
+            return false;
+        }
         String q = rawQuery.toLowerCase();
         if (user.getEmail() != null && q.contains(user.getEmail().toLowerCase())) {
             return true;
         }
         String userFullName = user.getFullName();
-        if (userFullName == null) return false;
+        if (userFullName == null) {
+            return false;
+        }
 
         String cleanName = rawQuery.replaceAll("\\(.*?\\)|\\[.*?\\]", "").trim();
         if (userFullName.equalsIgnoreCase(cleanName)) {
@@ -1276,7 +1329,9 @@ Hay tra ve duy nhat mot JSON array hop le (khong them bat ky chu hay markdown na
     }
 
     public static String removeAccents(String text) {
-        if (text == null) return "";
+        if (text == null) {
+            return "";
+        }
         String normalized = Normalizer.normalize(text, Normalizer.Form.NFD);
         return normalized.replaceAll("\\p{M}", "").replace("đ", "d").replace("Đ", "D");
     }

@@ -109,19 +109,27 @@ public class TaskDeadlineScheduler {
 
             for (Task task : urgentTasks) {
                 Project project = projects.get(task.getProjectId());
-                if (project == null) continue;
+                if (project == null) {
+                    continue;
+                }
                 String projectName = project.getName();
 
                 List<TaskAssignee> assignees = assigneesByTask.getOrDefault(task.getId(), List.of());
                 for (TaskAssignee ta : assignees) {
                     User user = ta.getUser();
-                    if (user == null || user.getId() == null) continue;
+                    if (user == null || user.getId() == null) {
+                        continue;
+                    }
                     // #46: không nhắc tài khoản bị khóa
-                    if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) continue;
+                    if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) {
+                        continue;
+                    }
                     // #19: không nhắc người không còn là thành viên project (Workspace OWNER vẫn được tính)
                     Set<UUID> allowed = accessByProject.computeIfAbsent(project.getId(),
                             id -> projectSecurityService.getUserIdsWithProjectAccess(project));
-                    if (!allowed.contains(user.getId())) continue;
+                    if (!allowed.contains(user.getId())) {
+                        continue;
+                    }
 
                     // Kiểm tra xem đã gửi thông báo loại TASK_DEADLINE_APPROACHING cho user đối với task này trong 24h qua chưa
                     boolean alreadyNotified = notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(
@@ -197,15 +205,25 @@ public class TaskDeadlineScheduler {
 
             for (Task task : overdue) {
                 Project project = projects.get(task.getProjectId());
-                if (project == null) continue;
+                if (project == null) {
+                    continue;
+                }
                 Set<UUID> allowed = accessByProject.computeIfAbsent(project.getId(),
                         id -> projectSecurityService.getUserIdsWithProjectAccess(project));
                 for (TaskAssignee ta : assigneesByTask.getOrDefault(task.getId(), List.of())) {
                     User user = ta.getUser();
-                    if (user == null || user.getId() == null) continue;
-                    if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) continue;
-                    if (!allowed.contains(user.getId())) continue;
-                    if (notificationRepository.existsByUserIdAndTypeAndResourceId(user.getId(), "TASK_OVERDUE", task.getId())) continue;
+                    if (user == null || user.getId() == null) {
+                        continue;
+                    }
+                    if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) {
+                        continue;
+                    }
+                    if (!allowed.contains(user.getId())) {
+                        continue;
+                    }
+                    if (notificationRepository.existsByUserIdAndTypeAndResourceId(user.getId(), "TASK_OVERDUE", task.getId())) {
+                        continue;
+                    }
                     // #79: mỗi thông báo một giao dịch riêng; một lỗi không làm rollback-only cả lượt quét
                     String content = "Công việc \"" + task.getTitle() + "\" thuộc dự án \"" + project.getName() + "\" đã quá hạn từ " + task.getDeadline() + ".";
                     UUID userId = user.getId();

@@ -135,7 +135,8 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
         WHERE p.deletedAt IS NULL
           AND w.deletedAt IS NULL
           AND (:workspaceId IS NULL OR w.id = :workspaceId)
-          AND (CAST(:keyword AS string) IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR LOWER(COALESCE(p.description, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR LOWER(COALESCE(p.description, '')) LIKE
+          LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
           AND (:suspended IS NULL OR (:suspended = true AND p.suspendedAt IS NOT NULL) OR (:suspended = false AND p.suspendedAt IS NULL))
         ORDER BY p.createdAt DESC
     """, countQuery = """
@@ -143,7 +144,8 @@ public interface ProjectRepository extends JpaRepository<Project, UUID> {
         WHERE p.deletedAt IS NULL
           AND p.workspace.deletedAt IS NULL
           AND (:workspaceId IS NULL OR p.workspace.id = :workspaceId)
-          AND (CAST(:keyword AS string) IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR LOWER(COALESCE(p.description, '')) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
+          AND (CAST(:keyword AS string) IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', CAST(:keyword AS string), '%')) OR LOWER(COALESCE(p.description, '')) LIKE
+          LOWER(CONCAT('%', CAST(:keyword AS string), '%')))
           AND (:suspended IS NULL OR (:suspended = true AND p.suspendedAt IS NOT NULL) OR (:suspended = false AND p.suspendedAt IS NULL))
     """)
     Page<Project> searchProjectsForAdmin(

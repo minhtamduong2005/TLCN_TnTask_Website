@@ -295,6 +295,10 @@ public class GeminiAiClient {
                             log.error("[GeminiAiClient] {} lỗi không thử lại được, bỏ {}: {}",
                                     attempt.key(), attempt.provider(), reason);
                         }
+                        default -> {
+                            alive.remove(attempt);
+                            log.warn("[GeminiAiClient] {}: {}, chuyển lựa chọn khác", attempt.key(), reason);
+                        }
                     }
                 }
             }

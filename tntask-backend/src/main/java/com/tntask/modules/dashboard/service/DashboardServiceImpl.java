@@ -177,7 +177,7 @@ public class DashboardServiceImpl implements DashboardService {
                     long blocked = stat != null ? stat.getBlocked() : 0;
                     long overdue = stat != null ? stat.getOverdue() : 0;
                     long incomplete = total - done;
-                    int percent = total > 0 ? (int) Math.round(((double) done / total) * 100) : 0;
+                    int percent = total > 0 ? (int) Math.round((double) done / total * 100) : 0;
 
                     return new SprintComparisonResponse(
                             s.getId(),
@@ -212,7 +212,7 @@ public class DashboardServiceImpl implements DashboardService {
         long done = stat != null ? stat.getDone() : 0;
         long blocked = stat != null ? stat.getBlocked() : 0;
         long overdue = stat != null ? stat.getOverdue() : 0;
-        int percent = total > 0 ? (int) Math.round(((double) done / total) * 100) : 0;
+        int percent = total > 0 ? (int) Math.round((double) done / total * 100) : 0;
 
         return new MemberWorkloadResponse(
                 member.getUser().getId(),
@@ -493,7 +493,7 @@ public class DashboardServiceImpl implements DashboardService {
         String summary = String.format(
                 "Dự án hiện có tổng cộng %d công việc, với %d việc đã hoàn thành (đạt %d%%). Trạng thái tiến độ chung được đánh giá ở mức: %s.",
                 total, done, completionPercent,
-                "ON_TRACK".equals(tone) ? "Đang tiến triển thuận lợi" : ("AT_RISK".equals(tone) ? "Cần lưu ý một số điểm trễ hạn" : "Cần can thiệp gỡ vướng khẩn cấp")
+                "ON_TRACK".equals(tone) ? "Đang tiến triển thuận lợi" : "AT_RISK".equals(tone) ? "Cần lưu ý một số điểm trễ hạn" : "Cần can thiệp gỡ vướng khẩn cấp"
         );
 
         return new AiDashboardInsightsResponse(
@@ -502,7 +502,7 @@ public class DashboardServiceImpl implements DashboardService {
                 strengths,
                 risks,
                 recs,
-                java.time.LocalDateTime.now()
+                LocalDateTime.now()
         );
     }
 }

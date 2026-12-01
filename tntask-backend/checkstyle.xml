@@ -3,7 +3,7 @@
 <!-- Quy tắc Checkstyle của nhóm (xem docs/CODING_CONVENTION.md). Chỉ bật các quy tắc mà code hiện tại tuân theo. -->
 <module name="Checker">
   <property name="charset" value="UTF-8"/>
-  <property name="severity" value="warning"/>
+  <property name="severity" value="error"/>
   <property name="fileExtensions" value="java"/>
   <module name="NewlineAtEndOfFile"/>
   <module name="FileTabCharacter"/>

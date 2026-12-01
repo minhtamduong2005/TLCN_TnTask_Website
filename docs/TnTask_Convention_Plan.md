@@ -47,7 +47,7 @@ Mỗi phiên tạo một file, các mục:
 |---|---|---|---|
 | K1 | Công cụ và cấu hình hiện có: `checkstyle.xml`, `eslint.config.js`, PMD/`pom.xml`, `.gitleaksignore`, `application.yml`, `package.json` scripts; dựng thư mục `docs/convention/` | nhỏ | ✅ 2026-12-01: 9 tệp cấu hình đọc, 5 quy tắc ứng viên, 0 sai lệch an toàn, 2 sai lệch phong cách, 0 câu hỏi mở |
 | K2 | Backend `common/` + `config/` (25 tệp) + kiểm đếm xuyên suốt: số controller/service/entity/dto/repository, quy ước đặt tên lớp (`*Request`, `*Response`, `*Dto`…) | nhỏ | ✅ 2026-12-01: 26 tệp đọc (1565 dòng) + đếm toàn backend (245 tệp), 14 quy tắc BE + 4 SEC ứng viên, 2 sai lệch an toàn (#100, #101), 6 sai lệch phong cách, 3 câu hỏi (mặc định bỏ), 1 chưa kết luận (D7, chuyển K5/K7) |
-| K3 | Backend modules `auth`, `admin`, `notification`, `activitylog` (57 tệp, ~4,0k dòng) | vừa | ⬜ |
+| K3 | Backend modules `auth`, `admin`, `notification`, `activitylog` (57 tệp, ~4,0k dòng) | vừa | ✅ 2026-12-01: 57 tệp đọc (4044 dòng), 10 quy tắc ứng viên (C-BE-15..18, C-SEC-05..10), 7 sai lệch an toàn (#102–#108), 6 sai lệch phong cách + 1 tài liệu, 3 câu hỏi (Q1 log tiếng Việt 67–78%, Q2, Q3) |
 | K4 | Backend modules `workspace`, `project`, `sprint` (58 tệp, ~4,4k dòng) | vừa | ⬜ |
 | K5 | Backend modules `task`, `chat` (49 tệp, ~4,3k dòng) | vừa | ⬜ |
 | K6 | Backend modules `ai`, `dashboard` (23 tệp, ~3,4k dòng) | vừa | ⬜ |

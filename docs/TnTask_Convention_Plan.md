@@ -49,7 +49,7 @@ Mỗi phiên tạo một file, các mục:
 | K2 | Backend `common/` + `config/` (25 tệp) + kiểm đếm xuyên suốt: số controller/service/entity/dto/repository, quy ước đặt tên lớp (`*Request`, `*Response`, `*Dto`…) | nhỏ | ✅ 2026-12-01: 26 tệp đọc (1565 dòng) + đếm toàn backend (245 tệp), 14 quy tắc BE + 4 SEC ứng viên, 2 sai lệch an toàn (#100, #101), 6 sai lệch phong cách, 3 câu hỏi (mặc định bỏ), 1 chưa kết luận (D7, chuyển K5/K7) |
 | K3 | Backend modules `auth`, `admin`, `notification`, `activitylog` (57 tệp, ~4,0k dòng) | vừa | ✅ 2026-12-01: 57 tệp đọc (4044 dòng), 10 quy tắc ứng viên (C-BE-15..18, C-SEC-05..10), 7 sai lệch an toàn (#102–#108), 6 sai lệch phong cách + 1 tài liệu, 3 câu hỏi (Q1 log tiếng Việt 67–78%, Q2, Q3) |
 | K4 | Backend modules `workspace`, `project`, `sprint` (58 tệp, ~4,4k dòng) | vừa | ✅ 2026-12-01: 58 tệp đọc (4401 dòng), 10 quy tắc ứng viên (C-BE-19..24, C-SEC-11..14, 2 trong đó chờ sửa code), 4 sai lệch an toàn (#109–#112), 9 sai lệch phong cách/tài liệu, 3 câu hỏi (Q1 kiểu DTO, Q2 404, Q3 không cần hỏi) |
-| K5 | Backend modules `task`, `chat` (49 tệp, ~4,3k dòng) | vừa | ⬜ |
+| K5 | Backend modules `task`, `chat` (49 tệp, ~4,3k dòng) | vừa | ✅ 2026-12-01: 49 tệp đọc (4289 dòng), 9 quy tắc ứng viên (C-BE-25..29, C-SEC-15..17 + cập nhật C-SEC-13/14), 6 sai lệch an toàn (#113–#118), 11 sai lệch phong cách/tài liệu, 3 câu hỏi (Q1 message ở endpoint đọc, Q2 404, Q3 phiên sửa mã) |
 | K6 | Backend modules `ai`, `dashboard` (23 tệp, ~3,4k dòng) | vừa | ⬜ |
 | K7 | Backend module `meeting` (32 tệp, ~3,3k dòng) | vừa | ⬜ |
 | K8 | Backend test (43 tệp, ~12k dòng) + migration `V1–V11` + `src/main/resources` | vừa | ⬜ |

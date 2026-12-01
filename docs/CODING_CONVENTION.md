@@ -69,7 +69,7 @@ Việc lớn chia thành các "phiên" đánh số trong tệp kế hoạch ở 
 
 Ngưỡng: mọi quy tắc đã về 0 cảnh báo và được **CI chặn** (`ci.yml`, chạy khi push `main` và bằng `workflow_dispatch`):
 - job `frontend`: `npm run lint -- --max-warnings 0` và `npm audit --audit-level=high`;
-- job `quality-backend`: `mvn org.apache.maven.plugins:maven-checkstyle-plugin:3.6.0:check -Dcheckstyle.config.location=checkstyle.xml` và `mvn org.apache.maven.plugins:maven-pmd-plugin:3.26.0:check`;
+- job `quality-backend`: `mvn org.apache.maven.plugins:maven-checkstyle-plugin:3.6.0:check -Dcheckstyle.config.location=checkstyle.xml` và `mvn compile org.apache.maven.plugins:maven-pmd-plugin:3.26.0:check` (phải `compile` trước, nếu không PMD báo nhầm `UnusedPrivateMethod`);
 - job `secrets`: gitleaks quét toàn lịch sử (`fetch-depth: 0`). Phát hiện đã phân loại là không phải secret thật nằm trong `.gitleaksignore` (mỗi dòng một fingerprint, kèm comment lý do); thêm dòng mới phải nêu lý do.
 
 Chạy cục bộ trước khi đẩy bằng đúng các lệnh trên (gitleaks: `gitleaks git . --log-opts="--all --no-textconv" --redact`).

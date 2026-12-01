@@ -73,8 +73,8 @@ jobs:
           cache: maven
       - name: Checkstyle
         run: mvn -B org.apache.maven.plugins:maven-checkstyle-plugin:3.6.0:check -Dcheckstyle.config.location=checkstyle.xml
-      - name: PMD
-        run: mvn -B org.apache.maven.plugins:maven-pmd-plugin:3.26.0:check
+      - name: PMD (compile trước: PMD cần class đã biên dịch để phân giải kiểu, không thì báo nhầm UnusedPrivateMethod)
+        run: mvn -B compile org.apache.maven.plugins:maven-pmd-plugin:3.26.0:check
       - name: Upload báo cáo Checkstyle/PMD khi fail
         if: failure()
         uses: actions/upload-artifact@v4

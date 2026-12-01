@@ -83,7 +83,7 @@ Site chạy tại `https://tntask.duckdns.org` (AWS EC2 t3.small, Docker Compose
 
 ## CI/CD
 
-- `ci.yml`: test backend, build + i18n frontend, docker build (gọi lại từ `release.yml`). `release.yml`: push `main` → CI → đẩy image GHCR (tag sha 7 ký tự + `latest`) → gọi `deploy.yml`. `deploy.yml` (cũng chạy tay bằng `workflow_dispatch` + `image_tag` để rollback/triển khai lại tag cũ): SSH vào VM, đồng bộ compose + `deploy/`, chạy `deploy/scripts/deploy.sh <tag>`, smoke test qua URL công khai, lỗi thì chạy `rollback.sh` (về `.last_good_tag`).
+- `ci.yml`: test backend, build + i18n + ESLint (0 cảnh báo) + `npm audit` mức cao frontend, `quality-backend` (Checkstyle + PMD), `secrets` (gitleaks toàn lịch sử, bỏ qua theo `.gitleaksignore`), docker build (gọi lại từ `release.yml`). `release.yml`: push `main` → CI → đẩy image GHCR (tag sha 7 ký tự + `latest`) → gọi `deploy.yml`. `deploy.yml` (cũng chạy tay bằng `workflow_dispatch` + `image_tag` để rollback/triển khai lại tag cũ): SSH vào VM, đồng bộ compose + `deploy/`, chạy `deploy/scripts/deploy.sh <tag>`, smoke test qua URL công khai, lỗi thì chạy `rollback.sh` (về `.last_good_tag`).
 - Environment `production` cần secrets `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` (key riêng cho CI), `DEPLOY_KNOWN_HOSTS` và variable `DEPLOY_DOMAIN`.
 - **Migration Flyway phải tương thích ngược một phiên bản**: rollback chỉ đổi image, không hoàn tác schema. Migration phá huỷ (drop/rename cột, bảng) cần backup thủ công trước và tách làm 2 lần release.
 

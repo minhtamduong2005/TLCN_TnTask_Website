@@ -92,3 +92,5 @@ Cập nhật `docs/SRS.md` mục 2.4.2/2.5 (thêm yêu cầu CI/CD cụ thể d�
 3. Rollback thủ công bằng `workflow_dispatch` về một tag cũ trên GHCR, xác nhận bằng `docker ps`, rồi triển khai lại `40bf7ef`: đạt.
 
 **Còn lại:** C1.5 branch protection chưa bật; CI chỉ chạy khi push `main` (chưa chạy cho PR); hook backup trong `deploy.sh` đang bỏ qua có cảnh báo cho tới giai đoạn Backup (B1).
+
+**Ghi chú phiên Q4 (01/12/2026):** `ci.yml` có thêm job `quality-backend` và `secrets`, job `frontend` thêm lint + audit; một cổng đỏ chặn cả build image lẫn deploy khi push `main`. `deploy.yml` chạy tay vẫn dùng được để rollback.

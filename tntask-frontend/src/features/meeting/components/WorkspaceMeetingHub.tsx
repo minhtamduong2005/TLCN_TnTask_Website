@@ -10,7 +10,7 @@ import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { MeetingRoomModal } from './MeetingRoomModal';
 import { MeetingDetailModal } from './MeetingDetailModal';
-import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { UiMessage, extractErrorText, formatUiMessage, uiError, uiKey } from '@/shared/utils/uiMessage';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 
 interface WorkspaceMeetingHubProps {
@@ -59,7 +59,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
 
       setMeetings(meetingList);
       setProjects(projectList);
-    } catch (err: any) {
+    } catch (err) {
       setError(uiError(err, 'meeting:list.errors.load', 'Không thể tải danh sách cuộc họp'));
     } finally {
       setIsLoading(false);
@@ -68,6 +68,7 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
 
   useEffect(() => {
     fetchWorkspaceData();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [workspaceId]);
 
   // Lọc cuộc họp theo tab, project và từ khóa tìm kiếm
@@ -107,8 +108,8 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
       setActiveJoinInfo(joinInfo);
       setActiveRoomMeeting(meeting);
       fetchWorkspaceData();
-    } catch (err: any) {
-      alert(err?.message || t('meeting:room.joinFailed', 'Không thể tham gia cuộc họp'));
+    } catch (err) {
+      alert(extractErrorText(err) ?? t('meeting:room.joinFailed', 'Không thể tham gia cuộc họp'));
     }
   };
 
@@ -123,8 +124,8 @@ export const WorkspaceMeetingHub: React.FC<WorkspaceMeetingHubProps> = ({
     try {
       await meetingApi.cancelMeeting(meetingId);
       fetchWorkspaceData();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || t('meeting:list.errors.cancelFailed', 'Không thể hủy cuộc họp'));
+    } catch (err) {
+      alert(extractErrorText(err) ?? t('meeting:list.errors.cancelFailed', 'Không thể hủy cuộc họp'));
     }
   };
 

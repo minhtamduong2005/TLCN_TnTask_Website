@@ -5,7 +5,7 @@ import { ProjectSummary, ProjectDetail } from '@/features/project/types';
 import { authApi } from '@/features/auth/api/authApi';
 import { meetingApi } from '../api/meetingApi';
 import { MeetingItem } from '../types/meeting.types';
-import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { UiMessage, formatUiMessage, uiError, uiKey } from '@/shared/utils/uiMessage';
 
 interface CreateMeetingModalProps {
   isOpen: boolean;
@@ -73,6 +73,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
       .finally(() => {
         setIsLoadingProjects(false);
       });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi đổi workspace; selectedProjectId chỉ đọc để giữ lựa chọn hiện có
   }, [isOpen, workspaceId, preSelectedProjectId]);
 
   // Load thông tin chi tiết Project để lấy danh sách thành viên
@@ -100,6 +101,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
       .finally(() => {
         setIsLoadingMembers(false);
       });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ nạp thành viên khi đổi dự án
   }, [selectedProjectId]);
 
   if (!isOpen) return null;
@@ -161,7 +163,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
 
       onMeetingCreated(newMeeting);
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       setError(uiError(err, 'meeting:create.errors.createFailed', 'Không thể tạo cuộc họp'));
     } finally {
       setIsSubmitting(false);

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { adminApi } from '../api/adminApi';
 import { AdminSystemOverview } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export const AdminOverviewPage: React.FC = () => {
   const { t } = useTranslation('admin');
@@ -16,8 +17,8 @@ export const AdminOverviewPage: React.FC = () => {
     try {
       const data = await adminApi.getSystemOverview();
       setOverview(data);
-    } catch (err: any) {
-      setError(err?.message || 'Không thể tải số liệu thống kê hệ thống');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Không thể tải số liệu thống kê hệ thống');
     } finally {
       setIsLoading(false);
     }

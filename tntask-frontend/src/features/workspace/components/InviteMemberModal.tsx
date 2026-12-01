@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { workspaceApi } from '../api/workspaceApi';
 import { WorkspaceInvitation, WorkspaceRole } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface InviteMemberModalProps {
   workspaceId: string;
@@ -39,8 +40,8 @@ export const InviteMemberModal: React.FC<InviteMemberModalProps> = ({
       });
       setSuccessResult(invitation);
       onSuccess?.(invitation);
-    } catch (err: any) {
-      setError(err.message || t('workspace:inviteModal.inviteError', 'Không thể gửi lời mời'));
+    } catch (err) {
+      setError(extractErrorText(err) ?? t('workspace:inviteModal.inviteError', 'Không thể gửi lời mời'));
     } finally {
       setIsLoading(false);
     }

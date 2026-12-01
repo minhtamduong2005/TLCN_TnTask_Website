@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Header } from '@/shared/components/Header';
 import { Footer } from '@/shared/components/Footer';
 import { authApi } from '../api/authApi';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -132,8 +133,8 @@ export const ResetPasswordPage: React.FC = () => {
         confirmPassword,
       });
       setIsSuccess(true);
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Không thể đặt lại mật khẩu. Liên kết có thể đã hết hạn hoặc đã qua sử dụng.');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Không thể đặt lại mật khẩu. Liên kết có thể đã hết hạn hoặc đã qua sử dụng.');
     } finally {
       setIsLoading(false);
     }

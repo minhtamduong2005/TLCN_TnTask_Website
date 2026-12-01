@@ -36,7 +36,7 @@ export const meetingApi = {
    * Lấy danh sách cuộc họp trong một Dự án (FR-MEET-06)
    */
   async getProjectMeetings(projectId: string, status?: MeetingStatus): Promise<MeetingItem[]> {
-    const params: Record<string, any> = {};
+    const params: Record<string, unknown> = {};
     if (status) {
       params.status = status;
     }
@@ -51,7 +51,7 @@ export const meetingApi = {
    * Lấy danh sách toàn bộ cuộc họp trong một Không gian làm việc
    */
   async getWorkspaceMeetings(workspaceId: string, status?: MeetingStatus): Promise<MeetingItem[]> {
-    const params: Record<string, any> = {};
+    const params: Record<string, unknown> = {};
     if (status) {
       params.status = status;
     }
@@ -200,8 +200,8 @@ export const meetingApi = {
       deadline?: string;
       assigneeId?: string;
     }
-  ): Promise<any> {
-    const res = await apiClient.post<BaseResponse<any>>(
+  ): Promise<unknown> {
+    const res = await apiClient.post<BaseResponse<unknown>>(
       `/ai-suggestions/${suggestionId}/convert-to-task`,
       data || {}
     );

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sprintApi } from '../api/sprintApi';
 import { SprintSummary } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface CompleteSprintModalProps {
   isOpen: boolean;
@@ -46,8 +47,8 @@ export const CompleteSprintModal: React.FC<CompleteSprintModalProps> = ({
 
       onSprintCompleted(res);
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'Không thể hoàn thành Sprint');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Không thể hoàn thành Sprint');
     } finally {
       setIsSubmitting(false);
     }

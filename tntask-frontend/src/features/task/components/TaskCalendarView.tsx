@@ -22,6 +22,7 @@ import { getMeetingStatusLabel } from '@/shared/utils/meetingLabel';
 import { getDateLocale } from '@/shared/utils/dateLocale';
 import { authApi } from '@/features/auth/api/authApi';
 import { useSubscription } from '@/shared/hooks/useWebSocket';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export interface ProjectMember {
   id: string;
@@ -121,10 +122,9 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
       setSprints(sprintList);
       setTasks(taskList);
       setMeetings(meetingList);
-    } catch (err: any) {
+    } catch (err) {
       setError(
-        err?.response?.data?.message ||
-          err?.message ||
+        extractErrorText(err) ??
           t('common:errorOccurred', 'Không thể tải dữ liệu lịch công việc')
       );
     } finally {
@@ -136,6 +136,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
     if (projectId) {
       fetchCalendarData();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [projectId, selectedSprintFilter, selectedStatus, selectedPriority, selectedAssigneeId, searchQuery]);
 
   // Subscribe to project meeting topic for real-time calendar updates
@@ -149,8 +150,8 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
       setActiveJoinInfo(joinInfo);
       setActiveRoomMeeting(meeting);
       fetchCalendarData();
-    } catch (err: any) {
-      alert(err?.message || t('meeting:room.joinFailed', 'Không thể tham gia cuộc họp'));
+    } catch (err) {
+      alert(extractErrorText(err) ?? t('meeting:room.joinFailed', 'Không thể tham gia cuộc họp'));
     }
   };
 

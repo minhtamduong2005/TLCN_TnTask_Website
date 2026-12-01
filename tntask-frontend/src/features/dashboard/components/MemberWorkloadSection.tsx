@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dashboardApi } from '../api/dashboardApi';
 import { MemberWorkload } from '../types';
+import { extractServerMessage } from '@/shared/utils/uiMessage';
 
 interface MemberWorkloadSectionProps {
   projectId: string;
@@ -31,7 +32,7 @@ export const MemberWorkloadSection: React.FC<MemberWorkloadSectionProps> = ({
       })
       .catch((err) => {
         console.error('Lỗi khi tải thống kê khối lượng công việc thành viên:', err);
-        if (isMounted) setError(err?.response?.data?.message || 'Không thể tải thống kê thành viên');
+        if (isMounted) setError(extractServerMessage(err) || 'Không thể tải thống kê thành viên');
       })
       .finally(() => {
         if (isMounted) setLoading(false);

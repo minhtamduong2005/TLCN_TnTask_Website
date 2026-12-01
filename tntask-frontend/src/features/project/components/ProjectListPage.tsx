@@ -4,6 +4,7 @@ import { projectApi } from '../api/projectApi';
 import { ProjectDetail, ProjectStatus, ProjectSummary } from '../types';
 import { CreateProjectModal } from './CreateProjectModal';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface ProjectListPageProps {
   workspaceId: string;
@@ -45,8 +46,8 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
         statusFilter === 'ALL' ? undefined : statusFilter
       );
       setProjects(data);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách dự án');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Không thể tải danh sách dự án');
     } finally {
       setIsLoading(false);
     }
@@ -59,6 +60,7 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
       setIsLoading(false);
       setProjects([]);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [workspaceId, statusFilter]);
 
   const handleCreateSuccess = (created: ProjectDetail) => {
@@ -89,8 +91,8 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
         await projectApi.unarchiveProject(project.id);
       }
       fetchProjects();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Thao tác thất bại');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Thao tác thất bại');
     }
   };
 
@@ -106,8 +108,8 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
     try {
       await projectApi.deleteProject(projectId);
       fetchProjects();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể xóa dự án');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể xóa dự án');
     }
   };
 

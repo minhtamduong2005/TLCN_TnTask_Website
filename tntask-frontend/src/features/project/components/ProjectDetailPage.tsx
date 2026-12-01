@@ -15,6 +15,7 @@ import { ProjectDashboardView } from '@/features/dashboard/components/ProjectDas
 import { ProjectActivityLogView } from '@/features/activitylog';
 import { authApi } from '@/features/auth/api/authApi';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface ProjectDetailPageProps {
   projectId: string;
@@ -65,8 +66,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       setEditDescription(data.description || '');
       setEditStartDate(data.startDate);
       setEditEndDate(data.endDate || '');
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không thể tải chi tiết dự án');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Không thể tải chi tiết dự án');
     } finally {
       setIsLoading(false);
     }
@@ -80,6 +81,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       }
       fetchProjectDetail();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [projectId, workspaceId]);
 
   if (isLoading) {
@@ -141,8 +143,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       setSettingsSuccessMsg(t('project:successUpdate', 'Cập nhật thông tin dự án thành công!'));
       onProjectUpdated?.();
       setTimeout(() => setSettingsSuccessMsg(null), 3000);
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi cập nhật dự án');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Lỗi khi cập nhật dự án');
     } finally {
       setIsSavingSettings(false);
     }
@@ -173,8 +175,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       }
       setProject(updated);
       onProjectUpdated?.();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi thao tác');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Lỗi thao tác');
     }
   };
 
@@ -191,8 +193,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       await projectApi.deleteProject(projectId);
       onProjectDeleted?.();
       onBack();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể xóa dự án');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể xóa dự án');
     }
   };
 
@@ -211,8 +213,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
           members: prev.members.map((m) => (m.id === memberId ? updatedMember : m)),
         };
       });
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể đổi vai trò');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể đổi vai trò');
     }
   };
 
@@ -240,8 +242,8 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         };
       });
       alert(t('project:successRemoveMember', 'Đã loại thành viên khỏi dự án.'));
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể loại thành viên');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể loại thành viên');
     }
   };
 

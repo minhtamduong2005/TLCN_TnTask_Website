@@ -6,7 +6,7 @@ export interface TaskWebSocketEvent {
   taskId: string;
   sprintId?: string | null;
   status?: string;
-  task?: any;
+  task?: { title?: string; [key: string]: unknown };
   updatedByUserId?: string;
   warningMessage?: string | null;
   warningCode?: string | null;
@@ -31,8 +31,8 @@ export function useTaskWebSocket(
 
     let isMounted = true;
     let socket: WebSocket | null = null;
-    let reconnectTimer: any = null;
-    let heartbeatTimer: any = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
     // Server gửi frame ERROR (vd. không có quyền nghe topic) -> dừng hẳn, không reconnect vô hạn
     let stopped = false;
     let attempt = 0;
@@ -138,7 +138,7 @@ export function useTaskWebSocket(
           }
           scheduleReconnect();
         };
-      } catch (err) {
+      } catch {
         scheduleReconnect();
       }
     };

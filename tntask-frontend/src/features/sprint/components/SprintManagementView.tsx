@@ -12,6 +12,7 @@ import { authApi } from '@/features/auth/api/authApi';
 import { taskApi } from '@/features/task/api/taskApi';
 import { TaskItem } from '@/features/task/types';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface SprintManagementViewProps {
   projectId: string;
@@ -64,8 +65,8 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
       setSprints(sprintList);
       setBacklogTasks(backlog);
       setProjectTasks(allTasks || []);
-    } catch (err: any) {
-      setError(err?.message || 'Không thể tải dữ liệu Sprint');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Không thể tải dữ liệu Sprint');
     } finally {
       setLoading(false);
     }
@@ -102,8 +103,8 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
     try {
       await sprintApi.startSprint(sprintId);
       loadData();
-    } catch (err: any) {
-      alert(err?.message || 'Không thể bắt đầu Sprint');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể bắt đầu Sprint');
     }
   };
 
@@ -123,8 +124,8 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
     try {
       await sprintApi.deleteSprint(sprint.id);
       loadData();
-    } catch (err: any) {
-      alert(err?.message || 'Không thể xóa Sprint');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể xóa Sprint');
     }
   };
 
@@ -147,8 +148,8 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
       setQuickBacklogAssigneeId('');
       setQuickBacklogDeadline('');
       taskApi.getProjectTasks(projectId).then(setProjectTasks).catch(() => {});
-    } catch (err: any) {
-      alert(err?.message || 'Không thể tạo task trong Backlog');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể tạo task trong Backlog');
     } finally {
       setAddingBacklogTask(false);
     }
@@ -160,8 +161,8 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
       await sprintApi.assignTaskToSprint(targetSprintId, taskId);
       setBacklogTasks((prev) => prev.filter((t) => t.id !== taskId));
       loadData();
-    } catch (err: any) {
-      alert(err?.message || 'Không thể gán Task vào Sprint');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể gán Task vào Sprint');
     }
   };
 
@@ -402,7 +403,7 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
                   {/* Priority */}
                   <select
                     value={quickBacklogPriority}
-                    onChange={(e) => setQuickBacklogPriority(e.target.value as any)}
+                    onChange={(e) => setQuickBacklogPriority(e.target.value as typeof quickBacklogPriority)}
                     className="px-2 py-1 rounded-lg border border-outline-variant/40 bg-surface text-on-surface text-[11px] font-medium"
                   >
                     <option value="LOW">🟢 {t('sprint:tasks.priority.LOW', 'Thấp')}</option>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sprintApi } from '../api/sprintApi';
 import { SprintDetail } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface CreateSprintModalProps {
   isOpen: boolean;
@@ -61,8 +62,8 @@ export const CreateSprintModal: React.FC<CreateSprintModalProps> = ({
 
       onSprintCreated(created);
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'Không thể tạo Sprint');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Không thể tạo Sprint');
     } finally {
       setIsSubmitting(false);
     }

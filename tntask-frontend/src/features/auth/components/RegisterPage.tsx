@@ -5,6 +5,7 @@ import { Header } from '@/shared/components/Header';
 import { Footer } from '@/shared/components/Footer';
 
 import { authApi } from '../api/authApi';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export const RegisterPage: React.FC = () => {
   const { t } = useTranslation(['auth', 'common']);
@@ -92,9 +93,9 @@ export const RegisterPage: React.FC = () => {
       setTimeout(() => {
         navigate('/workspace');
       }, 700);
-    } catch (err: any) {
+    } catch (err) {
       setErrorMessage(
-        err.message || t('auth:register.errors.generic', 'Đăng ký tài khoản không thành công. Vui lòng thử lại')
+        extractErrorText(err) ?? t('auth:register.errors.generic', 'Đăng ký tài khoản không thành công. Vui lòng thử lại')
       );
     } finally {
       setIsLoading(false);

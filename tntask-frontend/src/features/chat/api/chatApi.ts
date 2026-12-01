@@ -31,7 +31,7 @@ export const chatApi = {
     before?: string | null,
     size = 30
   ): Promise<ChatHistoryResponse> {
-    const params: Record<string, any> = { size };
+    const params: Record<string, unknown> = { size };
     if (before) {
       params.before = before;
     }
@@ -51,7 +51,7 @@ export const chatApi = {
     before?: string | null,
     size = 30
   ): Promise<ChatHistoryResponse> {
-    const params: Record<string, any> = { size };
+    const params: Record<string, unknown> = { size };
     if (before) {
       params.before = before;
     }
@@ -156,8 +156,8 @@ export const chatApi = {
   async convertSuggestionToTask(
     suggestionId: string,
     data?: ConvertSuggestionData
-  ): Promise<any> {
-    const res = await apiClient.post<BaseResponse<any>>(
+  ): Promise<unknown> {
+    const res = await apiClient.post<BaseResponse<unknown>>(
       `/ai-suggestions/${suggestionId}/convert-to-task`,
       data || {}
     );

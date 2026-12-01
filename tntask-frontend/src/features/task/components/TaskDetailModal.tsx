@@ -8,12 +8,14 @@ import {
   TaskPriority,
   TaskStatus,
   isTaskOverdue,
+  UpdateTaskPayload,
 } from '../types';
 import { TaskDiscussionTab } from '@/features/chat/components/TaskDiscussionTab';
 import { TaskActivityHistoryTab } from '@/features/activitylog/components/TaskActivityHistoryTab';
 import { canTransition } from '@/shared/utils/taskStatusTransitions';
 import { taskWarningLabel } from '@/shared/utils/taskWarningLabel';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface MemberOption {
   id: string;
@@ -117,8 +119,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       if (taskWarningLabel(t, data)) {
         setWarningMsg(taskWarningLabel(t, data));
       }
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không thể tải chi tiết công việc');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Không thể tải chi tiết công việc');
     } finally {
       setIsLoading(false);
     }
@@ -128,6 +130,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     if (isOpen && taskId) {
       fetchTaskDetail();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [isOpen, taskId]);
 
   if (!isOpen) return null;
@@ -148,8 +151,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         setWarningMsg(null);
       }
       onTaskUpdated();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi cập nhật trạng thái');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Lỗi khi cập nhật trạng thái');
     }
   };
 
@@ -160,7 +163,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
     setIsSaving(true);
     try {
-      const payload: any = {
+      const payload: UpdateTaskPayload = {
         title: editTitle.trim(),
         // null tường minh = xóa giá trị (backend dùng JsonNullable, #18)
         description: editDescription.trim() || null,
@@ -177,8 +180,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       setTask(updated);
       setIsEditing(false);
       onTaskUpdated();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi lưu thông tin');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Lỗi khi lưu thông tin');
     } finally {
       setIsSaving(false);
     }
@@ -200,8 +203,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       setSelectedAssigneeIds(updated.assignees.map((a) => a.userId));
       setIsEditingAssignees(false);
       onTaskUpdated();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi phân công lại');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Lỗi khi phân công lại');
     } finally {
       setIsSavingAssignees(false);
     }
@@ -222,8 +225,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       await taskApi.deleteTask(task.id);
       onTaskDeleted?.();
       onClose();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi xóa công việc');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Lỗi khi xóa công việc');
     }
   };
 
@@ -245,8 +248,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         };
       });
       onTaskUpdated();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi cập nhật việc con');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Lỗi cập nhật việc con');
     }
   };
 
@@ -277,8 +280,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       setNewSubtaskDeadline('');
       setNewSubtaskAssigneeId('');
       onTaskUpdated();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi tạo việc con');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Lỗi khi tạo việc con');
     } finally {
       setIsAddingSubtask(false);
     }
@@ -309,8 +312,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         };
       });
       onTaskUpdated();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi xóa việc con');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Lỗi khi xóa việc con');
     }
   };
 
@@ -324,8 +327,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       setSelectedDependencyTaskId('');
       await fetchTaskDetail();
       onTaskUpdated();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Không thể thiết lập phụ thuộc');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể thiết lập phụ thuộc');
     } finally {
       setIsAddingDependency(false);
     }
@@ -346,8 +349,8 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       await taskApi.removeDependency(task.id, dependsOnTaskId);
       await fetchTaskDetail();
       onTaskUpdated();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi xóa phụ thuộc');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Lỗi khi xóa phụ thuộc');
     }
   };
 

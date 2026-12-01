@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { taskApi } from '../api/taskApi';
 import { TaskDetail, TaskPriority } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface MemberOption {
   id: string;
@@ -103,8 +104,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
 
       onTaskCreated(created);
       onClose();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Không thể tạo công việc');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Không thể tạo công việc');
     } finally {
       setIsSubmitting(false);
     }

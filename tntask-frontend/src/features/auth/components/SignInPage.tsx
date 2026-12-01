@@ -7,6 +7,7 @@ import { AutumnLeafLogo } from '@/shared/components/AutumnLeafLogo';
 
 import { authApi } from '../api/authApi';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export const SignInPage: React.FC = () => {
   const { t } = useTranslation(['auth', 'common']);
@@ -44,9 +45,9 @@ export const SignInPage: React.FC = () => {
       setTimeout(() => {
         navigate('/workspace');
       }, 500);
-    } catch (err: any) {
+    } catch (err) {
       setErrorMessage(
-        err.message || t('auth:signIn.invalidCredentials', 'Email hoặc mật khẩu không chính xác')
+        extractErrorText(err) ?? t('auth:signIn.invalidCredentials', 'Email hoặc mật khẩu không chính xác')
       );
     } finally {
       setIsLoading(false);
@@ -69,10 +70,9 @@ export const SignInPage: React.FC = () => {
       setTimeout(() => {
         navigate('/workspace');
       }, 500);
-    } catch (err: any) {
+    } catch (err) {
       const msg =
-        err.response?.data?.message ||
-        err.message ||
+        extractErrorText(err) ??
         t('auth:signIn.googleFailed', 'Đăng nhập Google thất bại, vui lòng thử lại');
       setErrorMessage(msg);
     } finally {

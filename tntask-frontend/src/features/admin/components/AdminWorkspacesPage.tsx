@@ -6,6 +6,7 @@ import {
   AdminProjectSummary,
   PageResponse,
 } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export const AdminWorkspacesPage: React.FC = () => {
   const { t, i18n } = useTranslation('admin');
@@ -62,8 +63,8 @@ export const AdminWorkspacesPage: React.FC = () => {
         size: pageSize,
       });
       setWorkspacesPage(data);
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Không thể tải danh sách không gian làm việc');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Không thể tải danh sách không gian làm việc');
     } finally {
       setIsLoading(false);
     }
@@ -82,8 +83,8 @@ export const AdminWorkspacesPage: React.FC = () => {
         size: pageSize,
       });
       setProjectsPage(data);
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Không thể tải danh sách dự án');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Không thể tải danh sách dự án');
     } finally {
       setIsLoading(false);
     }
@@ -142,8 +143,8 @@ export const AdminWorkspacesPage: React.FC = () => {
         fetchProjects();
       }
       setSuspensionModal(null);
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Thao tác đình chỉ thất bại');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Thao tác đình chỉ thất bại');
     } finally {
       setIsSubmittingSuspension(false);
     }

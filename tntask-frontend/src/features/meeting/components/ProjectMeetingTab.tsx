@@ -10,7 +10,7 @@ import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
 import { CreateMeetingModal } from './CreateMeetingModal';
 import { MeetingRoomModal } from './MeetingRoomModal';
 import { MeetingDetailModal } from './MeetingDetailModal';
-import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { UiMessage, extractErrorText, formatUiMessage, uiError, uiKey } from '@/shared/utils/uiMessage';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 
 interface ProjectMeetingTabProps {
@@ -54,7 +54,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
       setError(null);
       const data = await meetingApi.getProjectMeetings(projectId);
       setMeetings(data);
-    } catch (err: any) {
+    } catch (err) {
       setError(uiError(err, 'meeting:list.errors.loadProject', 'Không thể tải danh sách cuộc họp dự án'));
     } finally {
       setIsLoading(false);
@@ -73,6 +73,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
 
   useEffect(() => {
     fetchMeetings();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [projectId]);
 
   // #41: cuộc họp được tạo/sửa/bắt đầu/hủy/kết thúc ở phiên khác → tải lại danh sách.
@@ -110,8 +111,8 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
       setActiveJoinInfo(joinInfo);
       setActiveRoomMeeting(meeting);
       fetchMeetings();
-    } catch (err: any) {
-      alert(err?.message || t('meeting:room.joinFailed', 'Không thể tham gia cuộc họp'));
+    } catch (err) {
+      alert(extractErrorText(err) ?? t('meeting:room.joinFailed', 'Không thể tham gia cuộc họp'));
     }
   };
 
@@ -131,8 +132,8 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
       });
 
       openRoom(created);
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || t('meeting:list.errors.instantFailed', 'Không thể tạo cuộc họp nhanh'));
+    } catch (err) {
+      alert(extractErrorText(err) ?? t('meeting:list.errors.instantFailed', 'Không thể tạo cuộc họp nhanh'));
     }
   };
 
@@ -148,8 +149,8 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
     try {
       await meetingApi.cancelMeeting(meetingId);
       fetchMeetings();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || err?.message || t('meeting:list.errors.cancelFailed', 'Không thể hủy cuộc họp'));
+    } catch (err) {
+      alert(extractErrorText(err) ?? t('meeting:list.errors.cancelFailed', 'Không thể hủy cuộc họp'));
     }
   };
 
@@ -208,7 +209,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveFilter(tab.id as any)}
+              onClick={() => setActiveFilter(tab.id as typeof activeFilter)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
                 activeFilter === tab.id
                   ? 'bg-surface text-primary shadow-xs font-bold'

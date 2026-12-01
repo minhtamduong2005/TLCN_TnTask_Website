@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { chatApi } from '../api/chatApi';
 import { ChatMessage, ChatSendError, FileAttachmentPayload, SendMessagePayload } from '../types/chat.types';
@@ -37,7 +37,7 @@ export function useThreadReplies({
   // #92: phản hồi đang chờ echo/lỗi từ server, theo clientMessageId
   const pendingRepliesRef = useRef<Map<string, PendingReply>>(new Map());
 
-  const queryKey = ['chat', 'thread', parentMessageId];
+  const queryKey = useMemo(() => ['chat', 'thread', parentMessageId], [parentMessageId]);
 
   const query = useQuery<ChatMessage[]>({
     queryKey,

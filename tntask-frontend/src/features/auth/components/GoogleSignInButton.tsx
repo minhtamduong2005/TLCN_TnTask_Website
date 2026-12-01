@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import {  } from '@/shared/utils/uiMessage';
 
 interface GoogleSignInButtonProps {
   onSuccess: (idToken: string) => void;
@@ -7,9 +8,19 @@ interface GoogleSignInButtonProps {
   disabled?: boolean;
 }
 
+interface GoogleIdentity {
+  accounts?: {
+    id?: {
+      initialize: (config: { client_id: string; callback: (response: { credential?: string }) => void; [key: string]: unknown }) => void;
+      renderButton: (parent: HTMLElement, options: Record<string, unknown>) => void;
+      prompt: () => void;
+    };
+  };
+}
+
 declare global {
   interface Window {
-    google?: any;
+    google?: GoogleIdentity;
   }
 }
 
@@ -24,14 +35,14 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
   useEffect(() => {
-    let checkInterval: any;
+    let checkInterval: ReturnType<typeof setInterval> | undefined;
 
     const initGsi = () => {
       if (window.google?.accounts?.id && googleClientId) {
         try {
           window.google.accounts.id.initialize({
             client_id: googleClientId,
-            callback: (response: any) => {
+            callback: (response: { credential?: string }) => {
               if (response.credential) {
                 onSuccess(response.credential);
               } else {
@@ -53,7 +64,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
             });
           }
           setIsGsiLoaded(true);
-        } catch (err: any) {
+        } catch (err) {
           console.error('Lỗi khởi tạo Google Identity Services:', err);
         }
       }

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Header } from '@/shared/components/Header';
 import { Footer } from '@/shared/components/Footer';
 import { authApi } from '../api/authApi';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export const ForgotPasswordPage: React.FC = () => {
   const { t } = useTranslation(['auth', 'common']);
@@ -24,8 +25,8 @@ export const ForgotPasswordPage: React.FC = () => {
     try {
       await authApi.forgotPassword(trimmed);
       setFeedbackSent(true);
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Không thể gửi yêu cầu đặt lại mật khẩu, vui lòng thử lại sau.');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Không thể gửi yêu cầu đặt lại mật khẩu, vui lòng thử lại sau.');
     } finally {
       setIsLoading(false);
     }

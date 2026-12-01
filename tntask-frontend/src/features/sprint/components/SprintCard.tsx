@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sprintApi } from '../api/sprintApi';
 import { SprintDetail, SprintSummary, SprintTask } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface SprintCardProps {
   sprint: SprintSummary;
@@ -55,6 +56,7 @@ export const SprintCard: React.FC<SprintCardProps> = ({
     if (expanded) {
       fetchSprintTasks();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [expanded, sprint.id, sprint.updatedAt, sprint.stats?.total, sprint.stats?.done, sprint.stats?.inProgress]);
 
   const handleToggleExpand = () => {
@@ -79,8 +81,8 @@ export const SprintCard: React.FC<SprintCardProps> = ({
       setQuickAssigneeId('');
       setQuickDeadline('');
       onRefresh?.();
-    } catch (err: any) {
-      alert(err?.message || 'Không thể tạo task');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể tạo task');
     } finally {
       setAddingTask(false);
     }
@@ -91,8 +93,8 @@ export const SprintCard: React.FC<SprintCardProps> = ({
       await sprintApi.removeTaskFromSprint(sprint.id, taskId);
       setTasks((prev) => prev.filter((t) => t.id !== taskId));
       onRefresh?.();
-    } catch (err: any) {
-      alert(err?.message || 'Không thể đưa Task về Backlog');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể đưa Task về Backlog');
     }
   };
 
@@ -274,7 +276,7 @@ export const SprintCard: React.FC<SprintCardProps> = ({
 
               <select
                 value={quickPriority}
-                onChange={(e) => setQuickPriority(e.target.value as any)}
+                onChange={(e) => setQuickPriority(e.target.value as typeof quickPriority)}
                 className="w-full sm:w-28 px-2 py-1.5 rounded-xl border border-outline-variant/40 bg-surface text-on-surface text-xs font-medium"
               >
                 <option value="LOW">🟢 {t('sprint:tasks.priority.LOW', 'Thấp')}</option>

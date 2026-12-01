@@ -87,6 +87,49 @@ class EmailServiceImplTest {
     }
 
     @Test
+    @DisplayName("#105: Tên workspace và người mời được thoát ký tự HTML trong email mời")
+    void sendWorkspaceInvitationEmail_EscapesHtml() throws Exception {
+        MimeMessage message = new MimeMessage((Session) null);
+        when(mailSender.createMimeMessage()).thenReturn(message);
+
+        emailService.sendWorkspaceInvitationEmail("a@tntask.dev", "<b>Kẻ lừa</b>",
+                "<a href=\"https://evil.example\">Bấm vào</a>", WorkspaceRole.PROJECT_MEMBER, "t1");
+
+        String body = bodyOf(message.getContent());
+        assertFalse(body.contains("<a href=\"https://evil.example\">"));
+        assertFalse(body.contains("<b>Kẻ lừa</b>"));
+        assertTrue(body.contains("&lt;a href=&quot;https://evil.example&quot;&gt;"));
+    }
+
+    @Test
+    @DisplayName("#105: Tiêu đề task và tên dự án được thoát ký tự HTML trong email nhắc hạn")
+    void sendTaskDeadlineReminderEmail_EscapesHtml() throws Exception {
+        MimeMessage message = new MimeMessage((Session) null);
+        when(mailSender.createMimeMessage()).thenReturn(message);
+
+        emailService.sendTaskDeadlineReminderEmail("a@tntask.dev", "User", "<script>x()</script>", "P&Q",
+                "2026-12-02", "HIGH", "https://app/1");
+
+        String body = bodyOf(message.getContent());
+        assertFalse(body.contains("<script>x()</script>"));
+        assertTrue(body.contains("&lt;script&gt;x()&lt;/script&gt;"));
+        assertTrue(body.contains("P&amp;Q"));
+    }
+
+    private static String bodyOf(Object content) throws Exception {
+        if (content instanceof String s) {
+            return s;
+        }
+        StringBuilder sb = new StringBuilder();
+        if (content instanceof jakarta.mail.Multipart mp) {
+            for (int i = 0; i < mp.getCount(); i++) {
+                sb.append(bodyOf(mp.getBodyPart(i).getContent()));
+            }
+        }
+        return sb.toString();
+    }
+
+    @Test
     @DisplayName("Lỗi SMTP không ném exception làm hỏng luồng chính")
     void smtpFailure_CaughtSafely() {
         when(mailSender.createMimeMessage()).thenReturn(mimeMessage);

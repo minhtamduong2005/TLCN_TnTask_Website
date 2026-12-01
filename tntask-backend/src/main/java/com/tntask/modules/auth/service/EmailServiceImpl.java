@@ -10,6 +10,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
 import java.nio.charset.StandardCharsets;
 
@@ -151,7 +152,7 @@ public class EmailServiceImpl implements EmailService {
               </div>
             </body>
             </html>
-            """.formatted(name != null ? name : "bạn", resetUrl, resetUrl, resetUrl);
+            """.formatted(esc(name != null ? name : "bạn"), esc(resetUrl), esc(resetUrl), esc(resetUrl));
     }
 
     private String buildWorkspaceInvitationHtml(String inviterName, String workspaceName, String roleDisplayName, String inviteUrl) {
@@ -208,12 +209,12 @@ public class EmailServiceImpl implements EmailService {
             </body>
             </html>
             """.formatted(
-                inviterName != null ? inviterName : "Một đồng nghiệp",
-                workspaceName,
-                roleDisplayName,
-                inviteUrl,
-                inviteUrl,
-                inviteUrl
+                esc(inviterName != null ? inviterName : "Một đồng nghiệp"),
+                esc(workspaceName),
+                esc(roleDisplayName),
+                esc(inviteUrl),
+                esc(inviteUrl),
+                esc(inviteUrl)
         );
     }
 
@@ -313,14 +314,19 @@ public class EmailServiceImpl implements EmailService {
             </html>
             """.formatted(
                 priorityBadgeColor,
-                recipientName != null ? recipientName : "bạn",
-                taskTitle,
-                projectName,
-                deadline,
-                priority != null ? priority : "MEDIUM",
-                taskUrl,
-                taskUrl,
-                taskUrl
+                esc(recipientName != null ? recipientName : "bạn"),
+                esc(taskTitle),
+                esc(projectName),
+                esc(deadline),
+                esc(priority != null ? priority : "MEDIUM"),
+                esc(taskUrl),
+                esc(taskUrl),
+                esc(taskUrl)
         );
+    }
+
+    /** #105: tên workspace, tên người dùng, tiêu đề task do người dùng đặt nên phải thoát ký tự HTML trước khi chèn vào mẫu mail. */
+    private static String esc(String value) {
+        return value == null ? "" : HtmlUtils.htmlEscape(value);
     }
 }

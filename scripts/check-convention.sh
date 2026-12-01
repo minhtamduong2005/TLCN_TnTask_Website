@@ -162,15 +162,9 @@ else
   rule_zero C-GIT-03 "Không có Co-Authored-By trong lịch sử của nhánh hiện tại" "$total" "$v"
 fi
 
-# C-SEC-25: không theo dõi .env, target/, dist/, node_modules/. uploads/ còn 3 tệp (#132): ngoại lệ chờ sửa
-tracked=$(git ls-files | grep -E '(^|/)(\.env$|\.env\.(local|prod|production)$|target/|dist/|node_modules/)' || true)
-rule_zero C-SEC-25 "Git không theo dõi .env, target/, dist/, node_modules/" "$(git ls-files | wc -l | tr -d ' ')" "$tracked"
-up=$(git ls-files | grep -cE '(^|/)uploads/' || true)
-if [ "$up" -gt 3 ]; then
-  bad C-SEC-25b "uploads/ có $up tệp được theo dõi, ngưỡng hiện tại là 3 (#132): không được tăng"
-else
-  ok C-SEC-25b "uploads/ không tăng so với ngưỡng 3 của #132" "$up"
-fi
+# C-SEC-25: không theo dõi .env, target/, dist/, node_modules/, uploads/ (#132 đã sửa)
+tracked=$(git ls-files | grep -E '(^|/)(\.env$|\.env\.(local|prod|production)$|target/|dist/|node_modules/|uploads/)' || true)
+rule_zero C-SEC-25 "Git không theo dõi .env, target/, dist/, node_modules/, uploads/" "$(git ls-files | wc -l | tr -d ' ')" "$tracked"
 
 # C-SEC-24: mỗi khối trong .gitleaksignore (cách nhau bằng dòng trống) bắt đầu bằng chú thích lý do
 if [ -f .gitleaksignore ]; then

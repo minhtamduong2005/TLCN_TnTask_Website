@@ -1,5 +1,6 @@
 package com.tntask.modules.meeting.dto;
 
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,5 +19,6 @@ import lombok.Setter;
 public class SubmitTranscriptRequest {
 
     @NotBlank(message = "Nội dung biên bản cuộc họp không được để trống")
+    @Size(max = 100000, message = "Biên bản tối đa 100000 ký tự")
     private String content;
 }

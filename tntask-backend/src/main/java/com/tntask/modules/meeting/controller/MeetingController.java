@@ -112,7 +112,7 @@ public class MeetingController {
     public ResponseEntity<BaseResponse<MeetingResponse>> updateMeeting(
             @PathVariable UUID meetingId,
             @AuthenticationPrincipal UserPrincipal currentUser,
-            @RequestBody UpdateMeetingRequest request
+            @Valid @RequestBody UpdateMeetingRequest request
     ) {
         MeetingResponse response = meetingService.updateMeeting(meetingId, request, currentUser.getId());
         return ResponseEntity.ok(BaseResponse.ok("Cập nhật cuộc họp thành công", response));

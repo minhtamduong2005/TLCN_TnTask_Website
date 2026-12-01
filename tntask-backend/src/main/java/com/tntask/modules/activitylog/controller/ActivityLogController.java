@@ -48,7 +48,7 @@ public class ActivityLogController {
             @RequestParam(defaultValue = "20") int size,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
-        PageRequest pageRequest = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.DESC, "timestamp"));
+        PageRequest pageRequest = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)), Sort.by(Sort.Direction.DESC, "timestamp"));
         ActivityLogPageResponse response = activityLogService.getProjectLogs(
                 projectId, currentUser.getId(), action, userId, resourceType, fromTime, toTime, pageRequest
         );

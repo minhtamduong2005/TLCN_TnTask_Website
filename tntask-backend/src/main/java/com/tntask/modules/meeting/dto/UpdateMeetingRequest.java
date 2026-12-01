@@ -1,5 +1,6 @@
 package com.tntask.modules.meeting.dto;
 
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -20,9 +21,11 @@ import java.util.UUID;
 @AllArgsConstructor
 public class UpdateMeetingRequest {
 
+    @Size(max = 255, message = "Tiêu đề tối đa 255 ký tự")
     private String title;
 
     private Instant scheduledTime;
 
+    @Size(max = 200, message = "Tối đa 200 người được mời")
     private List<UUID> invitedUserIds;
 }

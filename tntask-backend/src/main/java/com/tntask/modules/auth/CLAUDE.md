@@ -15,7 +15,7 @@ All tokens are HS256 JWTs signed with the same key (`JWT_SECRET`, base64). `JWT_
 ## Rules
 - Login, refresh, profile updates, password changes and avatar changes all reject `LOCKED` users. Forgot-password silently does nothing for unknown or locked emails (OWASP: don't reveal whether an account exists).
 - Password complexity (SRS 7.1) is checked in the service for register, change and reset (`validatePasswordComplexity`: at least 8 chars, upper, lower, digit); `RegisterRequest` also has `@Size(min = 8, max = 100)`. A wrong current password on change returns 400, not 401, because the frontend treats 401 as an expired session.
-- Profile: only `fullName` and `avatarUrl` can be changed. For `avatarUrl`: null = keep, "" = remove. Avatar upload: max 5MB, goes to Cloudinary (`CloudinaryService`), and the old image is deleted first.
+- Profile: only `fullName` and `avatarUrl` can be changed. For `avatarUrl`: null = keep, "" = remove, otherwise it must be a URL our system stored (`CloudinaryService.isTrustedFileUrl`) or the value the user already has (a Google picture); an external URL gets 400 (#106). Avatar upload: max 5MB, goes to Cloudinary (`CloudinaryService`), and the old image is deleted first.
 - `EmailServiceImpl` is `@Async`. If `SPRING_MAIL_USERNAME` is empty, it logs the link (reset or workspace invite) instead of sending.
 - Google login (`GoogleAuthService`) validates the ID token through Google's `tokeninfo` endpoint, requires `email_verified`, and always checks `aud` against `GOOGLE_CLIENT_ID` (same value as the frontend `VITE_GOOGLE_CLIENT_ID`). If `GOOGLE_CLIENT_ID` is empty, Google login returns 503 "Đăng nhập bằng Google chưa được cấu hình trên máy chủ" without calling Google (startup logs a warning but does not fail).
 

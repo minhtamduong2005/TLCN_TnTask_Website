@@ -29,6 +29,14 @@ export const AdminUserAuditModal: React.FC<AdminUserAuditModalProps> = ({
   const [activeTab, setActiveTab] = useState<'workspaces' | 'projects'>('workspaces');
   const [feedbackData, setFeedbackData] = useState<AdminFeedbackData | null>(null);
 
+  // Confirmation Modal state
+  const [confirmData, setConfirmData] = useState<{
+    type: 'lock' | 'unlock' | 'role';
+    title: string;
+    description: string;
+    confirmLabel?: string;
+  } | null>(null);
+
   const fetchUserDetail = async () => {
     setIsLoading(true);
     setErrorMessage(null);
@@ -51,14 +59,6 @@ export const AdminUserAuditModal: React.FC<AdminUserAuditModalProps> = ({
   if (!isOpen) return null;
 
   const isSelf = currentAdmin?.id === userId;
-
-  // Confirmation Modal state
-  const [confirmData, setConfirmData] = useState<{
-    type: 'lock' | 'unlock' | 'role';
-    title: string;
-    description: string;
-    confirmLabel?: string;
-  } | null>(null);
 
   const handleInitiateToggleLock = () => {
     if (!userDetail || isSelf) return;

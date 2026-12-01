@@ -51,6 +51,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   const [isReprocessing, setIsReprocessing] = useState(false);
   const [isSavingTranscript, setIsSavingTranscript] = useState(false);
   const [convertingSuggestionId, setConvertingSuggestionId] = useState<string | null>(null);
+  const [restoringSuggestionId, setRestoringSuggestionId] = useState<string | null>(null);
   const [editingSuggestion, setEditingSuggestion] = useState<AiMeetingSuggestion | null>(null);
 
   const [transcriptContent, setTranscriptContent] = useState('');
@@ -347,8 +348,6 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setEditingSuggestion(null);
     }
   };
-
-  const [restoringSuggestionId, setRestoringSuggestionId] = useState<string | null>(null);
 
   const handleRejectSuggestion = async (suggestionId: string) => {
     try {

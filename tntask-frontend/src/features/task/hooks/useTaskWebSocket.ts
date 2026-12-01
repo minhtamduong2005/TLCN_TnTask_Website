@@ -157,7 +157,9 @@ export function useTaskWebSocket(
             socket.send('DISCONNECT\n\n\0');
           }
           socket.close();
-        } catch (_) {}
+        } catch {
+          // socket đã đóng hoặc chưa mở: không còn gì để dọn
+        }
       }
     };
   }, [projectId]);

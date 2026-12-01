@@ -43,7 +43,7 @@ Các tình huống kế hoạch này dễ làm hỏng mà không có test nào b
 
 | Phiên | Việc | Làm sau | Trạng thái |
 |---|---|---|---|
-| Q1 | Vá phụ thuộc: `npm audit` không còn mức cao | `develop` có `64a0705` | ⬜ |
+| Q1 | Vá phụ thuộc: `npm audit` không còn mức cao | `develop` có `64a0705` | ✅ 01/12/2026: 7 lỗ hổng (3 cao, 4 trung bình) → 0; vite 6.4.6, react-router-dom 7.18.7; build + check:i18n đạt; chưa kiểm tay dev/docker (xem ghi chú) |
 | Q2 | ESLint frontend về 0 cảnh báo | Q1 (cùng `package.json`) | ⬜ |
 | Q3 | Checkstyle + PMD backend về 0 cảnh báo | độc lập với Q1, Q2 | ⬜ |
 | Q4 | Cổng chất lượng trong `ci.yml` (lint, Checkstyle, PMD, gitleaks, audit) | Q1, Q2, Q3 | ⬜ |

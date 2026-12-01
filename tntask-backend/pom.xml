@@ -140,6 +140,13 @@
             <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Cổng quy ước phân lớp (docs/CODING_CONVENTION.md, ConventionArchTest) -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>1.4.1</version>
+            <scope>test</scope>
+        </dependency>
 
         <!-- Gemini / OpenAI REST client — dùng Spring RestClient tích hợp sẵn (Spring Web) -->
         <!-- Không cần SDK ngoài, chỉ cần Jackson đã có trong spring-boot-starter-web -->

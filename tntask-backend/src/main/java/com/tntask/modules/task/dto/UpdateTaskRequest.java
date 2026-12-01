@@ -23,7 +23,7 @@ public class UpdateTaskRequest {
 
     // #18: các trường xóa được dùng JsonNullable — bỏ trống = giữ nguyên, null tường minh = xóa
     @Builder.Default
-    private JsonNullable<String> description = JsonNullable.undefined();
+    private JsonNullable<@Size(max = 10000, message = "Mô tả tối đa 10000 ký tự") String> description = JsonNullable.undefined();
 
     private String priority;
 

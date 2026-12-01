@@ -298,6 +298,28 @@ class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("#106: Từ chối avatarUrl là URL ngoài, nhận URL hệ thống hoặc giá trị đang có")
+    void updateProfile_RejectsUntrustedAvatarUrl() {
+        sampleUser.setAvatarUrl("https://lh3.googleusercontent.com/google.png");
+        when(userRepository.findById(sampleUserId)).thenReturn(Optional.of(sampleUser));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(cloudinaryService.isTrustedFileUrl("https://evil.example/track.png")).thenReturn(false);
+        when(cloudinaryService.isTrustedFileUrl("/api/v1/uploads/avatars/a.png")).thenReturn(true);
+
+        assertThrows(AppException.class, () -> authService.updateProfile(sampleUserId,
+                new UpdateProfileRequest("Valid Name", "https://evil.example/track.png")));
+        assertEquals("https://lh3.googleusercontent.com/google.png", sampleUser.getAvatarUrl());
+
+        UserResponse same = authService.updateProfile(sampleUserId,
+                new UpdateProfileRequest("Valid Name", "https://lh3.googleusercontent.com/google.png"));
+        assertEquals("https://lh3.googleusercontent.com/google.png", same.getAvatarUrl());
+
+        UserResponse own = authService.updateProfile(sampleUserId,
+                new UpdateProfileRequest("Valid Name", "/api/v1/uploads/avatars/a.png"));
+        assertEquals("/api/v1/uploads/avatars/a.png", own.getAvatarUrl());
+    }
+
+    @Test
     @DisplayName("FR-AUTH-07: Cập nhật hồ sơ giữ avatar khi null và từ chối tên rỗng / user khóa")
     void updateProfile_PreservesAvatarAndRejectsInvalid() {
         sampleUser.setAvatarUrl("https://keep.avatar/1.png");

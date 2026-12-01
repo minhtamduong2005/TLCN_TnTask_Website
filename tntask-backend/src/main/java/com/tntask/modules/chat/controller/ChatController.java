@@ -2,6 +2,7 @@ package com.tntask.modules.chat.controller;
 
 import com.tntask.common.base.BaseResponse;
 import com.tntask.common.security.UserPrincipal;
+import com.tntask.common.util.SafeFileTypes;
 import com.tntask.modules.chat.dto.ChatHistoryResponse;
 import com.tntask.modules.chat.dto.ChatMessageResponse;
 import com.tntask.modules.chat.dto.FileAttachmentResponse;
@@ -123,21 +124,22 @@ public class ChatController {
 
         String rawFileName = attachment.getFileName() != null ? attachment.getFileName() : "attachment";
         String encodedFileName = URLEncoder.encode(rawFileName, StandardCharsets.UTF_8).replace("+", "%20");
-        String dispositionType = inline ? "inline" : "attachment";
+        // #114: Content-Type và quyền xem inline do server quyết định theo đuôi tệp trong danh sách trắng,
+        // không tin fileType do client tự khai; loại khác (HTML, SVG...) luôn tải về dưới dạng octet-stream.
+        MediaType inlineType = SafeFileTypes.inlineMediaType(rawFileName).orElse(null);
+        boolean serveInline = inline && inlineType != null;
+        MediaType mediaType = inlineType != null ? inlineType : MediaType.APPLICATION_OCTET_STREAM;
+        String dispositionType = serveInline ? "inline" : "attachment";
         String fallbackFileName = rawFileName.replaceAll("[^a-zA-Z0-9._-]", "_");
         String contentDisposition = dispositionType + "; filename=\"" + fallbackFileName + "\"; filename*=UTF-8''" + encodedFileName;
 
-        MediaType mediaType = MediaType.APPLICATION_OCTET_STREAM;
-        if (attachment.getFileType() != null && !attachment.getFileType().isBlank()) {
-            try {
-                mediaType = MediaType.parseMediaType(attachment.getFileType());
-            } catch (Exception ignored) {
-            }
-        }
-
+        // Xem inline chỉ cho loại không chứa script; chặn script thêm một lớp (CSP sandbox làm hỏng trình xem PDF của Chrome)
+        String csp = serveInline ? "script-src 'none'" : "sandbox; default-src 'none'";
         return ResponseEntity.ok()
                 .contentType(mediaType)
                 .contentLength(data.length)
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", csp)
                 .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition)
                 .body(data);
     }

@@ -84,3 +84,7 @@ temp/
 
 # Backup cục bộ (chứa dữ liệu thật, không đưa vào Git)
 backups/
+
+# --- Tệp người dùng tải lên cục bộ (#132) ---
+tntask-backend/uploads/
+**/uploads/

@@ -231,6 +231,12 @@ public class AuthServiceImpl implements AuthService {
         // avatarUrl: null = giữ nguyên, empty string = xóa avatar, URL hợp lệ = cập nhật
         if (request.getAvatarUrl() != null) {
             String avatarUrl = request.getAvatarUrl().trim();
+            // #106: chỉ nhận ảnh do hệ thống lưu (Cloudinary của mình hoặc /uploads), hoặc giữ nguyên giá trị hiện có
+            // (ảnh Google lấy khi đăng nhập); không nhận URL ngoài tùy ý
+            boolean unchanged = avatarUrl.equals(user.getAvatarUrl());
+            if (!avatarUrl.isEmpty() && !unchanged && !cloudinaryService.isTrustedFileUrl(avatarUrl)) {
+                throw new AppException("Ảnh đại diện phải được tải lên từ hệ thống");
+            }
             user.setAvatarUrl(avatarUrl.isEmpty() ? null : avatarUrl);
         }
 

@@ -23,6 +23,7 @@ public class CreateTaskRequest {
     @Size(max = 255, message = "Tiêu đề tối đa 255 ký tự")
     private String title;
 
+    @Size(max = 10000, message = "Mô tả tối đa 10000 ký tự")
     private String description;
 
     private UUID sprintId;
@@ -35,5 +36,6 @@ public class CreateTaskRequest {
     @Size(max = 100, message = "Nhãn tối đa 100 ký tự")
     private String label;
 
+    @Size(max = 50, message = "Tối đa 50 người được giao")
     private List<UUID> assigneeIds;
 }

@@ -3,6 +3,7 @@ package com.tntask.modules.auth.service;
 import com.cloudinary.Cloudinary;
 import com.cloudinary.utils.ObjectUtils;
 import com.tntask.common.exception.AppException;
+import com.tntask.common.util.SafeFileTypes;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -131,12 +132,8 @@ public class CloudinaryServiceImpl implements CloudinaryService {
 
     private String uploadLocallyToFolder(MultipartFile file, String folder) {
         String originalFilename = file.getOriginalFilename() != null ? file.getOriginalFilename() : "attachment";
-        String extension = "";
-        int extIndex = originalFilename.lastIndexOf('.');
-        if (extIndex > 0) {
-            extension = originalFilename.substring(extIndex);
-        }
-
+        // #133: đuôi chỉ lấy từ danh sách trắng; tệp .html/.svg có script thành .bin, không chạy được khi phục vụ tĩnh
+        String extension = "." + SafeFileTypes.storedExtension(originalFilename);
         String storedFilename = UUID.randomUUID() + extension;
         Path targetDir = Paths.get(uploadDir, folder).toAbsolutePath().normalize();
 

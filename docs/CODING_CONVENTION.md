@@ -20,7 +20,7 @@ Quy ước này **rút ra từ code đã đọc**, không phải từ trí nhớ
 - `C-BE-03` **[tay]** Lỗi nghiệp vụ ném `AppException` hoặc lớp con (`ResourceNotFoundException`, `UnauthorizedException`, `DuplicateResourceException`) với thông báo tiếng Việt; `IllegalStateException`/`IllegalArgumentException` chỉ cho lỗi cấu hình hoặc nội bộ.
 - `C-BE-04` **[tay]** Phương thức công khai của service nghiệp vụ có `@Transactional` của Spring (`readOnly = true` cho phương thức đọc, trần cho phương thức ghi), không đặt trên lớp và không đặt ở controller.
 - `C-BE-05` **[máy]** `Optional` từ repository xử lý bằng `.orElseThrow(...)`, không `.get()`.
-- `C-BE-06` **[máy]** Thân yêu cầu có thể sai (`@RequestBody` của DTO có ràng buộc) đi kèm `@Valid`. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #123)*
+- `C-BE-06` **[máy]** Thân yêu cầu có thể sai (`@RequestBody` của DTO có ràng buộc) đi kèm `@Valid`.
 - `C-BE-07` **[máy]** Đoạn literal của route viết chữ thường kebab-case; biến đường dẫn camelCase.
 - `C-BE-08` **[máy]** Cột enum lưu bằng `@Enumerated(EnumType.STRING)`.
 - `C-BE-09` **[máy]** Entity dùng `@Getter @Setter @Builder`, không `@Data`.
@@ -51,28 +51,28 @@ Quy ước này **rút ra từ code đã đọc**, không phải từ trí nhớ
 
 ## Bảo mật
 
-- `C-SEC-01` **[tay]** Thông báo lỗi 500 không chứa `ex.getMessage()` và lỗi được ghi log. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #100)*
+- `C-SEC-01` **[tay]** Thông báo lỗi 500 không chứa `ex.getMessage()` và lỗi được ghi log.
 - `C-SEC-02` **[tay]** `JWT_SECRET` bắt buộc ≥ 32 byte, không có mặc định cứng.
 - `C-SEC-03` **[tay]** Token qua query string chỉ cho đường dẫn tải tệp đính kèm.
 - `C-SEC-04` **[tay]** WebSocket: CONNECT bắt buộc Bearer hợp lệ, SUBSCRIBE kiểm thành viên theo mẫu topic và từ chối topic lạ, SEND chỉ vào `/app/**`.
 - `C-SEC-05` **[tay]** Mọi endpoint `/admin/**` được bảo vệ bằng `@PreAuthorize("hasRole('SYSTEM_ADMIN')")` ở cấp lớp; service admin không tự kiểm vai trò hệ thống.
 - `C-SEC-06` **[tay]** Thao tác admin đổi tài khoản/workspace/project ghi một dòng `AdminAuditLog` trong cùng giao dịch.
 - `C-SEC-07` **[tay]** Admin hoạt động cuối cùng không bị khóa/hạ quyền/xóa (khóa hàng theo `id` để tránh deadlock).
-- `C-SEC-08` **[tay]** `page`/`size` từ client được kẹp (`page ≥ 0`, `1 ≤ size ≤ 100`) trước khi dựng `PageRequest`. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #103)*
-- `C-SEC-09` **[tay]** Giá trị chèn vào HTML của email phải được thoát ký tự. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #105)*
-- `C-SEC-10` **[tay]** `avatarUrl` do client gửi phải qua `isTrustedFileUrl` hoặc ràng buộc tương đương. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #106, #111)*
+- `C-SEC-08` **[tay]** `page`/`size` từ client được kẹp (`page ≥ 0`, `1 ≤ size ≤ 100`) trước khi dựng `PageRequest`.
+- `C-SEC-09` **[tay]** Giá trị chèn vào HTML của email phải được thoát ký tự.
+- `C-SEC-10` **[tay]** `avatarUrl` do client gửi phải qua `isTrustedFileUrl` hoặc ràng buộc tương đương.
 - `C-SEC-11` **[tay]** `requireWritable*`/`requireNotSuspended*` chạy trong giao dịch đang mở (`Propagation.MANDATORY`) và đứng trước thay đổi đầu tiên của phương thức ghi.
 - `C-SEC-12` **[tay]** Id con do client gửi (`memberId`, `sprintId`, `moveToSprintId`, assignee, task, tin gốc, người được nhắc) phải được kiểm thuộc workspace/project của đường dẫn trước khi dùng.
 - `C-SEC-13` **[tay]** Kiểm quyền (`requireProjectMember`, `requireProjectManager`) đứng trước kiểm trạng thái ghi (`requireWritable*`/`requireNotSuspended*`). *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #109, #116, #117)*
-- `C-SEC-14` **[tay]** Mọi chuỗi từ client lưu vào cột `VARCHAR(n)` (và chuỗi chỉnh sửa gửi sang đường tạo bản ghi khác) có `@Size` bằng độ dài cột. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #104, #111, #115, #120, #123)*
+- `C-SEC-14` **[tay]** Mọi chuỗi từ client lưu vào cột `VARCHAR(n)` (và chuỗi chỉnh sửa gửi sang đường tạo bản ghi khác) có `@Size` bằng độ dài cột.
 - `C-SEC-15` **[tay]** Đẩy realtime sau commit: `convertAndSend` trong giao dịch phải bọc `AfterCommit.run` hoặc đi qua `NotificationService`/`ActivityLogService`/`WebSocketSessionRegistry`. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #113)*
-- `C-SEC-17` **[tay]** `fileUrl` do client gửi chỉ được lưu sau `CloudinaryService.isTrustedFileUrl`, và loại tệp có thể chạy script phải tải với `Content-Disposition: attachment`. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #114)*
+- `C-SEC-17` **[tay]** `fileUrl` do client gửi chỉ được lưu sau `CloudinaryService.isTrustedFileUrl`, và loại tệp có thể chạy script phải tải với `Content-Disposition: attachment`.
 - `C-SEC-18` **[máy]** Khóa API của nhà cung cấp AI chỉ gửi bằng header, không nằm trong URL hay log; khóa đọc từ `integration.ai.*.api-key`, mặc định rỗng.
 - `C-SEC-19` **[tay]** Mọi thao tác ghi do người dùng gọi qua REST gọi `ProjectSecurityService.requireWritable` (hoặc `precheck` + `require`). *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #121)*
 - `C-SEC-21` **[máy]** Quyền "người tổ chức" của cuộc họp chỉ còn khi vẫn là thành viên dự án; một hàm duy nhất (`isOrganizerOrManager`) cho cả `require…`, `canManage`, `moderator`.
-- `C-SEC-22` **[tay]** Tệp tải lên lưu ra đĩa: danh sách trắng MIME, kiểm chữ ký byte, tên do server sinh, giới hạn kích thước/thời lượng/số lượng, thư mục ngoài `uploads/`, chuẩn hóa đường dẫn chặn thoát thư mục gốc, xóa khi rollback. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #114, #133)*
+- `C-SEC-22` **[tay]** Tệp tải lên lưu ra đĩa: danh sách trắng MIME, kiểm chữ ký byte, tên do server sinh, giới hạn kích thước/thời lượng/số lượng, thư mục ngoài `uploads/`, chuẩn hóa đường dẫn chặn thoát thư mục gốc, xóa khi rollback.
 - `C-SEC-24` **[máy]** gitleaks quét toàn lịch sử trong CI; mọi ngoại lệ ghi vào `.gitleaksignore`, mỗi khối có chú thích lý do.
-- `C-SEC-25` **[máy]** Git không theo dõi `.env`, `target/`, `dist/`, `node_modules/` và `uploads/`. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #132)*
+- `C-SEC-25` **[máy]** Git không theo dõi `.env`, `target/`, `dist/`, `node_modules/` và `uploads/`.
 - `C-SEC-26` **[máy]** Mọi biến `${VAR}` của `docker-compose.prod.yml` có trong `.env.example`; `.env.example` chỉ chứa giá trị mẫu.
 
 ## Migration và cấu hình
@@ -176,7 +176,7 @@ Các mẫu dưới 90%, hoặc chưa đủ bằng chứng, hoặc người dùng
 ## Ngoại lệ đã biết
 
 - `ChatController.downloadAttachment` trả `byte[]` (C-BE-01).
-- `UpdateMeetingRequest` thiếu `@Valid`; `required = false` ở `AiSuggestionController:60`, `SprintController:105` (C-BE-06, #123).
+- `required = false` ở `AiSuggestionController:60` (có `@Valid`), `SprintController:105` (không có ràng buộc) (C-BE-06).
 - `EmailServiceImpl:20` `@Autowired(required = false)` (C-BE-11); `TnTaskApplication` dùng `System.out` ở bootstrap (C-BE-12).
 - `JwtTokenProvider`, `JaaSTokenService` dùng `Date`; `AiDashboardInsightsResponse`, `DashboardServiceImpl` dùng `LocalDateTime` (C-BE-10).
 - `AdminServiceImpl` đặt `@Transactional(readOnly = true)` trên lớp, phương thức ghi đè bằng `@Transactional` riêng (C-BE-04).
@@ -186,7 +186,8 @@ Các mẫu dưới 90%, hoặc chưa đủ bằng chứng, hoặc người dùng
 - `cancel`, `end`, `leave` của meeting không gọi đủ `requireWritable` (C-SEC-19).
 - Migration V9, V10 không có `DEFAULT gen_random_uuid()` (C-DB-04); 3 ràng buộc duy nhất tự sinh tên và 6 cột enum cũ không `CHECK` (C-DB-09).
 - `MeetingRoomModal` import `axios` chỉ để `isAxiosError` (C-FE-03); `app/App.tsx`, `i18n/index.ts` có `export default` (C-FE-05).
-- `uploads/` còn 3 tệp trong Git, ngưỡng không được tăng (C-SEC-25, #132).
+- `avatarUrl` của workspace nhận URL ngoài (chỉ ràng buộc http/https, độ dài) vì là ô nhập URL tự do (C-SEC-10).
+- Đường lưu cục bộ của `CloudinaryServiceImpl` chỉ dùng danh sách trắng đuôi, chưa kiểm chữ ký byte (C-SEC-22).
 - CI không chạy theo `pull_request`/`push` vào `develop` (C-CI-01).
 - 5 nhánh cũ chưa gộp còn `Co-Authored-By`, không được gộp vào `develop` (C-GIT-03).
 

@@ -1,5 +1,6 @@
 package com.tntask.modules.ai.suggestion.controller;
 
+import jakarta.validation.Valid;
 import com.tntask.common.base.BaseResponse;
 import com.tntask.common.security.UserPrincipal;
 import com.tntask.modules.ai.extraction.service.AiExtractionService;
@@ -57,7 +58,7 @@ public class AiSuggestionController {
             "Accept) và ghi nhận liên kết truy vết ai_trace_link")
     public ResponseEntity<BaseResponse<TaskDetailResponse>> convertToTask(
             @PathVariable UUID id,
-            @RequestBody(required = false) ConvertSuggestionRequest request,
+            @Valid @RequestBody(required = false) ConvertSuggestionRequest request,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
         TaskDetailResponse taskDetail = aiExtractionService.convertSuggestionToTask(

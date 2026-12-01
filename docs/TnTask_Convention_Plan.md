@@ -51,7 +51,7 @@ Mỗi phiên tạo một file, các mục:
 | K4 | Backend modules `workspace`, `project`, `sprint` (58 tệp, ~4,4k dòng) | vừa | ✅ 2026-12-01: 58 tệp đọc (4401 dòng), 10 quy tắc ứng viên (C-BE-19..24, C-SEC-11..14, 2 trong đó chờ sửa code), 4 sai lệch an toàn (#109–#112), 9 sai lệch phong cách/tài liệu, 3 câu hỏi (Q1 kiểu DTO, Q2 404, Q3 không cần hỏi) |
 | K5 | Backend modules `task`, `chat` (49 tệp, ~4,3k dòng) | vừa | ✅ 2026-12-01: 49 tệp đọc (4289 dòng), 9 quy tắc ứng viên (C-BE-25..29, C-SEC-15..17 + cập nhật C-SEC-13/14), 6 sai lệch an toàn (#113–#118), 11 sai lệch phong cách/tài liệu, 3 câu hỏi (Q1 message ở endpoint đọc, Q2 404, Q3 phiên sửa mã) |
 | K6 | Backend modules `ai`, `dashboard` (23 tệp, ~3,4k dòng) | vừa | ✅ 2026-12-01: 23 tệp đọc (3353 dòng), 8 quy tắc ứng viên (C-BE-30..34, C-SEC-18..20 + cập nhật C-SEC-13), 4 sai lệch an toàn (#119–#122) + cập nhật #118, 14 sai lệch phong cách/tài liệu, 3 câu hỏi (Q1 message endpoint ghi, Q2 404, Q3 phiên sửa mã) |
-| K7 | Backend module `meeting` (32 tệp, ~3,3k dòng) | vừa | ⬜ |
+| K7 | Backend module `meeting` (32 tệp, ~3,3k dòng) | vừa | ✅ 2026-12-01: 32 tệp đọc (3339 dòng), 7 quy tắc ứng viên mới/cập nhật (C-BE-35..38, C-SEC-21..23) + cập nhật C-SEC-13/14/19, C-BE-34, 2 lỗi an toàn mới (#123, #124) + mở rộng #118, 15 sai lệch (M1–M15, phần lớn phong cách/tài liệu), 3 câu hỏi (Q1 404 chỉ 59%, Q2 mã 201/200, Q3 phiên sửa mã) |
 | K8 | Backend test (43 tệp, ~12k dòng) + migration `V1–V11` + `src/main/resources` | vừa | ⬜ |
 | K9 | Frontend `app/`, `shared/`, `i18n/`, `styles/`, `main.tsx`, cấu hình Vite/TS/Tailwind | vừa | ⬜ |
 | K10 | Frontend features nhóm 1: `auth`, `admin`, `workspace`, `project`, `sprint`, `landing` | vừa | ⬜ |

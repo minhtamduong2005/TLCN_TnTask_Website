@@ -1,4 +1,4 @@
-Khớp với code ở commit `a7213c1`, xem `docs/CONVENTION_AUDIT.md`.
+Khớp với code ở commit `7bd050b`, xem `docs/CONVENTION_AUDIT.md`.
 
 # TnTask: Quy ước lập trình
 

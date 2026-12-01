@@ -1,6 +1,6 @@
 # Sổ cái quy ước (CONVENTION_AUDIT)
 
-Khớp với code ở commit `a7213c1`. Mỗi dòng ứng với đúng một quy tắc trong `docs/CODING_CONVENTION.md` (sinh từ cùng một danh sách; `scripts/check-doc-refs.sh` kiểm hai chiều).
+Khớp với code ở commit `7bd050b`. Mỗi dòng ứng với đúng một quy tắc trong `docs/CODING_CONVENTION.md` (sinh từ cùng một danh sách; `scripts/check-doc-refs.sh` kiểm hai chiều).
 
 **Tổng:** 91 quy tắc (38 an toàn, 53 phong cách); kiểm máy 51, kiểm tay 40. Trạng thái: 71 đạt, 14 có ngoại lệ đã ghi trong quy ước, 6 có lỗi trong `KNOWN_BUGS.md` chờ sửa (sau kiểm độc lập K14 và phiên sửa an toàn đầu vào/tệp 2026-12-02).
 

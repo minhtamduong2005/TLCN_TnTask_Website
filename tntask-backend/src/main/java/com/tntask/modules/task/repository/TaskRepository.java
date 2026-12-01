@@ -2,8 +2,8 @@ package com.tntask.modules.task.repository;
 
 import com.tntask.common.base.IdCountProjection;
 import com.tntask.modules.task.dto.TaskStatusCountProjection;
-import com.tntask.modules.dashboard.dto.MemberTaskStatsProjection;
-import com.tntask.modules.dashboard.dto.SprintTaskStatsProjection;
+import com.tntask.modules.task.dto.MemberTaskStatsProjection;
+import com.tntask.modules.task.dto.SprintTaskStatsProjection;
 import com.tntask.modules.task.entity.Task;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;

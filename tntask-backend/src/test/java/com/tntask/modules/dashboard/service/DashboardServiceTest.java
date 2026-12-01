@@ -1,12 +1,18 @@
 package com.tntask.modules.dashboard.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tntask.common.exception.AppException;
+import com.tntask.common.exception.ResourceNotFoundException;
+import com.tntask.modules.ai.client.GeminiAiClient;
 import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.dashboard.dto.AiDashboardInsightsResponse;
 import com.tntask.modules.dashboard.dto.MemberTaskStatsProjection;
 import com.tntask.modules.dashboard.dto.MemberWorkloadResponse;
 import com.tntask.modules.dashboard.dto.ProjectDashboardOverviewResponse;
 import com.tntask.modules.dashboard.dto.SprintComparisonResponse;
 import com.tntask.modules.dashboard.dto.SprintTaskStatsProjection;
+import com.tntask.modules.dashboard.entity.AiDashboardInsight;
+import com.tntask.modules.dashboard.repository.AiDashboardInsightRepository;
 import com.tntask.modules.project.entity.Project;
 import com.tntask.modules.project.entity.ProjectMember;
 import com.tntask.modules.project.entity.ProjectMemberStatus;
@@ -25,8 +31,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -54,6 +66,18 @@ class DashboardServiceTest {
 
     @Mock
     private TaskRepository taskRepository;
+
+    @Mock
+    private AiDashboardInsightRepository aiDashboardInsightRepository;
+
+    @Mock
+    private GeminiAiClient geminiAiClient;
+
+    @Spy
+    private ObjectMapper objectMapper = new ObjectMapper();
+
+    @Mock
+    private TransactionTemplate transactionTemplate;
 
     @InjectMocks
     private DashboardServiceImpl dashboardService;
@@ -333,5 +357,197 @@ class DashboardServiceTest {
                 () -> dashboardService.getProjectOverview(projectId, pmUserId, null));
         assertEquals(org.springframework.http.HttpStatus.NOT_FOUND, ex.getStatus());
         verify(taskRepository, never()).countByProjectIdAndDeletedAtIsNull(any());
+    }
+
+    private void stubTransactionTemplate() {
+        when(transactionTemplate.execute(any())).thenAnswer(invocation -> {
+            TransactionCallback<?> callback = invocation.getArgument(0);
+            return callback.doInTransaction(mock(TransactionStatus.class));
+        });
+    }
+
+    private void stubOverviewAndWorkload(UUID sprintId, long total, long todo, long inProgress, long review, long done, long blocked, long overdue) {
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
+        if (sprintId != null) {
+            when(taskRepository.countBySprintIdAndDeletedAtIsNull(sprintId)).thenReturn(total);
+            when(taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "TODO")).thenReturn(todo);
+            when(taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "IN_PROGRESS")).thenReturn(inProgress);
+            when(taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "REVIEW")).thenReturn(review);
+            when(taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "DONE")).thenReturn(done);
+            when(taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, "BLOCKED")).thenReturn(blocked);
+            when(taskRepository.countOverdueTasksBySprintId(eq(sprintId), any(LocalDate.class))).thenReturn(overdue);
+        } else {
+            when(taskRepository.countByProjectIdAndDeletedAtIsNull(projectId)).thenReturn(total);
+            when(taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "TODO")).thenReturn(todo);
+            when(taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "IN_PROGRESS")).thenReturn(inProgress);
+            when(taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "REVIEW")).thenReturn(review);
+            when(taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "DONE")).thenReturn(done);
+            when(taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, "BLOCKED")).thenReturn(blocked);
+            when(taskRepository.countOverdueTasksByProjectId(eq(projectId), any(LocalDate.class))).thenReturn(overdue);
+        }
+        when(sprintRepository.countByProjectIdAndStatus(projectId, SprintStatus.ACTIVE)).thenReturn(1L);
+        when(projectMemberRepository.countByProjectIdAndStatus(projectId, ProjectMemberStatus.ACTIVE)).thenReturn(2L);
+        when(projectSecurityService.getCurrentUserRole(project, pmUserId)).thenReturn(ProjectRole.PROJECT_MANAGER);
+        when(projectMemberRepository.findByProjectIdAndStatusWithUser(projectId, ProjectMemberStatus.ACTIVE))
+                .thenReturn(List.of(pmMember));
+        when(taskRepository.getMemberTaskStatsByProjectId(eq(projectId), any(LocalDate.class))).thenReturn(List.of());
+    }
+
+    @Test
+    @DisplayName("FR-AI-25: Lấy bản phân tích AI gần nhất trả về null khi chưa từng tạo")
+    void testGetLatestAiInsights_EmptyReturnsNull() {
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNull(projectId)).thenReturn(Optional.empty());
+
+        AiDashboardInsightsResponse response = dashboardService.getLatestAiInsights(projectId, pmUserId, null);
+
+        assertNull(response);
+    }
+
+    @Test
+    @DisplayName("FR-AI-25: Lấy bản phân tích AI theo Sprint thành công")
+    void testGetLatestAiInsights_SprintScopedSuccess() {
+        UUID sprintId = UUID.randomUUID();
+        Sprint sprint = Sprint.builder().project(project).name("Sprint 3").build();
+        sprint.setId(sprintId);
+
+        AiDashboardInsight saved = AiDashboardInsight.builder()
+                .projectId(projectId)
+                .sprintId(sprintId)
+                .summary("Sprint đang đúng tiến độ")
+                .evaluationTone("ON_TRACK")
+                .strengthsJson("[\"Hoàn thành đúng hạn\"]")
+                .risksJson("[\"Chưa có rủi ro lớn\"]")
+                .recommendationsJson("[\"Tiếp tục duy trì\"]")
+                .generatedAt(Instant.now())
+                .build();
+
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
+        when(sprintRepository.findByIdAndProjectId(sprintId, projectId)).thenReturn(Optional.of(sprint));
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintId(projectId, sprintId)).thenReturn(Optional.of(saved));
+
+        AiDashboardInsightsResponse response = dashboardService.getLatestAiInsights(projectId, pmUserId, sprintId);
+
+        assertNotNull(response);
+        assertEquals("ON_TRACK", response.evaluationTone());
+        assertEquals(List.of("Hoàn thành đúng hạn"), response.strengths());
+        assertEquals(List.of("Chưa có rủi ro lớn"), response.risks());
+        assertEquals(List.of("Tiếp tục duy trì"), response.recommendations());
+    }
+
+    @Test
+    @DisplayName("FR-AI-25: Lấy phân tích AI với Sprint không thuộc dự án -> 404")
+    void testGetLatestAiInsights_SprintNotFound_Throws() {
+        UUID invalidSprintId = UUID.randomUUID();
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
+        when(sprintRepository.findByIdAndProjectId(invalidSprintId, projectId)).thenReturn(Optional.empty());
+
+        assertThrows(ResourceNotFoundException.class,
+                () -> dashboardService.getLatestAiInsights(projectId, pmUserId, invalidSprintId));
+    }
+
+    @Test
+    @DisplayName("FR-AI-25: Sinh AI Dashboard Insights từ JSON Gemini bọc markdown và lưu DB")
+    void testGenerateAiInsights_WithGeminiMarkdownJson_Success() {
+        stubTransactionTemplate();
+        stubOverviewAndWorkload(null, 10, 2, 2, 1, 5, 0, 0);
+
+        String geminiJson = """
+                ```json
+                {
+                  "summary": "Dự án đạt 50% khối lượng công việc và tiến triển ổn định.",
+                  "evaluationTone": "ON_TRACK",
+                  "strengths": ["Hoàn thành 5/10 task"],
+                  "risks": ["Cần bám sát deadline cuối sprint"],
+                  "recommendations": ["Review sớm các task đang chờ"]
+                }
+                ```
+                """;
+        when(geminiAiClient.generate(anyString())).thenReturn(geminiJson);
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNull(projectId)).thenReturn(Optional.empty());
+        when(aiDashboardInsightRepository.saveAndFlush(any(AiDashboardInsight.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        AiDashboardInsightsResponse result = dashboardService.generateAiInsights(projectId, pmUserId, null);
+
+        assertNotNull(result);
+        assertEquals("ON_TRACK", result.evaluationTone());
+        assertEquals(List.of("Hoàn thành 5/10 task"), result.strengths());
+        verify(aiDashboardInsightRepository).saveAndFlush(any(AiDashboardInsight.class));
+    }
+
+    @Test
+    @DisplayName("FR-AI-25: Gemini lỗi -> fallback mức CRITICAL và tự thử lại khi trùng insert đồng thời")
+    void testGenerateAiInsights_GeminiException_FallbackCriticalAndRetryOnConflict() {
+        stubTransactionTemplate();
+        stubOverviewAndWorkload(null, 10, 1, 1, 1, 4, 3, 3);
+
+        when(geminiAiClient.generate(anyString())).thenThrow(new RuntimeException("Timeout"));
+        AiDashboardInsight existing = AiDashboardInsight.builder()
+                .projectId(projectId)
+                .generatedAt(Instant.now())
+                .build();
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNull(projectId))
+                .thenReturn(Optional.empty(), Optional.of(existing));
+        when(aiDashboardInsightRepository.saveAndFlush(any(AiDashboardInsight.class)))
+                .thenThrow(new DataIntegrityViolationException("Duplicate scope"))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        AiDashboardInsightsResponse result = dashboardService.generateAiInsights(projectId, pmUserId, null);
+
+        assertNotNull(result);
+        assertEquals("CRITICAL", result.evaluationTone());
+        assertFalse(result.risks().isEmpty());
+        assertFalse(result.recommendations().isEmpty());
+        verify(aiDashboardInsightRepository, times(2)).saveAndFlush(any(AiDashboardInsight.class));
+    }
+
+    @Test
+    @DisplayName("FR-AI-25: Gemini trả JSON lỗi theo Sprint -> fallback mức AT_RISK")
+    void testGenerateAiInsights_MalformedJsonSprint_FallbackAtRisk() {
+        UUID sprintId = UUID.randomUUID();
+        Sprint sprint = Sprint.builder().project(project).name("Sprint 4").build();
+        sprint.setId(sprintId);
+
+        stubTransactionTemplate();
+        stubOverviewAndWorkload(sprintId, 8, 3, 2, 1, 2, 0, 1);
+        when(sprintRepository.findByIdAndProjectId(sprintId, projectId)).thenReturn(Optional.of(sprint));
+        when(geminiAiClient.generate(anyString())).thenReturn("{bad-json");
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintId(projectId, sprintId)).thenReturn(Optional.empty());
+        when(aiDashboardInsightRepository.saveAndFlush(any(AiDashboardInsight.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        AiDashboardInsightsResponse result = dashboardService.generateAiInsights(projectId, pmUserId, sprintId);
+
+        assertNotNull(result);
+        assertEquals("AT_RISK", result.evaluationTone());
+        verify(aiDashboardInsightRepository).saveAndFlush(argThat(e -> sprintId.equals(e.getSprintId())));
+    }
+
+    @Test
+    @DisplayName("FR-DASH-01 & 03: Overview khi chưa có task và so sánh Sprint chưa có số liệu trả về 0%")
+    void testOverviewAndComparison_ZeroTasks() {
+        UUID emptySprintId = UUID.randomUUID();
+        Sprint sprint = Sprint.builder()
+                .project(project)
+                .name("Sprint Mới")
+                .startDate(LocalDate.now())
+                .endDate(LocalDate.now().plusDays(14))
+                .status(SprintStatus.PLANNED)
+                .build();
+        sprint.setId(emptySprintId);
+
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
+        when(taskRepository.countByProjectIdAndDeletedAtIsNull(projectId)).thenReturn(0L);
+        when(sprintRepository.findByProjectIdOrderByStartDateAscCreatedAtDesc(projectId)).thenReturn(List.of(sprint));
+        when(taskRepository.getSprintTaskStatsByProjectId(eq(projectId), any(LocalDate.class))).thenReturn(List.of());
+
+        ProjectDashboardOverviewResponse overview = dashboardService.getProjectOverview(projectId, pmUserId, null);
+        List<SprintComparisonResponse> comparison = dashboardService.getSprintComparison(projectId, pmUserId);
+
+        assertEquals(0, overview.completionPercent());
+        assertEquals(1, comparison.size());
+        assertEquals(0L, comparison.get(0).totalTasks());
+        assertEquals(0, comparison.get(0).completionPercent());
     }
 }

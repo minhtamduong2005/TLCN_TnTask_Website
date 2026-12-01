@@ -1,12 +1,18 @@
 package com.tntask.modules.auth.service;
 
 import com.tntask.common.exception.DuplicateResourceException;
+import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.common.exception.UnauthorizedException;
 import com.tntask.common.security.TokenProvider;
 import com.tntask.modules.auth.dto.AuthResponse;
+import com.tntask.modules.auth.dto.ChangePasswordRequest;
+import com.tntask.modules.auth.dto.ForgotPasswordRequest;
+import com.tntask.modules.auth.dto.GoogleLoginRequest;
 import com.tntask.modules.auth.dto.LoginRequest;
 import com.tntask.modules.auth.dto.RefreshTokenRequest;
 import com.tntask.modules.auth.dto.RegisterRequest;
+import com.tntask.modules.auth.dto.ResetPasswordRequest;
+import com.tntask.modules.auth.dto.UpdateProfileRequest;
 import com.tntask.modules.auth.dto.UserResponse;
 import com.tntask.modules.auth.entity.SystemRole;
 import com.tntask.modules.auth.entity.User;
@@ -20,6 +26,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -29,6 +36,7 @@ import com.tntask.common.exception.AppException;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -42,6 +50,15 @@ class AuthServiceTest {
 
     @Mock
     private TokenProvider tokenProvider;
+
+    @Mock
+    private GoogleAuthService googleAuthService;
+
+    @Mock
+    private EmailService emailService;
+
+    @Mock
+    private CloudinaryService cloudinaryService;
 
     @InjectMocks
     private AuthServiceImpl authService;
@@ -224,5 +241,168 @@ class AuthServiceTest {
         assertEquals(sampleUserId, response.getId());
         assertEquals("test@tntask.dev", response.getEmail());
         assertEquals("Test User", response.getFullName());
+    }
+
+    @Test
+    @DisplayName("FR-AUTH-03: Đăng nhập Google với tài khoản mới tự tạo user ACTIVE và trả JWT")
+    void loginWithGoogle_NewUser_Success() {
+        GoogleAuthService.GoogleTokenInfo tokenInfo = new GoogleAuthService.GoogleTokenInfo();
+        tokenInfo.setEmail("  NewGoogle@TnTask.dev ");
+        tokenInfo.setName("Google User");
+        tokenInfo.setPicture("https://img.example/avatar.png");
+
+        when(googleAuthService.verifyIdToken("google-id-token")).thenReturn(tokenInfo);
+        when(userRepository.findByEmail("newgoogle@tntask.dev")).thenReturn(Optional.empty());
+        when(passwordEncoder.encode(anyString())).thenReturn("encoded_random_pw");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(sampleUserId);
+            return u;
+        });
+        when(tokenProvider.generateAccessToken(sampleUserId, "newgoogle@tntask.dev", "USER")).thenReturn("g_access");
+        when(tokenProvider.generateRefreshToken(sampleUserId)).thenReturn("g_refresh");
+        when(tokenProvider.getAccessTokenExpiration()).thenReturn(86400000L);
+
+        AuthResponse res = authService.loginWithGoogle(new GoogleLoginRequest("google-id-token"));
+
+        assertEquals("g_access", res.getAccessToken());
+        assertEquals("newgoogle@tntask.dev", res.getUser().getEmail());
+        assertEquals("https://img.example/avatar.png", res.getUser().getAvatarUrl());
+    }
+
+    @Test
+    @DisplayName("FR-AUTH-03: Đăng nhập Google với user bị khóa -> UNAUTHORIZED")
+    void loginWithGoogle_LockedUser_Unauthorized() {
+        sampleUser.setStatus(UserStatus.LOCKED);
+        GoogleAuthService.GoogleTokenInfo tokenInfo = new GoogleAuthService.GoogleTokenInfo();
+        tokenInfo.setEmail("test@tntask.dev");
+
+        when(googleAuthService.verifyIdToken("id-token")).thenReturn(tokenInfo);
+        when(userRepository.findByEmail("test@tntask.dev")).thenReturn(Optional.of(sampleUser));
+
+        assertThrows(UnauthorizedException.class,
+                () -> authService.loginWithGoogle(new GoogleLoginRequest("id-token")));
+    }
+
+    @Test
+    @DisplayName("FR-AUTH-07: Cập nhật hồ sơ cắt khoảng trắng tên và xóa avatar khi truyền chuỗi rỗng")
+    void updateProfile_ClearsEmptyAvatarAndTrimsName() {
+        sampleUser.setAvatarUrl("https://old.avatar/1.png");
+        when(userRepository.findById(sampleUserId)).thenReturn(Optional.of(sampleUser));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserResponse updated = authService.updateProfile(sampleUserId, new UpdateProfileRequest("  Nguyen Van A  ", "   "));
+
+        assertEquals("Nguyen Van A", updated.getFullName());
+        assertNull(updated.getAvatarUrl());
+    }
+
+    @Test
+    @DisplayName("FR-AUTH-07: Cập nhật hồ sơ giữ avatar khi null và từ chối tên rỗng / user khóa")
+    void updateProfile_PreservesAvatarAndRejectsInvalid() {
+        sampleUser.setAvatarUrl("https://keep.avatar/1.png");
+        when(userRepository.findById(sampleUserId)).thenReturn(Optional.of(sampleUser));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserResponse kept = authService.updateProfile(sampleUserId, new UpdateProfileRequest("Valid Name", null));
+        assertEquals("https://keep.avatar/1.png", kept.getAvatarUrl());
+
+        assertThrows(AppException.class,
+                () -> authService.updateProfile(sampleUserId, new UpdateProfileRequest("   ", null)));
+
+        sampleUser.setStatus(UserStatus.LOCKED);
+        assertThrows(UnauthorizedException.class,
+                () -> authService.updateProfile(sampleUserId, new UpdateProfileRequest("Valid Name", null)));
+    }
+
+    @Test
+    @DisplayName("FR-AUTH-08: Đổi mật khẩu thành công và chặn mật khẩu trùng cũ / không khớp")
+    void changePassword_SuccessAndValidation() {
+        when(userRepository.findById(sampleUserId)).thenReturn(Optional.of(sampleUser));
+        when(passwordEncoder.matches("OldPass123", "hashed_password")).thenReturn(true);
+        when(passwordEncoder.matches("NewPass123", "hashed_password")).thenReturn(false);
+        when(passwordEncoder.encode("NewPass123")).thenReturn("new_hashed_pw");
+
+        authService.changePassword(sampleUserId, new ChangePasswordRequest("OldPass123", "NewPass123", "NewPass123"));
+        verify(userRepository).save(sampleUser);
+        assertEquals("new_hashed_pw", sampleUser.getPasswordHash());
+
+        sampleUser.setPasswordHash("hashed_password");
+        assertThrows(AppException.class, () -> authService.changePassword(
+                sampleUserId, new ChangePasswordRequest("OldPass123", "Mismatch123", "Other123")));
+    }
+
+    @Test
+    @DisplayName("FR-AUTH-07: Upload và xóa ảnh đại diện qua CloudinaryService")
+    void uploadAndDeleteAvatar_SuccessAndValidation() {
+        MultipartFile emptyFile = mock(MultipartFile.class);
+        when(emptyFile.isEmpty()).thenReturn(true);
+        assertThrows(AppException.class, () -> authService.uploadAvatar(sampleUserId, emptyFile));
+
+        MultipartFile oversizedFile = mock(MultipartFile.class);
+        when(oversizedFile.isEmpty()).thenReturn(false);
+        when(oversizedFile.getSize()).thenReturn(6L * 1024 * 1024);
+        assertThrows(AppException.class, () -> authService.uploadAvatar(sampleUserId, oversizedFile));
+
+        sampleUser.setAvatarUrl("https://old.img/a.png");
+        MultipartFile validFile = mock(MultipartFile.class);
+        when(validFile.isEmpty()).thenReturn(false);
+        when(validFile.getSize()).thenReturn(1024L);
+        when(userRepository.findById(sampleUserId)).thenReturn(Optional.of(sampleUser));
+        when(cloudinaryService.uploadAvatar(validFile, sampleUserId)).thenReturn("https://new.img/b.png");
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserResponse uploaded = authService.uploadAvatar(sampleUserId, validFile);
+        assertEquals("https://new.img/b.png", uploaded.getAvatarUrl());
+        verify(cloudinaryService).deleteImage("https://old.img/a.png");
+
+        UserResponse deleted = authService.deleteAvatar(sampleUserId);
+        assertNull(deleted.getAvatarUrl());
+        verify(cloudinaryService).deleteImage("https://new.img/b.png");
+    }
+
+    @Test
+    @DisplayName("FR-AUTH-06: Quên mật khẩu gửi email với token prefix 16 ký tự và bỏ qua email lạ/khóa")
+    void forgotPassword_ActiveAndSilentCases() {
+        sampleUser.setPasswordHash("$2a$10$1234567890abcdefXYZ");
+        when(userRepository.findByEmail("test@tntask.dev")).thenReturn(Optional.of(sampleUser));
+        when(tokenProvider.generatePasswordResetToken(sampleUserId, "test@tntask.dev", "$2a$10$123456789"))
+                .thenReturn("reset_tok");
+
+        authService.forgotPassword(new ForgotPasswordRequest(" TEST@TnTask.dev "));
+        verify(emailService).sendPasswordResetEmail("test@tntask.dev", "Test User", "reset_tok");
+
+        when(userRepository.findByEmail("missing@tntask.dev")).thenReturn(Optional.empty());
+        authService.forgotPassword(new ForgotPasswordRequest("missing@tntask.dev"));
+
+        sampleUser.setStatus(UserStatus.LOCKED);
+        authService.forgotPassword(new ForgotPasswordRequest("test@tntask.dev"));
+        verifyNoMoreInteractions(emailService);
+    }
+
+    @Test
+    @DisplayName("FR-AUTH-06: Đặt lại mật khẩu thành công và chặn token hết hạn hoặc đã dùng một lần")
+    void resetPassword_SuccessAndTokenReuseRejected() {
+        sampleUser.setPasswordHash("$2a$10$1234567890abcdefXYZ");
+        when(tokenProvider.validatePasswordResetToken("bad")).thenReturn(false);
+        assertThrows(AppException.class,
+                () -> authService.resetPassword(new ResetPasswordRequest("bad", "NewPass123", "NewPass123")));
+
+        when(tokenProvider.validatePasswordResetToken("used")).thenReturn(true);
+        when(tokenProvider.extractUserId("used")).thenReturn(sampleUserId);
+        when(tokenProvider.extractPasswordHashPrefix("used")).thenReturn("old_prefix_12345");
+        when(userRepository.findById(sampleUserId)).thenReturn(Optional.of(sampleUser));
+        assertThrows(AppException.class,
+                () -> authService.resetPassword(new ResetPasswordRequest("used", "NewPass123", "NewPass123")));
+
+        when(tokenProvider.validatePasswordResetToken("good")).thenReturn(true);
+        when(tokenProvider.extractUserId("good")).thenReturn(sampleUserId);
+        when(tokenProvider.extractPasswordHashPrefix("good")).thenReturn("$2a$10$123456789");
+        when(passwordEncoder.matches("NewPass123", "$2a$10$1234567890abcdefXYZ")).thenReturn(false);
+        when(passwordEncoder.encode("NewPass123")).thenReturn("$2a$10$newhashencodedvalue");
+
+        authService.resetPassword(new ResetPasswordRequest("good", "NewPass123", "NewPass123"));
+        assertEquals("$2a$10$newhashencodedvalue", sampleUser.getPasswordHash());
+        verify(userRepository).save(sampleUser);
     }
 }

@@ -73,6 +73,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
 
   useEffect(() => {
     fetchMeetings();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [projectId]);
 
   // #41: cuộc họp được tạo/sửa/bắt đầu/hủy/kết thúc ở phiên khác → tải lại danh sách.

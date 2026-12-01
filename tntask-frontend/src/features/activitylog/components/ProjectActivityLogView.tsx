@@ -158,6 +158,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
 
   useEffect(() => {
     fetchLogs(0, false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [projectId, category, selectedAction, selectedUserId, fromDate, toDate]);
 
   return (

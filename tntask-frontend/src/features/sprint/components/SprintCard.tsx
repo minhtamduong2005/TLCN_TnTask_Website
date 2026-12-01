@@ -56,6 +56,7 @@ export const SprintCard: React.FC<SprintCardProps> = ({
     if (expanded) {
       fetchSprintTasks();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [expanded, sprint.id, sprint.updatedAt, sprint.stats?.total, sprint.stats?.done, sprint.stats?.inProgress]);
 
   const handleToggleExpand = () => {

@@ -55,6 +55,7 @@ export const AdminUserAuditModal: React.FC<AdminUserAuditModalProps> = ({
     if (isOpen && userId) {
       fetchUserDetail();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [isOpen, userId]);
 
   if (!isOpen) return null;

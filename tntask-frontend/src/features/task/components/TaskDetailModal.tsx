@@ -130,6 +130,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
     if (isOpen && taskId) {
       fetchTaskDetail();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [isOpen, taskId]);
 
   if (!isOpen) return null;

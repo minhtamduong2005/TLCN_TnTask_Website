@@ -73,6 +73,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
       .finally(() => {
         setIsLoadingProjects(false);
       });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi đổi workspace; selectedProjectId chỉ đọc để giữ lựa chọn hiện có
   }, [isOpen, workspaceId, preSelectedProjectId]);
 
   // Load thông tin chi tiết Project để lấy danh sách thành viên
@@ -100,6 +101,7 @@ export const CreateMeetingModal: React.FC<CreateMeetingModalProps> = ({
       .finally(() => {
         setIsLoadingMembers(false);
       });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ nạp thành viên khi đổi dự án
   }, [selectedProjectId]);
 
   if (!isOpen) return null;

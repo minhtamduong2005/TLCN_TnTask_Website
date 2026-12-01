@@ -60,6 +60,7 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
       setIsLoading(false);
       setProjects([]);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [workspaceId, statusFilter]);
 
   const handleCreateSuccess = (created: ProjectDetail) => {

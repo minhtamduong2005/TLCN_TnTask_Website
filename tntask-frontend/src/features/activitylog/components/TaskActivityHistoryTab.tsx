@@ -35,6 +35,7 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
 
   useEffect(() => {
     fetchLogs();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [projectId, taskId]);
 
   return (

@@ -136,6 +136,7 @@ export const HomePage: React.FC = () => {
       setWorkspaceProjects([]);
       setSelectedProjectId(null);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi đổi workspace; selectedProjectId chỉ đọc để giữ lựa chọn hiện có
   }, [activeWorkspace?.id]);
 
   const handleLogout = () => {

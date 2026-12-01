@@ -99,6 +99,7 @@ const PersonalInfoTab: React.FC<PersonalInfoTabProps> = ({ user, onUserUpdated }
     if (!selectedFile) {
       setPreviewUrl(user.avatarUrl);
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ đồng bộ khi user đổi; selectedFile chỉ đọc để không ghi đè ảnh đang chọn
   }, [user]);
 
   // Dọn dẹp object URL preview khi unmount hoặc chọn file mới

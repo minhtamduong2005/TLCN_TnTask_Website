@@ -136,6 +136,7 @@ export const TaskCalendarView: React.FC<TaskCalendarViewProps> = ({
     if (projectId) {
       fetchCalendarData();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [projectId, selectedSprintFilter, selectedStatus, selectedPriority, selectedAssigneeId, searchQuery]);
 
   // Subscribe to project meeting topic for real-time calendar updates

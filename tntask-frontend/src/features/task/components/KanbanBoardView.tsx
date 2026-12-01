@@ -179,6 +179,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
     if (projectId) {
       fetchTasksAndSprints();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [projectId, selectedSprintFilter, selectedPriority, selectedAssigneeId, searchQuery]);
 
   // FR-KANBAN-03: Đồng bộ thời gian thực qua WebSocket

@@ -77,6 +77,7 @@ export const WorkspaceCalendarPage: React.FC<WorkspaceCalendarPageProps> = ({
     return () => {
       isMounted = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ nạp lại khi đổi workspace/dự án, không nạp lại khi đổi ngôn ngữ
   }, [workspaceId, initialProjectId]);
 
   // 2. Fetch project detail whenever selectedProjectId changes

@@ -1,6 +1,6 @@
 # Module dashboard (SRS 3.11) — backend + `tntask-frontend/src/features/dashboard`
 
-Read-only aggregation over task/sprint/project tables. No entities of its own; DTOs are Java records plus two native-query projections (`MemberTaskStatsProjection`, `SprintTaskStatsProjection`) whose queries live in `TaskRepository`.
+Read-only aggregation over task/sprint/project tables. No entities of its own; DTOs are Java records plus two native-query projections (`MemberTaskStatsProjection`, `SprintTaskStatsProjection`) whose queries live in `TaskRepository` (both projections live in `task/dto`).
 
 ## Endpoints (all `requireProjectMember`; project via `ProjectSecurityService.getAccessibleProject`, 404 if project or workspace deleted)
 - `GET /projects/{projectId}/dashboard/overview?sprintId=` (FR-DASH-01, FR-DASH-04): counts per status (`TODO, IN_PROGRESS, REVIEW, DONE, BLOCKED`), total, overdue (`deadline < LocalDate.now()` and not `DONE`), `completionPercent`, ACTIVE sprint count, ACTIVE member count. With `sprintId` the task counts are limited to that sprint (sprint must belong to the project, else 404); sprint/member counts stay project-wide. ~9 count queries per call. Reuses `ProjectTaskStatsResponse` from the project module.
@@ -12,6 +12,6 @@ Not implemented: time-range filter (FR-DASH-04 only has the sprint filter), expo
 ## Frontend
 - `api/dashboardApi.ts` 1:1. `ProjectDashboardView` (project tab `overview`) with a sprint picker, `MemberWorkloadSection`, `SprintComparisonSection`. Uses i18n. No React Query and no WebSocket: numbers refresh only on reload or picker change.
 
-Phụ thuộc: project: `ProjectSecurityService.getAccessibleProject / requireProjectMember / getCurrentUserRole`, `ProjectMemberRepository.countByProjectIdAndStatus / findByProjectIdAndStatusWithUser / findByProjectIdAndUserIdAndStatus`, `ProjectTaskStatsResponse`; sprint: `SprintRepository.findByIdAndProjectId / countByProjectIdAndStatus / findByProjectIdOrderByStartDateAscCreatedAtDesc`; task: `TaskRepository` count methods and `getMemberTaskStatsByProjectId[AndUserId] / getSprintTaskStatsByProjectId`.
+Phụ thuộc: project: `ProjectSecurityService.getAccessibleProject / requireProjectMember / getCurrentUserRole`, `ProjectMemberRepository.countByProjectIdAndStatus / findByProjectIdAndStatusWithUser / findByProjectIdAndUserIdAndStatus`, `ProjectTaskStatsResponse`; sprint: `SprintRepository.findByIdAndProjectId / countByProjectIdAndStatus / findByProjectIdOrderByStartDateAscCreatedAtDesc`; task: `TaskRepository` count methods and `getMemberTaskStatsByProjectId[AndUserId] / getSprintTaskStatsByProjectId`; ai: `GeminiAiClient` (`DashboardServiceImpl`, insight AI).
 
 Được dùng bởi: no backend module; frontend project: `ProjectDetailPage` → `ProjectDashboardView`.

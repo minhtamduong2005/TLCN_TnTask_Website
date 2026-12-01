@@ -1,4 +1,4 @@
-package com.tntask.modules.dashboard.dto;
+package com.tntask.modules.task.dto;
 
 import java.util.UUID;
 

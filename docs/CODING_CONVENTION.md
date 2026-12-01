@@ -70,7 +70,7 @@ Quy ước này **rút ra từ code đã đọc**, không phải từ trí nhớ
 - `C-SEC-18` **[máy]** Khóa API của nhà cung cấp AI chỉ gửi bằng header, không nằm trong URL hay log; khóa đọc từ `integration.ai.*.api-key`, mặc định rỗng.
 - `C-SEC-19` **[tay]** Mọi thao tác ghi do người dùng gọi qua REST gọi `ProjectSecurityService.requireWritable` (hoặc `precheck` + `require`). *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #121)*
 - `C-SEC-21` **[máy]** Quyền "người tổ chức" của cuộc họp chỉ còn khi vẫn là thành viên dự án; một hàm duy nhất (`isOrganizerOrManager`) cho cả `require…`, `canManage`, `moderator`.
-- `C-SEC-22` **[tay]** Tệp tải lên lưu ra đĩa: danh sách trắng MIME, kiểm chữ ký byte, tên do server sinh, giới hạn kích thước/thời lượng/số lượng, thư mục ngoài `uploads/`, chuẩn hóa đường dẫn chặn thoát thư mục gốc, xóa khi rollback.
+- `C-SEC-22` **[tay]** Tệp tải lên lưu ra đĩa: danh sách trắng MIME, kiểm chữ ký byte, tên do server sinh, giới hạn kích thước/thời lượng/số lượng, thư mục ngoài `uploads/`, chuẩn hóa đường dẫn chặn thoát thư mục gốc, xóa khi rollback. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #114, #133)*
 - `C-SEC-24` **[máy]** gitleaks quét toàn lịch sử trong CI; mọi ngoại lệ ghi vào `.gitleaksignore`, mỗi khối có chú thích lý do.
 - `C-SEC-25` **[máy]** Git không theo dõi `.env`, `target/`, `dist/`, `node_modules/` và `uploads/`. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #132)*
 - `C-SEC-26` **[máy]** Mọi biến `${VAR}` của `docker-compose.prod.yml` có trong `.env.example`; `.env.example` chỉ chứa giá trị mẫu.
@@ -179,6 +179,8 @@ Các mẫu dưới 90%, hoặc chưa đủ bằng chứng, hoặc người dùng
 - `UpdateMeetingRequest` thiếu `@Valid`; `required = false` ở `AiSuggestionController:60`, `SprintController:105` (C-BE-06, #123).
 - `EmailServiceImpl:20` `@Autowired(required = false)` (C-BE-11); `TnTaskApplication` dùng `System.out` ở bootstrap (C-BE-12).
 - `JwtTokenProvider`, `JaaSTokenService` dùng `Date`; `AiDashboardInsightsResponse`, `DashboardServiceImpl` dùng `LocalDateTime` (C-BE-10).
+- `AdminServiceImpl` đặt `@Transactional(readOnly = true)` trên lớp, phương thức ghi đè bằng `@Transactional` riêng (C-BE-04).
+- `AdminController` có 6 endpoint đọc không dùng `@AuthenticationPrincipal` vì quyền kiểm bằng `@PreAuthorize` ở lớp (C-BE-14).
 - `DashboardServiceImpl.generateAiInsights`, `MeetingRecordingProcessor`, `MeetingRecordingWatchdog` dùng `TransactionTemplate` thay `@Transactional` (C-BE-04).
 - 3 endpoint ghi của `ai` (`extract-tasks`, `convert-to-task`, `reject`) chưa trả thông báo (C-BE-36).
 - `cancel`, `end`, `leave` của meeting không gọi đủ `requireWritable` (C-SEC-19).

@@ -1,4 +1,4 @@
-// ESLint (flat config) — quy tắc phân tích tĩnh của nhóm, mô tả trong docs/CODING_CONVENTION.md.
+// ESLint (flat config) — quy tắc phân tích tĩnh của nhóm, mô tả ở mục "Công cụ" của docs/CODING_CONVENTION.md.
 import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';

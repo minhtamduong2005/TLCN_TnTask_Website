@@ -88,7 +88,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
     if (!hasWaitingMeeting) return;
     const timer = setInterval(refreshMeetingsSilently, 5000);
     return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- hàm nạp tạo lại mỗi lần render; chỉ chạy lại khi các giá trị trong mảng đổi
   }, [hasWaitingMeeting, projectId]);
 
   // Lọc cuộc họp

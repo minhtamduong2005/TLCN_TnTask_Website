@@ -89,7 +89,7 @@ Người dùng gõ `làm phiên Q<n>` sau `/clear`. Claude đọc file này, `CL
 
 **Interfaces:** Produces: `checkstyle:check` và `pmd:check` thoát mã 0 (Q4 dùng làm cổng CI); `checkstyle.xml` có `severity` là `error`.
 
-- [ ] **Q3.1 Mức nền:** chạy lại hai báo cáo (lệnh trong `CODING_CONVENTION.md` mục 7); số liệu phải là 80 và 27. `mvn test` đạt 555.
+- [ ] **Q3.1 Mức nền:** chạy lại hai báo cáo (lệnh trong `CODING_CONVENTION.md` mục "Công cụ"); số liệu phải là 80 và 27. `mvn test` đạt 555.
 - [ ] **Q3.2 `NeedBraces` (44) và `MissingSwitchDefault` (1):** thêm `{}` cho từng `if/else/for` một dòng; thêm `default` cho `switch` (ném `IllegalStateException` hoặc nhánh an toàn tùy ngữ cảnh, theo dòng được báo). Chú ý `else` treo. Có thể dùng OpenRewrite (`rewrite-maven-plugin`, recipe `NeedBraces` của `rewrite-static-analysis`; kiểm tên recipe trước khi chạy) hoặc sửa tay. `mvn test` đạt. Commit.
 - [ ] **Q3.3 `AvoidStarImport` (17):** mở rộng thành import tường minh theo các lớp đang dùng (IDE "optimize imports" hoặc OpenRewrite `OrderImports` với `classCountToUseStarImport` rất lớn). `mvn -q compile` đạt. Commit.
 - [ ] **Q3.4 `LineLength` (18):** ngắt dòng quá 200 ký tự (câu thông báo nối chuỗi, comment dài), giữ nguyên nội dung chuỗi. `mvn test` đạt. Commit.
@@ -100,7 +100,7 @@ Người dùng gõ `làm phiên Q<n>` sau `/clear`. Claude đọc file này, `CL
 
 ## Phiên Q4: Cổng chất lượng trong `ci.yml`
 
-**Files:** sửa `.github/workflows/ci.yml`; tạo `.gitleaksignore`; sửa `docs/CODING_CONVENTION.md` (mục 7), `CLAUDE.md` gốc (mục CI/CD), `docs/TnTask_CICD_Plan.md` (ghi chú).
+**Files:** sửa `.github/workflows/ci.yml`; tạo `.gitleaksignore`; sửa `docs/CODING_CONVENTION.md` (mục "Công cụ"), `CLAUDE.md` gốc (mục CI/CD), `docs/TnTask_CICD_Plan.md` (ghi chú).
 
 **Interfaces:** Consumes: `npm run lint -- --max-warnings 0` (Q2), `checkstyle:check` / `pmd:check` (Q3), `npm audit --audit-level=high` (Q1). Produces: tên job dùng cho branch protection: `backend`, `frontend`, `quality-backend`, `secrets`.
 
@@ -112,4 +112,4 @@ Người dùng gõ `làm phiên Q<n>` sau `/clear`. Claude đọc file này, `CL
 - [ ] **Q4.4 `.gitleaksignore`:** chạy cục bộ `gitleaks git . --log-opts="--all --no-textconv" --redact --report-format json --report-path <tạm>`; chép 5 giá trị `Fingerprint` của các phát hiện đã phân loại (mục 3 báo cáo: mã lời mời mẫu `V3`, khóa ví dụ trong bản cũ của `DEPLOYMENT_FREE_GUIDE.md`) vào `.gitleaksignore`, mỗi dòng một fingerprint kèm dòng comment lý do. Chạy lại: thoát 0.
 - [ ] **Q4.5 Kiểm chứng:** mở PR thử vào `develop` với ba vi phạm cố ý ở ba commit riêng: `console.log('x')` trong một file `.tsx` (job `frontend` đỏ), một `import` thừa trong file Java (job `quality-backend` đỏ), một chuỗi giả dạng token GitHub (`ghp_` + 36 ký tự ngẫu nhiên) trong một file mới (job `secrets` đỏ). Nếu GitHub push protection chặn dòng thứ ba thì chứng minh bằng chạy gitleaks cục bộ trên commit đó. Sau đó đóng PR, xóa nhánh. Ghi thời gian chạy của ba job mới.
 - [ ] **Q4.6 NGƯỜI LÀM:** thêm `quality-backend` và `secrets` vào danh sách check bắt buộc của branch protection trên `develop` và `main` (nếu branch protection đã bật ở C1.5).
-- [ ] **Q4.7 Tài liệu:** `CODING_CONVENTION.md` mục 7: bỏ câu "cảnh báo không chặn việc gộp", ghi các cổng CI và lệnh chạy cục bộ; `CLAUDE.md` mục CI/CD: thêm một câu về 3 job mới và `.gitleaksignore`; bảng trạng thái của file này. Commit.
+- [ ] **Q4.7 Tài liệu:** `CODING_CONVENTION.md` mục "Công cụ": bỏ câu "cảnh báo không chặn việc gộp", ghi các cổng CI và lệnh chạy cục bộ; `CLAUDE.md` mục CI/CD: thêm một câu về 3 job mới và `.gitleaksignore`; bảng trạng thái của file này. Commit.

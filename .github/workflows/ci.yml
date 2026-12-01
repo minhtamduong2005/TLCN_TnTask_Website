@@ -86,6 +86,20 @@ jobs:
             tntask-backend/target/pmd.xml
           if-no-files-found: ignore
 
+  # Cổng quy ước (docs/CODING_CONVENTION.md): script kiểm bằng lệnh + kiểm tham chiếu tài liệu.
+  # ConventionArchTest (phân lớp) chạy trong job backend qua mvn test.
+  convention:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # check-convention.sh kiểm Co-Authored-By trong lịch sử
+      - name: Quy ước (check-convention)
+        run: bash scripts/check-convention.sh
+      - name: Tham chiếu tài liệu (check-doc-refs)
+        run: bash scripts/check-doc-refs.sh
+
   # Quét secret trong toàn bộ lịch sử git (fetch-depth: 0, nếu không chỉ quét 1 commit)
   secrets:
     runs-on: ubuntu-latest

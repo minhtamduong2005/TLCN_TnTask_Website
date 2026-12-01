@@ -4,6 +4,7 @@ import { chatApi } from '../api/chatApi';
 import { FileAttachmentPayload } from '../types/chat.types';
 import { FileAttachmentPreview } from './FileAttachmentPreview';
 import { MentionMember, MentionPopover } from './MentionPopover';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface StagedLocalFile {
   file: File;
@@ -215,10 +216,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         textareaRef.current.style.height = 'auto';
         textareaRef.current.focus();
       }
-    } catch (err: any) {
+    } catch (err) {
       alert(
-        err?.response?.data?.message ||
-          err?.message ||
+        extractErrorText(err) ??
           t('chat:input.sendError', 'Lỗi khi tải tệp lên hoặc gửi tin nhắn')
       );
     } finally {

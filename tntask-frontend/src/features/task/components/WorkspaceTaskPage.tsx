@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectDetail, ProjectSummary } from '@/features/project/types';
 import { TaskManagementView } from './TaskManagementView';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface WorkspaceTaskPageProps {
   workspaceId: string;
@@ -61,9 +62,9 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
           setSelectedProjectId(null);
           setProjectDetail(null);
         }
-      } catch (err: any) {
+      } catch (err) {
         if (!isMounted) return;
-        setError(err?.response?.data?.message || err?.message || t('common:errorOccurred', 'Không thể tải danh sách dự án'));
+        setError(extractErrorText(err) ?? t('common:errorOccurred', 'Không thể tải danh sách dự án'));
       } finally {
         if (isMounted) setIsLoadingProjects(false);
       }
@@ -89,7 +90,7 @@ export const WorkspaceTaskPage: React.FC<WorkspaceTaskPageProps> = ({
         const detail = await projectApi.getProjectDetail(selectedProjectId);
         if (!isMounted) return;
         setProjectDetail(detail);
-      } catch (err: any) {
+      } catch (err) {
         console.error('Error loading project detail for tasks view:', err);
       } finally {
         if (isMounted) setIsLoadingDetail(false);

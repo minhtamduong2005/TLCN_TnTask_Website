@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { sprintApi } from '../api/sprintApi';
 import { SprintSummary } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface EditSprintModalProps {
   isOpen: boolean;
@@ -57,8 +58,8 @@ export const EditSprintModal: React.FC<EditSprintModalProps> = ({
 
       onSprintUpdated(updated);
       onClose();
-    } catch (err: any) {
-      setError(err?.message || 'Không thể cập nhật Sprint');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Không thể cập nhật Sprint');
     } finally {
       setIsSubmitting(false);
     }

@@ -1,3 +1,4 @@
+import axios from 'axios';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MeetingItem, MeetingJoinInfo } from '../types/meeting.types';
@@ -5,6 +6,7 @@ import { meetingApi } from '../api/meetingApi';
 import { wsManager } from '@/shared/lib/websocket-client';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
 import { useMeetingRecorder } from '../hooks/useMeetingRecorder';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface MeetingRoomModalProps {
   isOpen: boolean;
@@ -133,8 +135,8 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
         if (detail.status === 'ENDED' || detail.status === 'CANCELLED') {
           forceExitRoom(t('meeting:room.endedRedirect', 'Cuộc họp đã kết thúc. Bạn đã được chuyển ra ngoài phòng họp.'));
         }
-      } catch (err: any) {
-        if (err?.response?.status === 404) {
+      } catch (err) {
+        if (axios.isAxiosError(err) && err.response?.status === 404) {
           forceExitRoom(t('meeting:room.notFound', 'Cuộc họp không còn tồn tại.'));
         }
       }
@@ -361,13 +363,13 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
       }
       onMeetingEnded?.(ended);
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       hasExitedRef.current = false;
       // Vẫn ở trong phòng: ghi tiếp sang một file mới
       if (recordConsent === 'granted') {
         void recorderRef.current.start(meeting.id, { muted: jitsiMutedRef.current ?? true });
       }
-      alert(err?.response?.data?.message || err?.message || t('meeting:room.endFailed', 'Không thể kết thúc cuộc họp'));
+      alert(extractErrorText(err) ?? t('meeting:room.endFailed', 'Không thể kết thúc cuộc họp'));
     } finally {
       setIsEnding(false);
     }

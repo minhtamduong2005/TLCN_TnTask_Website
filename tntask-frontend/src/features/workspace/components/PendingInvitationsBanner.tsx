@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { workspaceApi } from '../api/workspaceApi';
 import { useWorkspace } from '../hooks/useWorkspace';
 import { WorkspaceInvitation } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export const PendingInvitationsBanner: React.FC = () => {
   const { t } = useTranslation(['workspace', 'common']);
@@ -32,8 +33,8 @@ export const PendingInvitationsBanner: React.FC = () => {
       await refreshWorkspaces();
       setActiveWorkspaceId(workspace.id);
       fetchInvitations();
-    } catch (err: any) {
-      alert(err.message || 'Không thể chấp nhận lời mời');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể chấp nhận lời mời');
     } finally {
       setLoadingToken(null);
     }
@@ -44,8 +45,8 @@ export const PendingInvitationsBanner: React.FC = () => {
     try {
       await workspaceApi.rejectInvitation(token);
       fetchInvitations();
-    } catch (err: any) {
-      alert(err.message || 'Không thể từ chối lời mời');
+    } catch (err) {
+      alert(extractErrorText(err) ?? 'Không thể từ chối lời mời');
     } finally {
       setLoadingToken(null);
     }

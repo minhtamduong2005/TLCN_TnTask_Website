@@ -5,6 +5,7 @@ import { authApi } from '../api/authApi';
 import { UserResponse } from '../types';
 import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher';
 import { AutumnLeafLogo } from '@/shared/components/AutumnLeafLogo';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
@@ -148,8 +149,8 @@ const PersonalInfoTab: React.FC<PersonalInfoTabProps> = ({ user, onUserUpdated }
       setSelectedFile(null);
       setPreviewUrl(updatedUser.avatarUrl);
       setSuccessMessage(t('profile.personalInfo.avatarUploadSuccess', 'Cập nhật ảnh đại diện thành công!'));
-    } catch (err: any) {
-      setErrorMessage(err.message || t('profile.personalInfo.avatarUploadError', 'Tải ảnh lên thất bại'));
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? t('profile.personalInfo.avatarUploadError', 'Tải ảnh lên thất bại'));
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -177,8 +178,8 @@ const PersonalInfoTab: React.FC<PersonalInfoTabProps> = ({ user, onUserUpdated }
       setSelectedFile(null);
       setPreviewUrl(null);
       setSuccessMessage(t('profile.personalInfo.avatarDeleteSuccess', 'Đã xóa ảnh đại diện'));
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Không thể xóa ảnh đại diện');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Không thể xóa ảnh đại diện');
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -222,8 +223,8 @@ const PersonalInfoTab: React.FC<PersonalInfoTabProps> = ({ user, onUserUpdated }
       authApi.updateStoredUser(updatedUser);
       onUserUpdated(updatedUser);
       setSuccessMessage(t('profile.personalInfo.successMessage', 'Thông tin cá nhân đã được cập nhật thành công'));
-    } catch (err: any) {
-      setErrorMessage(err.message || 'Cập nhật thất bại, vui lòng thử lại');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Cập nhật thất bại, vui lòng thử lại');
     } finally {
       setIsSavingName(false);
     }
@@ -584,8 +585,8 @@ const SecurityTab: React.FC = () => {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-    } catch (err: any) {
-      setErrorMessage(err.message ?? 'Đổi mật khẩu thất bại, vui lòng thử lại');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Đổi mật khẩu thất bại, vui lòng thử lại');
     } finally {
       setIsLoading(false);
     }

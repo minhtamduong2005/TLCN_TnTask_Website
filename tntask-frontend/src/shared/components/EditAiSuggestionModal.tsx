@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectMember } from '@/features/project/types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export interface EditableSuggestionData {
   id: string;
@@ -114,8 +115,8 @@ export const EditAiSuggestionModal: React.FC<EditAiSuggestionModalProps> = ({
         assigneeId: assigneeId || undefined,
       });
       onClose();
-    } catch (err: any) {
-      setError(err?.message || t('common:errorOccurred', 'Đã xảy ra lỗi'));
+    } catch (err) {
+      setError(extractErrorText(err) ?? t('common:errorOccurred', 'Đã xảy ra lỗi'));
     }
   };
 

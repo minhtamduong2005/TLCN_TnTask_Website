@@ -4,6 +4,7 @@ import { workspaceApi } from '@/features/workspace/api/workspaceApi';
 import { WorkspaceMember } from '@/features/workspace/types';
 import { projectApi } from '../api/projectApi';
 import { ProjectMember, ProjectRole } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface AddProjectMemberModalProps {
   isOpen: boolean;
@@ -50,8 +51,8 @@ export const AddProjectMemberModal: React.FC<AddProjectMemberModalProps> = ({
         } else {
           setSelectedUserId('');
         }
-      } catch (err: any) {
-        setError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách thành viên workspace');
+      } catch (err) {
+        setError(extractErrorText(err) ?? 'Không thể tải danh sách thành viên workspace');
       } finally {
         setIsLoadingList(false);
       }
@@ -75,8 +76,8 @@ export const AddProjectMemberModal: React.FC<AddProjectMemberModalProps> = ({
       });
       onSuccess(added);
       onClose();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Lỗi khi thêm thành viên vào dự án');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Lỗi khi thêm thành viên vào dự án');
     } finally {
       setIsSubmitting(false);
     }

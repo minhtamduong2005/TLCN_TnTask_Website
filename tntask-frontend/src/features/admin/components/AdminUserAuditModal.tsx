@@ -5,6 +5,7 @@ import { AdminUserDetail } from '../types';
 import { authApi } from '@/features/auth/api/authApi';
 import { AdminStatusFeedbackModal, AdminFeedbackData } from './AdminStatusFeedbackModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface AdminUserAuditModalProps {
   userId: string;
@@ -43,8 +44,8 @@ export const AdminUserAuditModal: React.FC<AdminUserAuditModalProps> = ({
     try {
       const data = await adminApi.getUserDetail(userId);
       setUserDetail(data);
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Không thể tải chi tiết người dùng');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Không thể tải chi tiết người dùng');
     } finally {
       setIsLoading(false);
     }
@@ -124,9 +125,9 @@ export const AdminUserAuditModal: React.FC<AdminUserAuditModalProps> = ({
           email: userDetail.email,
         });
         if (onUserUpdated) onUserUpdated();
-      } catch (err: any) {
+      } catch (err) {
         setUserDetail((prev) => (prev ? { ...prev, status: oldStatus } : prev));
-        setErrorMessage(err?.message || `Thao tác ${actionName} thất bại`);
+        setErrorMessage(extractErrorText(err) ?? `Thao tác ${actionName} thất bại`);
       } finally {
         setIsActionLoading(false);
       }
@@ -144,8 +145,8 @@ export const AdminUserAuditModal: React.FC<AdminUserAuditModalProps> = ({
           email: userDetail.email,
         });
         if (onUserUpdated) onUserUpdated();
-      } catch (err: any) {
-        setErrorMessage(err?.message || 'Cập nhật vai trò thất bại');
+      } catch (err) {
+        setErrorMessage(extractErrorText(err) ?? 'Cập nhật vai trò thất bại');
       } finally {
         setIsActionLoading(false);
       }

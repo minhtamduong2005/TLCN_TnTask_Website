@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import {  } from '@/shared/utils/uiMessage';
 
 interface GoogleSignInButtonProps {
   onSuccess: (idToken: string) => void;
@@ -53,7 +54,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
             });
           }
           setIsGsiLoaded(true);
-        } catch (err: any) {
+        } catch (err) {
           console.error('Lỗi khởi tạo Google Identity Services:', err);
         }
       }

@@ -13,7 +13,7 @@ import {
 import { useSubscription } from '@/shared/hooks/useWebSocket';
 import { getTaskPriorityLabel } from '@/shared/utils/taskStatusLabel';
 import { getDateLocale } from '@/shared/utils/dateLocale';
-import { UiMessage, uiKey, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { UiMessage, formatUiMessage, uiError, uiKey } from '@/shared/utils/uiMessage';
 import { EditAiSuggestionModal, EditAiSuggestionSubmitData } from '@/shared/components/EditAiSuggestionModal';
 
 // #28: DECISION và RISK chỉ để ghi nhận, không chuyển thành task (khớp CONVERTIBLE_TYPES ở backend)
@@ -108,7 +108,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setSuccessMsg(uiKey('meeting:participants.removed', 'Đã gỡ người khỏi danh sách mời'));
       await fetchMeetingData(detail.id);
       onMeetingUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       setErrorMsg(uiError(err, 'meeting:participants.removeFailed', 'Không gỡ được người khỏi danh sách mời'));
     } finally {
       setRemovingUserId(null);
@@ -144,7 +144,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       } else {
         setSuggestions([]);
       }
-    } catch (err: any) {
+    } catch (err) {
       if (!silent && stillActive()) {
         setErrorMsg(uiError(err, 'meeting:detail.errors.load', 'Không thể tải thông tin cuộc họp'));
       }
@@ -220,7 +220,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
         );
       }
       onMeetingUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       setErrorMsg(
         saved
           ? uiError(err, 'meeting:pipeline.reprocessFailed', 'Không thể phân tích lại')
@@ -242,7 +242,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setSuccessMsg(uiKey('meeting:pipeline.reprocessStarted', 'Đã bắt đầu phân tích lại, kết quả sẽ tự hiện khi xong.'));
       await fetchMeetingData(meetingId, { silent: true });
       onMeetingUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       setErrorMsg(uiError(err, 'meeting:pipeline.reprocessFailed', 'Không thể phân tích lại'));
       fetchMeetingData(meetingId, { silent: true });
     } finally {
@@ -317,7 +317,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
         prev.map((s) => (s.id === suggestion.id ? { ...s, status: 'ACCEPTED' } : s))
       );
       onMeetingUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       setErrorMsg(uiError(err, 'meeting:ai.errors.convert', 'Lỗi khi chuyển thành công việc'));
       reloadSuggestions();
     } finally {
@@ -339,7 +339,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
         prev.map((s) => (s.id === editingSuggestion.id ? { ...s, status: 'ACCEPTED', title: data.title } : s))
       );
       onMeetingUpdated?.();
-    } catch (err: any) {
+    } catch (err) {
       setErrorMsg(uiError(err, 'meeting:ai.errors.convert', 'Lỗi khi chuyển thành công việc'));
       reloadSuggestions();
       throw err;
@@ -355,7 +355,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setSuggestions((prev) =>
         prev.map((s) => (s.id === suggestionId ? { ...s, status: 'REJECTED' } : s))
       );
-    } catch (err: any) {
+    } catch (err) {
       setErrorMsg(uiError(err, 'meeting:ai.errors.reject', 'Lỗi khi từ chối gợi ý'));
       reloadSuggestions();
     }
@@ -368,7 +368,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
       setSuggestions((prev) =>
         prev.map((s) => (s.id === suggestionId ? { ...s, status: 'PENDING' } : s))
       );
-    } catch (err: any) {
+    } catch (err) {
       setErrorMsg(uiError(err, 'meeting:ai.errors.restore', 'Lỗi khi khôi phục gợi ý'));
       reloadSuggestions();
     } finally {

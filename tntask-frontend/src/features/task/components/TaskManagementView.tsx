@@ -14,6 +14,7 @@ import { applyTaskEvent, TaskListFilters } from '../utils/taskEventReducer';
 import { CreateTaskModal } from './CreateTaskModal';
 import { TaskDetailModal } from './TaskDetailModal';
 import { AssigneeFilterDropdown } from './AssigneeFilterDropdown';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface ProjectMember {
   id: string;
@@ -88,8 +89,8 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
       ]);
       setSprints(sprintList);
       setTasks(taskList);
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || t('common:errorOccurred', 'Không thể tải danh sách công việc'));
+    } catch (err) {
+      setError(extractErrorText(err) ?? t('common:errorOccurred', 'Không thể tải danh sách công việc'));
     } finally {
       setIsLoading(false);
     }

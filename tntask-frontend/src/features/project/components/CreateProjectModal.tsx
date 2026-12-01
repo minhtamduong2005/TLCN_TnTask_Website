@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { projectApi } from '../api/projectApi';
 import { ProjectDetail } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface CreateProjectModalProps {
   isOpen: boolean;
@@ -55,8 +56,8 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
       setEndDate('');
       onSuccess?.(created);
       onClose();
-    } catch (err: any) {
-      setError(err?.response?.data?.message || err?.message || 'Có lỗi xảy ra khi tạo dự án');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Có lỗi xảy ra khi tạo dự án');
     } finally {
       setIsLoading(false);
     }

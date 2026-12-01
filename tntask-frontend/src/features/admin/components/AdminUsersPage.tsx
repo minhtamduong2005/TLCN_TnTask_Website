@@ -7,6 +7,7 @@ import { AdminUserAuditModal } from './AdminUserAuditModal';
 import { AdminStatusFeedbackModal, AdminFeedbackData } from './AdminStatusFeedbackModal';
 import { AdminConfirmModal } from './AdminConfirmModal';
 import { authApi } from '@/features/auth/api/authApi';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export const AdminUsersPage: React.FC = () => {
   const { t, i18n } = useTranslation('admin');
@@ -46,8 +47,8 @@ export const AdminUsersPage: React.FC = () => {
         size: pageSize,
       });
       setUsersPage(data);
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Không thể tải danh sách người dùng');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Không thể tải danh sách người dùng');
     } finally {
       setIsLoading(false);
     }
@@ -114,9 +115,9 @@ export const AdminUsersPage: React.FC = () => {
         email: targetEmail,
       });
       fetchUsers();
-    } catch (err: any) {
+    } catch (err) {
       fetchUsers(); // Khôi phục lại nếu máy chủ báo lỗi
-      setErrorMessage(err?.message || `Thao tác ${actionName} tài khoản thất bại`);
+      setErrorMessage(extractErrorText(err) ?? `Thao tác ${actionName} tài khoản thất bại`);
       setConfirmLockData(null);
     } finally {
       setIsLockActionLoading(false);
@@ -132,8 +133,8 @@ export const AdminUsersPage: React.FC = () => {
       setSuccessMessage(`Đã xóa tài khoản "${userToDelete.email}" thành công.`);
       setUserToDelete(null);
       fetchUsers();
-    } catch (err: any) {
-      setErrorMessage(err?.message || 'Không thể xóa tài khoản người dùng.');
+    } catch (err) {
+      setErrorMessage(extractErrorText(err) ?? 'Không thể xóa tài khoản người dùng.');
     } finally {
       setIsDeleting(false);
     }

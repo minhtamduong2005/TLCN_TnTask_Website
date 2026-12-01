@@ -13,6 +13,7 @@ import {
 } from '../types';
 import { InviteMemberModal } from './InviteMemberModal';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export const WorkspaceSettingsPage: React.FC = () => {
   const { t } = useTranslation(['workspace', 'common']);
@@ -57,7 +58,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
       setName(data.name);
       setDescription(data.description || '');
       setAvatarUrl(data.avatarUrl || '');
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
     }
   }, [activeWorkspaceId]);
@@ -73,7 +74,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
         size: 50,
       });
       setMembers(data.content);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
     } finally {
       setIsLoadingMembers(false);
@@ -87,7 +88,7 @@ export const WorkspaceSettingsPage: React.FC = () => {
     try {
       const data = await workspaceApi.getWorkspaceInvitations(activeWorkspaceId);
       setInvitations(data);
-    } catch (err: any) {
+    } catch (err) {
       console.error(err);
     } finally {
       setIsLoadingInvitations(false);
@@ -123,8 +124,8 @@ export const WorkspaceSettingsPage: React.FC = () => {
       setGeneralSuccess(true);
       await refreshWorkspaces();
       setTimeout(() => setGeneralSuccess(false), 3000);
-    } catch (err: any) {
-      setGeneralError(err.message || t('workspace:settings.general.updateError', 'Lỗi khi lưu thông tin'));
+    } catch (err) {
+      setGeneralError(extractErrorText(err) ?? t('workspace:settings.general.updateError', 'Lỗi khi lưu thông tin'));
     } finally {
       setIsSavingGeneral(false);
     }
@@ -137,8 +138,8 @@ export const WorkspaceSettingsPage: React.FC = () => {
       await workspaceApi.deleteWorkspace(activeWorkspaceId);
       await refreshWorkspaces();
       navigate('/workspace');
-    } catch (err: any) {
-      alert(err.message || t('workspace:settings.general.deleteError', 'Không thể xóa Không gian làm việc'));
+    } catch (err) {
+      alert(extractErrorText(err) ?? t('workspace:settings.general.deleteError', 'Không thể xóa Không gian làm việc'));
     } finally {
       setIsDeleting(false);
       setIsDeleteModalOpen(false);
@@ -150,8 +151,8 @@ export const WorkspaceSettingsPage: React.FC = () => {
     try {
       await workspaceApi.changeMemberRole(activeWorkspaceId, memberId, { role: newRole });
       loadMembers();
-    } catch (err: any) {
-      alert(err.message || t('workspace:settings.members.changeRoleError', 'Không thể đổi vai trò'));
+    } catch (err) {
+      alert(extractErrorText(err) ?? t('workspace:settings.members.changeRoleError', 'Không thể đổi vai trò'));
     }
   };
 
@@ -170,8 +171,8 @@ export const WorkspaceSettingsPage: React.FC = () => {
     try {
       await workspaceApi.removeMember(activeWorkspaceId, memberId);
       loadMembers();
-    } catch (err: any) {
-      alert(err.message || t('workspace:settings.members.removeMemberError', 'Không thể loại bỏ thành viên'));
+    } catch (err) {
+      alert(extractErrorText(err) ?? t('workspace:settings.members.removeMemberError', 'Không thể loại bỏ thành viên'));
     }
   };
 
@@ -191,8 +192,8 @@ export const WorkspaceSettingsPage: React.FC = () => {
       await workspaceApi.leaveWorkspace(activeWorkspaceId);
       await refreshWorkspaces();
       navigate('/workspace');
-    } catch (err: any) {
-      alert(err.message || t('workspace:settings.members.leaveError', 'Không thể rời khỏi Không gian làm việc'));
+    } catch (err) {
+      alert(extractErrorText(err) ?? t('workspace:settings.members.leaveError', 'Không thể rời khỏi Không gian làm việc'));
     }
   };
 

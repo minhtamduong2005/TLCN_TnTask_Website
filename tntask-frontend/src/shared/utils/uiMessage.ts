@@ -15,11 +15,23 @@ export const uiKey = (key: string, fallback: string, params?: Record<string, unk
   params,
 });
 
-/** Lỗi có thông báo từ server thì giữ nguyên văn, không thì dùng key i18n. */
-export const uiError = (err: unknown, key: string, fallback: string): UiMessage => {
+/** Đọc thông báo lỗi: `response.data.message` của server, rồi `message`; chỉ trả chuỗi không rỗng. */
+export const extractErrorText = (err: unknown): string | undefined => {
   const e = err as { response?: { data?: { message?: unknown } }; message?: unknown } | null | undefined;
   const text = e?.response?.data?.message || e?.message;
-  return typeof text === 'string' && text ? { text } : uiKey(key, fallback);
+  return typeof text === 'string' && text ? text : undefined;
+};
+
+/** Chỉ đọc `response.data.message` do server trả (không lấy `message` của axios). */
+export const extractServerMessage = (err: unknown): string | undefined => {
+  const text = (err as { response?: { data?: { message?: unknown } } } | null | undefined)?.response?.data?.message;
+  return typeof text === 'string' && text ? text : undefined;
+};
+
+/** Lỗi có thông báo từ server thì giữ nguyên văn, không thì dùng key i18n. */
+export const uiError = (err: unknown, key: string, fallback: string): UiMessage => {
+  const text = extractErrorText(err);
+  return text ? { text } : uiKey(key, fallback);
 };
 
 export const formatUiMessage = (t: TFunction, m: UiMessage): string =>

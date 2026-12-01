@@ -14,7 +14,7 @@ import { ActivityAction, ActivityLogItem } from '../types';
 import { ActivityTimelineItem } from './ActivityTimelineItem';
 import type { ProjectMember } from '@/features/project/types';
 import { getActivityActionLabel } from '@/shared/utils/activityActionLabel';
-import { UiMessage, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { UiMessage, formatUiMessage, uiError } from '@/shared/utils/uiMessage';
 
 interface ProjectActivityLogViewProps {
   projectId: string;
@@ -148,7 +148,7 @@ export const ProjectActivityLogView: React.FC<ProjectActivityLogViewProps> = ({
       setPage(response.page);
       setHasNext(response.hasNext);
       setTotalElements(response.totalElements);
-    } catch (err: any) {
+    } catch (err) {
       setError(uiError(err, 'activitylog:view.loadFailed', 'Không thể tải nhật ký hoạt động của dự án'));
     } finally {
       setIsLoading(false);

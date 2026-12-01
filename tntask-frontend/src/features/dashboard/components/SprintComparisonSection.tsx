@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dashboardApi } from '../api/dashboardApi';
 import { SprintComparison } from '../types';
+import { extractServerMessage } from '@/shared/utils/uiMessage';
 
 interface SprintComparisonSectionProps {
   projectId: string;
@@ -29,7 +30,7 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
       })
       .catch((err) => {
         console.error('Lỗi khi tải dữ liệu so sánh Sprint:', err);
-        if (isMounted) setError(err?.response?.data?.message || 'Không thể tải dữ liệu so sánh Sprint');
+        if (isMounted) setError(extractServerMessage(err) || 'Không thể tải dữ liệu so sánh Sprint');
       })
       .finally(() => {
         if (isMounted) setLoading(false);

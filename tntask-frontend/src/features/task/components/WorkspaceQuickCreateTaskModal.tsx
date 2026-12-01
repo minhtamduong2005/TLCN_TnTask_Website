@@ -6,6 +6,7 @@ import { sprintApi } from '@/features/sprint/api/sprintApi';
 import { SprintSummary } from '@/features/sprint/types';
 import { taskApi } from '../api/taskApi';
 import { TaskDetail, TaskPriority } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface WorkspaceQuickCreateTaskModalProps {
   isOpen: boolean;
@@ -64,7 +65,7 @@ export const WorkspaceQuickCreateTaskModal: React.FC<WorkspaceQuickCreateTaskMod
       })
       .catch((err: any) => {
         if (!isMounted) return;
-        setError(err?.response?.data?.message || err?.message || 'Không thể tải danh sách dự án');
+        setError(extractErrorText(err) ?? 'Không thể tải danh sách dự án');
       })
       .finally(() => {
         if (isMounted) setIsLoadingProjects(false);
@@ -156,9 +157,9 @@ export const WorkspaceQuickCreateTaskModal: React.FC<WorkspaceQuickCreateTaskMod
 
       onTaskCreated?.(created);
       onClose();
-    } catch (err: any) {
+    } catch (err) {
       setError(
-        err?.response?.data?.message || err?.message || t('task:errors.createFailed', 'Lỗi khi tạo công việc')
+        extractErrorText(err) ?? t('task:errors.createFailed', 'Lỗi khi tạo công việc')
       );
     } finally {
       setIsSubmitting(false);

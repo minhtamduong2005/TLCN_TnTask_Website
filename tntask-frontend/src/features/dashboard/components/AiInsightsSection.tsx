@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dashboardApi } from '../api/dashboardApi';
 import { AiDashboardInsights } from '../types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface AiInsightsSectionProps {
   projectId: string;
@@ -47,11 +48,10 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
     try {
       const data = await dashboardApi.getAiInsights(projectId, selectedSprintId);
       setInsights(data);
-    } catch (err: any) {
+    } catch (err) {
       console.error('[AiInsights] Failed to generate:', err);
       setError(
-        err?.response?.data?.message ||
-          err?.message ||
+        extractErrorText(err) ??
           t('project:aiInsights.error', 'Không thể tạo bản phân tích AI lúc này.')
       );
     } finally {

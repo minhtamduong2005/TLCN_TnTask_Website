@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useWorkspace } from '../hooks/useWorkspace';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface CreateWorkspaceModalProps {
   isOpen: boolean;
@@ -42,8 +43,8 @@ export const CreateWorkspaceModal: React.FC<CreateWorkspaceModalProps> = ({
       setAvatarUrl('');
       onSuccess?.(created.id);
       onClose();
-    } catch (err: any) {
-      setError(err.message || t('workspace:createModal.createError', 'Không thể tạo không gian làm việc'));
+    } catch (err) {
+      setError(extractErrorText(err) ?? t('workspace:createModal.createError', 'Không thể tạo không gian làm việc'));
     } finally {
       setIsLoading(false);
     }

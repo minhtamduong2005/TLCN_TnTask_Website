@@ -17,6 +17,7 @@ import { taskWarningLabel } from '@/shared/utils/taskWarningLabel';
 import { CreateTaskModal } from './CreateTaskModal';
 import { TaskDetailModal } from './TaskDetailModal';
 import { AssigneeFilterDropdown } from './AssigneeFilterDropdown';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export interface ProjectMember {
   id: string;
@@ -165,9 +166,9 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
       ]);
       setSprints(sprintList);
       setTasks(taskList);
-    } catch (err: any) {
+    } catch (err) {
       setError(
-        err?.response?.data?.message || err?.message || t('common:errorOccurred', 'Không thể tải dữ liệu bảng Kanban')
+        extractErrorText(err) ?? t('common:errorOccurred', 'Không thể tải dữ liệu bảng Kanban')
       );
     } finally {
       setIsLoading(false);
@@ -296,7 +297,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
           message: warning,
         });
       }
-    } catch (err: any) {
+    } catch (err) {
       // Rollback nếu thất bại
       setTasks((prev) =>
         prev.map((t) => (t.id === taskId ? { ...t, status: previousStatus } : t))
@@ -304,8 +305,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
       setAlertNotification({
         type: 'error',
         message:
-          err?.response?.data?.message ||
-          err?.message ||
+          extractErrorText(err) ??
           t('common:errorOccurred', 'Không thể chuyển trạng thái công việc'),
       });
     }

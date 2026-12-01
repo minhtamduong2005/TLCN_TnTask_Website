@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { workspaceApi } from '../api/workspaceApi';
 import { CreateWorkspacePayload, WorkspaceDetail, WorkspaceRole, WorkspaceSummary } from '../types';
 import { authApi } from '@/features/auth/api/authApi';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 const ACTIVE_WORKSPACE_KEY = 'tntask_active_workspace_id';
 
@@ -55,8 +56,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         localStorage.removeItem(ACTIVE_WORKSPACE_KEY);
       }
       return data;
-    } catch (err: any) {
-      setError(err.message || 'Không thể tải danh sách Không gian làm việc');
+    } catch (err) {
+      setError(extractErrorText(err) ?? 'Không thể tải danh sách Không gian làm việc');
       return [];
     } finally {
       setIsLoading(false);

@@ -12,6 +12,7 @@ import { SprintPulseWidget } from './SprintPulseWidget';
 import { MyFocusTasksWidget } from './MyFocusTasksWidget';
 import { AiSignalsRadarWidget } from './AiSignalsRadarWidget';
 import { ActiveProjectsStrip } from './ActiveProjectsStrip';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface BentoPulseDashboardProps {
   workspaceId: string;
@@ -101,9 +102,9 @@ export const BentoPulseDashboard: React.FC<BentoPulseDashboardProps> = ({
       setProjectTasks((prev) =>
         prev.map((t) => (t.id === task.id ? { ...t, status: nextStatus } : t))
       );
-    } catch (err: any) {
+    } catch (err) {
       console.error('Failed to toggle status:', err);
-      alert(err?.message || t('task:errors.statusChangeFailed', 'Không thể đổi trạng thái công việc'));
+      alert(extractErrorText(err) ?? t('task:errors.statusChangeFailed', 'Không thể đổi trạng thái công việc'));
     }
   };
 
@@ -118,10 +119,9 @@ export const BentoPulseDashboard: React.FC<BentoPulseDashboardProps> = ({
         const updatedTasks = await taskApi.getProjectTasks(targetProject.id);
         setProjectTasks(updatedTasks);
       }
-    } catch (err: any) {
+    } catch (err) {
       alert(
-        err?.response?.data?.message ||
-          err?.message ||
+        extractErrorText(err) ??
           t('workspace:bento.aiSignals.convertError', 'Không thể chuyển đổi đề xuất thành task')
       );
     }

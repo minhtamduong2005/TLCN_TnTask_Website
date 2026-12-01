@@ -4,6 +4,7 @@ import { AiSuggestion, ChatMessage } from '../types/chat.types';
 import { FileAttachmentPreview } from './FileAttachmentPreview';
 import { chatApi } from '../api/chatApi';
 import { EditAiSuggestionModal, EditAiSuggestionSubmitData } from '@/shared/components/EditAiSuggestionModal';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 
 
@@ -55,11 +56,11 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
       }
 
-    } catch (err: any) {
+    } catch (err) {
 
       console.error('Lỗi trích xuất AI:', err);
 
-      alert(err?.response?.data?.message || err?.message || 'Lỗi khi trích xuất công việc bằng AI');
+      alert(extractErrorText(err) ?? 'Lỗi khi trích xuất công việc bằng AI');
 
     } finally {
 

@@ -4,7 +4,7 @@ import { History, Loader2, RefreshCw } from 'lucide-react';
 import { activityLogApi } from '../api/activityLogApi';
 import { ActivityLogItem } from '../types';
 import { ActivityTimelineItem } from './ActivityTimelineItem';
-import { UiMessage, uiError, formatUiMessage } from '@/shared/utils/uiMessage';
+import { UiMessage, formatUiMessage, uiError } from '@/shared/utils/uiMessage';
 
 interface TaskActivityHistoryTabProps {
   projectId: string;
@@ -26,7 +26,7 @@ export const TaskActivityHistoryTab: React.FC<TaskActivityHistoryTabProps> = ({
       setError(null);
       const data = await activityLogApi.getTaskLogs(projectId, taskId);
       setLogs(data);
-    } catch (err: any) {
+    } catch (err) {
       setError(uiError(err, 'activitylog:taskHistory.loadFailed', 'Không thể tải lịch sử hoạt động của công việc'));
     } finally {
       setIsLoading(false);

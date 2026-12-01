@@ -7,6 +7,7 @@ import { AutumnLeafLogo } from '@/shared/components/AutumnLeafLogo';
 import { authApi } from '@/features/auth/api/authApi';
 import { workspaceApi } from '@/features/workspace/api/workspaceApi';
 import { WorkspaceDetail } from '@/features/workspace/types';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 export const AcceptInvitationPage: React.FC = () => {
   const { token } = useParams<{ token: string }>();
@@ -32,9 +33,9 @@ export const AcceptInvitationPage: React.FC = () => {
       setTimeout(() => {
         navigate('/workspace');
       }, 1500);
-    } catch (err: any) {
+    } catch (err) {
       setErrorMessage(
-        err.message || 'Không thể chấp nhận lời mời. Lời mời có thể đã hết hạn hoặc không hợp lệ.'
+        extractErrorText(err) ?? 'Không thể chấp nhận lời mời. Lời mời có thể đã hết hạn hoặc không hợp lệ.'
       );
     } finally {
       setIsLoading(false);

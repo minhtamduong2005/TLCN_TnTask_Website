@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { projectApi } from '@/features/project/api/projectApi';
 import { ProjectDetail, ProjectSummary } from '@/features/project/types';
 import { TaskCalendarView } from './TaskCalendarView';
+import { extractErrorText } from '@/shared/utils/uiMessage';
 
 interface WorkspaceCalendarPageProps {
   workspaceId: string;
@@ -61,11 +62,10 @@ export const WorkspaceCalendarPage: React.FC<WorkspaceCalendarPageProps> = ({
           setSelectedProjectId(null);
           setProjectDetail(null);
         }
-      } catch (err: any) {
+      } catch (err) {
         if (!isMounted) return;
         setError(
-          err?.response?.data?.message ||
-            err?.message ||
+          extractErrorText(err) ??
             t('common:errorOccurred', 'Không thể tải danh sách dự án')
         );
       } finally {
@@ -93,7 +93,7 @@ export const WorkspaceCalendarPage: React.FC<WorkspaceCalendarPageProps> = ({
         const detail = await projectApi.getProjectDetail(selectedProjectId);
         if (!isMounted) return;
         setProjectDetail(detail);
-      } catch (err: any) {
+      } catch (err) {
         console.error('Error loading project detail for calendar:', err);
       } finally {
         if (isMounted) setIsLoadingDetail(false);

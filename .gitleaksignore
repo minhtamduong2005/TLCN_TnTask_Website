@@ -1,0 +1,8 @@
+# Phát hiện đã phân loại là KHÔNG phải secret thật (phiên Q4, 01/12/2026).
+# Mã lời mời mẫu trong dữ liệu demo V3
+5aa022fbaa0cfe2c324860436ecda876bf4ae099:tntask-backend/src/main/resources/db/migration/V3__sample_seed_data.sql:generic-api-key:53
+5aa022fbaa0cfe2c324860436ecda876bf4ae099:tntask-backend/src/main/resources/db/migration/V3__sample_seed_data.sql:generic-api-key:54
+42b1c4c70a99021b896a42a9864a09d59e5cb458:tntask-backend/src/main/resources/db/migration/V3__sample_seed_data.sql:generic-api-key:55
+# Khóa ví dụ trong bản cũ của DEPLOYMENT_FREE_GUIDE.md
+edb2b7ba9eec9026914583f2070b86cd8243ff6e:docs/DEPLOYMENT_FREE_GUIDE.md:generic-api-key:135
+42b1c4c70a99021b896a42a9864a09d59e5cb458:docs/DEPLOYMENT_FREE_GUIDE.md:generic-api-key:135

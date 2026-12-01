@@ -275,7 +275,7 @@ export const SprintCard: React.FC<SprintCardProps> = ({
 
               <select
                 value={quickPriority}
-                onChange={(e) => setQuickPriority(e.target.value as any)}
+                onChange={(e) => setQuickPriority(e.target.value as typeof quickPriority)}
                 className="w-full sm:w-28 px-2 py-1.5 rounded-xl border border-outline-variant/40 bg-surface text-on-surface text-xs font-medium"
               >
                 <option value="LOW">🟢 {t('sprint:tasks.priority.LOW', 'Thấp')}</option>

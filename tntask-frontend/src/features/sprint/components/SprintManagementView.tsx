@@ -403,7 +403,7 @@ export const SprintManagementView: React.FC<SprintManagementViewProps> = ({
                   {/* Priority */}
                   <select
                     value={quickBacklogPriority}
-                    onChange={(e) => setQuickBacklogPriority(e.target.value as any)}
+                    onChange={(e) => setQuickBacklogPriority(e.target.value as typeof quickBacklogPriority)}
                     className="px-2 py-1 rounded-lg border border-outline-variant/40 bg-surface text-on-surface text-[11px] font-medium"
                   >
                     <option value="LOW">🟢 {t('sprint:tasks.priority.LOW', 'Thấp')}</option>

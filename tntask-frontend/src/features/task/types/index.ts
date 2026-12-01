@@ -56,7 +56,7 @@ export function isTaskOverdue(task?: {
   status?: TaskStatus | string;
 }): boolean {
   if (!task || task.status === 'DONE') return false;
-  if (task.isOverdue === true || (task as any).overdue === true) return true;
+  if (task.isOverdue === true || task.overdue === true) return true;
   if (task.deadline) {
     const d = new Date();
     const year = d.getFullYear();

@@ -154,7 +154,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
   };
 
   // R4.3: job nền xong (biên bản / AI) hoặc cuộc họp đổi trạng thái → tải lại chi tiết
-  useSubscription(isOpen && detail?.projectId ? `/topic/project/${detail.projectId}/meetings` : null, (data: any) => {
+  useSubscription(isOpen && detail?.projectId ? `/topic/project/${detail.projectId}/meetings` : null, (data: { meetingId?: string } | null) => {
     if (data?.meetingId === meetingId) fetchMeetingData(meetingId, { silent: true });
   });
 
@@ -865,7 +865,7 @@ export const MeetingDetailModal: React.FC<MeetingDetailModalProps> = ({
                           <button
                             key={chip.id}
                             type="button"
-                            onClick={() => setSignalFilter(chip.id as any)}
+                            onClick={() => setSignalFilter(chip.id as typeof signalFilter)}
                             className={`px-2.5 py-1 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
                               signalFilter === chip.id
                                 ? 'bg-surface text-primary shadow-xs font-bold'

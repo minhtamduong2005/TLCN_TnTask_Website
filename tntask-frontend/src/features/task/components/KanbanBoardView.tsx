@@ -603,7 +603,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
           </span>
           <select
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as any)}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
             className="px-2.5 py-1.5 rounded-xl border border-outline-variant bg-surface text-on-surface text-xs font-medium"
           >
             <option value="default">{t('task:kanban.sortDefault', 'Mặc định (mới nhất)')}</option>

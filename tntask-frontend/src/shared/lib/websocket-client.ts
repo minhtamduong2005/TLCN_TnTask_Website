@@ -3,7 +3,7 @@ import { forceLogout, getFreshAccessToken, isAuthRefreshFailure, refreshAccessTo
 
 export type WebSocketStatus = 'DISCONNECTED' | 'CONNECTING' | 'CONNECTED' | 'ERROR';
 
-type MessageHandler = (data: any) => void;
+type MessageHandler = (data: unknown) => void;
 type StatusListener = (status: WebSocketStatus) => void;
 
 const getBrokerURL = (): string => {
@@ -58,7 +58,7 @@ class WebSocketManager {
     this.setStatus('CONNECTING');
 
     const brokerURL = getBrokerURL();
-    console.log('[WebSocket] Đang khởi tạo kết nối STOMP tới:', brokerURL);
+    console.warn('[WebSocket] Đang khởi tạo kết nối STOMP tới:', brokerURL);
 
     const stompClient = new Client({
       brokerURL,
@@ -89,13 +89,13 @@ class WebSocketManager {
       reconnectDelay: 5000,
 
       debug: (msg: string) => {
-        console.log('[STOMP Debug]', msg);
+        console.warn('[STOMP Debug]', msg);
       },
 
       onConnect: () => {
         // Bỏ qua callback trễ của client cũ đã bị thay bằng client mới
         if (this.client !== stompClient) return;
-        console.log('[WebSocket] ✅ Kết nối STOMP thành công');
+        console.warn('[WebSocket] ✅ Kết nối STOMP thành công');
         this.authRetried = false;
         this.refreshRetryCount = 0;
         this.setStatus('CONNECTED');
@@ -162,14 +162,14 @@ class WebSocketManager {
         }
       },
 
-      onWebSocketError: (event: any) => {
+      onWebSocketError: (event: Event) => {
         // Bỏ qua callback trễ của client cũ đã bị thay bằng client mới
         if (this.client !== stompClient) return;
         console.error('[WebSocket] ❌ Lỗi WebSocket transport:', event);
         this.setStatus('ERROR');
       },
 
-      onWebSocketClose: (event: any) => {
+      onWebSocketClose: (event: CloseEvent) => {
         // Bỏ qua callback trễ của client cũ đã bị thay bằng client mới
         if (this.client !== stompClient) return;
         console.warn('[WebSocket] Đóng WebSocket connection:', event);
@@ -237,7 +237,7 @@ class WebSocketManager {
     };
   }
 
-  public sendMessage(destination: string, body: any, headers: Record<string, string> = {}): boolean {
+  public sendMessage(destination: string, body: unknown, headers: Record<string, string> = {}): boolean {
     if (!this.isConnected() || !this.client) {
       console.warn('[WebSocket] Không thể gửi tin nhắn vì chưa kết nối:', destination);
       return false;
@@ -287,7 +287,7 @@ class WebSocketManager {
     if (!this.client || !this.client.connected) return;
 
     try {
-      console.log(`[WebSocket] Đăng ký lắng nghe STOMP topic: ${topic}`);
+      console.warn(`[WebSocket] Đăng ký lắng nghe STOMP topic: ${topic}`);
       const stompSub = this.client.subscribe(topic, (message) => {
         try {
           const parsed = JSON.parse(message.body);

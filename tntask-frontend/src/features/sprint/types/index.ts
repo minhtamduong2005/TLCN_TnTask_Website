@@ -57,6 +57,7 @@ export interface SprintProgress {
   daysTotal: number;
   daysRemaining: number;
   isOverdue: boolean;
+  overdue?: boolean;
   stats: SprintTaskStats;
 }
 

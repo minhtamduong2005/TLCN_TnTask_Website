@@ -208,7 +208,7 @@ export const ProjectMeetingTab: React.FC<ProjectMeetingTabProps> = ({
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveFilter(tab.id as any)}
+              onClick={() => setActiveFilter(tab.id as typeof activeFilter)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap ${
                 activeFilter === tab.id
                   ? 'bg-surface text-primary shadow-xs font-bold'

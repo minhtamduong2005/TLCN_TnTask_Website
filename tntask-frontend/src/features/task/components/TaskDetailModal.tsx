@@ -8,6 +8,7 @@ import {
   TaskPriority,
   TaskStatus,
   isTaskOverdue,
+  UpdateTaskPayload,
 } from '../types';
 import { TaskDiscussionTab } from '@/features/chat/components/TaskDiscussionTab';
 import { TaskActivityHistoryTab } from '@/features/activitylog/components/TaskActivityHistoryTab';
@@ -161,7 +162,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
     setIsSaving(true);
     try {
-      const payload: any = {
+      const payload: UpdateTaskPayload = {
         title: editTitle.trim(),
         // null tường minh = xóa giá trị (backend dùng JsonNullable, #18)
         description: editDescription.trim() || null,

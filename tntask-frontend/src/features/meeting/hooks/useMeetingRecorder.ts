@@ -65,7 +65,7 @@ const finishRecording = (s: RecordingSession): Promise<Blob | null> =>
     }
   });
 
-const isNetworkError = (err: any) => !err?.response;
+const isNetworkError = (err: unknown) => !(err as { response?: unknown } | null)?.response;
 
 export const useMeetingRecorder = () => {
   const sessionRef = useRef<RecordingSession | null>(null);

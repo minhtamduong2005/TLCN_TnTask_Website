@@ -23,11 +23,11 @@ export function useWebSocket() {
     };
   }, []);
 
-  const sendMessage = useCallback((destination: string, body: any, headers?: Record<string, string>) => {
+  const sendMessage = useCallback((destination: string, body: unknown, headers?: Record<string, string>) => {
     return wsManager.sendMessage(destination, body, headers);
   }, []);
 
-  const subscribe = useCallback((topic: string, handler: (data: any) => void) => {
+  const subscribe = useCallback((topic: string, handler: (data: unknown) => void) => {
     return wsManager.subscribe(topic, handler);
   }, []);
 
@@ -44,7 +44,7 @@ export function useWebSocket() {
 /**
  * Hook tiện ích để tự động subscribe vào một topic và unsubscribe khi unmount hoặc topic thay đổi.
  */
-export function useSubscription<T = any>(
+export function useSubscription<T = unknown>(
   topic: string | null | undefined,
   onMessage: (data: T) => void
 ) {
@@ -57,9 +57,9 @@ export function useSubscription<T = any>(
   useEffect(() => {
     if (!topic) return;
 
-    const unsubscribe = wsManager.subscribe(topic, (data: T) => {
+    const unsubscribe = wsManager.subscribe(topic, (data) => {
       if (savedHandler.current) {
-        savedHandler.current(data);
+        savedHandler.current(data as T);
       }
     });
 

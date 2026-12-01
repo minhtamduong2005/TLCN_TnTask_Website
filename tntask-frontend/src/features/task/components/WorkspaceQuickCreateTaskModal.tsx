@@ -63,7 +63,7 @@ export const WorkspaceQuickCreateTaskModal: React.FC<WorkspaceQuickCreateTaskMod
           setSelectedProjectId('');
         }
       })
-      .catch((err: any) => {
+      .catch((err) => {
         if (!isMounted) return;
         setError(extractErrorText(err) ?? 'Không thể tải danh sách dự án');
       })
@@ -104,7 +104,7 @@ export const WorkspaceQuickCreateTaskModal: React.FC<WorkspaceQuickCreateTaskMod
           setSelectedAssigneeIds([currentUserId]);
         }
       })
-      .catch((err: any) => {
+      .catch((err) => {
         console.error('Error fetching project detail for task modal:', err);
       })
       .finally(() => {

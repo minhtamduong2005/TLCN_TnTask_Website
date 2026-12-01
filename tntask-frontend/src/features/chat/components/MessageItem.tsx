@@ -74,8 +74,8 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
   // #69: lỗi convert/reject hiện cho người dùng, rồi tải lại gợi ý để trạng thái và nút khớp server
   // (ví dụ 409 khi người khác vừa xử lý; api-client không giữ mã HTTP nên mọi lỗi đều tải lại)
-  const handleSuggestionActionError = (suggestionId: string, err: any, fallback: string) => {
-    setActionError({ id: suggestionId, message: err?.message || fallback });
+  const handleSuggestionActionError = (suggestionId: string, err: unknown, fallback: string) => {
+    setActionError({ id: suggestionId, message: extractErrorText(err) ?? fallback });
     chatApi
       .getSuggestionsForMessage(message.id)
       .then(setSuggestions)

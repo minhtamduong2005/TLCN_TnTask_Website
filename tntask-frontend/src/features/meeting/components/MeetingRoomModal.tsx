@@ -20,9 +20,17 @@ interface MeetingRoomModalProps {
   onMeetingEnded?: (endedMeeting: MeetingItem) => void;
 }
 
+/** Phần API Jitsi mà modal này dùng (external_api.js không có kiểu đi kèm). */
+interface JitsiApi {
+  addEventListeners: (listeners: Record<string, (event: never) => void>) => void;
+  executeCommand: (command: string, ...args: unknown[]) => void;
+  isAudioMuted: () => Promise<boolean> | boolean;
+  dispose: () => void;
+}
+
 declare global {
   interface Window {
-    JitsiMeetExternalAPI?: any;
+    JitsiMeetExternalAPI?: new (domain: string, options: Record<string, unknown>) => JitsiApi;
   }
 }
 
@@ -37,7 +45,7 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
   onMeetingEnded,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const jitsiApiRef = useRef<any>(null);
+  const jitsiApiRef = useRef<JitsiApi | null>(null);
   const hasExitedRef = useRef(false);
   // onClose của component cha thường là arrow inline: giữ trong ref để cha render lại không khởi tạo lại phòng Jitsi
   const onCloseRef = useRef(onClose);
@@ -111,7 +119,8 @@ export const MeetingRoomModal: React.FC<MeetingRoomModalProps> = ({
     if (!isOpen || !meeting) return;
 
     const topic = `/topic/project/${meeting.projectId}/meetings`;
-    const unsubscribe = wsManager.subscribe(topic, (data: any) => {
+    const unsubscribe = wsManager.subscribe(topic, (raw) => {
+      const data = raw as { eventType?: string; meetingId?: string; message?: string } | null;
       if (
         (data?.eventType === 'MEETING_ENDED' || data?.eventType === 'MEETING_CANCELLED') &&
         data?.meetingId === meeting.id

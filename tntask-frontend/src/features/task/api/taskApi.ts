@@ -25,7 +25,7 @@ export const taskApi = {
 
   // FR-TASK-02: Lấy danh sách Task của Project với bộ lọc
   async getProjectTasks(projectId: string, params?: TaskFilterParams): Promise<TaskItem[]> {
-    const cleanParams: Record<string, any> = {};
+    const cleanParams: Record<string, unknown> = {};
     if (params) {
       if (params.sprintId) cleanParams.sprintId = params.sprintId;
       if (params.isBacklog !== undefined) cleanParams.isBacklog = params.isBacklog;

@@ -126,5 +126,23 @@
   "suspension": {
     "banner": "This project has been suspended by a system administrator. You can only view its data.",
     "reason": "Reason: {{reason}}"
-  }
+  },
+  "errors": {
+    "loadList": "Could not load the project list",
+    "loadDetail": "Could not load project details",
+    "notFound": "Project not found",
+    "loadWorkspaceMembers": "Could not load workspace members",
+    "addMember": "Failed to add the member to the project",
+    "create": "Failed to create the project",
+    "update": "Failed to update the project",
+    "action": "Action failed",
+    "delete": "Could not delete the project",
+    "changeRole": "Could not change the role",
+    "removeMember": "Could not remove the member"
+  },
+  "loadingList": "Loading projects...",
+  "loadingDetail": "Loading project...",
+  "backToList": "Back to project list",
+  "retry": "Retry",
+  "endDateBeforeStartDate": "End date cannot be before start date"
 }

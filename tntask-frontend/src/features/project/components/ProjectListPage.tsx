@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatDateOnly } from '@/shared/utils/dateLocale';
 import { projectApi } from '../api/projectApi';
 import { ProjectDetail, ProjectStatus, ProjectSummary } from '../types';
 import { CreateProjectModal } from './CreateProjectModal';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
-import { extractErrorText } from '@/shared/utils/uiMessage';
+import { extractErrorText, formatUiMessage, uiError, type UiMessage } from '@/shared/utils/uiMessage';
 
 interface ProjectListPageProps {
   workspaceId: string;
@@ -19,11 +20,11 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
   onCreateWorkspace,
   onSelectProject,
 }) => {
-  const { t } = useTranslation(['project', 'common', 'workspace']);
+  const { t, i18n } = useTranslation(['project', 'common', 'workspace']);
 
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | ProjectStatus>('ALL');
 
@@ -47,7 +48,7 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
       );
       setProjects(data);
     } catch (err) {
-      setError(extractErrorText(err) ?? 'Không thể tải danh sách dự án');
+      setError(uiError(err, 'project:errors.loadList', 'Không thể tải danh sách dự án'));
     } finally {
       setIsLoading(false);
     }
@@ -92,7 +93,7 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
       }
       fetchProjects();
     } catch (err) {
-      alert(extractErrorText(err) ?? 'Thao tác thất bại');
+      alert(extractErrorText(err) ?? t('project:errors.action', 'Thao tác thất bại'));
     }
   };
 
@@ -109,7 +110,7 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
       await projectApi.deleteProject(projectId);
       fetchProjects();
     } catch (err) {
-      alert(extractErrorText(err) ?? 'Không thể xóa dự án');
+      alert(extractErrorText(err) ?? t('project:errors.delete', 'Không thể xóa dự án'));
     }
   };
 
@@ -244,20 +245,20 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
           <span className="material-symbols-outlined text-[36px] animate-spin text-primary">
             progress_activity
           </span>
-          <span className="text-sm font-medium">Đang tải danh sách dự án...</span>
+          <span className="text-sm font-medium">{t('project:loadingList', 'Đang tải danh sách dự án...')}</span>
         </div>
       ) : error ? (
         <div className="p-4 rounded-xl bg-error-container/20 border border-error/30 text-error text-sm flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined">error</span>
-            <span>{error}</span>
+            <span>{formatUiMessage(t, error)}</span>
           </div>
           <button
             type="button"
             onClick={fetchProjects}
             className="px-3 py-1 rounded bg-error/10 text-error hover:bg-error/20 font-medium text-xs transition-colors"
           >
-            Thử lại
+            {t('project:retry', 'Thử lại')}
           </button>
         </div>
       ) : filteredProjects.length === 0 ? (
@@ -450,8 +451,8 @@ export const ProjectListPage: React.FC<ProjectListPageProps> = ({
                   <div className="flex items-center gap-1">
                     <span className="material-symbols-outlined text-[14px]">calendar_today</span>
                     <span>
-                      {project.startDate}
-                      {project.endDate ? ` → ${project.endDate}` : ''}
+                      {formatDateOnly(project.startDate, i18n.language)}
+                      {project.endDate ? ` → ${formatDateOnly(project.endDate, i18n.language)}` : ''}
                     </span>
                   </div>
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatDateOnly, getDateLocale } from '@/shared/utils/dateLocale';
 import { NotificationBell } from '@/features/notification';
 
 import { projectApi } from '../api/projectApi';
@@ -15,7 +16,7 @@ import { ProjectDashboardView } from '@/features/dashboard/components/ProjectDas
 import { ProjectActivityLogView } from '@/features/activitylog';
 import { authApi } from '@/features/auth/api/authApi';
 import { useConfirmDialog } from '@/shared/components/ConfirmModal';
-import { extractErrorText } from '@/shared/utils/uiMessage';
+import { extractErrorText, formatUiMessage, uiError, uiKey, type UiMessage } from '@/shared/utils/uiMessage';
 
 interface ProjectDetailPageProps {
   projectId: string;
@@ -36,12 +37,12 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   onProjectUpdated,
   onProjectDeleted,
 }) => {
-  const { t } = useTranslation(['project', 'common', 'sprint', 'task', 'meeting']);
+  const { t, i18n } = useTranslation(['project', 'common', 'sprint', 'task', 'meeting']);
 
   const [project, setProject] = useState<ProjectDetail | null>(null);
   const [activeTab, setActiveTab] = useState<'overview' | 'kanban' | 'calendar' | 'tasks' | 'sprints' | 'chat' | 'meetings' | 'activity' | 'members' | 'settings'>(initialTab || 'overview');
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
   const currentUser = authApi.getStoredUser();
 
   // Settings tab form states
@@ -50,7 +51,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
   const [editStartDate, setEditStartDate] = useState('');
   const [editEndDate, setEditEndDate] = useState('');
   const [isSavingSettings, setIsSavingSettings] = useState(false);
-  const [settingsSuccessMsg, setSettingsSuccessMsg] = useState<string | null>(null);
+  const [settingsSuccessMsg, setSettingsSuccessMsg] = useState<UiMessage | null>(null);
 
   // Modals
   const [isAddMemberModalOpen, setIsAddMemberModalOpen] = useState(false);
@@ -67,7 +68,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       setEditStartDate(data.startDate);
       setEditEndDate(data.endDate || '');
     } catch (err) {
-      setError(extractErrorText(err) ?? 'Không thể tải chi tiết dự án');
+      setError(uiError(err, 'project:errors.loadDetail', 'Không thể tải chi tiết dự án'));
     } finally {
       setIsLoading(false);
     }
@@ -90,7 +91,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         <span className="material-symbols-outlined text-[36px] animate-spin text-primary">
           progress_activity
         </span>
-        <span className="text-sm font-medium">Đang tải thông tin dự án...</span>
+        <span className="text-sm font-medium">{t('project:loadingDetail', 'Đang tải thông tin dự án...')}</span>
       </div>
     );
   }
@@ -101,13 +102,13 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         <div className="w-12 h-12 rounded-full bg-error-container/20 text-error flex items-center justify-center">
           <span className="material-symbols-outlined text-[24px]">error</span>
         </div>
-        <p className="text-sm font-medium text-on-surface">{error || 'Không tìm thấy dự án'}</p>
+        <p className="text-sm font-medium text-on-surface">{error ? formatUiMessage(t, error) : t('project:errors.notFound', 'Không tìm thấy dự án')}</p>
         <button
           type="button"
           onClick={onBack}
           className="px-4 py-2 rounded-xl bg-surface-container-high text-on-surface text-xs font-medium hover:bg-surface-container-highest transition-colors"
         >
-          ← Quay lại danh sách dự án
+          ← {t('project:backToList', 'Quay lại danh sách dự án')}
         </button>
       </div>
     );
@@ -126,7 +127,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     if (!editName.trim()) return;
 
     if (editEndDate && editEndDate < editStartDate) {
-      alert('Ngày kết thúc không thể trước ngày bắt đầu');
+      alert(t('project:endDateBeforeStartDate', 'Ngày kết thúc không thể trước ngày bắt đầu'));
       return;
     }
 
@@ -140,11 +141,11 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         endDate: editEndDate || undefined,
       });
       setProject(updated);
-      setSettingsSuccessMsg(t('project:successUpdate', 'Cập nhật thông tin dự án thành công!'));
+      setSettingsSuccessMsg(uiKey('project:successUpdate', 'Cập nhật thông tin dự án thành công!'));
       onProjectUpdated?.();
       setTimeout(() => setSettingsSuccessMsg(null), 3000);
     } catch (err) {
-      alert(extractErrorText(err) ?? 'Lỗi khi cập nhật dự án');
+      alert(extractErrorText(err) ?? t('project:errors.update', 'Lỗi khi cập nhật dự án'));
     } finally {
       setIsSavingSettings(false);
     }
@@ -176,7 +177,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       setProject(updated);
       onProjectUpdated?.();
     } catch (err) {
-      alert(extractErrorText(err) ?? 'Lỗi thao tác');
+      alert(extractErrorText(err) ?? t('project:errors.action', 'Lỗi thao tác'));
     }
   };
 
@@ -194,7 +195,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       onProjectDeleted?.();
       onBack();
     } catch (err) {
-      alert(extractErrorText(err) ?? 'Không thể xóa dự án');
+      alert(extractErrorText(err) ?? t('project:errors.delete', 'Không thể xóa dự án'));
     }
   };
 
@@ -214,7 +215,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
         };
       });
     } catch (err) {
-      alert(extractErrorText(err) ?? 'Không thể đổi vai trò');
+      alert(extractErrorText(err) ?? t('project:errors.changeRole', 'Không thể đổi vai trò'));
     }
   };
 
@@ -243,7 +244,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
       });
       alert(t('project:successRemoveMember', 'Đã loại thành viên khỏi dự án.'));
     } catch (err) {
-      alert(extractErrorText(err) ?? 'Không thể loại thành viên');
+      alert(extractErrorText(err) ?? t('project:errors.removeMember', 'Không thể loại thành viên'));
     }
   };
 
@@ -345,7 +346,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
               <div className="flex items-center gap-1">
                 <span className="material-symbols-outlined text-[16px]">calendar_today</span>
                 <span>
-                  {project.startDate} {project.endDate ? `→ ${project.endDate}` : ''}
+                  {formatDateOnly(project.startDate, i18n.language)} {project.endDate ? `→ ${formatDateOnly(project.endDate, i18n.language)}` : ''}
                 </span>
               </div>
               <div className="flex items-center gap-1">
@@ -617,7 +618,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                         </td>
 
                         <td className="py-3 px-4 text-on-surface-variant">
-                          {member.joinedAt ? new Date(member.joinedAt).toLocaleDateString() : '-'}
+                          {member.joinedAt ? new Date(member.joinedAt).toLocaleDateString(getDateLocale(i18n.language)) : '-'}
                         </td>
 
                         {isPM && (
@@ -674,7 +675,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             {settingsSuccessMsg && (
               <div className="p-3 mb-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center gap-2">
                 <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                <span>{settingsSuccessMsg}</span>
+                <span>{formatUiMessage(t, settingsSuccessMsg)}</span>
               </div>
             )}
 

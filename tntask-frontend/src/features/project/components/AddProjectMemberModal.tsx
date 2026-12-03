@@ -4,7 +4,7 @@ import { workspaceApi } from '@/features/workspace/api/workspaceApi';
 import { WorkspaceMember } from '@/features/workspace/types';
 import { projectApi } from '../api/projectApi';
 import { ProjectMember, ProjectRole } from '../types';
-import { extractErrorText } from '@/shared/utils/uiMessage';
+import { formatUiMessage, uiError, type UiMessage } from '@/shared/utils/uiMessage';
 
 interface AddProjectMemberModalProps {
   isOpen: boolean;
@@ -30,7 +30,7 @@ export const AddProjectMemberModal: React.FC<AddProjectMemberModalProps> = ({
   const [selectedRole, setSelectedRole] = useState<ProjectRole>('PROJECT_MEMBER');
   const [isLoadingList, setIsLoadingList] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -52,7 +52,7 @@ export const AddProjectMemberModal: React.FC<AddProjectMemberModalProps> = ({
           setSelectedUserId('');
         }
       } catch (err) {
-        setError(extractErrorText(err) ?? 'Không thể tải danh sách thành viên workspace');
+        setError(uiError(err, 'project:errors.loadWorkspaceMembers', 'Không thể tải danh sách thành viên workspace'));
       } finally {
         setIsLoadingList(false);
       }
@@ -77,7 +77,7 @@ export const AddProjectMemberModal: React.FC<AddProjectMemberModalProps> = ({
       onSuccess(added);
       onClose();
     } catch (err) {
-      setError(extractErrorText(err) ?? 'Lỗi khi thêm thành viên vào dự án');
+      setError(uiError(err, 'project:errors.addMember', 'Lỗi khi thêm thành viên vào dự án'));
     } finally {
       setIsSubmitting(false);
     }
@@ -210,7 +210,7 @@ export const AddProjectMemberModal: React.FC<AddProjectMemberModalProps> = ({
             {error && (
               <div className="p-3 rounded-lg bg-error-container/20 border border-error/30 text-error text-xs flex items-center gap-2">
                 <span className="material-symbols-outlined text-[18px]">error</span>
-                <span>{error}</span>
+                <span>{formatUiMessage(t, error)}</span>
               </div>
             )}
 

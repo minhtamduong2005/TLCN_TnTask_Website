@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { projectApi } from '../api/projectApi';
 import { ProjectDetail } from '../types';
-import { extractErrorText } from '@/shared/utils/uiMessage';
+import { formatUiMessage, uiError, uiKey, type UiMessage } from '@/shared/utils/uiMessage';
 
 interface CreateProjectModalProps {
   isOpen: boolean;
@@ -27,7 +27,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UiMessage | null>(null);
 
   if (!isOpen) return null;
 
@@ -36,7 +36,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
     if (!name.trim()) return;
 
     if (endDate && endDate < startDate) {
-      setError(t('project:endDateBeforeStartDate', 'Ngày kết thúc không thể trước ngày bắt đầu'));
+      setError(uiKey('project:endDateBeforeStartDate', 'Ngày kết thúc không thể trước ngày bắt đầu'));
       return;
     }
 
@@ -57,7 +57,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
       onSuccess?.(created);
       onClose();
     } catch (err) {
-      setError(extractErrorText(err) ?? 'Có lỗi xảy ra khi tạo dự án');
+      setError(uiError(err, 'project:errors.create', 'Có lỗi xảy ra khi tạo dự án'));
     } finally {
       setIsLoading(false);
     }
@@ -153,7 +153,7 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
           {error && (
             <div className="p-3 rounded-lg bg-error-container/20 border border-error/30 text-error text-xs flex items-center gap-2">
               <span className="material-symbols-outlined text-[18px]">error</span>
-              <span>{error}</span>
+              <span>{formatUiMessage(t, error)}</span>
             </div>
           )}
 

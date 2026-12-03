@@ -126,5 +126,23 @@
   "suspension": {
     "banner": "Dự án đang bị Quản trị viên hệ thống tạm đình chỉ. Bạn chỉ có thể xem dữ liệu.",
     "reason": "Lý do: {{reason}}"
-  }
+  },
+  "errors": {
+    "loadList": "Không thể tải danh sách dự án",
+    "loadDetail": "Không thể tải chi tiết dự án",
+    "notFound": "Không tìm thấy dự án",
+    "loadWorkspaceMembers": "Không thể tải danh sách thành viên workspace",
+    "addMember": "Lỗi khi thêm thành viên vào dự án",
+    "create": "Có lỗi xảy ra khi tạo dự án",
+    "update": "Lỗi khi cập nhật dự án",
+    "action": "Thao tác thất bại",
+    "delete": "Không thể xóa dự án",
+    "changeRole": "Không thể đổi vai trò",
+    "removeMember": "Không thể loại thành viên"
+  },
+  "loadingList": "Đang tải danh sách dự án...",
+  "loadingDetail": "Đang tải thông tin dự án...",
+  "backToList": "Quay lại danh sách dự án",
+  "retry": "Thử lại",
+  "endDateBeforeStartDate": "Ngày kết thúc không thể trước ngày bắt đầu"
 }

@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /** Bản giả trong bộ nhớ cho test: giờ do test tự tiến ({@link #advance}), không dùng sleep. */
-public class InMemoryRateLimitStore implements RateLimitStore {
+public class InMemoryRateLimitStoreTest implements RateLimitStore {
 
     private record Entry(long count, long expiresAtSec) {
     }

@@ -1,7 +1,7 @@
 package com.tntask.modules.auth.service;
 
 import com.tntask.common.exception.UnauthorizedException;
-import com.tntask.common.ratelimit.InMemoryRateLimitStore;
+import com.tntask.common.ratelimit.InMemoryRateLimitStoreTest;
 import com.tntask.common.ratelimit.RateLimitProperties;
 import com.tntask.common.ratelimit.RateLimitService;
 import com.tntask.common.ratelimit.TooManyRequestsException;
@@ -35,7 +35,7 @@ class AuthServiceImplLoginThrottleTest {
     private PasswordEncoder passwordEncoder;
     private TokenProvider tokenProvider;
     private EmailService emailService;
-    private InMemoryRateLimitStore store;
+    private InMemoryRateLimitStoreTest store;
     private AuthServiceImpl service;
 
     @BeforeEach
@@ -44,7 +44,7 @@ class AuthServiceImplLoginThrottleTest {
         passwordEncoder = mock(PasswordEncoder.class);
         tokenProvider = mock(TokenProvider.class);
         emailService = mock(EmailService.class);
-        store = new InMemoryRateLimitStore();
+        store = new InMemoryRateLimitStoreTest();
         service = new AuthServiceImpl(userRepository, passwordEncoder, tokenProvider,
                 mock(GoogleAuthService.class), emailService, mock(CloudinaryService.class),
                 new RateLimitService(store), new RateLimitProperties());

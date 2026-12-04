@@ -13,12 +13,12 @@ class RateLimitServiceTest {
 
     private static final RateLimitRule RULE = new RateLimitRule(3, Duration.ofMinutes(1));
 
-    private InMemoryRateLimitStore store;
+    private InMemoryRateLimitStoreTest store;
     private RateLimitService service;
 
     @BeforeEach
     void setUp() {
-        store = new InMemoryRateLimitStore();
+        store = new InMemoryRateLimitStoreTest();
         service = new RateLimitService(store);
     }
 

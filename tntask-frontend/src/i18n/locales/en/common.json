@@ -69,7 +69,8 @@
     "generic": "An unexpected error occurred. Please try again later.",
     "network": "Network connection error. Please check your connection.",
     "serverUnreachable": "Could not reach the server, please try again.",
-    "sessionExpired": "Your session has expired. Please sign in again."
+    "sessionExpired": "Your session has expired. Please sign in again.",
+    "tooManyRequests": "You are doing that too fast, please try again in {{seconds}} seconds"
   },
   "time": {
     "justNow": "Just now",

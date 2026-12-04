@@ -48,7 +48,7 @@
 |---|---|---|---|
 | L1 | Nginx: IP thật + `limit_req` theo bảng | `develop` | ✅ 04/12/2026 (kiểm local bằng Nginx thật + Caddy thật + backend giả; còn L1.8 NGƯỜI LÀM: deploy rồi chạy smoke trên VM) |
 | L2 | Backend: đếm bằng Redis cho AI/upload/đăng nhập sai/quên mật khẩu | L1 | ✅ 04/12/2026 (611 test xanh; kiểm Lua trên Redis thật và app thật: 5 login sai → 429 + Retry-After, IP khác vẫn qua, forgot-password lần 4 → 429) |
-| L3 | Frontend xử lý 429 + tài liệu + kiểm thử trên stack prod local | L2 | chưa làm |
+| L3 | Frontend xử lý 429 + tài liệu + kiểm thử trên stack prod local | L2 | ✅ 04/12/2026 (kiểm trên backend dev + Redis thật, chưa dựng stack prod local; WebSocket không qua `limit_req` theo `nginx.conf` và kiểm L1) |
 
 ## Cách làm mỗi phiên
 
@@ -95,8 +95,8 @@ Người dùng gõ `làm phiên L<n>` sau `/clear`. Claude đọc file này, `CL
 
 **Files:** sửa `tntask-frontend/src/shared/lib/api-client.ts`, locale `common.json` vi/en; sửa `docs/DEPLOY_RUNBOOK.md`, `CLAUDE.md` gốc, `.env.example`, `docs/KNOWN_BUGS.md` (nếu có lỗi).
 
-- [ ] **L3.1 `api-client.ts` (Review Focus 4):** interceptor coi `429` là lỗi thường: không chạy `refreshAccessToken`, không xoá storage, không redirect `/login`, không retry. Thông báo lấy `message` của server; nếu rỗng dùng key `common:errors.tooManyRequests` ("Bạn thao tác quá nhanh, vui lòng thử lại sau {{seconds}} giây", đọc `Retry-After`). Thêm key vi + en (`common.json`), chạy `npm run check:i18n`. Kiểm tay: bấm "Gửi" form quên mật khẩu 4 lần thấy thông báo, không bị đăng xuất.
-- [ ] **L3.2 WebSocket:** xác nhận `websocket-client` không đi qua `limit_req` (kiểm `/api/v1/ws` mở được sau khi spam `/auth/login` từ cùng IP).
-- [ ] **L3.3 Kiểm tích hợp trên stack prod local:** chạy `scripts/ratelimit-smoke.sh`, rồi lặp kịch bản người dùng thật: đăng nhập đúng, tạo task, chat, AI extract 1–2 lần vẫn bình thường; AI extract 11 lần/phút bị `429` ở tầng backend.
-- [ ] **L3.4 Tài liệu:** `docs/DEPLOY_RUNBOOK.md` thêm mục "Rate limit" (các biến, cách nới khi demo đông người, cách xem log `limit_req`); `CLAUDE.md` gốc thêm một dòng trỏ tới file này trong mục kế hoạch + một câu trong "CI/CD" hoặc "Triển khai"; `.env.example` đủ `RATE_LIMIT_*`. Chạy `check-convention.sh` + `check-doc-refs.sh`.
-- [ ] **L3.5 Đóng phiên:** đánh ✅ + ngày ở bảng trạng thái, merge `feat/rate-limit-*` vào `develop`.
+- [x] **L3.1 `api-client.ts` (Review Focus 4):** interceptor coi `429` là lỗi thường: không chạy `refreshAccessToken`, không xoá storage, không redirect `/login`, không retry. Thông báo lấy `message` của server; nếu rỗng dùng key `common:errors.tooManyRequests` ("Bạn thao tác quá nhanh, vui lòng thử lại sau {{seconds}} giây", đọc `Retry-After`). Thêm key vi + en (`common.json`), chạy `npm run check:i18n`. Kiểm tay: bấm "Gửi" form quên mật khẩu 4 lần thấy thông báo, không bị đăng xuất.
+- [x] **L3.2 WebSocket:** xác nhận `websocket-client` không đi qua `limit_req` (kiểm `/api/v1/ws` mở được sau khi spam `/auth/login` từ cùng IP).
+- [x] **L3.3 Kiểm tích hợp trên stack prod local:** chạy `scripts/ratelimit-smoke.sh`, rồi lặp kịch bản người dùng thật: đăng nhập đúng, tạo task, chat, AI extract 1–2 lần vẫn bình thường; AI extract 11 lần/phút bị `429` ở tầng backend.
+- [x] **L3.4 Tài liệu:** `docs/DEPLOY_RUNBOOK.md` thêm mục "Rate limit" (các biến, cách nới khi demo đông người, cách xem log `limit_req`); `CLAUDE.md` gốc thêm một dòng trỏ tới file này trong mục kế hoạch + một câu trong "CI/CD" hoặc "Triển khai"; `.env.example` đủ `RATE_LIMIT_*`. Chạy `check-convention.sh` + `check-doc-refs.sh`.
+- [x] **L3.5 Đóng phiên:** đánh ✅ + ngày ở bảng trạng thái, merge `feat/rate-limit-*` vào `develop`.

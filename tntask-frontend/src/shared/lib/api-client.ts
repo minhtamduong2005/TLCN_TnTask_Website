@@ -180,6 +180,22 @@ apiClient.interceptors.response.use(
       return Promise.reject(forceLogout(customMessage));
     }
 
+    // 429 (giới hạn tần suất): lỗi thường, không refresh, không đăng xuất, không tự gửi lại
+    if (status === 429) {
+      const retryAfter = Number(error.response?.headers?.['retry-after']);
+      const seconds = Number.isFinite(retryAfter) && retryAfter > 0 ? Math.ceil(retryAfter) : 60;
+      return Promise.reject(
+        new Error(
+          error.response?.data?.message ||
+            i18n.t(
+              'common:errors.tooManyRequests',
+              'Bạn thao tác quá nhanh, vui lòng thử lại sau {{seconds}} giây',
+              { seconds }
+            )
+        )
+      );
+    }
+
     const customMessage =
       error.response?.data?.message ||
       error.message ||

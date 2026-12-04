@@ -28,7 +28,7 @@ class RateLimitFilterTest {
     @BeforeEach
     void setUp() {
         props = new RateLimitProperties();
-        service = new RateLimitService(new InMemoryRateLimitStore());
+        service = new RateLimitService(new InMemoryRateLimitStoreTest());
         filter = new RateLimitFilter(service, props);
         chain = mock(FilterChain.class);
     }

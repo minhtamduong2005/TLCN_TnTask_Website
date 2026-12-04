@@ -31,6 +31,8 @@ spring:
       host: ${SPRING_REDIS_HOST:localhost}
       port: ${SPRING_REDIS_PORT:6380}
       password: ${SPRING_REDIS_PASSWORD:}
+      # Redis chậm/chết thì giới hạn tần suất cho qua nhanh (fail-open) thay vì treo request
+      timeout: ${SPRING_REDIS_TIMEOUT:2s}
   flyway:
     enabled: ${FLYWAY_ENABLED:true}
     baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:true}
@@ -53,6 +55,15 @@ spring:
           connectiontimeout: 5000
           timeout: 5000
           writetimeout: 5000
+
+tntask:
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    ai-per-min: ${RATE_LIMIT_AI_PER_MIN:10}
+    upload-per-min: ${RATE_LIMIT_UPLOAD_PER_MIN:20}
+    login-max-failures: ${RATE_LIMIT_LOGIN_MAX_FAILURES:5}
+    login-window-minutes: ${RATE_LIMIT_LOGIN_WINDOW_MIN:15}
+    forgot-password-per-hour: ${RATE_LIMIT_FORGOT_PER_HOUR:3}
 
 app:
   mail:

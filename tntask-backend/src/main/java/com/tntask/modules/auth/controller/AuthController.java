@@ -1,6 +1,7 @@
 package com.tntask.modules.auth.controller;
 
 import com.tntask.common.base.BaseResponse;
+import com.tntask.common.ratelimit.ClientIp;
 import com.tntask.common.security.UserPrincipal;
 import com.tntask.modules.auth.dto.AuthResponse;
 import com.tntask.modules.auth.dto.ChangePasswordRequest;
@@ -14,6 +15,7 @@ import com.tntask.modules.auth.dto.UserResponse;
 import com.tntask.modules.auth.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -49,8 +51,9 @@ public class AuthController {
 
     @PostMapping("/login")
     @Operation(summary = "Đăng nhập tài khoản", description = "Xác thực email và mật khẩu, trả về Access Token và Refresh Token")
-    public ResponseEntity<BaseResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request) {
-        AuthResponse response = authService.login(request);
+    public ResponseEntity<BaseResponse<AuthResponse>> login(@Valid @RequestBody LoginRequest request,
+                                                            HttpServletRequest httpRequest) {
+        AuthResponse response = authService.login(request, ClientIp.of(httpRequest));
         return ResponseEntity.ok(BaseResponse.ok("Đăng nhập thành công", response));
     }
 

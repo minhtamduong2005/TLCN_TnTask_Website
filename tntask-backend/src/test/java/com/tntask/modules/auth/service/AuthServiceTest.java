@@ -3,6 +3,8 @@ package com.tntask.modules.auth.service;
 import com.tntask.common.exception.DuplicateResourceException;
 import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.common.exception.UnauthorizedException;
+import com.tntask.common.ratelimit.RateLimitProperties;
+import com.tntask.common.ratelimit.RateLimitService;
 import com.tntask.common.security.TokenProvider;
 import com.tntask.modules.auth.dto.AuthResponse;
 import com.tntask.modules.auth.dto.ChangePasswordRequest;
@@ -24,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.multipart.MultipartFile;
@@ -60,6 +63,13 @@ class AuthServiceTest {
     @Mock
     private CloudinaryService cloudinaryService;
 
+    @Mock
+    private RateLimitService rateLimitService;
+
+    // Tắt giới hạn ở test này; hành vi giới hạn được kiểm ở AuthServiceImplLoginThrottleTest
+    @Spy
+    private RateLimitProperties rateLimitProperties = new RateLimitProperties();
+
     @InjectMocks
     private AuthServiceImpl authService;
 
@@ -68,6 +78,7 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
+        rateLimitProperties.setEnabled(false);
         sampleUserId = UUID.randomUUID();
         sampleUser = User.builder()
                 .email("test@tntask.dev")
@@ -163,7 +174,7 @@ class AuthServiceTest {
         when(tokenProvider.generateRefreshToken(sampleUserId)).thenReturn("refresh_token");
         when(tokenProvider.getAccessTokenExpiration()).thenReturn(86400000L);
 
-        AuthResponse response = authService.login(request);
+        AuthResponse response = authService.login(request, "1.2.3.4");
 
         assertNotNull(response);
         assertEquals("access_token", response.getAccessToken());
@@ -181,7 +192,7 @@ class AuthServiceTest {
         when(userRepository.findByEmail("test@tntask.dev")).thenReturn(Optional.of(sampleUser));
         when(passwordEncoder.matches("wrongpassword", "hashed_password")).thenReturn(false);
 
-        assertThrows(UnauthorizedException.class, () -> authService.login(request));
+        assertThrows(UnauthorizedException.class, () -> authService.login(request, "1.2.3.4"));
     }
 
     @Test
@@ -195,7 +206,7 @@ class AuthServiceTest {
 
         when(userRepository.findByEmail("test@tntask.dev")).thenReturn(Optional.of(sampleUser));
 
-        assertThrows(UnauthorizedException.class, () -> authService.login(request));
+        assertThrows(UnauthorizedException.class, () -> authService.login(request, "1.2.3.4"));
     }
 
     @Test

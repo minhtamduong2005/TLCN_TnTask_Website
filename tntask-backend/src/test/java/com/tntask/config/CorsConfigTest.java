@@ -15,7 +15,8 @@ import static org.mockito.Mockito.mock;
 class CorsConfigTest {
 
     private CorsConfiguration build(String... origins) {
-        SecurityConfig config = new SecurityConfig(mock(JwtAuthenticationFilter.class), mock(JwtAuthenticationEntryPoint.class));
+        SecurityConfig config = new SecurityConfig(mock(JwtAuthenticationFilter.class), mock(JwtAuthenticationEntryPoint.class),
+                mock(com.tntask.common.ratelimit.RateLimitFilter.class));
         ReflectionTestUtils.setField(config, "allowedOrigins", origins);
         return config.corsConfigurationSource().getCorsConfiguration(new MockHttpServletRequest("GET", "/api/v1/tasks"));
     }

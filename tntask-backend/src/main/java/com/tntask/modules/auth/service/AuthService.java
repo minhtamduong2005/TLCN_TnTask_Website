@@ -26,7 +26,7 @@ public interface AuthService {
      * @param request the login credentials
      * @return AuthResponse containing tokens and user info
      */
-    AuthResponse login(LoginRequest request);
+    AuthResponse login(LoginRequest request, String clientIp);
 
     /**
      * Generates a new access token using a valid refresh token.

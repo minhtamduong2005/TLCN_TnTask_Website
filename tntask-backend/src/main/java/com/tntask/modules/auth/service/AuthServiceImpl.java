@@ -5,6 +5,11 @@ import org.springframework.http.HttpStatus;
 import com.tntask.common.exception.DuplicateResourceException;
 import com.tntask.common.exception.ResourceNotFoundException;
 import com.tntask.common.exception.UnauthorizedException;
+import com.tntask.common.ratelimit.RateLimitDecision;
+import com.tntask.common.ratelimit.RateLimitProperties;
+import com.tntask.common.ratelimit.RateLimitRule;
+import com.tntask.common.ratelimit.RateLimitService;
+import com.tntask.common.ratelimit.TooManyRequestsException;
 import com.tntask.common.security.TokenProvider;
 import com.tntask.modules.auth.dto.AuthResponse;
 import com.tntask.modules.auth.dto.ChangePasswordRequest;
@@ -27,6 +32,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.time.Duration;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,6 +47,8 @@ public class AuthServiceImpl implements AuthService {
     private final GoogleAuthService googleAuthService;
     private final EmailService emailService;
     private final CloudinaryService cloudinaryService;
+    private final RateLimitService rateLimitService;
+    private final RateLimitProperties rateLimitProperties;
 
 
     @Override
@@ -82,19 +90,36 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional(readOnly = true)
-    public AuthResponse login(LoginRequest request) {
+    public AuthResponse login(LoginRequest request, String clientIp) {
         String normalizedEmail = request.getEmail().trim().toLowerCase();
 
-        User user = userRepository.findByEmail(normalizedEmail)
-                .orElseThrow(() -> new UnauthorizedException("Email hoặc mật khẩu không chính xác"));
+        // Làm chậm dò mật khẩu theo (email + IP); không khoá tài khoản để kẻ tấn công không khoá được nạn nhân
+        String failureKey = "login:" + normalizedEmail + "|" + clientIp;
+        RateLimitRule failureRule = new RateLimitRule(rateLimitProperties.getLoginMaxFailures(),
+                Duration.ofMinutes(rateLimitProperties.getLoginWindowMinutes()));
+        if (rateLimitProperties.isEnabled()) {
+            RateLimitDecision blocked = rateLimitService.isBlocked(failureKey, failureRule);
+            if (!blocked.allowed()) {
+                throw new TooManyRequestsException("Bạn đã đăng nhập sai quá nhiều lần, vui lòng thử lại sau "
+                        + ((blocked.retryAfterSeconds() + 59) / 60) + " phút", blocked.retryAfterSeconds());
+            }
+        }
+
+        User user = userRepository.findByEmail(normalizedEmail).orElse(null);
+        if (user == null) {
+            rateLimitService.recordFailure(failureKey, failureRule);
+            throw new UnauthorizedException("Email hoặc mật khẩu không chính xác");
+        }
 
         if (user.getStatus() == UserStatus.LOCKED) {
             throw new UnauthorizedException("Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên hệ thống");
         }
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            rateLimitService.recordFailure(failureKey, failureRule);
             throw new UnauthorizedException("Email hoặc mật khẩu không chính xác");
         }
+        rateLimitService.clear(failureKey);
 
         String accessToken = tokenProvider.generateAccessToken(
                 user.getId(),
@@ -371,6 +396,17 @@ public class AuthServiceImpl implements AuthService {
     @Transactional(readOnly = true)
     public void forgotPassword(ForgotPasswordRequest request) {
         String normalizedEmail = request.getEmail().trim().toLowerCase();
+
+        // Đếm theo email TRƯỚC khi tra DB nên email có/không tồn tại bị đối xử y hệt (không lộ tài khoản)
+        if (rateLimitProperties.isEnabled()) {
+            RateLimitDecision decision = rateLimitService.tryConsume("forgot", normalizedEmail,
+                    new RateLimitRule(rateLimitProperties.getForgotPasswordPerHour(), Duration.ofHours(1)));
+            if (!decision.allowed()) {
+                throw new TooManyRequestsException("Bạn đã yêu cầu đặt lại mật khẩu quá nhiều lần, vui lòng thử lại sau "
+                        + ((decision.retryAfterSeconds() + 59) / 60) + " phút", decision.retryAfterSeconds());
+            }
+        }
+
         Optional<User> userOpt = userRepository.findByEmail(normalizedEmail);
 
         if (userOpt.isEmpty()) {

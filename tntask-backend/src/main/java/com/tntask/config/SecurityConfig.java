@@ -31,6 +31,7 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final com.tntask.common.security.JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
+    private final com.tntask.common.ratelimit.RateLimitFilter rateLimitFilter;
 
     /** Origin được phép (app.cors.allowed-origins, phân tách bằng dấu phẩy), không còn cho phép "*". */
     @Value("${app.cors.allowed-origins:http://localhost:3000}")
@@ -61,7 +62,9 @@ public class SecurityConfig {
                         ).permitAll()
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                // Sau JWT filter: cần userId trong SecurityContext để giới hạn theo người dùng
+                .addFilterAfter(rateLimitFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

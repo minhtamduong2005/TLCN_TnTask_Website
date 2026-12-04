@@ -1,6 +1,7 @@
 package com.tntask.common.exception;
 
 import com.tntask.common.base.BaseResponse;
+import com.tntask.common.ratelimit.TooManyRequestsException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -28,6 +29,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<BaseResponse<Object>> handleAppException(AppException ex) {
         return ResponseEntity
                 .status(ex.getStatus())
+                .body(BaseResponse.error(ex.getMessage()));
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<BaseResponse<Object>> handleTooManyRequests(TooManyRequestsException ex) {
+        return ResponseEntity
+                .status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
                 .body(BaseResponse.error(ex.getMessage()));
     }
 

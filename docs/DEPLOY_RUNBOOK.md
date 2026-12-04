@@ -47,6 +47,15 @@ Trình duyệt: đăng nhập, tạo project, mở Kanban 2 tab xem realtime.
 ## Cập nhật bản mới
 Build/push tag mới (bước C), sửa `IMAGE_TAG` trong `.env`, chạy lại `pull` + `up -d`.
 
+## Rate limit
+
+Hai tầng (kế hoạch `docs/TnTask_RateLimit_Plan.md`):
+- **Nginx, theo IP** (`deploy/nginx/nginx.conf`): xác thực 10 req/phút (burst 5), refresh 30 req/phút (burst 10), trần chung `/api/` 20 req/giây (burst 100); WebSocket, `/uploads/`, `/assets/` không bị giới hạn. Vượt thì `429` JSON kèm `Retry-After`. Xem log: `docker compose -f docker-compose.prod.yml logs nginx | grep "limiting requests"`.
+- **Backend, Redis**: AI 10 lần/phút và upload 20 lần/phút theo user; đăng nhập sai 5 lần/15 phút theo email+IP; quên mật khẩu 3 lần/giờ theo email. Biến trong `.env` (mẫu ở `.env.example`): `RATE_LIMIT_ENABLED`, `RATE_LIMIT_AI_PER_MIN`, `RATE_LIMIT_UPLOAD_PER_MIN`, `RATE_LIMIT_LOGIN_MAX_FAILURES`, `RATE_LIMIT_LOGIN_WINDOW_MIN`, `RATE_LIMIT_FORGOT_PER_HOUR`.
+- **Nới khi demo đông người** (cùng một IP, ví dụ wifi lớp): tăng `RATE_LIMIT_AI_PER_MIN`/`UPLOAD_PER_MIN` trong `.env` rồi `docker compose -f docker-compose.prod.yml up -d backend`. Tầng Nginx đổi `rate=` trong `nginx.conf` rồi `exec nginx nginx -s reload`.
+- **Gỡ khoá một người dùng** (ví dụ gõ sai mật khẩu 5 lần): `docker compose -f docker-compose.prod.yml exec redis redis-cli --scan --pattern 'rl:login:*'` rồi `DEL` khoá đó (thêm `-a $SPRING_REDIS_PASSWORD` nếu Redis có mật khẩu). Redis chết thì tầng backend cho qua (fail-open), Nginx vẫn chặn theo IP.
+- Kiểm: `bash scripts/ratelimit-smoke.sh https://tntask.duckdns.org`.
+
 ## Sự cố thường gặp
 - Caddy không lấy được chứng chỉ: DNS chưa trỏ đúng, hoặc security group chưa mở 80/443. Xem `docker compose logs caddy`.
 - REST/WebSocket 403: `FRONTEND_URL` chưa đúng `https://<DOMAIN>`.

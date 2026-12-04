@@ -41,9 +41,10 @@ else
   echo "FAIL: lần gửi kiểm thân không nhận 429"; fail=1
 fi
 
-# API thường (không thuộc nhóm auth) không bị ảnh hưởng: GET /auth/me không token => 401, không phải 429
-me="$(curl -s -o /dev/null -w '%{http_code}' ${ip_a:+-H "X-Forwarded-For: $ip_a"} "$BASE/api/v1/auth/me")"
-echo "GET /auth/me sau khi bị chặn login: $me (mong đợi 401)"
+# API thường (không thuộc nhóm auth) không bị ảnh hưởng: GET /workspaces không token => 401, không phải 429
+# (không dùng /auth/me: lỗi #102 làm nó trả 500 khi không có token)
+me="$(curl -s -o /dev/null -w '%{http_code}' ${ip_a:+-H "X-Forwarded-For: $ip_a"} "$BASE/api/v1/workspaces")"
+echo "GET /workspaces sau khi bị chặn login: $me (mong đợi 401)"
 [[ "$me" == "401" ]] || { echo "FAIL: API thường bị ảnh hưởng bởi giới hạn auth"; fail=1; }
 
 if [[ -n "$ip_b" ]]; then

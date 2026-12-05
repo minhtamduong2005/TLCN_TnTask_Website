@@ -39,7 +39,8 @@ public class EmailServiceImpl implements EmailService {
         String resetUrl = frontendUrl + "/reset-password?token=" + resetToken;
 
         if (mailSender == null || mailUsername == null || mailUsername.isBlank()) {
-            log.warn("[EmailService] SMTP chưa được cấu hình (SPRING_MAIL_USERNAME trống). Bỏ qua gửi email đến: {}", toEmail);
+            // Không có SMTP thì in liên kết ra log để dev/demo vẫn đặt lại được mật khẩu
+            log.warn("[EmailService] SMTP chưa được cấu hình (SPRING_MAIL_USERNAME trống). Bỏ qua gửi email đến: {}. Liên kết đặt lại mật khẩu: {}", toEmail, resetUrl);
             return;
         }
 
@@ -80,7 +81,7 @@ public class EmailServiceImpl implements EmailService {
         };
 
         if (mailSender == null || mailUsername == null || mailUsername.isBlank()) {
-            log.warn("[EmailService] SMTP chưa được cấu hình (SPRING_MAIL_USERNAME trống). Bỏ qua gửi email mời workspace đến: {}", toEmail);
+            log.warn("[EmailService] SMTP chưa được cấu hình (SPRING_MAIL_USERNAME trống). Bỏ qua gửi email mời workspace đến: {}. Liên kết lời mời: {}", toEmail, inviteUrl);
             return;
         }
 

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { dashboardApi } from '../api/dashboardApi';
 import { SprintComparison } from '../types';
+import { getTaskStatusLabel } from '@/shared/utils/taskStatusLabel';
 import { extractServerMessage } from '@/shared/utils/uiMessage';
 
 interface SprintComparisonSectionProps {
@@ -13,10 +14,10 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
   projectId,
   onNavigateToSprints,
 }) => {
-  const { t } = useTranslation(['sprint', 'project', 'common']);
+  const { t } = useTranslation(['sprint', 'project', 'task', 'common']);
   const [sprints, setSprints] = useState<SprintComparison[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message?: string } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -30,7 +31,7 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
       })
       .catch((err) => {
         console.error('Lỗi khi tải dữ liệu so sánh Sprint:', err);
-        if (isMounted) setError(extractServerMessage(err) || 'Không thể tải dữ liệu so sánh Sprint');
+        if (isMounted) setError({ message: extractServerMessage(err) });
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -46,7 +47,7 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
       <div className="p-6 rounded-2xl border border-outline-variant/40 bg-surface flex items-center justify-center min-h-[160px]">
         <div className="flex items-center gap-2.5 text-on-surface-variant text-xs font-medium">
           <span className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <span>{t('common:loading', 'Đang tải biểu đồ so sánh Sprint...')}</span>
+          <span>{t('project:dashboard.loadingSprints', 'Đang tải biểu đồ so sánh Sprint...')}</span>
         </div>
       </div>
     );
@@ -56,7 +57,7 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
     return (
       <div className="p-5 rounded-2xl border border-outline-variant/40 bg-surface flex items-center gap-3 text-error text-xs">
         <span className="material-symbols-outlined text-[20px]">error</span>
-        <span>{error}</span>
+        <span>{error.message || t('project:dashboard.loadSprintsError', 'Không thể tải dữ liệu so sánh Sprint')}</span>
       </div>
     );
   }
@@ -75,7 +76,7 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
                 {t('project:dashboard.sprintComparisonTitle', 'Thống kê tiến độ theo Sprint')}
               </h3>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-surface-container-high text-on-surface-variant">
-                {sprints.length} {t('sprint:sprintCount', 'Sprint')}
+                {t('sprint:sprintCount', { count: sprints.length, defaultValue: '{{count}} Sprint' })}
               </span>
             </div>
             <p className="text-xs text-on-surface-variant mt-0.5">
@@ -132,15 +133,15 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
                     {/* Status badge */}
                     {isCompleted ? (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-surface-container-high text-on-surface-variant">
-                        Đã kết thúc
+                        {t('sprint:status.COMPLETED', 'Đã hoàn thành')}
                       </span>
                     ) : isActive ? (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                        Đang diễn ra
+                        {t('sprint:status.ACTIVE', 'Đang diễn ra')}
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-500/10 text-slate-600 dark:text-slate-400">
-                        Dự kiến
+                        {t('sprint:status.PLANNED', 'Chưa bắt đầu')}
                       </span>
                     )}
                   </div>
@@ -152,7 +153,7 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
 
                 {s.goal && (
                   <p className="text-[11px] text-on-surface-variant italic line-clamp-1">
-                    🎯 Mục tiêu: {s.goal}
+                    {t('project:dashboard.sprintGoal', { goal: s.goal, defaultValue: '🎯 Mục tiêu: {{goal}}' })}
                   </p>
                 )}
 
@@ -160,9 +161,9 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-on-surface-variant">
-                      <strong className="text-on-surface font-semibold">{s.completedTasks}</strong> / {s.totalTasks} Task hoàn thành
+                      <strong className="text-on-surface font-semibold">{s.completedTasks}</strong> / {s.totalTasks} {t('project:dashboard.tasksDoneSuffix', 'công việc hoàn thành')}
                       {s.overdueTasks > 0 && (
-                        <span className="ml-2 text-error font-medium">({s.overdueTasks} quá hạn)</span>
+                        <span className="ml-2 text-error font-medium">{t('project:dashboard.overdueCount', { count: s.overdueTasks, defaultValue: '({{count}} quá hạn)' })}</span>
                       )}
                     </span>
                     <span className="font-bold text-primary">{s.completionPercent}%</span>
@@ -185,20 +186,20 @@ export const SprintComparisonSection: React.FC<SprintComparisonSectionProps> = (
                 {/* Breakdown pills */}
                 <div className="flex flex-wrap items-center gap-2 pt-1 text-[10px] text-on-surface-variant">
                   <span className="px-2 py-0.5 rounded-md bg-surface-container-high">
-                    Todo: <strong>{s.todoTasks}</strong>
+                    {getTaskStatusLabel('TODO', t)}: <strong>{s.todoTasks}</strong>
                   </span>
                   <span className="px-2 py-0.5 rounded-md bg-secondary/10 text-secondary">
-                    In Progress: <strong>{s.inProgressTasks}</strong>
+                    {getTaskStatusLabel('IN_PROGRESS', t)}: <strong>{s.inProgressTasks}</strong>
                   </span>
                   <span className="px-2 py-0.5 rounded-md bg-purple-500/10 text-purple-600 dark:text-purple-400">
-                    Review: <strong>{s.reviewTasks}</strong>
+                    {getTaskStatusLabel('REVIEW', t)}: <strong>{s.reviewTasks}</strong>
                   </span>
                   <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-                    Done: <strong>{s.completedTasks}</strong>
+                    {getTaskStatusLabel('DONE', t)}: <strong>{s.completedTasks}</strong>
                   </span>
                   {s.blockedTasks > 0 && (
                     <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                      Blocked: <strong>{s.blockedTasks}</strong>
+                      {getTaskStatusLabel('BLOCKED', t)}: <strong>{s.blockedTasks}</strong>
                     </span>
                   )}
                 </div>

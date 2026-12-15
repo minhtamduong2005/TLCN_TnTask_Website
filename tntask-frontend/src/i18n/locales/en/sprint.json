@@ -103,5 +103,9 @@
     "completed": "Sprint completed successfully",
     "deleted": "Sprint deleted successfully",
     "taskMoved": "Task moved successfully"
-  }
+  },
+  "sprintCount_one": "{{count}} Sprint",
+  "sprintCount_other": "{{count}} Sprints",
+  "manage": "Manage Sprints",
+  "createFirstSprint": "Create the first Sprint"
 }

@@ -103,5 +103,8 @@
     "completed": "Đã kết thúc Sprint thành công",
     "deleted": "Đã xóa Sprint thành công",
     "taskMoved": "Đã chuyển công việc thành công"
-  }
+  },
+  "sprintCount": "{{count}} Sprint",
+  "manage": "Quản lý Sprint",
+  "createFirstSprint": "Tạo Sprint đầu tiên"
 }

@@ -18,7 +18,7 @@ export const MemberWorkloadSection: React.FC<MemberWorkloadSectionProps> = ({
   const { t } = useTranslation(['project', 'common', 'task']);
   const [workloads, setWorkloads] = useState<MemberWorkload[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message?: string } | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -32,7 +32,7 @@ export const MemberWorkloadSection: React.FC<MemberWorkloadSectionProps> = ({
       })
       .catch((err) => {
         console.error('Lỗi khi tải thống kê khối lượng công việc thành viên:', err);
-        if (isMounted) setError(extractServerMessage(err) || 'Không thể tải thống kê thành viên');
+        if (isMounted) setError({ message: extractServerMessage(err) });
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -48,7 +48,7 @@ export const MemberWorkloadSection: React.FC<MemberWorkloadSectionProps> = ({
       <div className="p-6 rounded-2xl border border-outline-variant/40 bg-surface flex items-center justify-center min-h-[160px]">
         <div className="flex items-center gap-2.5 text-on-surface-variant text-xs font-medium">
           <span className="w-4 h-4 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-          <span>{t('common:loading', 'Đang tải dữ liệu phân bổ công việc...')}</span>
+          <span>{t('project:dashboard.loadingMembers', 'Đang tải dữ liệu phân bổ công việc...')}</span>
         </div>
       </div>
     );
@@ -58,7 +58,7 @@ export const MemberWorkloadSection: React.FC<MemberWorkloadSectionProps> = ({
     return (
       <div className="p-5 rounded-2xl border border-outline-variant/40 bg-surface flex items-center gap-3 text-error text-xs">
         <span className="material-symbols-outlined text-[20px]">error</span>
-        <span>{error}</span>
+        <span>{error.message || t('project:dashboard.loadMembersError', 'Không thể tải thống kê thành viên')}</span>
       </div>
     );
   }
@@ -80,7 +80,7 @@ export const MemberWorkloadSection: React.FC<MemberWorkloadSectionProps> = ({
               </h3>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-surface-container-high text-on-surface-variant">
                 {isPM
-                  ? `${workloads.length} ${t('project:membersCount', 'thành viên')}`
+                  ? t('project:membersCount', { count: workloads.length, defaultValue: '{{count}} thành viên' })
                   : t('project:personalStats', 'Cá nhân')}
               </span>
             </div>
@@ -177,7 +177,7 @@ export const MemberWorkloadSection: React.FC<MemberWorkloadSectionProps> = ({
                 {/* Progress bar */}
                 <div className="flex flex-col gap-1 pt-0.5">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-on-surface-variant">Tiến độ cá nhân</span>
+                    <span className="text-on-surface-variant">{t('project:dashboard.personalProgress', 'Tiến độ cá nhân')}</span>
                     <span className="font-semibold text-primary">{w.completionPercent}%</span>
                   </div>
                   <div className="w-full h-1.5 rounded-full bg-surface-container-high overflow-hidden">

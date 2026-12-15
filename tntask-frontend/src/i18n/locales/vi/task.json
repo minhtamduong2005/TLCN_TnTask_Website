@@ -191,5 +191,6 @@
   },
   "errors": {
     "statusChangeFailed": "Không thể đổi trạng thái công việc"
-  }
+  },
+  "viewAll": "Xem danh sách công việc"
 }

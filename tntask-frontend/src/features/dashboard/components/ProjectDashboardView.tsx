@@ -328,8 +328,8 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
               <span className="material-symbols-outlined text-[26px]">view_kanban</span>
             </div>
             <div>
-              <h4 className="text-xs font-semibold text-on-surface">Bảng Kanban kéo thả</h4>
-              <p className="text-[11px] text-on-surface-variant">Tương tác và chuyển trạng thái tức thì theo luồng công việc</p>
+              <h4 className="text-xs font-semibold text-on-surface">{t('project:dashboard.kanbanCardTitle', 'Bảng Kanban kéo thả')}</h4>
+              <p className="text-[11px] text-on-surface-variant">{t('project:dashboard.kanbanCardDesc', 'Tương tác và chuyển trạng thái tức thì theo luồng công việc')}</p>
             </div>
           </div>
           <button
@@ -337,7 +337,7 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
             onClick={() => onNavigateToTab('kanban')}
             className="px-3.5 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold transition-colors flex items-center gap-1 shrink-0"
           >
-            <span>Mở bảng</span>
+            <span>{t('project:dashboard.kanbanCardAction', 'Mở bảng')}</span>
             <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
           </button>
         </div>
@@ -349,8 +349,8 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
               <span className="material-symbols-outlined text-[26px]">task_alt</span>
             </div>
             <div>
-              <h4 className="text-xs font-semibold text-on-surface">Danh sách Công việc</h4>
-              <p className="text-[11px] text-on-surface-variant">Xem chi tiết, gán người thực hiện, subtask và phụ thuộc</p>
+              <h4 className="text-xs font-semibold text-on-surface">{t('project:dashboard.taskListCardTitle', 'Danh sách Công việc')}</h4>
+              <p className="text-[11px] text-on-surface-variant">{t('project:dashboard.taskListCardDesc', 'Xem chi tiết, gán người thực hiện, subtask và phụ thuộc')}</p>
             </div>
           </div>
           <button
@@ -358,7 +358,7 @@ export const ProjectDashboardView: React.FC<ProjectDashboardViewProps> = ({
             onClick={() => onNavigateToTab('tasks')}
             className="px-3.5 py-1.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-semibold transition-colors flex items-center gap-1 shrink-0"
           >
-            <span>Quản lý</span>
+            <span>{t('project:dashboard.taskListCardAction', 'Quản lý')}</span>
             <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
           </button>
         </div>

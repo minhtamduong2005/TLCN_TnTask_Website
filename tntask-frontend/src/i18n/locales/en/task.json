@@ -191,5 +191,6 @@
   },
   "errors": {
     "statusChangeFailed": "Could not change the task status"
-  }
+  },
+  "viewAll": "View task list"
 }

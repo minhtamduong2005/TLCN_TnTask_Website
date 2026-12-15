@@ -1,5 +1,8 @@
 package com.tntask.modules.auth.service;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.tntask.modules.workspace.entity.WorkspaceRole;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
@@ -10,9 +13,12 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -49,6 +55,26 @@ class EmailServiceImplTest {
 
         verify(mailSender, never()).createMimeMessage();
         verify(mailSender, never()).send(any(MimeMessage.class));
+    }
+
+    @Test
+    @DisplayName("Không có SMTP: liên kết đặt lại mật khẩu và liên kết mời được in ra log")
+    void skipSendingWhenMailUsernameBlank_LogsLinks() {
+        ReflectionTestUtils.setField(emailService, "mailUsername", "");
+        Logger logger = (Logger) LoggerFactory.getLogger(EmailServiceImpl.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            emailService.sendPasswordResetEmail("u@tntask.dev", "User", "tok-123");
+            emailService.sendWorkspaceInvitationEmail("u@tntask.dev", "Admin", "WS", WorkspaceRole.PROJECT_MEMBER, "inv-456");
+
+            List<String> logs = appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
+            assertTrue(logs.stream().anyMatch(m -> m.contains("https://tntask.duckdns.org/reset-password?token=tok-123")));
+            assertTrue(logs.stream().anyMatch(m -> m.contains("https://tntask.duckdns.org/workspace/invitations/inv-456/accept")));
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     @Test

@@ -49,7 +49,29 @@
   },
   "dashboard": {
     "scopeFilter": "Scope:",
-    "allProjectTasks": "All Project Tasks"
+    "allProjectTasks": "All Project Tasks",
+    "memberWorkloadTitle": "Workload by member",
+    "memberWorkloadSubtitle": "In-progress, completed and overdue task counts to balance assignments",
+    "myWorkloadTitle": "Your workload",
+    "myWorkloadSubtitle": "Track the tasks assigned to you in this project",
+    "noMemberWorkload": "No tasks have been assigned to members yet",
+    "personalProgress": "Personal progress",
+    "sprintComparisonTitle": "Progress by Sprint",
+    "sprintComparisonSubtitle": "Compare performance and completion across past and current Sprints",
+    "noSprintsComparison": "This project has no Sprints to compare yet",
+    "sprintGoal": "🎯 Goal: {{goal}}",
+    "tasksDoneSuffix": "tasks done",
+    "overdueCount": "({{count}} overdue)",
+    "loadMembersError": "Could not load member statistics",
+    "loadSprintsError": "Could not load Sprint comparison data",
+    "loadingMembers": "Loading workload data...",
+    "loadingSprints": "Loading Sprint comparison...",
+    "kanbanCardTitle": "Drag-and-drop Kanban board",
+    "kanbanCardDesc": "Interact and change status instantly along the workflow",
+    "kanbanCardAction": "Open board",
+    "taskListCardTitle": "Task list",
+    "taskListCardDesc": "View details, assign people, subtasks and dependencies",
+    "taskListCardAction": "Manage"
   },
   "aiInsights": {
     "title": "AI Progress Insights & Intelligence",
@@ -144,5 +166,8 @@
   "loadingDetail": "Loading project...",
   "backToList": "Back to project list",
   "retry": "Retry",
-  "endDateBeforeStartDate": "End date cannot be before start date"
+  "endDateBeforeStartDate": "End date cannot be before start date",
+  "membersCount_one": "{{count}} member",
+  "membersCount_other": "{{count}} members",
+  "personalStats": "Personal"
 }

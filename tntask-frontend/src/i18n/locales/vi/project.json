@@ -49,7 +49,29 @@
   },
   "dashboard": {
     "scopeFilter": "Phạm vi thống kê:",
-    "allProjectTasks": "Toàn bộ công việc trong Dự án"
+    "allProjectTasks": "Toàn bộ công việc trong Dự án",
+    "memberWorkloadTitle": "Khối lượng công việc theo thành viên",
+    "memberWorkloadSubtitle": "Thống kê số lượng công việc đang làm, đã hoàn thành và quá hạn để cân đối phân công",
+    "myWorkloadTitle": "Khối lượng công việc của bạn",
+    "myWorkloadSubtitle": "Theo dõi tiến độ các đầu việc được giao cho bạn trong dự án này",
+    "noMemberWorkload": "Chưa có phân công công việc nào cho thành viên",
+    "personalProgress": "Tiến độ cá nhân",
+    "sprintComparisonTitle": "Thống kê tiến độ theo Sprint",
+    "sprintComparisonSubtitle": "So sánh hiệu suất và tiến độ hoàn thành công việc qua các chu kỳ Sprint đã và đang thực hiện",
+    "noSprintsComparison": "Dự án chưa có Sprint nào để so sánh",
+    "sprintGoal": "🎯 Mục tiêu: {{goal}}",
+    "tasksDoneSuffix": "công việc hoàn thành",
+    "overdueCount": "({{count}} quá hạn)",
+    "loadMembersError": "Không thể tải thống kê thành viên",
+    "loadSprintsError": "Không thể tải dữ liệu so sánh Sprint",
+    "loadingMembers": "Đang tải dữ liệu phân bổ công việc...",
+    "loadingSprints": "Đang tải biểu đồ so sánh Sprint...",
+    "kanbanCardTitle": "Bảng Kanban kéo thả",
+    "kanbanCardDesc": "Tương tác và chuyển trạng thái tức thì theo luồng công việc",
+    "kanbanCardAction": "Mở bảng",
+    "taskListCardTitle": "Danh sách Công việc",
+    "taskListCardDesc": "Xem chi tiết, gán người thực hiện, subtask và phụ thuộc",
+    "taskListCardAction": "Quản lý"
   },
   "aiInsights": {
     "title": "AI Nhận xét & Đánh giá Tiến độ",
@@ -144,5 +166,7 @@
   "loadingDetail": "Đang tải thông tin dự án...",
   "backToList": "Quay lại danh sách dự án",
   "retry": "Thử lại",
-  "endDateBeforeStartDate": "Ngày kết thúc không thể trước ngày bắt đầu"
+  "endDateBeforeStartDate": "Ngày kết thúc không thể trước ngày bắt đầu",
+  "membersCount": "{{count}} thành viên",
+  "personalStats": "Cá nhân"
 }

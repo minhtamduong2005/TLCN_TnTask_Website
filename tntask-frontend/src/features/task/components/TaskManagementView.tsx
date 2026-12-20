@@ -457,7 +457,7 @@ export const TaskManagementView: React.FC<TaskManagementViewProps> = ({
                       </span>
 
                       <span className="px-2 py-0.5 rounded-md font-medium bg-surface-container text-on-surface-variant">
-                        {task.sprintName ? `Sprint: ${task.sprintName}` : 'Backlog'}
+                        {task.sprintName ? t('task:sprintLabel', { name: task.sprintName, defaultValue: `Sprint: ${task.sprintName}` }) : t('task:backlogBadge', 'Backlog')}
                       </span>
 
                       {task.label && (

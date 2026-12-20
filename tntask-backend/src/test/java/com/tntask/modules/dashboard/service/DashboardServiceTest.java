@@ -397,9 +397,9 @@ class DashboardServiceTest {
     @DisplayName("FR-AI-25: Lấy bản phân tích AI gần nhất trả về null khi chưa từng tạo")
     void testGetLatestAiInsights_EmptyReturnsNull() {
         when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
-        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNull(projectId)).thenReturn(Optional.empty());
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNullAndLanguage(projectId, "vi")).thenReturn(Optional.empty());
 
-        AiDashboardInsightsResponse response = dashboardService.getLatestAiInsights(projectId, pmUserId, null);
+        AiDashboardInsightsResponse response = dashboardService.getLatestAiInsights(projectId, pmUserId, null, "vi");
 
         assertNull(response);
     }
@@ -424,9 +424,9 @@ class DashboardServiceTest {
 
         when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(project);
         when(sprintRepository.findByIdAndProjectId(sprintId, projectId)).thenReturn(Optional.of(sprint));
-        when(aiDashboardInsightRepository.findByProjectIdAndSprintId(projectId, sprintId)).thenReturn(Optional.of(saved));
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdAndLanguage(projectId, sprintId, "vi")).thenReturn(Optional.of(saved));
 
-        AiDashboardInsightsResponse response = dashboardService.getLatestAiInsights(projectId, pmUserId, sprintId);
+        AiDashboardInsightsResponse response = dashboardService.getLatestAiInsights(projectId, pmUserId, sprintId, "vi");
 
         assertNotNull(response);
         assertEquals("ON_TRACK", response.evaluationTone());
@@ -443,7 +443,7 @@ class DashboardServiceTest {
         when(sprintRepository.findByIdAndProjectId(invalidSprintId, projectId)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
-                () -> dashboardService.getLatestAiInsights(projectId, pmUserId, invalidSprintId));
+                () -> dashboardService.getLatestAiInsights(projectId, pmUserId, invalidSprintId, "vi"));
     }
 
     @Test
@@ -464,16 +464,59 @@ class DashboardServiceTest {
                 ```
                 """;
         when(geminiAiClient.generate(anyString())).thenReturn(geminiJson);
-        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNull(projectId)).thenReturn(Optional.empty());
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNullAndLanguage(projectId, "vi")).thenReturn(Optional.empty());
         when(aiDashboardInsightRepository.saveAndFlush(any(AiDashboardInsight.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        AiDashboardInsightsResponse result = dashboardService.generateAiInsights(projectId, pmUserId, null);
+        AiDashboardInsightsResponse result = dashboardService.generateAiInsights(projectId, pmUserId, null, "vi");
 
         assertNotNull(result);
         assertEquals("ON_TRACK", result.evaluationTone());
         assertEquals(List.of("Hoàn thành 5/10 task"), result.strengths());
         verify(aiDashboardInsightRepository).saveAndFlush(any(AiDashboardInsight.class));
+    }
+
+    @Test
+    @DisplayName("FR-AI-25: lang=en -> prompt yêu cầu tiếng Anh và bản lưu mang language=en")
+    void testGenerateAiInsights_English_PromptAndSavedLanguage() {
+        stubTransactionTemplate();
+        stubOverviewAndWorkload(null, 10, 3, 2, 1, 4, 0, 0);
+
+        when(geminiAiClient.generate(anyString())).thenReturn(
+                "{\"summary\":\"Good pace.\",\"evaluationTone\":\"ON_TRACK\",\"strengths\":[\"a\"],\"risks\":[],\"recommendations\":[\"b\"]}");
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNullAndLanguage(projectId, "en"))
+                .thenReturn(Optional.empty());
+        when(aiDashboardInsightRepository.saveAndFlush(any(AiDashboardInsight.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        AiDashboardInsightsResponse result = dashboardService.generateAiInsights(projectId, pmUserId, null, "en-US");
+
+        assertEquals("Good pace.", result.summary());
+        org.mockito.ArgumentCaptor<String> prompt = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(geminiAiClient).generate(prompt.capture());
+        assertTrue(prompt.getValue().contains("Write ALL text values in natural English"));
+        assertFalse(prompt.getValue().contains("Viết bằng tiếng Việt"));
+        verify(aiDashboardInsightRepository).saveAndFlush(argThat(e -> "en".equals(e.getLanguage())));
+    }
+
+    @Test
+    @DisplayName("FR-AI-25: lang=en và Gemini lỗi -> fallback bằng tiếng Anh; lang lạ -> tiếng Việt")
+    void testGenerateAiInsights_FallbackFollowsLanguage() {
+        stubTransactionTemplate();
+        stubOverviewAndWorkload(null, 10, 1, 1, 1, 4, 3, 3);
+
+        when(geminiAiClient.generate(anyString())).thenReturn(null);
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNullAndLanguage(eq(projectId), anyString()))
+                .thenReturn(Optional.empty());
+        when(aiDashboardInsightRepository.saveAndFlush(any(AiDashboardInsight.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        AiDashboardInsightsResponse en = dashboardService.generateAiInsights(projectId, pmUserId, null, "en");
+        assertTrue(en.summary().startsWith("The project has"));
+
+        AiDashboardInsightsResponse other = dashboardService.generateAiInsights(projectId, pmUserId, null, "fr");
+        assertTrue(other.summary().startsWith("Dự án hiện có"));
+        verify(aiDashboardInsightRepository).saveAndFlush(argThat(e -> "vi".equals(e.getLanguage())));
     }
 
     @Test
@@ -487,13 +530,13 @@ class DashboardServiceTest {
                 .projectId(projectId)
                 .generatedAt(Instant.now())
                 .build();
-        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNull(projectId))
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNullAndLanguage(projectId, "vi"))
                 .thenReturn(Optional.empty(), Optional.of(existing));
         when(aiDashboardInsightRepository.saveAndFlush(any(AiDashboardInsight.class)))
                 .thenThrow(new DataIntegrityViolationException("Duplicate scope"))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        AiDashboardInsightsResponse result = dashboardService.generateAiInsights(projectId, pmUserId, null);
+        AiDashboardInsightsResponse result = dashboardService.generateAiInsights(projectId, pmUserId, null, "vi");
 
         assertNotNull(result);
         assertEquals("CRITICAL", result.evaluationTone());
@@ -513,11 +556,11 @@ class DashboardServiceTest {
         stubOverviewAndWorkload(sprintId, 8, 3, 2, 1, 2, 0, 1);
         when(sprintRepository.findByIdAndProjectId(sprintId, projectId)).thenReturn(Optional.of(sprint));
         when(geminiAiClient.generate(anyString())).thenReturn("{bad-json");
-        when(aiDashboardInsightRepository.findByProjectIdAndSprintId(projectId, sprintId)).thenReturn(Optional.empty());
+        when(aiDashboardInsightRepository.findByProjectIdAndSprintIdAndLanguage(projectId, sprintId, "vi")).thenReturn(Optional.empty());
         when(aiDashboardInsightRepository.saveAndFlush(any(AiDashboardInsight.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
 
-        AiDashboardInsightsResponse result = dashboardService.generateAiInsights(projectId, pmUserId, sprintId);
+        AiDashboardInsightsResponse result = dashboardService.generateAiInsights(projectId, pmUserId, sprintId, "vi");
 
         assertNotNull(result);
         assertEquals("AT_RISK", result.evaluationTone());

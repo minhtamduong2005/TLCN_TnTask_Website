@@ -13,7 +13,9 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
   projectId,
   selectedSprintId,
 }) => {
-  const { t } = useTranslation(['project', 'common']);
+  const { t, i18n } = useTranslation(['project', 'common']);
+  // Bản phân tích AI được tạo và lưu riêng theo ngôn ngữ giao diện (vi | en)
+  const aiLang = i18n.language?.toLowerCase().startsWith('en') ? 'en' : 'vi';
   const [insights, setInsights] = useState<AiDashboardInsights | null>(null);
   const [isFetchingSaved, setIsFetchingSaved] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
@@ -26,7 +28,7 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
     setError(null);
 
     dashboardApi
-      .getLatestAiInsights(projectId, selectedSprintId)
+      .getLatestAiInsights(projectId, selectedSprintId, aiLang)
       .then((saved) => {
         if (isMounted) setInsights(saved);
       })
@@ -40,13 +42,13 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [projectId, selectedSprintId]);
+  }, [projectId, selectedSprintId, aiLang]);
 
   const handleGenerate = async () => {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await dashboardApi.getAiInsights(projectId, selectedSprintId);
+      const data = await dashboardApi.getAiInsights(projectId, selectedSprintId, aiLang);
       setInsights(data);
     } catch (err) {
       console.error('[AiInsights] Failed to generate:', err);
@@ -61,12 +63,14 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
 
   const handleCopy = () => {
     if (!insights) return;
-    const text = `=== BÁO CÁO ĐÁNH GIÁ TIẾN ĐỘ AI (TNTASK) ===\n` +
-      `Trạng thái: ${insights.evaluationTone}\n` +
-      `Tổng quan: ${insights.summary}\n\n` +
-      `Điểm tích cực:\n${insights.strengths.map((s) => `- ${s}`).join('\n')}\n\n` +
-      `Rủi ro & Điểm nghẽn:\n${insights.risks.map((r) => `- ${r}`).join('\n')}\n\n` +
-      `Khuyến nghị:\n${insights.recommendations.map((rec) => `- ${rec}`).join('\n')}\n`;
+    const bullets = (items: string[]) => items.map((item) => `- ${item}`).join('\n');
+    const text =
+      `${t('project:aiInsights.copyHeader', '=== BÁO CÁO ĐÁNH GIÁ TIẾN ĐỘ AI (TNTASK) ===')}\n` +
+      `${t('project:aiInsights.copyStatus', 'Trạng thái')}: ${insights.evaluationTone}\n` +
+      `${t('project:aiInsights.copyOverview', 'Tổng quan')}: ${insights.summary}\n\n` +
+      `${t('project:aiInsights.strengthsTitle', 'Điểm tích cực')}:\n${bullets(insights.strengths)}\n\n` +
+      `${t('project:aiInsights.risksTitle', 'Rủi ro & Điểm nghẽn')}:\n${bullets(insights.risks)}\n\n` +
+      `${t('project:aiInsights.recsTitle', 'Khuyến nghị hành động')}:\n${bullets(insights.recommendations)}\n`;
 
     navigator.clipboard.writeText(text);
     setCopied(true);

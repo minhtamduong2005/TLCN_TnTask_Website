@@ -78,5 +78,7 @@
     "hoursAgo": "{{count}} giờ trước",
     "yesterday": "Hôm qua",
     "daysAgo": "{{count}} ngày trước"
-  }
+  },
+  "copy": "Sao chép",
+  "copied": "Đã chép"
 }

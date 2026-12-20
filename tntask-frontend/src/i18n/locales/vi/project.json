@@ -75,7 +75,6 @@
   },
   "aiInsights": {
     "title": "AI Nhận xét & Đánh giá Tiến độ",
-    "subtitle": "Tổng hợp và diễn giải tự nhiên các chỉ số định lượng của dự án (SRS FR-AI-25)",
     "error": "Không thể tạo bản phân tích AI lúc này.",
     "toneOnTrack": "Đúng tiến độ (On Track)",
     "toneAtRisk": "Cần chú ý (At Risk)",

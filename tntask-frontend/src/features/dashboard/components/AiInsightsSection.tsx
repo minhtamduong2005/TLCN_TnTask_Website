@@ -124,12 +124,6 @@ export const AiInsightsSection: React.FC<AiInsightsSectionProps> = ({
                 AI Copilot
               </span>
             </div>
-            <p className="text-xs text-on-surface-variant">
-              {t(
-                'project:aiInsights.subtitle',
-                'Tổng hợp và diễn giải tự nhiên các chỉ số định lượng của dự án (SRS FR-AI-25)'
-              )}
-            </p>
           </div>
         </div>
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getTaskPriorityLabel } from '@/shared/utils/taskStatusLabel';
 import { AiSuggestion, ChatMessage } from '../types/chat.types';
 import { FileAttachmentPreview } from './FileAttachmentPreview';
 import { chatApi } from '../api/chatApi';
@@ -29,7 +30,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
   onOpenThread,
 
 }) => {
-  const { t } = useTranslation(['chat', 'common']);
+  const { t } = useTranslation(['chat', 'common', 'task']);
 
   const [isExtracting, setIsExtracting] = useState(false);
 
@@ -469,7 +470,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
                 <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
 
-                <span>Gợi ý công việc AI phát hiện ({suggestions.length})</span>
+                <span>{t('chat:ai.detectedCount', { count: suggestions.length, defaultValue: 'Gợi ý công việc AI phát hiện ({{count}})' })}</span>
 
               </div>
 
@@ -529,7 +530,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
                         >
 
-                          {s.suggestedPriority}
+                          {getTaskPriorityLabel(s.suggestedPriority, t)}
 
                         </span>
 
@@ -541,22 +542,22 @@ export const MessageItem: React.FC<MessageItemProps> = ({
                       {s.suggestedAssignee ? (
                         <span
                           className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-700 dark:text-blue-300 font-semibold border border-blue-500/20 max-w-full"
-                          title={`Người nhận: ${s.suggestedAssignee}`}
+                          title={t('chat:ai.assigneeTooltip', { name: s.suggestedAssignee, defaultValue: 'Người nhận: {{name}}' })}
                         >
                           <span className="material-symbols-outlined text-[12px] shrink-0">person</span>
-                          <span className="truncate">Giao cho: {s.suggestedAssignee}</span>
+                          <span className="truncate">{t('chat:ai.assignedTo', { name: s.suggestedAssignee, defaultValue: 'Giao cho: {{name}}' })}</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-surface-container text-on-surface-variant border border-outline-variant/30">
                           <span className="material-symbols-outlined text-[12px]">person_off</span>
-                          <span>Chưa chỉ định người nhận</span>
+                          <span>{t('chat:ai.noAssignee', 'Chưa chỉ định người nhận')}</span>
                         </span>
                       )}
 
                       {s.suggestedDeadline && (
                         <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-700 dark:text-purple-300 font-semibold border border-purple-500/20">
                           <span className="material-symbols-outlined text-[12px]">calendar_today</span>
-                          <span>Hạn chót: {s.suggestedDeadline}</span>
+                          <span>{t('chat:ai.deadlineChip', { value: s.suggestedDeadline, defaultValue: 'Hạn chót: {{value}}' })}</span>
                         </span>
                       )}
                     </div>
@@ -574,7 +575,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
                         <span className="material-symbols-outlined text-[14px]">check_circle</span>
 
-                        Đã tạo Task
+                        {t('chat:ai.created', 'Đã tạo Task')}
 
                       </span>
 
@@ -633,7 +634,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
                           )}
 
-                          <span>Tạo Task</span>
+                          <span>{t('chat:ai.createTask', 'Tạo Task')}</span>
 
                         </button>
 
@@ -658,7 +659,7 @@ export const MessageItem: React.FC<MessageItemProps> = ({
 
                         >
 
-                          Bỏ qua
+                          {t('chat:ai.dismiss', 'Bỏ qua')}
 
                         </button>
 

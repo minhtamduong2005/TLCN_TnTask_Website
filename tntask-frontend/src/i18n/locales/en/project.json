@@ -75,7 +75,6 @@
   },
   "aiInsights": {
     "title": "AI Progress Insights & Intelligence",
-    "subtitle": "Natural language interpretation of quantitative project metrics (SRS FR-AI-25)",
     "error": "Unable to generate AI insights at this time.",
     "toneOnTrack": "On Track",
     "toneAtRisk": "At Risk",

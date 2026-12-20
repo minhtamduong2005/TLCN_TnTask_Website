@@ -78,5 +78,7 @@
     "hoursAgo": "{{count}} h ago",
     "yesterday": "Yesterday",
     "daysAgo": "{{count}} d ago"
-  }
+  },
+  "copy": "Copy",
+  "copied": "Copied"
 }

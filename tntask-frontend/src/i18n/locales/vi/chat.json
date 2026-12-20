@@ -136,7 +136,11 @@
       "convert": "Không tạo được công việc từ gợi ý",
       "reject": "Không bỏ qua được gợi ý",
       "restore": "Không khôi phục được gợi ý"
-    }
+    },
+    "assigneeTooltip": "Người nhận: {{name}}",
+    "assignedTo": "Giao cho: {{name}}",
+    "noAssignee": "Chưa chỉ định người nhận",
+    "deadlineChip": "Hạn chót: {{value}}"
   },
   "attachment": {
     "download": "Tải xuống",

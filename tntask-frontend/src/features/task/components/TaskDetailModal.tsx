@@ -392,7 +392,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           <div className="flex items-center gap-2">
             <span className="material-symbols-outlined text-primary text-[20px]">task_alt</span>
             <span className="text-xs font-semibold text-on-surface uppercase tracking-wider">
-              {task?.sprintName ? `Sprint: ${task.sprintName}` : t('task:filters.backlogOnly', 'Backlog')}
+              {task?.sprintName ? t('task:sprintLabel', { name: task.sprintName, defaultValue: `Sprint: ${task.sprintName}` }) : t('task:filters.backlogOnly', 'Backlog')}
             </span>
           </div>
 

@@ -192,5 +192,12 @@
   "errors": {
     "statusChangeFailed": "Could not change the task status"
   },
-  "viewAll": "View task list"
+  "viewAll": "View task list",
+  "tabs": {
+    "details": "Details",
+    "discussion": "Discussion",
+    "history": "History"
+  },
+  "sprintLabel": "Sprint: {{name}}",
+  "backlogBadge": "Backlog"
 }

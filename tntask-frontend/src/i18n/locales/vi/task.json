@@ -192,5 +192,12 @@
   "errors": {
     "statusChangeFailed": "Không thể đổi trạng thái công việc"
   },
-  "viewAll": "Xem danh sách công việc"
+  "viewAll": "Xem danh sách công việc",
+  "tabs": {
+    "details": "Chi tiết",
+    "discussion": "Thảo luận",
+    "history": "Lịch sử"
+  },
+  "sprintLabel": "Sprint: {{name}}",
+  "backlogBadge": "Backlog"
 }

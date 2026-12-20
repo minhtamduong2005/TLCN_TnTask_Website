@@ -8,7 +8,7 @@ import java.util.UUID;
 
 public interface AiDashboardInsightRepository extends JpaRepository<AiDashboardInsight, UUID> {
 
-    Optional<AiDashboardInsight> findByProjectIdAndSprintIdIsNull(UUID projectId);
+    Optional<AiDashboardInsight> findByProjectIdAndSprintIdIsNullAndLanguage(UUID projectId, String language);
 
-    Optional<AiDashboardInsight> findByProjectIdAndSprintId(UUID projectId, UUID sprintId);
+    Optional<AiDashboardInsight> findByProjectIdAndSprintIdAndLanguage(UUID projectId, UUID sprintId, String language);
 }

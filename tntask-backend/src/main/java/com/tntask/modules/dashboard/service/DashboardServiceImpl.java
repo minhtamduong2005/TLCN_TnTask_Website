@@ -233,7 +233,7 @@ public class DashboardServiceImpl implements DashboardService {
 
     @Override
     @Transactional(readOnly = true)
-    public AiDashboardInsightsResponse getLatestAiInsights(UUID projectId, UUID currentUserId, UUID sprintId) {
+    public AiDashboardInsightsResponse getLatestAiInsights(UUID projectId, UUID currentUserId, UUID sprintId, String language) {
         Project project = getProjectOrThrow(projectId);
         projectSecurityService.requireProjectMember(project, currentUserId);
 
@@ -242,15 +242,16 @@ public class DashboardServiceImpl implements DashboardService {
                     .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Sprint trong Dự án này"));
         }
 
-        return findSavedInsight(projectId, sprintId)
+        return findSavedInsight(projectId, sprintId, normalizeLanguage(language))
                 .map(this::toInsightsResponse)
                 .orElse(null);
     }
 
     @Override
-    public AiDashboardInsightsResponse generateAiInsights(UUID projectId, UUID currentUserId, UUID sprintId) {
+    public AiDashboardInsightsResponse generateAiInsights(UUID projectId, UUID currentUserId, UUID sprintId, String language) {
+        String lang = normalizeLanguage(language);
         // Đọc số liệu trong giao dịch ngắn để không giữ kết nối DB trong lúc chờ Gemini phản hồi
-        InsightsContext context = prepareInsightsContext(projectId, currentUserId, sprintId);
+        InsightsContext context = prepareInsightsContext(projectId, currentUserId, sprintId, lang);
 
         String aiResponse = null;
         try {
@@ -259,13 +260,13 @@ public class DashboardServiceImpl implements DashboardService {
             log.warn("[AI Dashboard Insights] Gọi Gemini thất bại, chuyển sang chế độ quy tắc: {}", e.getMessage());
         }
 
-        AiDashboardInsightsResponse result = parseAiInsightsOrFallback(aiResponse, context.overview());
-        return saveLatestInsight(projectId, sprintId, currentUserId, result);
+        AiDashboardInsightsResponse result = parseAiInsightsOrFallback(aiResponse, context.overview(), lang);
+        return saveLatestInsight(projectId, sprintId, currentUserId, lang, result);
     }
 
     private record InsightsContext(ProjectDashboardOverviewResponse overview, String prompt) {}
 
-    private InsightsContext prepareInsightsContext(UUID projectId, UUID currentUserId, UUID sprintId) {
+    private InsightsContext prepareInsightsContext(UUID projectId, UUID currentUserId, UUID sprintId, String lang) {
         return transactionTemplate.execute(status -> {
             Project project = getProjectOrThrow(projectId);
             projectSecurityService.requireProjectMember(project, currentUserId);
@@ -273,21 +274,22 @@ public class DashboardServiceImpl implements DashboardService {
             ProjectDashboardOverviewResponse overview = getProjectOverview(projectId, currentUserId, sprintId);
             List<MemberWorkloadResponse> workloads = getMemberWorkload(projectId, currentUserId);
 
-            String scopeName = "Toàn bộ công việc trong Dự án";
+            String scopeName = pick(lang, "Toàn bộ công việc trong Dự án", "All tasks in the project");
             if (sprintId != null) {
                 scopeName = sprintRepository.findByIdAndProjectId(sprintId, projectId)
                         .map(s -> "Sprint: " + s.getName())
-                        .orElse("Sprint đã chọn");
+                        .orElse(pick(lang, "Sprint đã chọn", "The selected Sprint"));
             }
 
-            String prompt = buildAiInsightsPrompt(project.getName(), scopeName, overview, workloads);
+            String prompt = buildAiInsightsPrompt(lang, project.getName(), scopeName, overview, workloads);
             return new InsightsContext(overview, prompt);
         });
     }
 
     private AiDashboardInsightsResponse parseAiInsightsOrFallback(
             String aiResponse,
-            ProjectDashboardOverviewResponse overview
+            ProjectDashboardOverviewResponse overview,
+            String lang
     ) {
         if (aiResponse != null && !aiResponse.isBlank()) {
             try {
@@ -310,7 +312,7 @@ public class DashboardServiceImpl implements DashboardService {
                 List<String> recommendations = objectMapper.convertValue(root.path("recommendations"), new TypeReference<List<String>>() {});
 
                 return new AiDashboardInsightsResponse(
-                        summary != null && !summary.isBlank() ? summary : "Đã hoàn thành phân tích dữ liệu dự án.",
+                        summary != null && !summary.isBlank() ? summary : pick(lang, "Đã hoàn thành phân tích dữ liệu dự án.", "Project data analysis completed."),
                         tone != null && !tone.isBlank() ? tone : "ON_TRACK",
                         strengths != null ? strengths : List.of(),
                         risks != null ? risks : List.of(),
@@ -323,20 +325,21 @@ public class DashboardServiceImpl implements DashboardService {
         }
 
         // Chế độ dự phòng (Rule-based Fallback)
-        return buildFallbackInsights(overview);
+        return buildFallbackInsights(overview, lang);
     }
 
     private AiDashboardInsightsResponse saveLatestInsight(
             UUID projectId,
             UUID sprintId,
             UUID currentUserId,
+            String lang,
             AiDashboardInsightsResponse result
     ) {
         try {
-            return upsertInsightInTx(projectId, sprintId, currentUserId, result);
+            return upsertInsightInTx(projectId, sprintId, currentUserId, lang, result);
         } catch (DataIntegrityViolationException ex) {
-            // Hai request cùng tạo lần đầu cho cùng phạm vi -> thử cập nhật lại bản ghi vừa được commit
-            return upsertInsightInTx(projectId, sprintId, currentUserId, result);
+            // Hai request cùng tạo lần đầu cho cùng phạm vi và ngôn ngữ -> thử cập nhật lại bản ghi vừa được commit
+            return upsertInsightInTx(projectId, sprintId, currentUserId, lang, result);
         }
     }
 
@@ -344,13 +347,15 @@ public class DashboardServiceImpl implements DashboardService {
             UUID projectId,
             UUID sprintId,
             UUID currentUserId,
+            String lang,
             AiDashboardInsightsResponse result
     ) {
         return transactionTemplate.execute(status -> {
-            AiDashboardInsight entity = findSavedInsight(projectId, sprintId)
+            AiDashboardInsight entity = findSavedInsight(projectId, sprintId, lang)
                     .orElseGet(() -> AiDashboardInsight.builder()
                             .projectId(projectId)
                             .sprintId(sprintId)
+                            .language(lang)
                             .build());
 
             entity.setSummary(result.summary());
@@ -366,10 +371,19 @@ public class DashboardServiceImpl implements DashboardService {
         });
     }
 
-    private Optional<AiDashboardInsight> findSavedInsight(UUID projectId, UUID sprintId) {
+    private Optional<AiDashboardInsight> findSavedInsight(UUID projectId, UUID sprintId, String lang) {
         return sprintId == null
-                ? aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNull(projectId)
-                : aiDashboardInsightRepository.findByProjectIdAndSprintId(projectId, sprintId);
+                ? aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNullAndLanguage(projectId, lang)
+                : aiDashboardInsightRepository.findByProjectIdAndSprintIdAndLanguage(projectId, sprintId, lang);
+    }
+
+    /** Chỉ hỗ trợ "vi" và "en"; giá trị khác hoặc trống thì dùng tiếng Việt. */
+    private static String normalizeLanguage(String language) {
+        return language != null && language.trim().toLowerCase(java.util.Locale.ROOT).startsWith("en") ? "en" : "vi";
+    }
+
+    private static String pick(String lang, String vi, String en) {
+        return "en".equals(lang) ? en : vi;
     }
 
     private AiDashboardInsightsResponse toInsightsResponse(AiDashboardInsight entity) {
@@ -404,7 +418,7 @@ public class DashboardServiceImpl implements DashboardService {
         }
     }
 
-    private String buildAiInsightsPrompt(String projectName, String scopeName, ProjectDashboardOverviewResponse o, List<MemberWorkloadResponse> workloads) {
+    private String buildAiInsightsPrompt(String lang, String projectName, String scopeName, ProjectDashboardOverviewResponse o, List<MemberWorkloadResponse> workloads) {
         ProjectTaskStatsResponse stats = o.taskStats();
         long total = stats != null ? stats.total() : 0;
         long todo = stats != null ? stats.todo() : 0;
@@ -416,27 +430,45 @@ public class DashboardServiceImpl implements DashboardService {
         int completionPercent = o.completionPercent();
 
         StringBuilder sb = new StringBuilder();
-        sb.append("Bạn là một chuyên gia Quản lý Dự án Agile và Scrum Master dày dặn kinh nghiệm. Hãy phân tích tình hình tiến độ của dự án phần mềm dựa trên các số liệu định lượng sau:\n");
-        sb.append("- Tên dự án: ").append(projectName).append("\n");
-        sb.append("- Phạm vi thống kê: ").append(scopeName).append("\n");
-        sb.append(String.format("- Tổng số Task: %d (To Do: %d, In Progress: %d, In Review: %d, Done: %d, Blocked: %d)\n",
+        sb.append(pick(lang,
+                "Bạn là một chuyên gia Quản lý Dự án Agile và Scrum Master dày dặn kinh nghiệm. Hãy phân tích tình hình tiến độ của dự án phần mềm dựa trên các số liệu định lượng sau:\n",
+                "You are an experienced Agile project management expert and Scrum Master. Analyze the progress of the software project based on the following quantitative data:\n"));
+        sb.append(pick(lang, "- Tên dự án: ", "- Project name: ")).append(projectName).append("\n");
+        sb.append(pick(lang, "- Phạm vi thống kê: ", "- Scope: ")).append(scopeName).append("\n");
+        sb.append(String.format(pick(lang,
+                "- Tổng số Task: %d (To Do: %d, In Progress: %d, In Review: %d, Done: %d, Blocked: %d)\n",
+                "- Total tasks: %d (To Do: %d, In Progress: %d, In Review: %d, Done: %d, Blocked: %d)\n"),
                 total, todo, inProgress, review, done, blocked));
-        sb.append(String.format("- Số Task quá hạn (Overdue): %d\n", overdue));
-        sb.append(String.format("- Tỷ lệ hoàn thành: %d%%\n", completionPercent));
-        sb.append("- Số thành viên: ").append(workloads.size()).append("\n\n");
-        sb.append("Hãy trả về kết quả dưới dạng JSON duy nhất (không bọc markdown) có cấu trúc sau:\n");
+        sb.append(String.format(pick(lang, "- Số Task quá hạn (Overdue): %d\n", "- Overdue tasks: %d\n"), overdue));
+        sb.append(String.format(pick(lang, "- Tỷ lệ hoàn thành: %d%%\n", "- Completion rate: %d%%\n"), completionPercent));
+        sb.append(pick(lang, "- Số thành viên: ", "- Number of members: ")).append(workloads.size()).append("\n\n");
+        sb.append(pick(lang,
+                "Hãy trả về kết quả dưới dạng JSON duy nhất (không bọc markdown) có cấu trúc sau:\n",
+                "Return the result as a single JSON object (no markdown wrapping) with this structure:\n"));
         sb.append("{\n");
-        sb.append("  \"summary\": \"Đoạn văn súc tích từ 2-3 câu đánh giá khách quan về nhịp độ thực hiện và tình hình tiến độ hiện tại\",\n");
-        sb.append("  \"evaluationTone\": \"ON_TRACK hoặc AT_RISK hoặc CRITICAL\",\n");
-        sb.append("  \"strengths\": [\"Điểm tích cực 1\", \"Điểm tích cực 2\"],\n");
-        sb.append("  \"risks\": [\"Rủi ro/Điểm nghẽn 1\", \"Rủi ro 2\"],\n");
-        sb.append("  \"recommendations\": [\"Khuyến nghị hành động 1\", \"Khuyến nghị 2\"]\n");
+        sb.append(pick(lang,
+                "  \"summary\": \"Đoạn văn súc tích từ 2-3 câu đánh giá khách quan về nhịp độ thực hiện và tình hình tiến độ hiện tại\",\n",
+                "  \"summary\": \"A concise 2-3 sentence objective assessment of the delivery pace and current progress\",\n"));
+        sb.append(pick(lang,
+                "  \"evaluationTone\": \"ON_TRACK hoặc AT_RISK hoặc CRITICAL\",\n",
+                "  \"evaluationTone\": \"ON_TRACK or AT_RISK or CRITICAL\",\n"));
+        sb.append(pick(lang,
+                "  \"strengths\": [\"Điểm tích cực 1\", \"Điểm tích cực 2\"],\n",
+                "  \"strengths\": [\"Positive point 1\", \"Positive point 2\"],\n"));
+        sb.append(pick(lang,
+                "  \"risks\": [\"Rủi ro/Điểm nghẽn 1\", \"Rủi ro 2\"],\n",
+                "  \"risks\": [\"Risk/Bottleneck 1\", \"Risk 2\"],\n"));
+        sb.append(pick(lang,
+                "  \"recommendations\": [\"Khuyến nghị hành động 1\", \"Khuyến nghị 2\"]\n",
+                "  \"recommendations\": [\"Recommended action 1\", \"Recommendation 2\"]\n"));
         sb.append("}\n");
-        sb.append("Quy tắc: Viết bằng tiếng Việt tự nhiên, chuẩn mực quản trị dự án, các gạch đầu dòng ngắn gọn và thiết thực.");
+        sb.append(pick(lang,
+                "Quy tắc: Viết bằng tiếng Việt tự nhiên, chuẩn mực quản trị dự án, các gạch đầu dòng ngắn gọn và thiết thực.",
+                "Rules: Write ALL text values in natural English, using project management terminology, with short and practical bullet points. Keep evaluationTone as one of the exact codes above."));
         return sb.toString();
     }
 
-    private AiDashboardInsightsResponse buildFallbackInsights(ProjectDashboardOverviewResponse o) {
+    private AiDashboardInsightsResponse buildFallbackInsights(ProjectDashboardOverviewResponse o, String lang) {
         ProjectTaskStatsResponse stats = o.taskStats();
         long total = stats != null ? stats.total() : 0;
         long inProgress = stats != null ? stats.inProgress() : 0;
@@ -460,41 +492,65 @@ public class DashboardServiceImpl implements DashboardService {
         }
 
         if (done > 0) {
-            strengths.add("Đã hoàn thành " + done + " công việc, đạt tỷ lệ " + completionPercent + "% khối lượng đề ra.");
+            strengths.add(pick(lang,
+                    "Đã hoàn thành " + done + " công việc, đạt tỷ lệ " + completionPercent + "% khối lượng đề ra.",
+                    "Completed " + done + " tasks, reaching " + completionPercent + "% of the planned workload."));
         }
         if (inProgress > 0) {
-            strengths.add("Có " + inProgress + " công việc đang được các thành viên tích cực triển khai.");
+            strengths.add(pick(lang,
+                    "Có " + inProgress + " công việc đang được các thành viên tích cực triển khai.",
+                    inProgress + " tasks are actively being worked on by team members."));
         }
         if (review > 0) {
-            strengths.add("Có " + review + " công việc đang trong giai đoạn Review nghiệm thu chất lượng.");
+            strengths.add(pick(lang,
+                    "Có " + review + " công việc đang trong giai đoạn Review nghiệm thu chất lượng.",
+                    review + " tasks are in the Review stage for quality acceptance."));
         }
         if (strengths.isEmpty()) {
-            strengths.add("Dự án đã thiết lập " + total + " đầu việc cụ thể và phân bổ kế hoạch thực hiện.");
+            strengths.add(pick(lang,
+                    "Dự án đã thiết lập " + total + " đầu việc cụ thể và phân bổ kế hoạch thực hiện.",
+                    "The project has " + total + " defined tasks and an execution plan in place."));
         }
 
         if (overdue > 0) {
-            risks.add("Đang có " + overdue + " công việc bị quá hạn deadline cần xử lý ngay.");
+            risks.add(pick(lang,
+                    "Đang có " + overdue + " công việc bị quá hạn deadline cần xử lý ngay.",
+                    overdue + " tasks are past their deadline and need immediate attention."));
         }
         if (blocked > 0) {
-            risks.add("Có " + blocked + " công việc đang ở trạng thái Bị chặn (Blocked) do vướng mắc kỹ thuật/nghiệp vụ.");
+            risks.add(pick(lang,
+                    "Có " + blocked + " công việc đang ở trạng thái Bị chặn (Blocked) do vướng mắc kỹ thuật/nghiệp vụ.",
+                    blocked + " tasks are Blocked by technical or business issues."));
         }
         if (risks.isEmpty()) {
-            risks.add("Chưa ghi nhận điểm nghẽn hoặc công việc quá hạn nào trong phạm vi đang xem.");
+            risks.add(pick(lang,
+                    "Chưa ghi nhận điểm nghẽn hoặc công việc quá hạn nào trong phạm vi đang xem.",
+                    "No bottlenecks or overdue tasks recorded in the current scope."));
         }
 
         if (blocked > 0) {
-            recs.add("Tổ chức trao đổi ngắn giải quyết dứt điểm các vướng mắc của " + blocked + " công việc bị Blocked.");
+            recs.add(pick(lang,
+                    "Tổ chức trao đổi ngắn giải quyết dứt điểm các vướng mắc của " + blocked + " công việc bị Blocked.",
+                    "Hold a short sync to resolve the issues behind the " + blocked + " Blocked tasks."));
         }
         if (overdue > 0) {
-            recs.add("Ưu tiên tái phân công hoặc gia hạn khả thi cho các công việc đã quá hạn.");
+            recs.add(pick(lang,
+                    "Ưu tiên tái phân công hoặc gia hạn khả thi cho các công việc đã quá hạn.",
+                    "Prioritize reassigning or realistically extending the overdue tasks."));
         }
-        recs.add("Duy trì nhịp độ cập nhật trạng thái trên Kanban Board để phản ánh chính xác tiến độ thực tế.");
+        recs.add(pick(lang,
+                "Duy trì nhịp độ cập nhật trạng thái trên Kanban Board để phản ánh chính xác tiến độ thực tế.",
+                "Keep task statuses on the Kanban board up to date so progress is reflected accurately."));
 
-        String summary = String.format(
+        String toneText = "ON_TRACK".equals(tone)
+                ? pick(lang, "Đang tiến triển thuận lợi", "On track")
+                : "AT_RISK".equals(tone)
+                ? pick(lang, "Cần lưu ý một số điểm trễ hạn", "At risk: some items are running late")
+                : pick(lang, "Cần can thiệp gỡ vướng khẩn cấp", "Critical: urgent intervention needed");
+        String summary = String.format(pick(lang,
                 "Dự án hiện có tổng cộng %d công việc, với %d việc đã hoàn thành (đạt %d%%). Trạng thái tiến độ chung được đánh giá ở mức: %s.",
-                total, done, completionPercent,
-                "ON_TRACK".equals(tone) ? "Đang tiến triển thuận lợi" : "AT_RISK".equals(tone) ? "Cần lưu ý một số điểm trễ hạn" : "Cần can thiệp gỡ vướng khẩn cấp"
-        );
+                "The project has %d tasks in total, with %d completed (%d%%). Overall progress status: %s."),
+                total, done, completionPercent, toneText);
 
         return new AiDashboardInsightsResponse(
                 summary,
@@ -506,4 +562,3 @@ public class DashboardServiceImpl implements DashboardService {
         );
     }
 }
-

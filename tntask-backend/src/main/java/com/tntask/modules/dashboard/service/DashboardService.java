@@ -32,11 +32,11 @@ public interface DashboardService {
      * Lấy bản phân tích tiến độ AI gần nhất đã lưu cho phạm vi Project hoặc Sprint.
      * Trả về null nếu phạm vi này chưa từng được phân tích.
      */
-    AiDashboardInsightsResponse getLatestAiInsights(UUID projectId, UUID currentUserId, UUID sprintId);
+    AiDashboardInsightsResponse getLatestAiInsights(UUID projectId, UUID currentUserId, UUID sprintId, String language);
 
     /**
      * FR-AI-25: AI tổng hợp nhận xét, đánh giá tiến độ và lưu lại bản phân tích gần nhất.
      */
-    AiDashboardInsightsResponse generateAiInsights(UUID projectId, UUID currentUserId, UUID sprintId);
+    AiDashboardInsightsResponse generateAiInsights(UUID projectId, UUID currentUserId, UUID sprintId, String language);
 }
 

@@ -38,6 +38,11 @@ public class AiDashboardInsight {
     @Column(name = "sprint_id")
     private UUID sprintId;
 
+    /** Ngôn ngữ của bản phân tích ("vi" hoặc "en"); mỗi phạm vi có một bản cho mỗi ngôn ngữ. */
+    @Column(name = "language", nullable = false, length = 5)
+    @Builder.Default
+    private String language = "vi";
+
     @Column(name = "summary", nullable = false, columnDefinition = "TEXT")
     private String summary;
 

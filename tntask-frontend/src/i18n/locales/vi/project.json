@@ -93,7 +93,10 @@
     "emptyDesc": "Nhấn nút bên cạnh để Trợ lý AI đọc số liệu và tổng hợp báo cáo nhận xét khách quan.",
     "startAnalyze": "Bắt đầu phân tích",
     "loadingSaved": "Đang tải bản phân tích gần nhất...",
-    "generatedAt": "Cập nhật lúc {{time}}"
+    "generatedAt": "Cập nhật lúc {{time}}",
+    "copyHeader": "=== BÁO CÁO ĐÁNH GIÁ TIẾN ĐỘ AI (TNTASK) ===",
+    "copyStatus": "Trạng thái",
+    "copyOverview": "Tổng quan"
   },
   "tabs": {
     "overview": "Tổng quan",

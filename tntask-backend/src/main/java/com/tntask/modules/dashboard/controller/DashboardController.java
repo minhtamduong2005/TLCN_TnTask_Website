@@ -79,15 +79,16 @@ public class DashboardController {
     @GetMapping("/ai-insights")
     @Operation(
             summary = "Lấy bản phân tích tiến độ AI gần nhất đã lưu",
-            description = "Trả về bản phân tích AI gần nhất theo phạm vi Project hoặc Sprint (null nếu chưa từng phân tích)"
+            description = "Trả về bản phân tích AI gần nhất theo phạm vi Project hoặc Sprint và ngôn ngữ lang = vi | en (null nếu chưa từng phân tích)"
     )
     public ResponseEntity<BaseResponse<AiDashboardInsightsResponse>> getLatestAiInsights(
             @PathVariable UUID projectId,
             @RequestParam(required = false) UUID sprintId,
+            @RequestParam(required = false, defaultValue = "vi") String lang,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
         AiDashboardInsightsResponse response = dashboardService.getLatestAiInsights(
-                projectId, currentUser.getId(), sprintId
+                projectId, currentUser.getId(), sprintId, lang
         );
         return ResponseEntity.ok(BaseResponse.ok(response));
     }
@@ -95,15 +96,16 @@ public class DashboardController {
     @PostMapping("/ai-insights")
     @Operation(
             summary = "AI tổng hợp nhận xét báo cáo tiến độ (FR-AI-25)",
-            description = "AI phân tích số liệu định lượng của dự án/sprint, lưu bản phân tích gần nhất và trả về kết quả"
+            description = "AI phân tích số liệu định lượng của dự án/sprint bằng ngôn ngữ lang = vi | en, lưu bản gần nhất của ngôn ngữ đó và trả về kết quả"
     )
     public ResponseEntity<BaseResponse<AiDashboardInsightsResponse>> generateAiInsights(
             @PathVariable UUID projectId,
             @RequestParam(required = false) UUID sprintId,
+            @RequestParam(required = false, defaultValue = "vi") String lang,
             @AuthenticationPrincipal UserPrincipal currentUser
     ) {
         AiDashboardInsightsResponse response = dashboardService.generateAiInsights(
-                projectId, currentUser.getId(), sprintId
+                projectId, currentUser.getId(), sprintId, lang
         );
         return ResponseEntity.ok(BaseResponse.ok("Phân tích tiến độ bằng AI thành công", response));
     }

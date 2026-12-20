@@ -42,10 +42,10 @@ export const dashboardApi = {
   /**
    * Lấy bản phân tích tiến độ AI gần nhất đã lưu theo phạm vi Project hoặc Sprint.
    */
-  async getLatestAiInsights(projectId: string, sprintId?: string): Promise<AiDashboardInsights | null> {
+  async getLatestAiInsights(projectId: string, sprintId?: string, lang: string = 'vi'): Promise<AiDashboardInsights | null> {
     const res = await apiClient.get<BaseResponse<AiDashboardInsights | null>>(
       `/projects/${projectId}/dashboard/ai-insights`,
-      { params: sprintId ? { sprintId } : undefined }
+      { params: { ...(sprintId ? { sprintId } : {}), lang } }
     );
     return res.data.data ?? null;
   },
@@ -53,12 +53,12 @@ export const dashboardApi = {
   /**
    * FR-AI-25: Yêu cầu AI tổng hợp phân tích và đánh giá tiến độ dự án/sprint.
    */
-  async getAiInsights(projectId: string, sprintId?: string): Promise<AiDashboardInsights> {
+  async getAiInsights(projectId: string, sprintId?: string, lang: string = 'vi'): Promise<AiDashboardInsights> {
     const res = await apiClient.post<BaseResponse<AiDashboardInsights>>(
       `/projects/${projectId}/dashboard/ai-insights`,
       null,
       {
-        params: sprintId ? { sprintId } : undefined,
+        params: { ...(sprintId ? { sprintId } : {}), lang },
         timeout: 60000,
       }
     );

@@ -93,7 +93,10 @@
     "emptyDesc": "Click the button to have AI analyze metrics and synthesize an objective assessment.",
     "startAnalyze": "Start Analysis",
     "loadingSaved": "Loading latest saved insights...",
-    "generatedAt": "Updated at {{time}}"
+    "generatedAt": "Updated at {{time}}",
+    "copyHeader": "=== AI PROGRESS ASSESSMENT REPORT (TNTASK) ===",
+    "copyStatus": "Status",
+    "copyOverview": "Overview"
   },
   "tabs": {
     "overview": "Overview",

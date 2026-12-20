@@ -136,7 +136,11 @@
       "convert": "Could not create a task from this suggestion",
       "reject": "Could not dismiss this suggestion",
       "restore": "Could not restore this suggestion"
-    }
+    },
+    "assigneeTooltip": "Assignee: {{name}}",
+    "assignedTo": "Assigned to: {{name}}",
+    "noAssignee": "No assignee suggested",
+    "deadlineChip": "Deadline: {{value}}"
   },
   "attachment": {
     "download": "Download",

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SafeFileTypes.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.common.util</a> &gt; <span class="el_source">SafeFileTypes.java</span></div><h1>SafeFileTypes.java</h1><pre class="source lang-java linenums">package com.tntask.common.util;
+
+import org.springframework.http.MediaType;
+
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Danh sách trắng loại tệp tải lên (#114, #133).
+ * Đuôi và Content-Type luôn do server quyết định theo danh sách này, không tin tên tệp hay fileType do client gửi,
+ * để tệp HTML/SVG có script không chạy được trong origin của ứng dụng.
+ */
+public final class SafeFileTypes {
+
+    /** Đuôi tệp có thể xem trực tiếp trong trình duyệt mà không chạy script. */
+<span class="fc" id="L18">    private static final Map&lt;String, MediaType&gt; INLINE_TYPES = Map.of(</span>
+            &quot;png&quot;, MediaType.IMAGE_PNG,
+            &quot;jpg&quot;, MediaType.IMAGE_JPEG,
+            &quot;jpeg&quot;, MediaType.IMAGE_JPEG,
+            &quot;gif&quot;, MediaType.IMAGE_GIF,
+<span class="fc" id="L23">            &quot;webp&quot;, MediaType.parseMediaType(&quot;image/webp&quot;),</span>
+            &quot;pdf&quot;, MediaType.APPLICATION_PDF,
+            &quot;txt&quot;, MediaType.TEXT_PLAIN
+    );
+
+    /** Đuôi tệp được giữ nguyên khi lưu cục bộ (chỉ tải về, hoặc xem inline nếu thuộc INLINE_TYPES). */
+<span class="fc" id="L29">    private static final Set&lt;String&gt; STORABLE_EXTENSIONS = Set.of(</span>
+            &quot;png&quot;, &quot;jpg&quot;, &quot;jpeg&quot;, &quot;gif&quot;, &quot;webp&quot;, &quot;pdf&quot;, &quot;txt&quot;, &quot;csv&quot;, &quot;md&quot;,
+            &quot;doc&quot;, &quot;docx&quot;, &quot;xls&quot;, &quot;xlsx&quot;, &quot;ppt&quot;, &quot;pptx&quot;, &quot;odt&quot;, &quot;ods&quot;, &quot;odp&quot;,
+            &quot;zip&quot;, &quot;rar&quot;, &quot;7z&quot;, &quot;mp3&quot;, &quot;wav&quot;, &quot;m4a&quot;, &quot;mp4&quot;, &quot;webm&quot;
+    );
+
+    private SafeFileTypes() {
+    }
+
+    /** Đuôi viết thường (không có dấu chấm) của tên tệp, &quot;&quot; nếu không có. */
+    public static String extensionOf(String fileName) {
+<span class="fc bfc" id="L40" title="All 2 branches covered.">        if (fileName == null) {</span>
+<span class="fc" id="L41">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L43">        int dot = fileName.lastIndexOf('.');</span>
+<span class="fc bfc" id="L44" title="All 4 branches covered.">        if (dot &lt; 0 || dot == fileName.length() - 1) {</span>
+<span class="fc" id="L45">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L47">        return fileName.substring(dot + 1).toLowerCase(Locale.ROOT);</span>
+    }
+
+    /** Đuôi dùng khi lưu: giữ nếu nằm trong danh sách trắng, ngược lại &quot;bin&quot; (không bao giờ là html, svg, js...). */
+    public static String storedExtension(String originalFilename) {
+<span class="fc" id="L52">        String ext = extensionOf(originalFilename);</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">        return STORABLE_EXTENSIONS.contains(ext) ? ext : &quot;bin&quot;;</span>
+    }
+
+    /** Content-Type cho phép xem inline theo đuôi tệp; rỗng nghĩa là phải tải về (attachment). */
+    public static Optional&lt;MediaType&gt; inlineMediaType(String fileName) {
+<span class="fc" id="L58">        return Optional.ofNullable(INLINE_TYPES.get(extensionOf(fileName)));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

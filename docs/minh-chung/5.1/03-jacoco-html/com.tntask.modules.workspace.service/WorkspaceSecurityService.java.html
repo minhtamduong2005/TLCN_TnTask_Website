@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WorkspaceSecurityService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.workspace.service</a> &gt; <span class="el_source">WorkspaceSecurityService.java</span></div><h1>WorkspaceSecurityService.java</h1><pre class="source lang-java linenums">package com.tntask.modules.workspace.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.modules.workspace.entity.MemberStatus;
+import com.tntask.modules.workspace.entity.WorkspaceMember;
+import com.tntask.modules.workspace.entity.WorkspaceRole;
+import com.tntask.modules.workspace.repository.WorkspaceMemberRepository;
+import com.tntask.modules.workspace.repository.WorkspaceRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import com.tntask.modules.workspace.repository.WorkspaceSuspensionState;
+
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+public class WorkspaceSecurityService {
+
+    private final WorkspaceMemberRepository workspaceMemberRepository;
+    private final WorkspaceRepository workspaceRepository;
+
+    /**
+     * BR-ACL-02: Kiểm tra người dùng có phải là thành viên ACTIVE trong Workspace hay không.
+     * BR-WS-04: Workspace đã bị xóa thì trả 404 cho mọi thao tác cấp workspace.
+     */
+    public WorkspaceMember requireActiveMember(UUID workspaceId, UUID userId) {
+<span class="fc bfc" id="L31" title="All 2 branches covered.">        if (!workspaceRepository.existsByIdAndDeletedAtIsNull(workspaceId)) {</span>
+<span class="fc" id="L32">            throw new AppException(&quot;Không gian làm việc không tồn tại hoặc đã bị xóa&quot;, HttpStatus.NOT_FOUND);</span>
+        }
+<span class="fc" id="L34">        return workspaceMemberRepository.findByWorkspaceIdAndUserIdAndStatus(workspaceId, userId, MemberStatus.ACTIVE)</span>
+<span class="pc" id="L35">                .orElseThrow(() -&gt; new AppException(&quot;Bạn không phải là thành viên của Không gian làm việc này&quot;, HttpStatus.FORBIDDEN));</span>
+    }
+
+    /**
+     * #60: Workspace bị Quản trị viên hệ thống tạm đình chỉ là chỉ đọc — chặn mọi thao tác ghi cấp workspace.
+     * Đọc trạng thái mới nhất từ DB và khóa FOR SHARE dòng workspace đến hết giao dịch
+     * (tạm khóa chạy UPDATE nên phải chờ thao tác đang ghi commit, và ngược lại).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNotSuspended(UUID workspaceId) {
+<span class="fc" id="L45">        checkSuspension(workspaceRepository.lockSuspensionState(workspaceId));</span>
+<span class="fc" id="L46">    }</span>
+
+    /** #60: như requireNotSuspended nhưng khóa FOR UPDATE — cho thao tác sửa chính dòng workspace (update/delete). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNotSuspendedForUpdate(UUID workspaceId) {
+<span class="fc" id="L51">        checkSuspension(workspaceRepository.lockSuspensionStateForUpdate(workspaceId));</span>
+<span class="fc" id="L52">    }</span>
+
+    private void checkSuspension(java.util.Optional&lt;WorkspaceSuspensionState&gt; state) {
+<span class="fc" id="L55">        WorkspaceSuspensionState s = state.orElseThrow(</span>
+<span class="fc" id="L56">                () -&gt; new AppException(&quot;Không tìm thấy không gian làm việc&quot;, HttpStatus.NOT_FOUND));</span>
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        if (Boolean.TRUE.equals(s.getSuspended())) {</span>
+<span class="fc" id="L58">            throw new AppException(</span>
+                    &quot;Không gian làm việc đang bị Quản trị viên hệ thống tạm đình chỉ: &quot; +
+<span class="fc bfc" id="L60" title="All 2 branches covered.">                    (s.getSuspensionReason() != null ? s.getSuspensionReason() : &quot;Vi phạm quy định&quot;),</span>
+                    HttpStatus.FORBIDDEN
+            );
+        }
+<span class="fc" id="L64">    }</span>
+
+    /**
+     * Kiểm tra quyền OWNER hoặc PROJECT_MANAGER.
+     */
+    public WorkspaceMember requireOwnerOrManager(UUID workspaceId, UUID userId) {
+<span class="nc" id="L70">        WorkspaceMember member = requireActiveMember(workspaceId, userId);</span>
+<span class="nc bnc" id="L71" title="All 4 branches missed.">        if (member.getRole() != WorkspaceRole.OWNER &amp;&amp; member.getRole() != WorkspaceRole.PROJECT_MANAGER) {</span>
+<span class="nc" id="L72">            throw new AppException(&quot;Chỉ Trưởng dự án hoặc Chủ sở hữu mới có quyền thực hiện thao tác này&quot;, HttpStatus.FORBIDDEN);</span>
+        }
+<span class="nc" id="L74">        return member;</span>
+    }
+
+    /**
+     * BR-WS-01 / BR-WS-02 / BR-WS-04: Yêu cầu quyền OWNER duy nhất.
+     */
+    public WorkspaceMember requireOwner(UUID workspaceId, UUID userId) {
+<span class="nc" id="L81">        WorkspaceMember member = requireActiveMember(workspaceId, userId);</span>
+<span class="nc bnc" id="L82" title="All 2 branches missed.">        if (member.getRole() != WorkspaceRole.OWNER) {</span>
+<span class="nc" id="L83">            throw new AppException(&quot;Chỉ Chủ sở hữu (Owner) mới có quyền thực hiện thao tác này&quot;, HttpStatus.FORBIDDEN);</span>
+        }
+<span class="nc" id="L85">        return member;</span>
+    }
+
+    /** #58: user id của mọi OWNER ACTIVE trong workspace (cùng điều kiện với getRole == OWNER). */
+    public Set&lt;UUID&gt; getActiveOwnerIds(UUID workspaceId) {
+<span class="nc" id="L90">        return workspaceMemberRepository.findActiveOwnerIdsByWorkspaceId(workspaceId);</span>
+    }
+
+    public WorkspaceRole getRole(UUID workspaceId, UUID userId) {
+<span class="nc" id="L94">        return workspaceMemberRepository.findByWorkspaceIdAndUserIdAndStatus(workspaceId, userId, MemberStatus.ACTIVE)</span>
+<span class="nc" id="L95">                .map(WorkspaceMember::getRole)</span>
+<span class="nc" id="L96">                .orElse(null);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

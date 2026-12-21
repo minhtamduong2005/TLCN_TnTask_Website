@@ -1,0 +1,830 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MeetingServiceImpl.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.meeting.service</a> &gt; <span class="el_source">MeetingServiceImpl.java</span></div><h1>MeetingServiceImpl.java</h1><pre class="source lang-java linenums">package com.tntask.modules.meeting.service;
+
+import com.tntask.common.base.IdCountProjection;
+import com.tntask.common.exception.AppException;
+import com.tntask.common.tx.AfterCommit;
+import com.tntask.modules.activitylog.entity.ActivityAction;
+import com.tntask.modules.activitylog.service.ActivityLogService;
+import com.tntask.modules.ai.suggestion.repository.AiSuggestionRepository;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.repository.UserRepository;
+import com.tntask.modules.meeting.dto.CreateMeetingRequest;
+import com.tntask.modules.meeting.dto.MeetingDetailResponse;
+import com.tntask.modules.meeting.dto.MeetingJoinResponse;
+import com.tntask.modules.meeting.dto.MeetingParticipantDto;
+import com.tntask.modules.meeting.dto.MeetingResponse;
+import com.tntask.modules.meeting.dto.MeetingTranscriptDto;
+import com.tntask.modules.meeting.dto.SubmitTranscriptRequest;
+import com.tntask.modules.meeting.dto.UpdateMeetingRequest;
+import com.tntask.modules.meeting.entity.Meeting;
+import com.tntask.modules.meeting.entity.MeetingParticipant;
+import com.tntask.modules.meeting.entity.MeetingStatus;
+import com.tntask.modules.meeting.entity.MeetingTranscript;
+import com.tntask.modules.meeting.entity.ParticipantStatus;
+import com.tntask.modules.meeting.entity.TranscriptAiStatus;
+import com.tntask.modules.meeting.entity.TranscriptSource;
+import com.tntask.modules.meeting.entity.TranscriptStatus;
+import com.tntask.modules.meeting.repository.MeetingAudioRepository;
+import com.tntask.modules.meeting.repository.MeetingParticipantRepository;
+import com.tntask.modules.meeting.repository.MeetingRepository;
+import com.tntask.modules.meeting.repository.MeetingTranscriptRepository;
+import com.tntask.modules.meeting.storage.MeetingAudioProperties;
+import com.tntask.modules.meeting.storage.MeetingAudioStorage;
+import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.entity.ProjectRole;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.workspace.entity.WorkspaceRole;
+import com.tntask.modules.workspace.service.WorkspaceSecurityService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * Cài đặt nghiệp vụ Quản lý Cuộc họp trực tuyến (SRS Mục 3.8, FR-MEET-01 -&gt; FR-MEET-06).
+ */
+<span class="fc" id="L60">@Slf4j</span>
+@Service
+@RequiredArgsConstructor
+public class MeetingServiceImpl implements MeetingService {
+
+    private final MeetingRepository meetingRepository;
+    private final MeetingParticipantRepository meetingParticipantRepository;
+    private final MeetingTranscriptRepository meetingTranscriptRepository;
+    private final UserRepository userRepository;
+    private final ProjectSecurityService projectSecurityService;
+    private final WorkspaceSecurityService workspaceSecurityService;
+    private final NotificationService notificationService;
+    private final AiSuggestionRepository aiSuggestionRepository;
+    private final JaaSTokenService jaaSTokenService;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final ActivityLogService activityLogService;
+    private final MeetingAudioRepository meetingAudioRepository;
+    private final MeetingAudioProperties meetingAudioProperties;
+    private final MeetingAudioStorage meetingAudioStorage;
+    private final MeetingRecordingProcessor recordingProcessor;
+
+    /** #41: cho phép lệch 5 phút để &quot;họp ngay&quot; (giờ client gửi sớm hơn giờ server nhận). */
+    static final long PAST_TOLERANCE_SECONDS = 5 * 60;
+
+    @Override
+    @Transactional
+    public MeetingResponse createMeeting(UUID projectId, CreateMeetingRequest request, UUID currentUserId) {
+<span class="fc" id="L87">        Project project = projectSecurityService.getAccessibleProject(projectId);</span>
+
+<span class="fc" id="L89">        projectSecurityService.requireProjectMember(project, currentUserId);</span>
+        // #8/#38: dự án bị tạm đình chỉ hoặc đã lưu trữ thì không tạo cuộc họp
+<span class="fc" id="L91">        projectSecurityService.requireWritable(project);</span>
+<span class="fc" id="L92">        requireNotInPast(request.getScheduledTime());</span>
+
+        // #55: khử id trùng (giữ thứ tự), tránh vi phạm unique (meeting, user)
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        List&lt;UUID&gt; inviteeIds = request.getInvitedUserIds() == null</span>
+<span class="fc" id="L96">                ? List.of()</span>
+<span class="fc" id="L97">                : new ArrayList&lt;&gt;(new LinkedHashSet&lt;&gt;(request.getInvitedUserIds()));</span>
+
+        // #37: kiểm tra người được mời trước khi lưu bất cứ thứ gì
+<span class="fc" id="L100">        requireInviteesInProject(project, inviteeIds.stream()</span>
+<span class="pc bpc" id="L101" title="1 of 2 branches missed.">                .filter(id -&gt; !id.equals(currentUserId))</span>
+<span class="fc" id="L102">                .toList());</span>
+<span class="fc" id="L103">        inviteeIds = withoutLockedUsers(inviteeIds);</span>
+
+<span class="fc" id="L105">        User organizer = userRepository.findById(currentUserId)</span>
+<span class="pc" id="L106">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy thông tin người dùng&quot;, HttpStatus.NOT_FOUND));</span>
+
+        // #36: tên phòng do server sinh, 32 hex ngẫu nhiên, để không trùng/đoán được (kể cả fallback dev)
+<span class="fc" id="L109">        String roomName = &quot;tntask-&quot; + UUID.randomUUID().toString().replace(&quot;-&quot;, &quot;&quot;);</span>
+<span class="fc" id="L110">        String roomUrl = buildRoomUrl(roomName);</span>
+
+<span class="fc" id="L112">        Meeting meeting = Meeting.builder()</span>
+<span class="fc" id="L113">                .project(project)</span>
+<span class="fc" id="L114">                .organizer(organizer)</span>
+<span class="fc" id="L115">                .title(request.getTitle().trim())</span>
+<span class="fc" id="L116">                .scheduledTime(request.getScheduledTime())</span>
+<span class="fc" id="L117">                .status(MeetingStatus.SCHEDULED)</span>
+<span class="fc" id="L118">                .roomUrl(roomUrl)</span>
+<span class="fc" id="L119">                .build();</span>
+
+<span class="fc" id="L121">        meeting = meetingRepository.save(meeting);</span>
+
+        // Đưa người tổ chức vào danh sách người tham gia; chỉ thành JOINED khi thật sự vào phòng (#39)
+<span class="fc" id="L124">        MeetingParticipant organizerParticipant = MeetingParticipant.builder()</span>
+<span class="fc" id="L125">                .meeting(meeting)</span>
+<span class="fc" id="L126">                .user(organizer)</span>
+<span class="fc" id="L127">                .status(ParticipantStatus.INVITED)</span>
+<span class="fc" id="L128">                .build();</span>
+<span class="fc" id="L129">        organizerParticipant = meetingParticipantRepository.save(organizerParticipant);</span>
+<span class="fc" id="L130">        meeting.getParticipants().add(organizerParticipant);</span>
+
+        // Mời các thành viên được chỉ định
+<span class="fc bfc" id="L133" title="All 2 branches covered.">        if (!inviteeIds.isEmpty()) {</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">            for (UUID invitedUserId : inviteeIds) {</span>
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">                if (invitedUserId.equals(currentUserId)) {</span>
+<span class="nc" id="L136">                    continue;</span>
+                }
+<span class="fc" id="L138">                Optional&lt;User&gt; userOpt = userRepository.findById(invitedUserId);</span>
+<span class="pc bpc" id="L139" title="1 of 2 branches missed.">                if (userOpt.isPresent()) {</span>
+<span class="fc" id="L140">                    User invitedUser = userOpt.get();</span>
+<span class="fc" id="L141">                    MeetingParticipant participant = MeetingParticipant.builder()</span>
+<span class="fc" id="L142">                            .meeting(meeting)</span>
+<span class="fc" id="L143">                            .user(invitedUser)</span>
+<span class="fc" id="L144">                            .status(ParticipantStatus.INVITED)</span>
+<span class="fc" id="L145">                            .build();</span>
+<span class="fc" id="L146">                    participant = meetingParticipantRepository.save(participant);</span>
+<span class="fc" id="L147">                    meeting.getParticipants().add(participant);</span>
+
+                    // Gửi thông báo đến thành viên được mời (SRS FR-MEET-01, Mục 3.10)
+                    try {
+<span class="fc" id="L151">                        notificationService.createNotification(</span>
+<span class="fc" id="L152">                                invitedUser.getId(),</span>
+                                &quot;MEETING_INVITATION&quot;,
+                                &quot;Lời mời tham gia cuộc họp&quot;,
+<span class="fc" id="L155">                                organizer.getFullName() + &quot; đã mời bạn tham gia cuộc họp: &quot; + meeting.getTitle(),</span>
+                                &quot;MEETING&quot;,
+<span class="fc" id="L157">                                meeting.getId()</span>
+                        );
+<span class="nc" id="L159">                    } catch (Exception e) {</span>
+<span class="nc" id="L160">                        log.warn(&quot;Không thể gửi thông báo mời họp cho user {}: {}&quot;, invitedUserId, e.getMessage());</span>
+<span class="fc" id="L161">                    }</span>
+                }
+<span class="fc" id="L163">            }</span>
+        }
+
+<span class="fc" id="L166">        logMeeting(currentUserId, meeting, ActivityAction.MEETING_CREATED, &quot;Tạo cuộc họp: &quot; + meeting.getTitle());</span>
+<span class="fc" id="L167">        broadcast(meeting, &quot;MEETING_CREATED&quot;, null);</span>
+<span class="fc" id="L168">        return mapToResponse(meeting);</span>
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List&lt;MeetingResponse&gt; getProjectMeetings(UUID projectId, MeetingStatus status, UUID currentUserId) {
+<span class="fc" id="L174">        Project project = projectSecurityService.getAccessibleProject(projectId);</span>
+
+<span class="fc" id="L176">        projectSecurityService.requireProjectMember(project, currentUserId);</span>
+
+        List&lt;Meeting&gt; meetings;
+<span class="pc bpc" id="L179" title="1 of 2 branches missed.">        if (status != null) {</span>
+<span class="nc" id="L180">            meetings = meetingRepository.findByProjectIdAndStatusOrderByScheduledTimeDesc(projectId, status);</span>
+        } else {
+<span class="fc" id="L182">            meetings = meetingRepository.findByProjectIdOrderByScheduledTimeDesc(projectId);</span>
+        }
+
+        // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1
+<span class="fc" id="L186">        Map&lt;UUID, MeetingTranscript&gt; transcriptMap = buildTranscriptMap(meetings);</span>
+<span class="fc" id="L187">        Map&lt;UUID, Long&gt; participantCounts = buildParticipantCountMap(meetings);</span>
+<span class="fc" id="L188">        Map&lt;UUID, Long&gt; audioCounts = buildAudioCountMap(meetings);</span>
+<span class="fc" id="L189">        return meetings.stream().map(m -&gt; mapToResponse(m, transcriptMap.get(m.getId()),</span>
+<span class="fc" id="L190">                participantCounts.getOrDefault(m.getId(), 0L).intValue(),</span>
+<span class="fc" id="L191">                audioCounts.getOrDefault(m.getId(), 0L))).toList();</span>
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List&lt;MeetingResponse&gt; getWorkspaceMeetings(UUID workspaceId, MeetingStatus status, UUID currentUserId) {
+<span class="fc" id="L197">        workspaceSecurityService.requireActiveMember(workspaceId, currentUserId);</span>
+
+        // #35: chỉ trả cuộc họp của project user được truy cập; owner workspace thấy tất cả (BR-ACL-04)
+<span class="fc bfc" id="L200" title="All 2 branches covered.">        boolean isOwner = workspaceSecurityService.getRole(workspaceId, currentUserId) == WorkspaceRole.OWNER;</span>
+        List&lt;Meeting&gt; meetings;
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        if (status != null) {</span>
+<span class="fc" id="L203">            meetings = meetingRepository.findAccessibleByWorkspaceIdAndStatus(workspaceId, currentUserId, status, isOwner);</span>
+        } else {
+<span class="fc" id="L205">            meetings = meetingRepository.findAccessibleByWorkspaceId(workspaceId, currentUserId, isOwner);</span>
+        }
+
+        // #8: Batch-load transcript trong 1 query duy nhất để tránh N+1
+<span class="fc" id="L209">        Map&lt;UUID, MeetingTranscript&gt; transcriptMap = buildTranscriptMap(meetings);</span>
+<span class="fc" id="L210">        Map&lt;UUID, Long&gt; participantCounts = buildParticipantCountMap(meetings);</span>
+<span class="fc" id="L211">        Map&lt;UUID, Long&gt; audioCounts = buildAudioCountMap(meetings);</span>
+<span class="fc" id="L212">        return meetings.stream().map(m -&gt; mapToResponse(m, transcriptMap.get(m.getId()),</span>
+<span class="fc" id="L213">                participantCounts.getOrDefault(m.getId(), 0L).intValue(),</span>
+<span class="fc" id="L214">                audioCounts.getOrDefault(m.getId(), 0L))).toList();</span>
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MeetingDetailResponse getMeetingDetail(UUID meetingId, UUID currentUserId) {
+<span class="fc" id="L220">        Meeting meeting = getAccessibleMeeting(meetingId);</span>
+
+<span class="fc" id="L222">        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);</span>
+
+<span class="fc" id="L224">        List&lt;MeetingParticipant&gt; participants = meetingParticipantRepository.findByMeetingIdWithUser(meetingId);</span>
+<span class="fc" id="L225">        Optional&lt;MeetingTranscript&gt; transcriptOpt = meetingTranscriptRepository.findByMeetingId(meetingId);</span>
+
+<span class="fc" id="L227">        int aiSuggestionCount = 0;</span>
+<span class="pc bpc" id="L228" title="1 of 2 branches missed.">        if (transcriptOpt.isPresent()) {</span>
+<span class="fc" id="L229">            aiSuggestionCount = (int) aiSuggestionRepository.countByMeetingTranscriptId(transcriptOpt.get().getId());</span>
+        }
+
+<span class="fc" id="L232">        return MeetingDetailResponse.builder()</span>
+<span class="fc" id="L233">                .id(meeting.getId())</span>
+<span class="fc" id="L234">                .projectId(meeting.getProject().getId())</span>
+<span class="fc" id="L235">                .projectName(meeting.getProject().getName())</span>
+<span class="fc" id="L236">                .workspaceId(meeting.getProject().getWorkspace().getId())</span>
+<span class="fc" id="L237">                .organizerId(meeting.getOrganizer().getId())</span>
+<span class="fc" id="L238">                .organizerName(meeting.getOrganizer().getFullName())</span>
+<span class="fc" id="L239">                .organizerAvatar(meeting.getOrganizer().getAvatarUrl())</span>
+<span class="fc" id="L240">                .title(meeting.getTitle())</span>
+<span class="fc" id="L241">                .scheduledTime(meeting.getScheduledTime())</span>
+<span class="fc" id="L242">                .startedAt(meeting.getStartedAt())</span>
+<span class="fc" id="L243">                .endedAt(meeting.getEndedAt())</span>
+<span class="fc" id="L244">                .status(meeting.getStatus().name())</span>
+<span class="fc" id="L245">                .roomUrl(meeting.getRoomUrl())</span>
+<span class="fc" id="L246">                .createdAt(meeting.getCreatedAt())</span>
+<span class="fc" id="L247">                .participants(participants.stream().map(this::mapToParticipantDto).toList())</span>
+<span class="fc" id="L248">                .transcript(transcriptOpt.map(this::mapToTranscriptDto).orElse(null))</span>
+<span class="fc" id="L249">                .hasTranscript(transcriptOpt.isPresent())</span>
+<span class="fc" id="L250">                .transcriptStatus(transcriptOpt.map(t -&gt; t.getProcessingStatus().name()).orElse(null))</span>
+<span class="fc" id="L251">                .transcriptSource(transcriptOpt.map(t -&gt; t.getSource().name()).orElse(null))</span>
+<span class="fc" id="L252">                .aiStatus(transcriptOpt.map(t -&gt; t.getAiStatus().name()).orElse(null))</span>
+<span class="fc" id="L253">                .audioCount(meetingAudioRepository.countByMeetingId(meetingId))</span>
+<span class="fc" id="L254">                .aiSuggestionCount(aiSuggestionCount)</span>
+<span class="fc" id="L255">                .canManage(isOrganizerOrManager(meeting, currentUserId))</span>
+<span class="fc" id="L256">                .build();</span>
+    }
+
+    @Override
+    @Transactional
+    public MeetingResponse updateMeeting(UUID meetingId, UpdateMeetingRequest request, UUID currentUserId) {
+<span class="fc" id="L262">        Meeting meeting = getAccessibleMeeting(meetingId);</span>
+
+<span class="fc" id="L264">        requireOrganizerOrManager(meeting, currentUserId);</span>
+<span class="fc" id="L265">        projectSecurityService.requireWritable(meeting.getProject());</span>
+
+        // #9: Chỉ cho phép cập nhật khi cuộc họp còn ở trạng thái SCHEDULED (chưa bắt đầu)
+<span class="pc bpc" id="L268" title="1 of 2 branches missed.">        if (meeting.getStatus() != MeetingStatus.SCHEDULED) {</span>
+<span class="nc" id="L269">            throw new AppException(</span>
+<span class="nc" id="L270">                    &quot;Chỉ có thể chỉnh sửa cuộc họp khi chưa bắt đầu (trạng thái hiện tại: &quot; + meeting.getStatus() + &quot;)&quot;,</span>
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+<span class="pc bpc" id="L275" title="1 of 4 branches missed.">        if (request.getTitle() != null &amp;&amp; !request.getTitle().trim().isEmpty()) {</span>
+<span class="fc" id="L276">            meeting.setTitle(request.getTitle().trim());</span>
+        }
+<span class="fc bfc" id="L278" title="All 2 branches covered.">        if (request.getScheduledTime() != null) {</span>
+<span class="nc" id="L279">            requireNotInPast(request.getScheduledTime());</span>
+<span class="nc" id="L280">            meeting.setScheduledTime(request.getScheduledTime());</span>
+        }
+
+<span class="fc" id="L283">        List&lt;User&gt; newInvitees = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L284" title="All 2 branches covered.">        if (request.getInvitedUserIds() != null) {</span>
+            // #37: người được mời thêm phải là thành viên project
+<span class="fc" id="L286">            requireInviteesInProject(meeting.getProject(), request.getInvitedUserIds());</span>
+<span class="fc bfc" id="L287" title="All 2 branches covered.">            for (UUID userId : withoutLockedUsers(request.getInvitedUserIds())) {</span>
+<span class="pc bpc" id="L288" title="1 of 2 branches missed.">                if (!meetingParticipantRepository.existsByMeetingIdAndUserId(meetingId, userId)) {</span>
+<span class="fc" id="L289">                    Optional&lt;User&gt; userOpt = userRepository.findById(userId);</span>
+<span class="pc bpc" id="L290" title="1 of 2 branches missed.">                    if (userOpt.isPresent()) {</span>
+<span class="fc" id="L291">                        MeetingParticipant p = MeetingParticipant.builder()</span>
+<span class="fc" id="L292">                                .meeting(meeting)</span>
+<span class="fc" id="L293">                                .user(userOpt.get())</span>
+<span class="fc" id="L294">                                .status(ParticipantStatus.INVITED)</span>
+<span class="fc" id="L295">                                .build();</span>
+<span class="fc" id="L296">                        meetingParticipantRepository.save(p);</span>
+<span class="fc" id="L297">                        newInvitees.add(userOpt.get());</span>
+                    }
+                }
+<span class="fc" id="L300">            }</span>
+        }
+
+<span class="fc" id="L303">        meeting = meetingRepository.save(meeting);</span>
+        // #41: người được mời thêm nhận thông báo, ghi nhật ký và báo cho danh sách của người khác
+<span class="fc" id="L305">        String actorName = userRepository.findById(currentUserId).map(User::getFullName).orElse(&quot;Người tổ chức&quot;);</span>
+<span class="fc bfc" id="L306" title="All 2 branches covered.">        for (User invitee : newInvitees) {</span>
+<span class="pc bpc" id="L307" title="1 of 2 branches missed.">            if (!invitee.getId().equals(currentUserId)) {</span>
+<span class="fc" id="L308">                notifySafely(invitee.getId(), &quot;MEETING_INVITATION&quot;, &quot;Lời mời tham gia cuộc họp&quot;,</span>
+<span class="fc" id="L309">                        actorName + &quot; đã mời bạn tham gia cuộc họp: &quot; + meeting.getTitle(), meeting.getId());</span>
+            }
+<span class="fc" id="L311">        }</span>
+<span class="fc" id="L312">        logMeeting(currentUserId, meeting, ActivityAction.MEETING_UPDATED, &quot;Cập nhật cuộc họp: &quot; + meeting.getTitle());</span>
+<span class="fc" id="L313">        broadcast(meeting, &quot;MEETING_UPDATED&quot;, null);</span>
+        // Lấy lại transcript từ DB sau khi save để map response
+<span class="fc" id="L315">        Optional&lt;MeetingTranscript&gt; transcriptOpt = meetingTranscriptRepository.findByMeetingId(meetingId);</span>
+<span class="fc" id="L316">        return mapToResponse(meeting, transcriptOpt.orElse(null));</span>
+    }
+
+    @Override
+    @Transactional
+    public void cancelMeeting(UUID meetingId, UUID currentUserId) {
+<span class="fc" id="L322">        Meeting meeting = getAccessibleMeeting(meetingId);</span>
+
+<span class="fc" id="L324">        requireOrganizerOrManager(meeting, currentUserId);</span>
+        // Hủy/kết thúc vẫn được trên dự án đã lưu trữ để dọn cuộc họp dở dang; chỉ chặn khi tạm đình chỉ
+<span class="fc" id="L326">        projectSecurityService.requireNotSuspended(meeting.getProject());</span>
+
+        // State machine guard: chỉ được hủy khi đang SCHEDULED
+<span class="pc bpc" id="L329" title="1 of 2 branches missed.">        if (meeting.getStatus() == MeetingStatus.ENDED) {</span>
+<span class="nc" id="L330">            throw new AppException(&quot;Không thể hủy cuộc họp đã kết thúc&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="pc bpc" id="L332" title="1 of 2 branches missed.">        if (meeting.getStatus() == MeetingStatus.CANCELLED) {</span>
+<span class="nc" id="L333">            throw new AppException(&quot;Cuộc họp đã được hủy trước đó&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="pc bpc" id="L335" title="1 of 2 branches missed.">        if (meeting.getStatus() == MeetingStatus.ONGOING) {</span>
+<span class="nc" id="L336">            throw new AppException(&quot;Không thể hủy cuộc họp đang diễn ra, hãy dùng chức năng Kết thúc&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="fc" id="L339">        meeting.setStatus(MeetingStatus.CANCELLED);</span>
+<span class="fc" id="L340">        meetingRepository.save(meeting);</span>
+
+<span class="fc" id="L342">        notifyParticipantsExcept(meeting, currentUserId, &quot;MEETING_CANCELLED&quot;, &quot;Cuộc họp đã bị hủy&quot;,</span>
+<span class="fc" id="L343">                &quot;Cuộc họp \&quot;&quot; + meeting.getTitle() + &quot;\&quot; đã bị hủy.&quot;);</span>
+<span class="fc" id="L344">        logMeeting(currentUserId, meeting, ActivityAction.MEETING_CANCELLED, &quot;Hủy cuộc họp: &quot; + meeting.getTitle());</span>
+<span class="fc" id="L345">        broadcast(meeting, &quot;MEETING_CANCELLED&quot;, Map.of(&quot;message&quot;, &quot;Cuộc họp đã bị hủy&quot;));</span>
+<span class="fc" id="L346">    }</span>
+
+    @Override
+    @Transactional
+    public MeetingJoinResponse joinMeeting(UUID meetingId, UUID currentUserId) {
+<span class="fc" id="L351">        Meeting meeting = getAccessibleMeeting(meetingId);</span>
+
+        // #37: người đã bị loại khỏi project không vào được cuộc họp đã mời trước đó
+<span class="fc" id="L354">        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);</span>
+<span class="fc" id="L355">        projectSecurityService.requireWritable(meeting.getProject());</span>
+
+        // BR-MEET-01: Chỉ thành viên được mời hoặc người tổ chức mới được tham gia cuộc họp
+<span class="fc" id="L358">        boolean isOrganizer = meeting.getOrganizer().getId().equals(currentUserId);</span>
+<span class="fc" id="L359">        boolean isInvited = meetingParticipantRepository.existsByMeetingIdAndUserId(meetingId, currentUserId);</span>
+<span class="fc bfc" id="L360" title="All 4 branches covered.">        if (!isOrganizer &amp;&amp; !isInvited) {</span>
+<span class="fc" id="L361">            throw new AppException(&quot;Bạn không được mời tham gia cuộc họp này&quot;, HttpStatus.FORBIDDEN);</span>
+        }
+
+        // Cuộc họp phải đang ở trạng thái có thể tham gia
+<span class="pc bpc" id="L365" title="2 of 4 branches missed.">        if (meeting.getStatus() == MeetingStatus.ENDED || meeting.getStatus() == MeetingStatus.CANCELLED) {</span>
+<span class="nc" id="L366">            throw new AppException(&quot;Cuộc họp đã kết thúc hoặc bị hủy, không thể tham gia&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="fc" id="L369">        User currentUser = userRepository.findById(currentUserId)</span>
+<span class="pc" id="L370">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy thông tin người dùng&quot;, HttpStatus.NOT_FOUND));</span>
+
+        // Tự động chuyển trạng thái cuộc họp sang ONGOING nếu đang là SCHEDULED
+<span class="fc bfc" id="L373" title="All 2 branches covered.">        boolean starting = meeting.getStatus() == MeetingStatus.SCHEDULED;</span>
+<span class="fc bfc" id="L374" title="All 2 branches covered.">        if (starting) {</span>
+<span class="fc" id="L375">            meeting.setStatus(MeetingStatus.ONGOING);</span>
+<span class="pc bpc" id="L376" title="1 of 2 branches missed.">            if (meeting.getStartedAt() == null) {</span>
+<span class="fc" id="L377">                meeting.setStartedAt(Instant.now());</span>
+            }
+        }
+
+        // Cập nhật trạng thái người tham gia
+<span class="fc" id="L382">        MeetingParticipant participant = meetingParticipantRepository</span>
+<span class="fc" id="L383">                .findByMeetingIdAndUserId(meetingId, currentUserId)</span>
+<span class="fc" id="L384">                .orElseGet(() -&gt; MeetingParticipant.builder()</span>
+<span class="fc" id="L385">                        .meeting(meeting)</span>
+<span class="fc" id="L386">                        .user(currentUser)</span>
+<span class="fc" id="L387">                        .build());</span>
+
+<span class="fc" id="L389">        participant.setStatus(ParticipantStatus.JOINED);</span>
+<span class="fc bfc" id="L390" title="All 2 branches covered.">        if (participant.getJoinedAt() == null) {</span>
+<span class="fc" id="L391">            participant.setJoinedAt(Instant.now());</span>
+        }
+        // #39: vào lại sau khi rời thì xóa mốc rời cũ, giữ joinedAt lần đầu
+<span class="fc" id="L394">        participant.setLeftAt(null);</span>
+
+        // #36: phòng chạy theo cấu hình hiện tại; phòng cũ tạo khi chưa bật JaaS được chuyển sang JaaS
+<span class="fc" id="L397">        String room = extractRoomName(meeting.getRoomUrl());</span>
+<span class="fc" id="L398">        meeting.setRoomUrl(buildRoomUrl(room));</span>
+
+        // Lưu cả meeting (nếu status/roomUrl thay đổi) và participant trong cùng transaction
+<span class="fc" id="L401">        meetingRepository.save(meeting);</span>
+<span class="fc" id="L402">        participant = meetingParticipantRepository.save(participant);</span>
+<span class="fc bfc" id="L403" title="All 2 branches covered.">        if (starting) {</span>
+            // #41: lần vào đầu tiên mở cuộc họp
+<span class="fc" id="L405">            logMeeting(currentUserId, meeting, ActivityAction.MEETING_STARTED, &quot;Bắt đầu cuộc họp: &quot; + meeting.getTitle());</span>
+<span class="fc" id="L406">            broadcast(meeting, &quot;MEETING_STARTED&quot;, null);</span>
+        }
+
+        // Chỉ ký token sau khi đã qua mọi kiểm tra quyền (BR-MEET-01)
+<span class="fc" id="L410">        boolean enabled = jaaSTokenService.isEnabled();</span>
+<span class="fc bfc" id="L411" title="All 2 branches covered.">        String jwt = enabled</span>
+<span class="fc" id="L412">                ? jaaSTokenService.createToken(room, currentUser, isOrganizerOrManager(meeting, currentUserId))</span>
+<span class="fc" id="L413">                : null;</span>
+
+<span class="fc" id="L415">        return MeetingJoinResponse.builder()</span>
+<span class="fc" id="L416">                .participant(mapToParticipantDto(participant))</span>
+<span class="fc bfc" id="L417" title="All 2 branches covered.">                .domain(enabled ? JAAS_DOMAIN : PUBLIC_DOMAIN)</span>
+<span class="fc bfc" id="L418" title="All 2 branches covered.">                .roomName(enabled ? jaaSTokenService.getAppId() + &quot;/&quot; + room : room)</span>
+<span class="fc" id="L419">                .jwt(jwt)</span>
+<span class="fc bfc" id="L420" title="All 2 branches covered.">                .externalApiUrl(enabled</span>
+<span class="fc" id="L421">                        ? &quot;https://&quot; + JAAS_DOMAIN + &quot;/&quot; + jaaSTokenService.getAppId() + &quot;/external_api.js&quot;</span>
+<span class="fc" id="L422">                        : &quot;https://&quot; + PUBLIC_DOMAIN + &quot;/external_api.js&quot;)</span>
+<span class="fc" id="L423">                .roomUrl(meeting.getRoomUrl())</span>
+<span class="fc" id="L424">                .build();</span>
+    }
+
+    @Override
+    @Transactional
+    public MeetingParticipantDto leaveMeeting(UUID meetingId, UUID currentUserId) {
+<span class="fc" id="L430">        Meeting meeting = getAccessibleMeeting(meetingId);</span>
+<span class="fc" id="L431">        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);</span>
+        // Không kiểm requireWritable: rời phòng luôn được, kể cả khi dự án vừa bị lưu trữ/tạm khóa
+
+<span class="fc" id="L434">        MeetingParticipant participant = meetingParticipantRepository</span>
+<span class="fc" id="L435">                .findByMeetingIdAndUserId(meetingId, currentUserId)</span>
+<span class="fc" id="L436">                .orElseThrow(() -&gt; new AppException(&quot;Bạn chưa tham gia cuộc họp này&quot;, HttpStatus.NOT_FOUND));</span>
+
+<span class="pc bpc" id="L438" title="1 of 2 branches missed.">        if (participant.getStatus() == ParticipantStatus.JOINED) {</span>
+<span class="fc" id="L439">            participant.setLeftAt(Instant.now());</span>
+<span class="fc" id="L440">            participant = meetingParticipantRepository.save(participant);</span>
+        }
+<span class="fc" id="L442">        return mapToParticipantDto(participant);</span>
+    }
+
+    private static final String JAAS_DOMAIN = &quot;8x8.vc&quot;;
+    private static final String PUBLIC_DOMAIN = &quot;meet.jit.si&quot;;
+
+    private String buildRoomUrl(String room) {
+<span class="fc bfc" id="L449" title="All 2 branches covered.">        return jaaSTokenService.isEnabled()</span>
+<span class="fc" id="L450">                ? &quot;https://&quot; + JAAS_DOMAIN + &quot;/&quot; + jaaSTokenService.getAppId() + &quot;/&quot; + room</span>
+<span class="fc" id="L451">                : &quot;https://&quot; + PUBLIC_DOMAIN + &quot;/&quot; + room;</span>
+    }
+
+    /** Tên phòng gốc = đoạn cuối của roomUrl (backend tự sinh nên luôn có dạng .../{room}). */
+    private static String extractRoomName(String roomUrl) {
+<span class="pc bpc" id="L456" title="1 of 2 branches missed.">        String trimmed = roomUrl.endsWith(&quot;/&quot;) ? roomUrl.substring(0, roomUrl.length() - 1) : roomUrl;</span>
+<span class="fc" id="L457">        return trimmed.substring(trimmed.lastIndexOf('/') + 1);</span>
+    }
+
+    @Override
+    @Transactional
+    public MeetingResponse endMeeting(UUID meetingId, UUID currentUserId) {
+<span class="fc" id="L463">        Meeting meeting = getAccessibleMeeting(meetingId);</span>
+
+<span class="fc" id="L465">        requireOrganizerOrManager(meeting, currentUserId);</span>
+<span class="fc" id="L466">        projectSecurityService.requireNotSuspended(meeting.getProject());</span>
+
+        // State machine guard: chỉ được kết thúc khi đang SCHEDULED hoặc ONGOING
+<span class="pc bpc" id="L469" title="1 of 2 branches missed.">        if (meeting.getStatus() == MeetingStatus.ENDED) {</span>
+<span class="nc" id="L470">            throw new AppException(&quot;Cuộc họp đã kết thúc trước đó&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="pc bpc" id="L472" title="1 of 2 branches missed.">        if (meeting.getStatus() == MeetingStatus.CANCELLED) {</span>
+<span class="nc" id="L473">            throw new AppException(&quot;Không thể kết thúc cuộc họp đã bị hủy&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="fc" id="L476">        Instant now = Instant.now();</span>
+        // Ghi nhận started_at nếu chưa có (trường hợp kết thúc trước khi ai kịp join)
+<span class="pc bpc" id="L478" title="1 of 2 branches missed.">        if (meeting.getStartedAt() == null) {</span>
+<span class="fc" id="L479">            meeting.setStartedAt(now);</span>
+        }
+<span class="fc" id="L481">        meeting.setStatus(MeetingStatus.ENDED);</span>
+<span class="fc" id="L482">        meeting.setEndedAt(now);</span>
+<span class="fc" id="L483">        meeting = meetingRepository.save(meeting);</span>
+
+        // Phiên R2 (FR-MEET-05): tạo biên bản PROCESSING, job nền chờ file ghi âm của mọi người rồi chép lời
+<span class="pc bpc" id="L486" title="1 of 4 branches missed.">        if (meetingAudioProperties.isEnabled() &amp;&amp; !meetingTranscriptRepository.existsByMeetingId(meetingId)) {</span>
+<span class="fc" id="L487">            MeetingTranscript transcript = meetingTranscriptRepository.save(MeetingTranscript.builder()</span>
+<span class="fc" id="L488">                    .meeting(meeting)</span>
+<span class="fc" id="L489">                    .content(&quot;&quot;)</span>
+<span class="fc" id="L490">                    .processingStatus(TranscriptStatus.PROCESSING)</span>
+<span class="fc" id="L491">                    .source(TranscriptSource.AUDIO)</span>
+<span class="fc" id="L492">                    .aiStatus(TranscriptAiStatus.NONE)</span>
+<span class="fc" id="L493">                    .build());</span>
+<span class="fc" id="L494">            meeting.setTranscript(transcript);</span>
+<span class="fc" id="L495">            AfterCommit.run(() -&gt; recordingProcessor.scheduleTranscription(meetingId));</span>
+        }
+
+<span class="fc" id="L498">        notifyParticipantsExcept(meeting, currentUserId, &quot;MEETING_ENDED&quot;, &quot;Cuộc họp đã kết thúc&quot;,</span>
+<span class="fc" id="L499">                &quot;Cuộc họp \&quot;&quot; + meeting.getTitle() + &quot;\&quot; đã kết thúc.&quot;);</span>
+<span class="fc" id="L500">        logMeeting(currentUserId, meeting, ActivityAction.MEETING_ENDED, &quot;Kết thúc cuộc họp: &quot; + meeting.getTitle());</span>
+        // Phát tín hiệu WebSocket (sau commit) để buộc tất cả người tham gia rời khỏi phòng họp
+<span class="fc" id="L502">        broadcast(meeting, &quot;MEETING_ENDED&quot;, Map.of(</span>
+<span class="fc" id="L503">                &quot;endedAt&quot;, now.toString(),</span>
+                &quot;message&quot;, &quot;Chủ phòng đã kết thúc cuộc họp. Tất cả thành viên sẽ rời khỏi phòng.&quot;));
+
+<span class="fc" id="L506">        return mapToResponse(meeting);</span>
+    }
+
+    @Override
+    @Transactional
+    public MeetingTranscriptDto submitTranscript(UUID meetingId, SubmitTranscriptRequest request, UUID currentUserId) {
+<span class="fc" id="L512">        Meeting meeting = getAccessibleMeeting(meetingId);</span>
+
+<span class="fc" id="L514">        requireOrganizerOrManager(meeting, currentUserId);</span>
+<span class="fc" id="L515">        projectSecurityService.requireWritable(meeting.getProject());</span>
+
+        // FR-MEET-05: Transcript chỉ được nộp sau khi cuộc họp đã kết thúc
+<span class="pc bpc" id="L518" title="1 of 2 branches missed.">        if (meeting.getStatus() != MeetingStatus.ENDED) {</span>
+<span class="nc" id="L519">            throw new AppException(</span>
+<span class="nc" id="L520">                    &quot;Chỉ được nộp biên bản sau khi cuộc họp kết thúc (trạng thái hiện tại: &quot; + meeting.getStatus() + &quot;)&quot;,</span>
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+<span class="fc" id="L525">        MeetingTranscript transcript = meetingTranscriptRepository.findByMeetingId(meetingId)</span>
+<span class="fc" id="L526">                .orElseGet(() -&gt; MeetingTranscript.builder()</span>
+<span class="fc" id="L527">                        .meeting(meeting)</span>
+<span class="fc" id="L528">                        .content(&quot;&quot;)</span>
+<span class="fc" id="L529">                        .build());</span>
+
+        // R2.7: nộp tay ghi đè cả khi job đang PROCESSING/FAILED; xoá vé (processingStartedAt) để job đang chạy bỏ kết quả
+<span class="fc" id="L532">        transcript.setContent(request.getContent().trim());</span>
+<span class="fc" id="L533">        transcript.setProcessingStatus(TranscriptStatus.COMPLETED);</span>
+<span class="fc" id="L534">        transcript.setSource(TranscriptSource.MANUAL);</span>
+<span class="fc" id="L535">        transcript.setAiStatus(TranscriptAiStatus.NONE);</span>
+<span class="fc" id="L536">        transcript.setErrorMessage(null);</span>
+<span class="fc" id="L537">        transcript.setProcessingStartedAt(null);</span>
+<span class="fc" id="L538">        transcript = meetingTranscriptRepository.save(transcript);</span>
+<span class="fc" id="L539">        meeting.setTranscript(transcript);</span>
+        // Ghi âm không còn dùng tới (biên bản đã có bản tay): xoá dữ liệu tạm
+<span class="pc bpc" id="L541" title="1 of 4 branches missed.">        if (!meetingAudioProperties.isKeepFiles() &amp;&amp; meetingAudioRepository.deleteByMeetingId(meetingId) &gt; 0) {</span>
+<span class="fc" id="L542">            AfterCommit.run(() -&gt; meetingAudioStorage.deleteMeetingDir(meetingId));</span>
+        }
+<span class="fc" id="L544">        logMeeting(currentUserId, meeting, ActivityAction.MEETING_TRANSCRIPT_SUBMITTED, &quot;Nộp biên bản cuộc họp: &quot; + meeting.getTitle());</span>
+
+<span class="fc" id="L546">        return mapToTranscriptDto(transcript);</span>
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MeetingTranscriptDto getTranscript(UUID meetingId, UUID currentUserId) {
+<span class="nc" id="L552">        Meeting meeting = getAccessibleMeeting(meetingId);</span>
+
+<span class="nc" id="L554">        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);</span>
+
+<span class="nc" id="L556">        MeetingTranscript transcript = meetingTranscriptRepository.findByMeetingId(meetingId)</span>
+<span class="nc" id="L557">                .orElseThrow(() -&gt; new AppException(&quot;Cuộc họp chưa có biên bản thoại&quot;, HttpStatus.NOT_FOUND));</span>
+
+<span class="nc" id="L559">        return mapToTranscriptDto(transcript);</span>
+    }
+
+    /**
+     * R2.5: &quot;Phân tích lại&quot;. Biên bản ghi âm FAILED → chạy lại từ bước chép lời (file vẫn còn);
+     * biên bản COMPLETED (kể cả AI đã chạy xong) → chỉ chạy lại bước AI. Đang chạy → 409.
+     */
+    @Override
+    @Transactional
+    public MeetingTranscriptDto reprocessTranscript(UUID meetingId, UUID currentUserId) {
+<span class="fc" id="L569">        Meeting meeting = getAccessibleMeeting(meetingId);</span>
+<span class="fc" id="L570">        requireOrganizerOrManager(meeting, currentUserId);</span>
+<span class="fc" id="L571">        projectSecurityService.requireWritable(meeting.getProject());</span>
+
+<span class="fc" id="L573">        MeetingTranscript found = meetingTranscriptRepository.findByMeetingId(meetingId)</span>
+<span class="pc" id="L574">                .orElseThrow(() -&gt; new AppException(&quot;Cuộc họp chưa có biên bản&quot;, HttpStatus.BAD_REQUEST));</span>
+        // Khoá hàng để hai lần bấm cùng lúc không cùng qua kiểm tra trạng thái
+<span class="fc" id="L576">        MeetingTranscript transcript = meetingTranscriptRepository.lockById(found.getId()).orElse(found);</span>
+
+<span class="pc bpc" id="L578" title="1 of 2 branches missed.">        if (transcript.getProcessingStatus() == TranscriptStatus.PROCESSING</span>
+<span class="fc bfc" id="L579" title="All 2 branches covered.">                || transcript.getAiStatus() == TranscriptAiStatus.RUNNING) {</span>
+<span class="fc" id="L580">            throw new AppException(&quot;Biên bản đang được xử lý, hãy chờ&quot;, HttpStatus.CONFLICT);</span>
+        }
+<span class="fc bfc" id="L582" title="All 2 branches covered.">        if (transcript.getProcessingStatus() == TranscriptStatus.NO_DATA) {</span>
+<span class="fc" id="L583">            throw new AppException(&quot;Cuộc họp không có ghi âm để phân tích, hãy nhập biên bản tay&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="fc bfc" id="L586" title="All 2 branches covered.">        if (transcript.getProcessingStatus() == TranscriptStatus.FAILED) {</span>
+<span class="pc bpc" id="L587" title="1 of 2 branches missed.">            if (transcript.getSource() != TranscriptSource.AUDIO) {</span>
+<span class="nc" id="L588">                throw new AppException(&quot;Biên bản này không tạo từ ghi âm, hãy nộp lại biên bản&quot;, HttpStatus.BAD_REQUEST);</span>
+            }
+<span class="fc" id="L590">            transcript.setProcessingStatus(TranscriptStatus.PROCESSING);</span>
+<span class="fc" id="L591">            transcript.setAiStatus(TranscriptAiStatus.NONE);</span>
+<span class="fc" id="L592">            transcript.setErrorMessage(null);</span>
+<span class="fc" id="L593">            transcript.setProcessingStartedAt(null);</span>
+<span class="fc" id="L594">            transcript = meetingTranscriptRepository.save(transcript);</span>
+<span class="fc" id="L595">            AfterCommit.run(() -&gt; recordingProcessor.submitTranscription(meetingId));</span>
+        } else {
+            // COMPLETED (ghi âm hay nhập tay, AI đã chạy hay chưa): chỉ chạy lại bước AI. Trích xuất lại giữ gợi ý
+            // đã duyệt/từ chối, chỉ thay gợi ý PENDING và không báo lại gợi ý trùng (#78), nên chạy lại là an toàn —
+            // cần khi lần trước AI lỗi tạm thời và rơi về bộ luật từ khoá.
+            // Nhận việc ngay trong transaction này (khoá hàng ở trên) để lần bấm thứ hai thấy RUNNING → 409
+<span class="fc" id="L601">            Instant token = MeetingRecordingProcessor.newToken();</span>
+<span class="fc" id="L602">            transcript.setAiStatus(TranscriptAiStatus.RUNNING);</span>
+<span class="fc" id="L603">            transcript.setProcessingStartedAt(token);</span>
+<span class="fc" id="L604">            transcript.setErrorMessage(null);</span>
+<span class="fc" id="L605">            transcript = meetingTranscriptRepository.save(transcript);</span>
+<span class="fc" id="L606">            AfterCommit.run(() -&gt; recordingProcessor.submitClaimedAi(meetingId, currentUserId, token));</span>
+        }
+<span class="fc" id="L608">        return mapToTranscriptDto(transcript);</span>
+    }
+
+    /**
+     * #41: gỡ một người khỏi danh sách mời (organizer/PM, chỉ khi SCHEDULED, không gỡ organizer).
+     */
+    @Override
+    @Transactional
+    public void removeParticipant(UUID meetingId, UUID userId, UUID currentUserId) {
+<span class="fc" id="L617">        Meeting meeting = getAccessibleMeeting(meetingId);</span>
+<span class="fc" id="L618">        requireOrganizerOrManager(meeting, currentUserId);</span>
+<span class="fc" id="L619">        projectSecurityService.requireWritable(meeting.getProject());</span>
+
+<span class="fc bfc" id="L621" title="All 2 branches covered.">        if (meeting.getStatus() != MeetingStatus.SCHEDULED) {</span>
+<span class="fc" id="L622">            throw new AppException(&quot;Chỉ gỡ được người mời khi cuộc họp chưa bắt đầu&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="fc bfc" id="L624" title="All 2 branches covered.">        if (meeting.getOrganizer().getId().equals(userId)) {</span>
+<span class="fc" id="L625">            throw new AppException(&quot;Không thể gỡ người tổ chức khỏi cuộc họp&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="fc" id="L627">        MeetingParticipant participant = meetingParticipantRepository.findByMeetingIdAndUserId(meetingId, userId)</span>
+<span class="fc" id="L628">                .orElseThrow(() -&gt; new AppException(&quot;Người này không có trong danh sách mời&quot;, HttpStatus.NOT_FOUND));</span>
+
+<span class="fc" id="L630">        meetingParticipantRepository.delete(participant);</span>
+<span class="pc bnc" id="L631" title="All 4 branches missed.">        meeting.getParticipants().removeIf(p -&gt; p.getUser() != null &amp;&amp; userId.equals(p.getUser().getId()));</span>
+<span class="pc bpc" id="L632" title="1 of 2 branches missed.">        String removedName = participant.getUser() != null ? participant.getUser().getFullName() : String.valueOf(userId);</span>
+<span class="fc" id="L633">        logMeeting(currentUserId, meeting, ActivityAction.MEETING_UPDATED,</span>
+<span class="fc" id="L634">                &quot;Gỡ &quot; + removedName + &quot; khỏi cuộc họp: &quot; + meeting.getTitle());</span>
+<span class="fc" id="L635">        broadcast(meeting, &quot;MEETING_UPDATED&quot;, null);</span>
+<span class="fc" id="L636">    }</span>
+
+    /** #41: chặn giờ họp ở quá khứ (cho lệch PAST_TOLERANCE_SECONDS). */
+    private void requireNotInPast(Instant scheduledTime) {
+<span class="pc bpc" id="L640" title="1 of 4 branches missed.">        if (scheduledTime != null &amp;&amp; scheduledTime.isBefore(Instant.now().minusSeconds(PAST_TOLERANCE_SECONDS))) {</span>
+<span class="fc" id="L641">            throw new AppException(&quot;Thời gian cuộc họp không được ở quá khứ&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="fc" id="L643">    }</span>
+
+    private void logMeeting(UUID actorId, Meeting meeting, ActivityAction action, String description) {
+<span class="fc" id="L646">        activityLogService.log(actorId, meeting.getProject().getId(), action, &quot;MEETING&quot;, meeting.getId(), meeting.getTitle(), description);</span>
+<span class="fc" id="L647">    }</span>
+
+    /** #41: sự kiện trên /topic/project/{pid}/meetings, gửi sau commit. */
+    private void broadcast(Meeting meeting, String eventType, Map&lt;String, Object&gt; extra) {
+<span class="fc" id="L651">        Map&lt;String, Object&gt; event = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L652">        event.put(&quot;eventType&quot;, eventType);</span>
+<span class="fc" id="L653">        event.put(&quot;meetingId&quot;, meeting.getId().toString());</span>
+<span class="fc" id="L654">        event.put(&quot;projectId&quot;, meeting.getProject().getId().toString());</span>
+<span class="fc bfc" id="L655" title="All 2 branches covered.">        if (extra != null) {</span>
+<span class="fc" id="L656">            event.putAll(extra);</span>
+        }
+<span class="fc" id="L658">        String destination = &quot;/topic/project/&quot; + meeting.getProject().getId() + &quot;/meetings&quot;;</span>
+<span class="fc" id="L659">        AfterCommit.run(() -&gt; messagingTemplate.convertAndSend(destination, event));</span>
+<span class="fc" id="L660">    }</span>
+
+    private void notifyParticipantsExcept(Meeting meeting, UUID actorId, String type, String title, String content) {
+        // Người đã bị loại khỏi project vẫn còn dòng participant: không gửi cho họ (tiêu đề cuộc họp là dữ liệu dự án)
+<span class="fc" id="L664">        java.util.Set&lt;UUID&gt; allowed = projectSecurityService.getUserIdsWithProjectAccess(meeting.getProject());</span>
+<span class="fc bfc" id="L665" title="All 2 branches covered.">        for (MeetingParticipant p : meetingParticipantRepository.findByMeetingIdWithUser(meeting.getId())) {</span>
+<span class="pc bpc" id="L666" title="1 of 6 branches missed.">            if (p.getUser() != null &amp;&amp; !p.getUser().getId().equals(actorId) &amp;&amp; allowed.contains(p.getUser().getId())) {</span>
+<span class="fc" id="L667">                notifySafely(p.getUser().getId(), type, title, content, meeting.getId());</span>
+            }
+<span class="fc" id="L669">        }</span>
+<span class="fc" id="L670">    }</span>
+
+    private void notifySafely(UUID userId, String type, String title, String content, UUID meetingId) {
+        try {
+<span class="fc" id="L674">            notificationService.createNotification(userId, type, title, content, &quot;MEETING&quot;, meetingId);</span>
+<span class="nc" id="L675">        } catch (Exception e) {</span>
+<span class="nc" id="L676">            log.warn(&quot;Không thể gửi thông báo {} cho user {}: {}&quot;, type, userId, e.getMessage());</span>
+<span class="fc" id="L677">        }</span>
+<span class="fc" id="L678">    }</span>
+
+    private boolean isOrganizerOrManager(Meeting meeting, UUID currentUserId) {
+<span class="fc" id="L681">        ProjectRole role = projectSecurityService.getCurrentUserRole(meeting.getProject(), currentUserId);</span>
+        // #37: người tổ chức chỉ còn quyền khi vẫn là thành viên project
+<span class="fc bfc" id="L683" title="All 4 branches covered.">        boolean isOrganizer = meeting.getOrganizer().getId().equals(currentUserId) &amp;&amp; role != null;</span>
+<span class="pc bpc" id="L684" title="1 of 2 branches missed.">        boolean isPM = role == ProjectRole.PROJECT_MANAGER;</span>
+<span class="pc bpc" id="L685" title="2 of 6 branches missed.">        return isOrganizer || isPM || projectSecurityService.isWorkspaceOwner(meeting.getProject(), currentUserId);</span>
+    }
+
+    private void requireOrganizerOrManager(Meeting meeting, UUID currentUserId) {
+<span class="fc bfc" id="L689" title="All 2 branches covered.">        if (!isOrganizerOrManager(meeting, currentUserId)) {</span>
+<span class="fc" id="L690">            throw new AppException(&quot;Chỉ người tổ chức cuộc họp hoặc Trưởng dự án mới có quyền thực hiện thao tác này&quot;, HttpStatus.FORBIDDEN);</span>
+        }
+<span class="fc" id="L692">    }</span>
+
+    /**
+     * #37: Mọi người được mời phải là thành viên ACTIVE của project (Workspace OWNER được tính, BR-ACL-04).
+     */
+    private void requireInviteesInProject(Project project, Collection&lt;UUID&gt; userIds) {
+<span class="fc bfc" id="L698" title="All 2 branches covered.">        for (UUID userId : userIds) {</span>
+<span class="fc bfc" id="L699" title="All 2 branches covered.">            if (projectSecurityService.getCurrentUserRole(project, userId) == null) {</span>
+<span class="fc" id="L700">                throw new AppException(&quot;Người được mời phải là thành viên của dự án&quot;, HttpStatus.BAD_REQUEST);</span>
+            }
+<span class="fc" id="L702">        }</span>
+<span class="fc" id="L703">    }</span>
+
+    /**
+     * #46: bỏ tài khoản bị khóa khỏi danh sách mời. Không ném lỗi, vì &quot;họp nhanh&quot; và form tạo họp
+     * mặc định mời mọi thành viên — một thành viên bị khóa không được làm hỏng cả yêu cầu.
+     */
+    private List&lt;UUID&gt; withoutLockedUsers(Collection&lt;UUID&gt; userIds) {
+<span class="fc" id="L710">        return userIds.stream()</span>
+<span class="fc" id="L711">                .filter(id -&gt; !userRepository.findById(id)</span>
+<span class="fc bfc" id="L712" title="All 2 branches covered.">                        .map(u -&gt; u.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED)</span>
+<span class="fc bfc" id="L713" title="All 2 branches covered.">                        .orElse(false))</span>
+<span class="fc" id="L714">                .toList();</span>
+    }
+
+    /**
+     * #8 helper: Build map meetingId → transcript bằng 1 query batch duy nhất.
+     */
+    /**
+     * #41: số người tham gia theo cuộc họp bằng 1 truy vấn GROUP BY (không nạp collection participants).
+     */
+    private Map&lt;UUID, Long&gt; buildParticipantCountMap(List&lt;Meeting&gt; meetings) {
+<span class="fc bfc" id="L724" title="All 2 branches covered.">        if (meetings.isEmpty()) {</span>
+<span class="fc" id="L725">            return Map.of();</span>
+        }
+<span class="fc" id="L727">        List&lt;UUID&gt; meetingIds = meetings.stream().map(Meeting::getId).toList();</span>
+<span class="fc" id="L728">        return meetingParticipantRepository.countGroupedByMeetingIdIn(meetingIds).stream()</span>
+<span class="fc" id="L729">                .collect(Collectors.toMap(IdCountProjection::getId, IdCountProjection::getCount));</span>
+    }
+
+    /** Số file ghi âm theo cuộc họp, 1 truy vấn GROUP BY. */
+    private Map&lt;UUID, Long&gt; buildAudioCountMap(List&lt;Meeting&gt; meetings) {
+<span class="fc bfc" id="L734" title="All 2 branches covered.">        if (meetings.isEmpty()) {</span>
+<span class="fc" id="L735">            return Map.of();</span>
+        }
+<span class="fc" id="L737">        List&lt;UUID&gt; meetingIds = meetings.stream().map(Meeting::getId).toList();</span>
+<span class="fc" id="L738">        return meetingAudioRepository.countGroupedByMeetingIdIn(meetingIds).stream()</span>
+<span class="fc" id="L739">                .collect(Collectors.toMap(IdCountProjection::getId, IdCountProjection::getCount));</span>
+    }
+
+    private Map&lt;UUID, MeetingTranscript&gt; buildTranscriptMap(List&lt;Meeting&gt; meetings) {
+<span class="fc bfc" id="L743" title="All 2 branches covered.">        if (meetings.isEmpty()) {</span>
+<span class="fc" id="L744">            return Map.of();</span>
+        }
+<span class="fc" id="L746">        List&lt;UUID&gt; meetingIds = meetings.stream().map(Meeting::getId).toList();</span>
+<span class="fc" id="L747">        return meetingTranscriptRepository.findByMeetingIdIn(meetingIds).stream()</span>
+<span class="pc" id="L748">                .collect(Collectors.toMap(t -&gt; t.getMeeting().getId(), t -&gt; t));</span>
+    }
+
+    /**
+     * Map Meeting → MeetingResponse với transcript đã pre-fetched (tránh N+1).
+     * Dùng cho list endpoints. Nếu transcript == null nghĩa là cuộc họp chưa có biên bản.
+     */
+    private MeetingResponse mapToResponse(Meeting meeting, MeetingTranscript transcript) {
+<span class="pc bpc" id="L756" title="1 of 2 branches missed.">        int participantCount = meeting.getParticipants() != null ? meeting.getParticipants().size() : 0;</span>
+<span class="fc" id="L757">        return mapToResponse(meeting, transcript, participantCount, meetingAudioRepository.countByMeetingId(meeting.getId()));</span>
+    }
+
+    private MeetingResponse mapToResponse(Meeting meeting, MeetingTranscript transcript, int participantCount, long audioCount) {
+
+<span class="fc" id="L762">        return MeetingResponse.builder()</span>
+<span class="fc" id="L763">                .id(meeting.getId())</span>
+<span class="fc" id="L764">                .projectId(meeting.getProject().getId())</span>
+<span class="fc" id="L765">                .projectName(meeting.getProject().getName())</span>
+<span class="fc" id="L766">                .workspaceId(meeting.getProject().getWorkspace().getId())</span>
+<span class="fc" id="L767">                .organizerId(meeting.getOrganizer().getId())</span>
+<span class="fc" id="L768">                .organizerName(meeting.getOrganizer().getFullName())</span>
+<span class="fc" id="L769">                .organizerAvatar(meeting.getOrganizer().getAvatarUrl())</span>
+<span class="fc" id="L770">                .title(meeting.getTitle())</span>
+<span class="fc" id="L771">                .scheduledTime(meeting.getScheduledTime())</span>
+<span class="fc" id="L772">                .startedAt(meeting.getStartedAt())</span>
+<span class="fc" id="L773">                .endedAt(meeting.getEndedAt())</span>
+<span class="fc" id="L774">                .status(meeting.getStatus().name())</span>
+<span class="fc" id="L775">                .roomUrl(meeting.getRoomUrl())</span>
+<span class="pc bpc" id="L776" title="1 of 2 branches missed.">                .participantCount(participantCount)</span>
+<span class="fc" id="L777">                .hasTranscript(transcript != null)</span>
+<span class="pc bpc" id="L778" title="1 of 2 branches missed.">                .transcriptStatus(transcript != null ? transcript.getProcessingStatus().name() : null)</span>
+<span class="pc bpc" id="L779" title="1 of 2 branches missed.">                .transcriptSource(transcript != null ? transcript.getSource().name() : null)</span>
+<span class="pc bpc" id="L780" title="1 of 2 branches missed.">                .aiStatus(transcript != null ? transcript.getAiStatus().name() : null)</span>
+<span class="fc" id="L781">                .audioCount(audioCount)</span>
+<span class="fc" id="L782">                .createdAt(meeting.getCreatedAt())</span>
+<span class="fc" id="L783">                .build();</span>
+    }
+
+    /**
+     * Overload dùng cho single-meeting endpoints (create, end, join...) — vẫn query DB 1 lần.
+     */
+    private MeetingResponse mapToResponse(Meeting meeting) {
+<span class="fc" id="L790">        Optional&lt;MeetingTranscript&gt; transcriptOpt = meetingTranscriptRepository.findByMeetingId(meeting.getId());</span>
+<span class="fc" id="L791">        return mapToResponse(meeting, transcriptOpt.orElse(null));</span>
+    }
+
+    private MeetingParticipantDto mapToParticipantDto(MeetingParticipant p) {
+<span class="fc" id="L795">        return MeetingParticipantDto.builder()</span>
+<span class="fc" id="L796">                .id(p.getId())</span>
+<span class="fc" id="L797">                .userId(p.getUser().getId())</span>
+<span class="fc" id="L798">                .fullName(p.getUser().getFullName())</span>
+<span class="fc" id="L799">                .email(p.getUser().getEmail())</span>
+<span class="fc" id="L800">                .avatarUrl(p.getUser().getAvatarUrl())</span>
+<span class="fc" id="L801">                .status(p.getStatus().name())</span>
+<span class="fc" id="L802">                .joinedAt(p.getJoinedAt())</span>
+<span class="fc" id="L803">                .leftAt(p.getLeftAt())</span>
+<span class="fc" id="L804">                .build();</span>
+    }
+
+    private MeetingTranscriptDto mapToTranscriptDto(MeetingTranscript t) {
+<span class="fc" id="L808">        return MeetingTranscriptDto.builder()</span>
+<span class="fc" id="L809">                .id(t.getId())</span>
+<span class="fc" id="L810">                .meetingId(t.getMeeting().getId())</span>
+<span class="fc" id="L811">                .content(t.getContent())</span>
+<span class="fc" id="L812">                .processingStatus(t.getProcessingStatus().name())</span>
+<span class="fc" id="L813">                .source(t.getSource().name())</span>
+<span class="fc" id="L814">                .aiStatus(t.getAiStatus().name())</span>
+<span class="fc" id="L815">                .errorMessage(t.getErrorMessage())</span>
+<span class="fc" id="L816">                .createdAt(t.getCreatedAt())</span>
+<span class="fc" id="L817">                .build();</span>
+    }
+
+    /**
+     * FR-PRJ-06 / BR-WS-04: Cuộc họp của project (hoặc workspace) đã xóa coi như không tồn tại.
+     */
+    private Meeting getAccessibleMeeting(UUID meetingId) {
+<span class="fc" id="L824">        Meeting meeting = meetingRepository.findById(meetingId)</span>
+<span class="pc" id="L825">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy cuộc họp&quot;, HttpStatus.NOT_FOUND));</span>
+<span class="fc" id="L826">        projectSecurityService.getAccessibleProject(meeting.getProject().getId());</span>
+<span class="fc" id="L827">        return meeting;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

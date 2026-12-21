@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TaskDetailResponse.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.task.dto</a> &gt; <span class="el_source">TaskDetailResponse.java</span></div><h1>TaskDetailResponse.java</h1><pre class="source lang-java linenums">package com.tntask.modules.task.dto;
+
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class TaskDetailResponse {
+
+    private UUID id;
+    private UUID projectId;
+    private UUID sprintId;
+    private String sprintName;
+    private String title;
+    private String description;
+    private String priority;
+    private String status;
+    private LocalDate deadline;
+    private String label;
+    private boolean needsReassignment;
+    @JsonIgnore
+    @Setter(AccessLevel.NONE)
+    private boolean isOverdue;
+
+    @JsonProperty(&quot;isOverdue&quot;)
+    public boolean isOverdue() {
+<span class="nc" id="L42">        return isOverdue;</span>
+    }
+
+    @JsonProperty(&quot;overdue&quot;)
+    public boolean getOverdueFlag() {
+<span class="nc" id="L47">        return isOverdue;</span>
+    }
+    private List&lt;TaskAssigneeResponse&gt; assignees;
+    private List&lt;SubtaskResponse&gt; subtasks;
+    private List&lt;TaskDependencyResponse&gt; dependencies;
+    private List&lt;TaskDependencyResponse&gt; dependents;
+    private String warningMessage;
+    // #23: mã cảnh báo mềm (DEPENDENCIES_NOT_DONE | SUBTASKS_NOT_DONE) và tham số, để frontend dịch qua i18n
+    private String warningCode;
+    private Map&lt;String, String&gt; warningParams;
+    private Instant createdAt;
+    private Instant updatedAt;
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

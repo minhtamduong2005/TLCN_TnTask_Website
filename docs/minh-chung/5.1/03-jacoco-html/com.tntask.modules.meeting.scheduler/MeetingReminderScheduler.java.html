@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MeetingReminderScheduler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.meeting.scheduler</a> &gt; <span class="el_source">MeetingReminderScheduler.java</span></div><h1>MeetingReminderScheduler.java</h1><pre class="source lang-java linenums">package com.tntask.modules.meeting.scheduler;
+
+import com.tntask.modules.meeting.entity.Meeting;
+import com.tntask.modules.meeting.entity.MeetingParticipant;
+import com.tntask.modules.meeting.repository.MeetingParticipantRepository;
+import com.tntask.modules.meeting.repository.MeetingRepository;
+import com.tntask.modules.notification.repository.NotificationRepository;
+import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.time.format.DateTimeFormatter;
+import java.time.ZoneId;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * #45 (FR-NOTI-01): nhắc &quot;cuộc họp sắp diễn ra&quot; cho người được mời, mỗi (user, cuộc họp) một lần.
+ */
+<span class="fc" id="L29">@Slf4j</span>
+@Component
+@RequiredArgsConstructor
+public class MeetingReminderScheduler {
+
+    static final String TYPE = &quot;MEETING_STARTING_SOON&quot;;
+<span class="fc" id="L35">    private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern(&quot;HH:mm dd/MM/yyyy&quot;)</span>
+<span class="fc" id="L36">            .withZone(ZoneId.systemDefault());</span>
+
+    private final MeetingRepository meetingRepository;
+    private final MeetingParticipantRepository meetingParticipantRepository;
+    private final NotificationService notificationService;
+    private final NotificationRepository notificationRepository;
+    private final ProjectSecurityService projectSecurityService;
+
+    @Value(&quot;${app.scheduling.meeting-reminder.enabled:true}&quot;)
+    private boolean enabled;
+
+    @Value(&quot;${app.scheduling.meeting-reminder.minutes-ahead:15}&quot;)
+    private int minutesAhead;
+
+    @Scheduled(cron = &quot;${app.scheduling.meeting-reminder.cron:0 */5 * * * *}&quot;)
+    @Transactional
+    public void remindUpcomingMeetings() {
+<span class="fc bfc" id="L53" title="All 2 branches covered.">        if (!enabled) {</span>
+<span class="fc" id="L54">            return;</span>
+        }
+        try {
+<span class="fc" id="L57">            Instant now = Instant.now();</span>
+<span class="fc" id="L58">            Map&lt;UUID, Set&lt;UUID&gt;&gt; accessByProject = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L59">            int sent = 0;</span>
+<span class="fc bfc" id="L60" title="All 2 branches covered.">            for (Meeting meeting : meetingRepository.findUpcomingScheduled(now, now.plus(minutesAhead, ChronoUnit.MINUTES))) {</span>
+<span class="fc" id="L61">                Set&lt;UUID&gt; allowed = accessByProject.computeIfAbsent(meeting.getProject().getId(),</span>
+<span class="fc" id="L62">                        id -&gt; projectSecurityService.getUserIdsWithProjectAccess(meeting.getProject()));</span>
+<span class="fc bfc" id="L63" title="All 2 branches covered.">                for (MeetingParticipant p : meetingParticipantRepository.findByMeetingIdWithUser(meeting.getId())) {</span>
+<span class="pc bpc" id="L64" title="1 of 2 branches missed.">                    if (p.getUser() == null) {</span>
+<span class="nc" id="L65">                        continue;</span>
+                    }
+<span class="fc" id="L67">                    UUID userId = p.getUser().getId();</span>
+                    // Người đã bị loại khỏi project không nhận nhắc (người bị khóa do createNotification bỏ qua)
+<span class="fc bfc" id="L69" title="All 2 branches covered.">                    if (!allowed.contains(userId)) {</span>
+<span class="fc" id="L70">                        continue;</span>
+                    }
+<span class="fc bfc" id="L72" title="All 2 branches covered.">                    if (notificationRepository.existsByUserIdAndTypeAndResourceId(userId, TYPE, meeting.getId())) {</span>
+<span class="fc" id="L73">                        continue;</span>
+                    }
+                    try {
+<span class="fc" id="L76">                        notificationService.createNotification(userId, TYPE, &quot;Cuộc họp sắp diễn ra&quot;,</span>
+<span class="fc" id="L77">                                &quot;Cuộc họp \&quot;&quot; + meeting.getTitle() + &quot;\&quot; bắt đầu lúc &quot; + TIME_FORMAT.format(meeting.getScheduledTime()) + &quot;.&quot;,</span>
+<span class="fc" id="L78">                                &quot;MEETING&quot;, meeting.getId());</span>
+<span class="fc" id="L79">                        sent++;</span>
+<span class="nc" id="L80">                    } catch (Exception e) {</span>
+<span class="nc" id="L81">                        log.warn(&quot;[MeetingReminder] Không gửi được nhắc họp {} cho user {}: {}&quot;, meeting.getId(), userId, e.getMessage());</span>
+<span class="fc" id="L82">                    }</span>
+<span class="fc" id="L83">                }</span>
+<span class="fc" id="L84">            }</span>
+<span class="fc bfc" id="L85" title="All 2 branches covered.">            if (sent &gt; 0) {</span>
+<span class="fc" id="L86">                log.info(&quot;[MeetingReminder] Đã gửi {} nhắc cuộc họp sắp diễn ra&quot;, sent);</span>
+            }
+<span class="nc" id="L88">        } catch (Exception e) {</span>
+<span class="nc" id="L89">            log.error(&quot;[MeetingReminder] Lỗi khi quét cuộc họp sắp diễn ra: {}&quot;, e.getMessage(), e);</span>
+<span class="fc" id="L90">        }</span>
+<span class="fc" id="L91">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

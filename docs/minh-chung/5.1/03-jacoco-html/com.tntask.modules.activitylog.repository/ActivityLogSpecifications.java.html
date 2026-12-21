@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ActivityLogSpecifications.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.activitylog.repository</a> &gt; <span class="el_source">ActivityLogSpecifications.java</span></div><h1>ActivityLogSpecifications.java</h1><pre class="source lang-java linenums">package com.tntask.modules.activitylog.repository;
+
+import com.tntask.modules.activitylog.entity.ActivityAction;
+import com.tntask.modules.activitylog.entity.ActivityLog;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.data.jpa.domain.Specification;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * #56: Điều kiện lọc nhật ký project. Chỉ thêm predicate cho tham số khác null,
+ * thay cho JPQL &quot;:param IS NULL OR ...&quot; làm PostgreSQL không suy được kiểu tham số (SQLState 42P18).
+ */
+public final class ActivityLogSpecifications {
+
+    private ActivityLogSpecifications() {
+    }
+
+    public static Specification&lt;ActivityLog&gt; projectLogs(UUID projectId, ActivityAction action, UUID userId,
+                                                         String resourceType, Instant fromTime, Instant toTime) {
+<span class="fc" id="L24">        return (root, query, cb) -&gt; {</span>
+<span class="fc" id="L25">            List&lt;Predicate&gt; predicates = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L26">            predicates.add(cb.equal(root.get(&quot;projectId&quot;), projectId));</span>
+<span class="fc bfc" id="L27" title="All 2 branches covered.">            if (action != null) {</span>
+<span class="fc" id="L28">                predicates.add(cb.equal(root.get(&quot;action&quot;), action));</span>
+            }
+<span class="fc bfc" id="L30" title="All 2 branches covered.">            if (userId != null) {</span>
+<span class="fc" id="L31">                predicates.add(cb.equal(root.get(&quot;user&quot;).get(&quot;id&quot;), userId));</span>
+            }
+<span class="fc bfc" id="L33" title="All 2 branches covered.">            if (resourceType != null) {</span>
+<span class="fc" id="L34">                predicates.add(cb.equal(root.get(&quot;resourceType&quot;), resourceType));</span>
+            }
+<span class="fc bfc" id="L36" title="All 2 branches covered.">            if (fromTime != null) {</span>
+<span class="fc" id="L37">                predicates.add(cb.greaterThanOrEqualTo(root.get(&quot;timestamp&quot;), fromTime));</span>
+            }
+<span class="fc bfc" id="L39" title="All 2 branches covered.">            if (toTime != null) {</span>
+<span class="fc" id="L40">                predicates.add(cb.lessThanOrEqualTo(root.get(&quot;timestamp&quot;), toTime));</span>
+            }
+<span class="fc" id="L42">            return cb.and(predicates.toArray(new Predicate[0]));</span>
+        };
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

@@ -1,0 +1,12 @@
+2026-11-25 fddd122 Merge pull request #12 from minhtamduong2005/fix/AI_report
+2026-11-17 aaf44cc Merge pull request #11 from minhtamduong2005/fix/meeting
+2026-11-17 41623cc Merge pull request #10 from minhtamduong2005/feat/calender
+2026-11-16 903a66c Merge pull request #9 from minhtamduong2005/bonus/cleanupprj
+2026-11-13 519ff57 Merge pull request #8 from minhtamduong2005/bonus/cleanupprj
+2026-11-04 9b7d2b8 Merge pull request #7 from minhtamduong2005/feat/admin
+2026-10-20 2192050 Merge pull request #6 from minhtamduong2005/feat/kanban_board
+2026-10-09 d1f4e8f Merge pull request #5 from minhtamduong2005/feat/task
+2026-10-09 972a38c Merge pull request #4 from minhtamduong2005/feat/sprint
+2026-10-08 dc391b3 Merge pull request #3 from minhtamduong2005/feat/project
+2026-10-02 94653a7 Merge pull request #2 from minhtamduong2005/feat/profile
+2026-10-02 de8c138 Merge pull request #1 from minhtamduong2005/feat/workspace

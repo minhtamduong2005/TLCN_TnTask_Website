@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>EmailServiceImpl.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.auth.service</a> &gt; <span class="el_source">EmailServiceImpl.java</span></div><h1>EmailServiceImpl.java</h1><pre class="source lang-java linenums">package com.tntask.modules.auth.service;
+
+import com.tntask.modules.workspace.entity.WorkspaceRole;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
+
+import java.nio.charset.StandardCharsets;
+
+<span class="fc" id="L17">@Slf4j</span>
+@Service
+<span class="fc" id="L19">public class EmailServiceImpl implements EmailService {</span>
+
+    @Autowired(required = false)
+    private JavaMailSender mailSender;
+
+    @Value(&quot;${spring.mail.username:}&quot;)
+    private String mailUsername;
+
+    @Value(&quot;${app.mail.from:noreply@tntask.dev}&quot;)
+    private String mailFrom;
+
+    @Value(&quot;${app.mail.sender-name:TnTask Team}&quot;)
+    private String mailSenderName;
+
+    @Value(&quot;${app.frontend.url:http://localhost:3000}&quot;)
+    private String frontendUrl;
+
+    @Async(&quot;mailTaskExecutor&quot;)
+    @Override
+    public void sendPasswordResetEmail(String toEmail, String recipientName, String resetToken) {
+<span class="fc" id="L39">        String resetUrl = frontendUrl + &quot;/reset-password?token=&quot; + resetToken;</span>
+
+<span class="pc bpc" id="L41" title="2 of 6 branches missed.">        if (mailSender == null || mailUsername == null || mailUsername.isBlank()) {</span>
+<span class="fc" id="L42">            log.warn(&quot;[EmailService] SMTP chưa được cấu hình (SPRING_MAIL_USERNAME trống). Bỏ qua gửi email đến: {}&quot;, toEmail);</span>
+<span class="fc" id="L43">            return;</span>
+        }
+
+        try {
+<span class="fc" id="L47">            MimeMessage message = mailSender.createMimeMessage();</span>
+<span class="fc" id="L48">            MimeMessageHelper helper = new MimeMessageHelper(</span>
+                    message,
+                    MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED,
+<span class="fc" id="L51">                    StandardCharsets.UTF_8.name()</span>
+            );
+
+<span class="pc bpc" id="L54" title="2 of 4 branches missed.">            String sender = (mailUsername != null &amp;&amp; !mailUsername.isBlank()) ? mailUsername.trim() : mailFrom;</span>
+<span class="pc bpc" id="L55" title="2 of 4 branches missed.">            helper.setFrom(sender, mailSenderName != null &amp;&amp; !mailSenderName.isBlank() ? mailSenderName : &quot;TnTask Team&quot;);</span>
+<span class="fc" id="L56">            helper.setTo(toEmail);</span>
+<span class="fc" id="L57">            helper.setSubject(&quot;Đặt lại mật khẩu tài khoản TnTask của bạn&quot;);</span>
+
+<span class="fc" id="L59">            String htmlContent = buildResetPasswordHtml(recipientName, resetUrl);</span>
+<span class="fc" id="L60">            helper.setText(htmlContent, true);</span>
+
+<span class="fc" id="L62">            mailSender.send(message);</span>
+<span class="fc" id="L63">            log.info(&quot;[EmailService] Đã gửi thành công email đặt lại mật khẩu đến: {}&quot;, toEmail);</span>
+<span class="nc" id="L64">        } catch (MessagingException e) {</span>
+<span class="nc" id="L65">            log.error(&quot;[EmailService] Lỗi khi tạo MIME message đặt lại mật khẩu cho {}: {}&quot;, toEmail, e.getMessage(), e);</span>
+<span class="fc" id="L66">        } catch (Exception e) {</span>
+<span class="fc" id="L67">            log.error(&quot;[EmailService] Lỗi khi gửi email đặt lại mật khẩu qua SMTP cho {}: {}&quot;, toEmail, e.getMessage(), e);</span>
+<span class="pc" id="L68">        }</span>
+<span class="fc" id="L69">    }</span>
+
+    @Async(&quot;mailTaskExecutor&quot;)
+    @Override
+    public void sendWorkspaceInvitationEmail(String toEmail, String inviterName, String workspaceName, WorkspaceRole role, String inviteToken) {
+<span class="fc" id="L74">        String inviteUrl = frontendUrl + &quot;/workspace/invitations/&quot; + inviteToken + &quot;/accept&quot;;</span>
+
+<span class="fc bfc" id="L76" title="All 3 branches covered.">        String roleDisplayName = switch (role) {</span>
+<span class="fc" id="L77">            case PROJECT_MANAGER -&gt; &quot;Quản lý dự án (Project Manager)&quot;;</span>
+<span class="fc" id="L78">            case OWNER -&gt; &quot;Chủ sở hữu (Owner)&quot;;</span>
+<span class="fc" id="L79">            default -&gt; &quot;Thành viên dự án (Project Member)&quot;;</span>
+        };
+
+<span class="pc bpc" id="L82" title="2 of 6 branches missed.">        if (mailSender == null || mailUsername == null || mailUsername.isBlank()) {</span>
+<span class="fc" id="L83">            log.warn(&quot;[EmailService] SMTP chưa được cấu hình (SPRING_MAIL_USERNAME trống). Bỏ qua gửi email mời workspace đến: {}&quot;, toEmail);</span>
+<span class="fc" id="L84">            return;</span>
+        }
+
+        try {
+<span class="fc" id="L88">            MimeMessage message = mailSender.createMimeMessage();</span>
+<span class="fc" id="L89">            MimeMessageHelper helper = new MimeMessageHelper(</span>
+                    message,
+                    MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED,
+<span class="fc" id="L92">                    StandardCharsets.UTF_8.name()</span>
+            );
+
+<span class="pc bpc" id="L95" title="2 of 4 branches missed.">            String sender = (mailUsername != null &amp;&amp; !mailUsername.isBlank()) ? mailUsername.trim() : mailFrom;</span>
+<span class="pc bpc" id="L96" title="2 of 4 branches missed.">            helper.setFrom(sender, mailSenderName != null &amp;&amp; !mailSenderName.isBlank() ? mailSenderName : &quot;TnTask Team&quot;);</span>
+<span class="fc" id="L97">            helper.setTo(toEmail);</span>
+<span class="fc" id="L98">            helper.setSubject(&quot;[TnTask] Lời mời tham gia Không gian làm việc: &quot; + workspaceName);</span>
+
+<span class="fc" id="L100">            String htmlContent = buildWorkspaceInvitationHtml(inviterName, workspaceName, roleDisplayName, inviteUrl);</span>
+<span class="fc" id="L101">            helper.setText(htmlContent, true);</span>
+
+<span class="fc" id="L103">            mailSender.send(message);</span>
+<span class="fc" id="L104">            log.info(&quot;[EmailService] Đã gửi thành công email lời mời Workspace '{}' đến: {}&quot;, workspaceName, toEmail);</span>
+<span class="nc" id="L105">        } catch (MessagingException e) {</span>
+<span class="nc" id="L106">            log.error(&quot;[EmailService] Lỗi khi tạo MIME message mời Workspace cho {}: {}&quot;, toEmail, e.getMessage(), e);</span>
+<span class="fc" id="L107">        } catch (Exception e) {</span>
+<span class="fc" id="L108">            log.error(&quot;[EmailService] Lỗi khi gửi email mời Workspace qua SMTP cho {}: {}&quot;, toEmail, e.getMessage(), e);</span>
+<span class="pc" id="L109">        }</span>
+<span class="fc" id="L110">    }</span>
+
+    private String buildResetPasswordHtml(String name, String resetUrl) {
+<span class="fc" id="L113">        return &quot;&quot;&quot;</span>
+            &lt;!DOCTYPE html&gt;
+            &lt;html lang=&quot;vi&quot;&gt;
+            &lt;head&gt;
+              &lt;meta charset=&quot;UTF-8&quot;&gt;
+              &lt;style&gt;
+                body { margin: 0; padding: 0; background-color: #fff8f6; font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #211a18; }
+                .container { max-width: 560px; margin: 30px auto; background: #ffffff; border-radius: 12px; border: 1px solid #d4c3bb; overflow: hidden; }
+                .header { background: #412819; padding: 24px; text-align: center; color: #ffffff; }
+                .header h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: 0.5px; }
+                .content { padding: 32px 28px; line-height: 1.6; }
+                .btn-container { text-align: center; margin: 28px 0; }
+                .btn { display: inline-block; background-color: #5a3e2d; color: #ffffff !important; padding: 12px 32px; border-radius: 6px; text-decoration: none; font-weight: 600; font-size: 14px; }
+                .note { font-size: 12px; color: #82746e; border-top: 1px solid #ede0dc; padding-top: 16px; margin-top: 24px; }
+                .link-fallback { word-break: break-all; color: #755844; font-size: 13px; }
+              &lt;/style&gt;
+            &lt;/head&gt;
+            &lt;body&gt;
+              &lt;div class=&quot;container&quot;&gt;
+                &lt;div class=&quot;header&quot;&gt;
+                  &lt;h1&gt;TnTask Workspace&lt;/h1&gt;
+                &lt;/div&gt;
+                &lt;div class=&quot;content&quot;&gt;
+                  &lt;p&gt;Xin chào &lt;strong&gt;%s&lt;/strong&gt;,&lt;/p&gt;
+                  &lt;p&gt;Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản của bạn trên TnTask.&lt;/p&gt;
+                  &lt;p&gt;Vui lòng bấm vào nút bên dưới để tiến hành đặt mật khẩu mới:&lt;/p&gt;
+                  
+                  &lt;div class=&quot;btn-container&quot;&gt;
+                    &lt;a href=&quot;%s&quot; class=&quot;btn&quot; target=&quot;_blank&quot;&gt;Đặt lại mật khẩu&lt;/a&gt;
+                  &lt;/div&gt;
+                  
+                  &lt;p&gt;Hoặc bạn có thể sao chép liên kết sau vào trình duyệt:&lt;/p&gt;
+                  &lt;p class=&quot;link-fallback&quot;&gt;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&lt;/p&gt;
+                  
+                  &lt;div class=&quot;note&quot;&gt;
+                    &lt;p&gt;• &lt;strong&gt;Lưu ý:&lt;/strong&gt; Liên kết này chỉ có hiệu lực trong vòng &lt;strong&gt;15 phút&lt;/strong&gt; vì lý do bảo mật.&lt;/p&gt;
+                    &lt;p&gt;• Nếu bạn không yêu cầu đặt lại mật khẩu, xin hãy bỏ qua email này. Tài khoản của bạn vẫn được an toàn.&lt;/p&gt;
+                  &lt;/div&gt;
+                &lt;/div&gt;
+              &lt;/div&gt;
+            &lt;/body&gt;
+            &lt;/html&gt;
+<span class="pc bpc" id="L155" title="1 of 2 branches missed.">            &quot;&quot;&quot;.formatted(esc(name != null ? name : &quot;bạn&quot;), esc(resetUrl), esc(resetUrl), esc(resetUrl));</span>
+    }
+
+    private String buildWorkspaceInvitationHtml(String inviterName, String workspaceName, String roleDisplayName, String inviteUrl) {
+<span class="fc" id="L159">        return &quot;&quot;&quot;</span>
+            &lt;!DOCTYPE html&gt;
+            &lt;html lang=&quot;vi&quot;&gt;
+            &lt;head&gt;
+              &lt;meta charset=&quot;UTF-8&quot;&gt;
+              &lt;style&gt;
+                body { margin: 0; padding: 0; background-color: #fff8f6; font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #211a18; }
+                .container { max-width: 580px; margin: 30px auto; background: #ffffff; border-radius: 12px; border: 1px solid #d4c3bb; overflow: hidden; box-shadow: 0 4px
+                12px rgba(65, 40, 25, 0.05); }
+                .header { background: #412819; padding: 26px; text-align: center; color: #ffffff; }
+                .header h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
+                .content { padding: 32px 30px; line-height: 1.6; font-size: 15px; }
+                .highlight-box { background: #fbf0ec; border-left: 4px solid #8f4c28; padding: 14px 18px; border-radius: 6px; margin: 20px 0; }
+                .highlight-box p { margin: 4px 0; }
+                .btn-container { text-align: center; margin: 30px 0; }
+                .btn { display: inline-block; background-color: #8f4c28; color: #ffffff !important; padding: 13px 36px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 15px; }
+                .note { font-size: 13px; color: #82746e; border-top: 1px solid #ede0dc; padding-top: 18px; margin-top: 26px; }
+                .link-fallback { word-break: break-all; color: #755844; font-size: 13px; }
+              &lt;/style&gt;
+            &lt;/head&gt;
+            &lt;body&gt;
+              &lt;div class=&quot;container&quot;&gt;
+                &lt;div class=&quot;header&quot;&gt;
+                  &lt;h1&gt;TnTask Workspace&lt;/h1&gt;
+                &lt;/div&gt;
+                &lt;div class=&quot;content&quot;&gt;
+                  &lt;p&gt;Xin chào,&lt;/p&gt;
+                  &lt;p&gt;&lt;strong&gt;%s&lt;/strong&gt; đã mời bạn cùng tham gia làm việc trên nền tảng &lt;strong&gt;TnTask&lt;/strong&gt;.&lt;/p&gt;
+                  
+                  &lt;div class=&quot;highlight-box&quot;&gt;
+                    &lt;p&gt;📂 &lt;strong&gt;Không gian làm việc:&lt;/strong&gt; %s&lt;/p&gt;
+                    &lt;p&gt;🏷️ &lt;strong&gt;Vai trò được chỉ định:&lt;/strong&gt; %s&lt;/p&gt;
+                  &lt;/div&gt;
+
+                  &lt;p&gt;Vui lòng bấm vào nút bên dưới để chấp nhận lời mời và truy cập vào Không gian làm việc:&lt;/p&gt;
+                  
+                  &lt;div class=&quot;btn-container&quot;&gt;
+                    &lt;a href=&quot;%s&quot; class=&quot;btn&quot; target=&quot;_blank&quot;&gt;Chấp nhận lời mời&lt;/a&gt;
+                  &lt;/div&gt;
+                  
+                  &lt;p&gt;Hoặc bạn có thể sao chép liên kết trực tiếp sau vào trình duyệt:&lt;/p&gt;
+                  &lt;p class=&quot;link-fallback&quot;&gt;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&lt;/p&gt;
+                  
+                  &lt;div class=&quot;note&quot;&gt;
+                    &lt;p&gt;• &lt;strong&gt;Thời hạn:&lt;/strong&gt; Lời mời này có hiệu lực trong vòng &lt;strong&gt;7 ngày&lt;/strong&gt;.&lt;/p&gt;
+                    &lt;p&gt;• Nếu bạn chưa có tài khoản TnTask với email này, bạn chỉ cần đăng ký tài khoản với chính email này để tham gia.&lt;/p&gt;
+                    &lt;p&gt;• Nếu bạn không mong đợi lời mời này, bạn có thể yên tâm bỏ qua email này.&lt;/p&gt;
+                  &lt;/div&gt;
+                &lt;/div&gt;
+              &lt;/div&gt;
+            &lt;/body&gt;
+            &lt;/html&gt;
+<span class="fc" id="L211">            &quot;&quot;&quot;.formatted(</span>
+<span class="fc bfc" id="L212" title="All 2 branches covered.">                esc(inviterName != null ? inviterName : &quot;Một đồng nghiệp&quot;),</span>
+<span class="fc" id="L213">                esc(workspaceName),</span>
+<span class="fc" id="L214">                esc(roleDisplayName),</span>
+<span class="fc" id="L215">                esc(inviteUrl),</span>
+<span class="fc" id="L216">                esc(inviteUrl),</span>
+<span class="fc" id="L217">                esc(inviteUrl)</span>
+        );
+    }
+
+    @Async(&quot;mailTaskExecutor&quot;)
+    @Override
+    public void sendTaskDeadlineReminderEmail(String toEmail, String recipientName, String taskTitle, String projectName, String deadline, String priority, String taskUrl) {
+<span class="pc bpc" id="L224" title="2 of 6 branches missed.">        if (mailSender == null || mailUsername == null || mailUsername.isBlank()) {</span>
+<span class="fc" id="L225">            log.warn(&quot;[EmailService] SMTP chưa được cấu hình (SPRING_MAIL_USERNAME trống). Bỏ qua gửi email nhắc hạn chót đến: {}&quot;, toEmail);</span>
+<span class="fc" id="L226">            return;</span>
+        }
+
+        try {
+<span class="fc" id="L230">            MimeMessage message = mailSender.createMimeMessage();</span>
+<span class="fc" id="L231">            MimeMessageHelper helper = new MimeMessageHelper(</span>
+                    message,
+                    MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED,
+<span class="fc" id="L234">                    StandardCharsets.UTF_8.name()</span>
+            );
+
+<span class="pc bpc" id="L237" title="2 of 4 branches missed.">            String sender = (mailUsername != null &amp;&amp; !mailUsername.isBlank()) ? mailUsername.trim() : mailFrom;</span>
+<span class="pc bpc" id="L238" title="2 of 4 branches missed.">            helper.setFrom(sender, mailSenderName != null &amp;&amp; !mailSenderName.isBlank() ? mailSenderName : &quot;TnTask Team&quot;);</span>
+<span class="fc" id="L239">            helper.setTo(toEmail);</span>
+<span class="fc" id="L240">            helper.setSubject(&quot;[TnTask - Nhắc nhở hạn chót] Công việc '&quot; + taskTitle + &quot;' sắp đến hạn (còn 24h)!&quot;);</span>
+
+<span class="fc" id="L242">            String htmlContent = buildTaskDeadlineReminderHtml(recipientName, taskTitle, projectName, deadline, priority, taskUrl);</span>
+<span class="fc" id="L243">            helper.setText(htmlContent, true);</span>
+
+<span class="fc" id="L245">            mailSender.send(message);</span>
+<span class="fc" id="L246">            log.info(&quot;[EmailService] Đã gửi thành công email nhắc nhở hạn chót công việc đến: {}&quot;, toEmail);</span>
+<span class="nc" id="L247">        } catch (MessagingException e) {</span>
+<span class="nc" id="L248">            log.error(&quot;[EmailService] Lỗi khi tạo MIME message nhắc hạn chót cho {}: {}&quot;, toEmail, e.getMessage(), e);</span>
+<span class="fc" id="L249">        } catch (Exception e) {</span>
+<span class="fc" id="L250">            log.error(&quot;[EmailService] Lỗi khi gửi email nhắc hạn chót qua SMTP cho {}: {}&quot;, toEmail, e.getMessage(), e);</span>
+<span class="pc" id="L251">        }</span>
+<span class="fc" id="L252">    }</span>
+
+    private String buildTaskDeadlineReminderHtml(String recipientName, String taskTitle, String projectName, String deadline, String priority, String taskUrl) {
+<span class="fc bfc" id="L255" title="All 5 branches covered.">        String priorityBadgeColor = switch (priority != null ? priority.toUpperCase() : &quot;MEDIUM&quot;) {</span>
+<span class="fc" id="L256">            case &quot;URGENT&quot;, &quot;HIGH&quot; -&gt; &quot;#dc2626&quot;;</span>
+<span class="fc" id="L257">            case &quot;LOW&quot; -&gt; &quot;#16a34a&quot;;</span>
+<span class="fc" id="L258">            default -&gt; &quot;#ea580c&quot;;</span>
+        };
+
+<span class="fc" id="L261">        return &quot;&quot;&quot;</span>
+            &lt;!DOCTYPE html&gt;
+            &lt;html lang=&quot;vi&quot;&gt;
+            &lt;head&gt;
+              &lt;meta charset=&quot;UTF-8&quot;&gt;
+              &lt;style&gt;
+                body { margin: 0; padding: 0; background-color: #fff8f6; font-family: 'Plus Jakarta Sans', Arial, sans-serif; color: #211a18; }
+                .container { max-width: 580px; margin: 30px auto; background: #ffffff; border-radius: 12px; border: 1px solid #d4c3bb; overflow: hidden; box-shadow: 0 4px
+                12px rgba(65, 40, 25, 0.05); }
+                .header { background: #b91c1c; padding: 26px; text-align: center; color: #ffffff; }
+                .header h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: 0.5px; }
+                .content { padding: 32px 30px; line-height: 1.6; font-size: 15px; }
+                .highlight-box { background: #fef2f2; border-left: 4px solid #b91c1c; padding: 16px 20px; border-radius: 6px; margin: 20px 0; }
+                .highlight-box p { margin: 6px 0; }
+                .badge { display: inline-block; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 700; color: #ffffff; background-color: %s; }
+                .btn-container { text-align: center; margin: 30px 0; }
+                .btn { display: inline-block; background-color: #b91c1c; color: #ffffff !important; padding: 13px 36px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 15px; }
+                .note { font-size: 13px; color: #82746e; border-top: 1px solid #ede0dc; padding-top: 18px; margin-top: 26px; }
+                .link-fallback { word-break: break-all; color: #755844; font-size: 13px; }
+              &lt;/style&gt;
+            &lt;/head&gt;
+            &lt;body&gt;
+              &lt;div class=&quot;container&quot;&gt;
+                &lt;div class=&quot;header&quot;&gt;
+                  &lt;h1&gt;⚠️ Nhắc nhở hạn chót công việc&lt;/h1&gt;
+                &lt;/div&gt;
+                &lt;div class=&quot;content&quot;&gt;
+                  &lt;p&gt;Xin chào &lt;strong&gt;%s&lt;/strong&gt;,&lt;/p&gt;
+                  &lt;p&gt;Hệ thống &lt;strong&gt;TnTask&lt;/strong&gt; xin thông báo một công việc bạn đang phụ trách sắp đến hạn chót trong vòng &lt;strong&gt;24 giờ tới&lt;/strong&gt;:&lt;/p&gt;
+                  
+                  &lt;div class=&quot;highlight-box&quot;&gt;
+                    &lt;p&gt;📌 &lt;strong&gt;Tên công việc:&lt;/strong&gt; %s&lt;/p&gt;
+                    &lt;p&gt;📂 &lt;strong&gt;Dự án:&lt;/strong&gt; %s&lt;/p&gt;
+                    &lt;p&gt;⏰ &lt;strong&gt;Hạn chót:&lt;/strong&gt; &lt;strong style=&quot;color: #b91c1c;&quot;&gt;%s (Còn ~24 giờ)&lt;/strong&gt;&lt;/p&gt;
+                    &lt;p&gt;⚡ &lt;strong&gt;Mức độ ưu tiên:&lt;/strong&gt; &lt;span class=&quot;badge&quot;&gt;%s&lt;/span&gt;&lt;/p&gt;
+                  &lt;/div&gt;
+
+                  &lt;p&gt;Vui lòng kiểm tra tiến độ và cập nhật trạng thái công việc trên hệ thống trước khi hết hạn:&lt;/p&gt;
+                  
+                  &lt;div class=&quot;btn-container&quot;&gt;
+                    &lt;a href=&quot;%s&quot; class=&quot;btn&quot; target=&quot;_blank&quot;&gt;Xem công việc trên TnTask&lt;/a&gt;
+                  &lt;/div&gt;
+                  
+                  &lt;p&gt;Hoặc truy cập bằng liên kết sau:&lt;/p&gt;
+                  &lt;p class=&quot;link-fallback&quot;&gt;&lt;a href=&quot;%s&quot;&gt;%s&lt;/a&gt;&lt;/p&gt;
+                  
+                  &lt;div class=&quot;note&quot;&gt;
+                    &lt;p&gt;• Hãy kéo thẻ công việc sang cột &lt;strong&gt;Review&lt;/strong&gt; hoặc &lt;strong&gt;Done&lt;/strong&gt; trên bảng Kanban ngay khi hoàn thành để PM và các thành viên được cập nhật kịp thời.&lt;/p&gt;
+                    &lt;p&gt;• Đây là email tự động gửi từ hệ thống quản lý công việc TnTask.&lt;/p&gt;
+                  &lt;/div&gt;
+                &lt;/div&gt;
+              &lt;/div&gt;
+            &lt;/body&gt;
+            &lt;/html&gt;
+<span class="fc" id="L315">            &quot;&quot;&quot;.formatted(</span>
+                priorityBadgeColor,
+<span class="fc bfc" id="L317" title="All 2 branches covered.">                esc(recipientName != null ? recipientName : &quot;bạn&quot;),</span>
+<span class="fc" id="L318">                esc(taskTitle),</span>
+<span class="fc" id="L319">                esc(projectName),</span>
+<span class="fc" id="L320">                esc(deadline),</span>
+<span class="fc bfc" id="L321" title="All 2 branches covered.">                esc(priority != null ? priority : &quot;MEDIUM&quot;),</span>
+<span class="fc" id="L322">                esc(taskUrl),</span>
+<span class="fc" id="L323">                esc(taskUrl),</span>
+<span class="fc" id="L324">                esc(taskUrl)</span>
+        );
+    }
+
+    /** #105: tên workspace, tên người dùng, tiêu đề task do người dùng đặt nên phải thoát ký tự HTML trước khi chèn vào mẫu mail. */
+    private static String esc(String value) {
+<span class="pc bpc" id="L330" title="1 of 2 branches missed.">        return value == null ? &quot;&quot; : HtmlUtils.htmlEscape(value);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

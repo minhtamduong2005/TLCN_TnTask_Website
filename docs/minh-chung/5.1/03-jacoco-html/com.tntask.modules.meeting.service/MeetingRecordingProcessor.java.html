@@ -1,0 +1,645 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MeetingRecordingProcessor.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.meeting.service</a> &gt; <span class="el_source">MeetingRecordingProcessor.java</span></div><h1>MeetingRecordingProcessor.java</h1><pre class="source lang-java linenums">package com.tntask.modules.meeting.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tntask.common.tx.AfterCommit;
+import com.tntask.modules.activitylog.entity.ActivityAction;
+import com.tntask.modules.activitylog.service.ActivityLogService;
+import com.tntask.modules.ai.client.GeminiAiClient;
+import com.tntask.modules.ai.extraction.service.AiExtractionService;
+import com.tntask.modules.meeting.entity.Meeting;
+import com.tntask.modules.meeting.entity.MeetingAudio;
+import com.tntask.modules.meeting.entity.MeetingParticipant;
+import com.tntask.modules.meeting.entity.MeetingStatus;
+import com.tntask.modules.meeting.entity.MeetingTranscript;
+import com.tntask.modules.meeting.entity.TranscriptAiStatus;
+import com.tntask.modules.meeting.entity.TranscriptSource;
+import com.tntask.modules.meeting.entity.TranscriptStatus;
+import com.tntask.modules.meeting.repository.MeetingAudioRepository;
+import com.tntask.modules.meeting.repository.MeetingParticipantRepository;
+import com.tntask.modules.meeting.repository.MeetingRepository;
+import com.tntask.modules.meeting.repository.MeetingTranscriptRepository;
+import com.tntask.modules.meeting.storage.MeetingAudioProperties;
+import com.tntask.modules.meeting.storage.MeetingAudioStorage;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.scheduling.TaskScheduler;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
+
+/**
+ * Job nền tạo biên bản từ ghi âm rồi chạy AI (FR-MEET-05, BR-MEET-02, FR-AI-06, FR-AI-07).
+ *
+ * &lt;p&gt;Bước 1: đọc file ghi âm của từng người → Gemini chép lời → ghép theo thời gian thành &quot;[mm:ss] Tên: câu&quot;
+ * → transcript COMPLETED (hoặc NO_DATA / FAILED). Bước 2: {@code extractSignalsFromMeeting} → ai_status DONE / FAILED.
+ *
+ * &lt;p&gt;Chống chạy trùng: mỗi bước &quot;nhận việc&quot; bằng một UPDATE có điều kiện ghi {@code processing_started_at = vé};
+ * chỉ lần chạy giữ đúng vé mới được ghi kết quả, nên nộp biên bản tay hoặc &quot;Phân tích lại&quot; chen ngang thì
+ * kết quả của job cũ bị bỏ. Gemini luôn được gọi ngoài transaction (mỗi lần đọc/ghi DB là một transaction ngắn).
+ */
+<span class="fc" id="L59">@Slf4j</span>
+@Service
+public class MeetingRecordingProcessor {
+
+    /** Khoảng cách tối đa (giây) để coi hai câu giống nhau ở hai file là tiếng vọng của cùng một câu. */
+    private static final double ECHO_WINDOW_SEC = 3.0;
+
+    private final MeetingRepository meetingRepository;
+    private final MeetingTranscriptRepository transcriptRepository;
+    private final MeetingAudioRepository audioRepository;
+    private final MeetingParticipantRepository participantRepository;
+    private final MeetingAudioStorage storage;
+    private final MeetingAudioProperties properties;
+    private final GeminiAiClient geminiAiClient;
+    private final AiExtractionService aiExtractionService;
+    private final ProjectSecurityService projectSecurityService;
+    private final ActivityLogService activityLogService;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final TransactionTemplate transactionTemplate;
+    private final TaskScheduler taskScheduler;
+    private final Executor executor;
+    private final ObjectMapper objectMapper;
+
+    public MeetingRecordingProcessor(MeetingRepository meetingRepository,
+                                     MeetingTranscriptRepository transcriptRepository,
+                                     MeetingAudioRepository audioRepository,
+                                     MeetingParticipantRepository participantRepository,
+                                     MeetingAudioStorage storage,
+                                     MeetingAudioProperties properties,
+                                     GeminiAiClient geminiAiClient,
+                                     AiExtractionService aiExtractionService,
+                                     ProjectSecurityService projectSecurityService,
+                                     ActivityLogService activityLogService,
+                                     SimpMessagingTemplate messagingTemplate,
+                                     TransactionTemplate transactionTemplate,
+                                     TaskScheduler taskScheduler,
+                                     @Qualifier(&quot;meetingAiExecutor&quot;) Executor executor,
+<span class="fc" id="L96">                                     ObjectMapper objectMapper) {</span>
+<span class="fc" id="L97">        this.meetingRepository = meetingRepository;</span>
+<span class="fc" id="L98">        this.transcriptRepository = transcriptRepository;</span>
+<span class="fc" id="L99">        this.audioRepository = audioRepository;</span>
+<span class="fc" id="L100">        this.participantRepository = participantRepository;</span>
+<span class="fc" id="L101">        this.storage = storage;</span>
+<span class="fc" id="L102">        this.properties = properties;</span>
+<span class="fc" id="L103">        this.geminiAiClient = geminiAiClient;</span>
+<span class="fc" id="L104">        this.aiExtractionService = aiExtractionService;</span>
+<span class="fc" id="L105">        this.projectSecurityService = projectSecurityService;</span>
+<span class="fc" id="L106">        this.activityLogService = activityLogService;</span>
+<span class="fc" id="L107">        this.messagingTemplate = messagingTemplate;</span>
+<span class="fc" id="L108">        this.transactionTemplate = transactionTemplate;</span>
+<span class="fc" id="L109">        this.taskScheduler = taskScheduler;</span>
+<span class="fc" id="L110">        this.executor = executor;</span>
+<span class="fc" id="L111">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L112">    }</span>
+
+    // ===================================================================================
+    // Kích hoạt
+    // ===================================================================================
+
+    /** Sau khi kết thúc cuộc họp (đã commit): chờ {@code wait-seconds} cho mọi người gửi file rồi tạo biên bản. */
+    public void scheduleTranscription(UUID meetingId) {
+        // Mọi người đã gửi file trước khi kết thúc (organizer upload rồi mới gọi end) thì không cần chờ
+<span class="fc bfc" id="L121" title="All 2 branches covered.">        if (Boolean.TRUE.equals(tx(() -&gt; everyJoinedParticipantHasAudio(meetingId)))) {</span>
+<span class="fc" id="L122">            submitTranscription(meetingId);</span>
+<span class="fc" id="L123">            return;</span>
+        }
+<span class="fc" id="L125">        Instant at = Instant.now().plusSeconds(Math.max(0, properties.getWaitSeconds()));</span>
+<span class="pc" id="L126">        taskScheduler.schedule(() -&gt; submitTranscription(meetingId), at);</span>
+<span class="fc" id="L127">    }</span>
+
+    /**
+     * Hook gọi sau khi một file ghi âm đã commit: cuộc họp đã ENDED và mọi người từng vào phòng
+     * đều đã gửi ít nhất một file thì chạy ngay, không chờ hết thời gian chờ.
+     */
+    public void onAudioUploaded(UUID meetingId) {
+<span class="fc" id="L134">        Boolean ready = tx(() -&gt; everyJoinedParticipantHasAudio(meetingId));</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        if (Boolean.TRUE.equals(ready)) {</span>
+<span class="fc" id="L136">            log.info(&quot;[Recording] Cuộc họp {} đã đủ file ghi âm, tạo biên bản ngay&quot;, meetingId);</span>
+<span class="fc" id="L137">            submitTranscription(meetingId);</span>
+        }
+<span class="fc" id="L139">    }</span>
+
+    /** Đưa bước 1 (rồi tự nối bước AI) vào hàng đợi. Lần thừa (đã có lần khác nhận) tự bỏ khi nhận việc. */
+    public void submitTranscription(UUID meetingId) {
+        try {
+<span class="pc" id="L144">            executor.execute(() -&gt; runTranscription(meetingId));</span>
+<span class="fc" id="L145">        } catch (RejectedExecutionException e) {</span>
+<span class="fc" id="L146">            log.warn(&quot;[Recording] Hàng đợi đầy, không tạo được biên bản cho cuộc họp {}&quot;, meetingId);</span>
+<span class="fc" id="L147">            failUnclaimedTranscription(meetingId, &quot;Hệ thống đang bận, hãy bấm \&quot;Phân tích lại\&quot;&quot;);</span>
+<span class="fc" id="L148">        }</span>
+<span class="fc" id="L149">    }</span>
+
+    /**
+     * Đưa riêng bước AI vào hàng đợi khi người dùng bấm &quot;Phân tích lại&quot;. Nơi gọi đã nhận việc trong transaction
+     * của request (ai_status = RUNNING, processing_started_at = {@code token}), nên lần bấm thứ hai thấy RUNNING → 409.
+     */
+    public void submitClaimedAi(UUID meetingId, UUID preferredActorId, Instant token) {
+        try {
+<span class="nc" id="L157">            executor.execute(() -&gt; runAi(meetingId, preferredActorId, token));</span>
+<span class="nc" id="L158">        } catch (RejectedExecutionException e) {</span>
+<span class="nc" id="L159">            log.warn(&quot;[Recording] Hàng đợi đầy, không chạy được AI cho cuộc họp {}&quot;, meetingId);</span>
+            try {
+<span class="nc" id="L161">                AiJob job = tx(() -&gt; loadAiJob(meetingId, null, token));</span>
+<span class="nc bnc" id="L162" title="All 2 branches missed.">                if (job != null) {</span>
+<span class="nc" id="L163">                    finishAi(job, TranscriptAiStatus.FAILED, &quot;Hệ thống đang bận, hãy bấm \&quot;Phân tích lại\&quot;&quot;);</span>
+                }
+<span class="nc" id="L165">            } catch (RuntimeException ex) {</span>
+<span class="nc" id="L166">                log.error(&quot;[Recording] Không đánh FAILED được AI cuộc họp {}: {}&quot;, meetingId, ex.getMessage(), ex);</span>
+<span class="nc" id="L167">            }</span>
+<span class="nc" id="L168">        }</span>
+<span class="nc" id="L169">    }</span>
+
+    // ===================================================================================
+    // Bước 1: ghi âm → biên bản
+    // ===================================================================================
+
+    /** Thông tin một file đã đọc trong transaction (không giữ entity ra ngoài). */
+<span class="fc" id="L176">    record AudioMeta(String speaker, String filePath, String mimeType, long sizeBytes, Instant recordingStartedAt) {</span>
+    }
+
+<span class="fc" id="L179">    private record TranscriptionJob(UUID transcriptId, Instant token, UUID meetingId, UUID projectId,</span>
+                                    String meetingTitle, UUID organizerId, Instant meetingStartedAt,
+                                    List&lt;AudioMeta&gt; audios) {
+    }
+
+    /** Một câu Gemini trả về. {@code fileIndex} bắt đầu từ 1 (khớp nhãn &quot;File 1&quot; trong prompt). */
+<span class="fc" id="L185">    record Segment(int fileIndex, double startSec, String text) {</span>
+    }
+
+    void runTranscription(UUID meetingId) {
+        TranscriptionJob job;
+        try {
+<span class="fc" id="L191">            job = tx(() -&gt; claimTranscriptionJob(meetingId));</span>
+<span class="nc" id="L192">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L193">            log.error(&quot;[Recording] Không nhận được job tạo biên bản cho cuộc họp {}: {}&quot;, meetingId, e.getMessage(), e);</span>
+<span class="nc" id="L194">            return;</span>
+<span class="fc" id="L195">        }</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">        if (job == null) {</span>
+<span class="fc" id="L197">            return; // đã có lần khác nhận, hoặc biên bản đã được nộp tay</span>
+        }
+
+        try {
+<span class="fc bfc" id="L201" title="All 2 branches covered.">            if (job.audios().isEmpty()) {</span>
+<span class="fc" id="L202">                finishTranscription(job, &quot;&quot;, TranscriptStatus.NO_DATA, null);</span>
+<span class="fc" id="L203">                return;</span>
+            }
+<span class="fc" id="L205">            long totalBytes = job.audios().stream().mapToLong(AudioMeta::sizeBytes).sum();</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">            if (totalBytes &gt; GeminiAiClient.MAX_INLINE_AUDIO_BYTES) {</span>
+<span class="fc" id="L207">                finishTranscription(job, &quot;&quot;, TranscriptStatus.FAILED, &quot;Tổng dung lượng ghi âm &quot;</span>
+                        + (totalBytes / (1024 * 1024)) + &quot; MB vượt giới hạn &quot;
+                        + (GeminiAiClient.MAX_INLINE_AUDIO_BYTES / (1024 * 1024))
+                        + &quot; MB của AI; hãy nhập biên bản tay&quot;);
+<span class="fc" id="L211">                return;</span>
+            }
+<span class="fc bfc" id="L213" title="All 2 branches covered.">            if (!geminiAiClient.isConfigured()) {</span>
+<span class="fc" id="L214">                finishTranscription(job, &quot;&quot;, TranscriptStatus.FAILED,</span>
+                        &quot;Chưa cấu hình GEMINI_API_KEY hoặc GROQ_API_KEY nên không chép được ghi âm&quot;);
+<span class="fc" id="L216">                return;</span>
+            }
+
+<span class="fc" id="L219">            Instant base = timelineStart(job.meetingStartedAt(), job.audios());</span>
+<span class="fc" id="L220">            List&lt;GeminiAiClient.AudioInput&gt; inputs = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L221" title="All 2 branches covered.">            for (int i = 0; i &lt; job.audios().size(); i++) {</span>
+<span class="fc" id="L222">                AudioMeta a = job.audios().get(i);</span>
+<span class="fc" id="L223">                inputs.add(new GeminiAiClient.AudioInput(</span>
+<span class="fc" id="L224">                        buildFileLabel(i + 1, a.speaker(), offsetSeconds(base, a.recordingStartedAt())),</span>
+<span class="fc" id="L225">                        a.mimeType(), storage.read(a.filePath())));</span>
+            }
+
+<span class="fc" id="L228">            String raw = geminiAiClient.transcribeAudio(inputs, buildPrompt(inputs.size()));</span>
+<span class="fc bfc" id="L229" title="All 2 branches covered.">            if (raw == null) {</span>
+<span class="fc" id="L230">                finishTranscription(job, &quot;&quot;, TranscriptStatus.FAILED,</span>
+                        &quot;AI không chép được ghi âm (lỗi gọi Gemini/Groq), hãy thử \&quot;Phân tích lại\&quot;&quot;);
+<span class="fc" id="L232">                return;</span>
+            }
+
+            List&lt;Segment&gt; segments;
+            try {
+<span class="fc" id="L237">                segments = parseSegments(raw, inputs.size());</span>
+<span class="fc" id="L238">            } catch (IllegalArgumentException e) {</span>
+<span class="fc" id="L239">                log.warn(&quot;[Recording] Kết quả chép lời của cuộc họp {} không hợp lệ: {}&quot;, meetingId, e.getMessage());</span>
+<span class="fc" id="L240">                finishTranscription(job, &quot;&quot;, TranscriptStatus.FAILED,</span>
+<span class="fc" id="L241">                        &quot;Kết quả AI không đọc được (&quot; + e.getMessage() + &quot;), hãy thử \&quot;Phân tích lại\&quot;&quot;);</span>
+<span class="fc" id="L242">                return;</span>
+<span class="fc" id="L243">            }</span>
+
+<span class="fc" id="L245">            String content = formatTranscript(segments, job.audios(), base);</span>
+<span class="fc bfc" id="L246" title="All 2 branches covered.">            if (content.isBlank()) {</span>
+<span class="fc" id="L247">                finishTranscription(job, &quot;&quot;, TranscriptStatus.NO_DATA, null);</span>
+<span class="fc" id="L248">                return;</span>
+            }
+<span class="fc bfc" id="L250" title="All 2 branches covered.">            if (finishTranscription(job, content, TranscriptStatus.COMPLETED, null)) {</span>
+<span class="fc" id="L251">                runAi(meetingId, null, null);</span>
+            }
+<span class="nc" id="L253">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L254">            log.error(&quot;[Recording] Tạo biên bản cho cuộc họp {} lỗi: {}&quot;, meetingId, e.getMessage(), e);</span>
+<span class="nc" id="L255">            finishTranscription(job, &quot;&quot;, TranscriptStatus.FAILED, &quot;Lỗi khi tạo biên bản: &quot; + safeMessage(e));</span>
+<span class="fc" id="L256">        }</span>
+<span class="fc" id="L257">    }</span>
+
+    private TranscriptionJob claimTranscriptionJob(UUID meetingId) {
+<span class="fc" id="L260">        MeetingTranscript transcript = transcriptRepository.findByMeetingId(meetingId).orElse(null);</span>
+<span class="pc bpc" id="L261" title="1 of 2 branches missed.">        if (transcript == null</span>
+<span class="pc bpc" id="L262" title="1 of 2 branches missed.">                || transcript.getSource() != TranscriptSource.AUDIO</span>
+<span class="pc bpc" id="L263" title="1 of 2 branches missed.">                || transcript.getProcessingStatus() != TranscriptStatus.PROCESSING</span>
+<span class="fc bfc" id="L264" title="All 2 branches covered.">                || transcript.getProcessingStartedAt() != null) {</span>
+<span class="fc" id="L265">            return null;</span>
+        }
+<span class="fc" id="L267">        Instant token = newToken();</span>
+<span class="fc bfc" id="L268" title="All 2 branches covered.">        if (transcriptRepository.claimTranscription(transcript.getId(), token) == 0) {</span>
+<span class="fc" id="L269">            return null;</span>
+        }
+<span class="fc" id="L271">        Meeting meeting = meetingRepository.findById(meetingId).orElse(null);</span>
+<span class="pc bpc" id="L272" title="1 of 2 branches missed.">        if (meeting == null) {</span>
+<span class="nc" id="L273">            return null;</span>
+        }
+<span class="fc" id="L275">        List&lt;AudioMeta&gt; audios = audioRepository.findByMeetingIdWithUser(meetingId).stream()</span>
+<span class="fc" id="L276">                .map(MeetingRecordingProcessor::toMeta)</span>
+<span class="fc" id="L277">                .toList();</span>
+<span class="fc" id="L278">        return new TranscriptionJob(transcript.getId(), token, meetingId, meeting.getProject().getId(),</span>
+<span class="fc" id="L279">                meeting.getTitle(), meeting.getOrganizer().getId(), meeting.getStartedAt(), audios);</span>
+    }
+
+    private static AudioMeta toMeta(MeetingAudio a) {
+<span class="fc" id="L283">        String name = a.getUser().getFullName();</span>
+<span class="pc bpc" id="L284" title="2 of 4 branches missed.">        return new AudioMeta(name == null || name.isBlank() ? a.getUser().getEmail() : name,</span>
+<span class="fc" id="L285">                a.getFilePath(), a.getMimeType(), a.getSizeBytes(), a.getRecordingStartedAt());</span>
+    }
+
+    /**
+     * Ghi kết quả bước 1 nếu vé còn đúng. COMPLETED: ghi nhật ký, xoá file ghi âm (trừ keep-files);
+     * FAILED giữ file để chạy lại. Trả true khi ghi được.
+     */
+    private boolean finishTranscription(TranscriptionJob job, String content, TranscriptStatus status, String error) {
+        boolean done;
+        try {
+<span class="fc" id="L295">            done = Boolean.TRUE.equals(tx(() -&gt; {</span>
+<span class="fc" id="L296">                int updated = transcriptRepository.finishTranscription(job.transcriptId(), job.token(), content, status, error);</span>
+<span class="fc bfc" id="L297" title="All 2 branches covered.">                if (updated == 0) {</span>
+<span class="fc" id="L298">                    return false;</span>
+                }
+<span class="fc bfc" id="L300" title="All 2 branches covered.">                if (status == TranscriptStatus.COMPLETED) {</span>
+<span class="fc" id="L301">                    activityLogService.log(job.organizerId(), job.projectId(), ActivityAction.MEETING_TRANSCRIPT_SUBMITTED,</span>
+<span class="fc" id="L302">                            &quot;MEETING&quot;, job.meetingId(), job.meetingTitle(),</span>
+<span class="fc" id="L303">                            &quot;Biên bản cuộc họp tạo tự động từ ghi âm: &quot; + job.meetingTitle());</span>
+                }
+<span class="fc bfc" id="L305" title="All 4 branches covered.">                if (status != TranscriptStatus.FAILED &amp;&amp; !properties.isKeepFiles()) {</span>
+<span class="fc" id="L306">                    audioRepository.deleteByMeetingId(job.meetingId());</span>
+<span class="fc" id="L307">                    AfterCommit.run(() -&gt; storage.deleteMeetingDir(job.meetingId()));</span>
+                }
+<span class="fc" id="L309">                return true;</span>
+            }));
+<span class="nc" id="L311">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L312">            log.error(&quot;[Recording] Không lưu được kết quả biên bản cuộc họp {}: {}&quot;, job.meetingId(), e.getMessage(), e);</span>
+<span class="nc" id="L313">            return false;</span>
+<span class="fc" id="L314">        }</span>
+<span class="fc bfc" id="L315" title="All 2 branches covered.">        if (!done) {</span>
+<span class="fc" id="L316">            log.info(&quot;[Recording] Biên bản cuộc họp {} đã đổi trong lúc xử lý, bỏ kết quả của job&quot;, job.meetingId());</span>
+<span class="fc" id="L317">            return false;</span>
+        }
+<span class="fc bfc" id="L319" title="All 2 branches covered.">        if (status == TranscriptStatus.FAILED) {</span>
+<span class="fc" id="L320">            log.warn(&quot;[Recording] Tạo biên bản cuộc họp {} thất bại: {}&quot;, job.meetingId(), error);</span>
+<span class="fc" id="L321">            broadcast(job.projectId(), job.meetingId(), &quot;MEETING_TRANSCRIPT_FAILED&quot;, status, null, error);</span>
+        } else {
+<span class="fc" id="L323">            broadcast(job.projectId(), job.meetingId(), &quot;MEETING_TRANSCRIPT_READY&quot;, status, null, null);</span>
+        }
+<span class="fc bfc" id="L325" title="All 2 branches covered.">        return status == TranscriptStatus.COMPLETED;</span>
+    }
+
+    /** Hàng đợi đầy: nhận việc rồi đánh FAILED ngay, để người dùng thấy nút &quot;Phân tích lại&quot;. */
+    private void failUnclaimedTranscription(UUID meetingId, String error) {
+        try {
+<span class="fc" id="L331">            TranscriptionJob job = tx(() -&gt; claimTranscriptionJob(meetingId));</span>
+<span class="pc bpc" id="L332" title="1 of 2 branches missed.">            if (job != null) {</span>
+<span class="fc" id="L333">                finishTranscription(job, &quot;&quot;, TranscriptStatus.FAILED, error);</span>
+            }
+<span class="nc" id="L335">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L336">            log.error(&quot;[Recording] Không đánh FAILED được cuộc họp {}: {}&quot;, meetingId, e.getMessage(), e);</span>
+<span class="fc" id="L337">        }</span>
+<span class="fc" id="L338">    }</span>
+
+    private Boolean everyJoinedParticipantHasAudio(UUID meetingId) {
+<span class="fc" id="L341">        Meeting meeting = meetingRepository.findById(meetingId).orElse(null);</span>
+<span class="pc bpc" id="L342" title="1 of 4 branches missed.">        if (meeting == null || meeting.getStatus() != MeetingStatus.ENDED) {</span>
+<span class="fc" id="L343">            return false;</span>
+        }
+<span class="fc" id="L345">        MeetingTranscript transcript = transcriptRepository.findByMeetingId(meetingId).orElse(null);</span>
+<span class="pc bpc" id="L346" title="2 of 4 branches missed.">        if (transcript == null || transcript.getSource() != TranscriptSource.AUDIO</span>
+<span class="pc bpc" id="L347" title="1 of 2 branches missed.">                || transcript.getProcessingStatus() != TranscriptStatus.PROCESSING</span>
+<span class="pc bpc" id="L348" title="1 of 2 branches missed.">                || transcript.getProcessingStartedAt() != null) {</span>
+<span class="nc" id="L349">            return false;</span>
+        }
+<span class="fc" id="L351">        Set&lt;UUID&gt; joined = new HashSet&lt;&gt;();</span>
+<span class="fc bfc" id="L352" title="All 2 branches covered.">        for (MeetingParticipant p : participantRepository.findByMeetingIdWithUser(meetingId)) {</span>
+<span class="pc bpc" id="L353" title="1 of 4 branches missed.">            if (p.getJoinedAt() != null &amp;&amp; p.getUser() != null) {</span>
+<span class="fc" id="L354">                joined.add(p.getUser().getId());</span>
+            }
+<span class="fc" id="L356">        }</span>
+<span class="fc bfc" id="L357" title="All 4 branches covered.">        return !joined.isEmpty() &amp;&amp; new HashSet&lt;&gt;(audioRepository.findDistinctUserIdsByMeetingId(meetingId)).containsAll(joined);</span>
+    }
+
+    // ===================================================================================
+    // Bước 2: biên bản → gợi ý AI
+    // ===================================================================================
+
+<span class="fc" id="L364">    private record AiJob(UUID transcriptId, Instant token, UUID meetingId, UUID projectId, UUID actorId) {</span>
+    }
+
+    /**
+     * Chạy extractSignalsFromMeeting với một người có quyền thật: người bấm &quot;Phân tích lại&quot; (nếu có),
+     * rồi organizer (nếu còn trong dự án), rồi một Trưởng dự án / OWNER; không còn ai thì FAILED.
+     */
+    void runAi(UUID meetingId, UUID preferredActorId, Instant presetToken) {
+        AiJob job;
+        try {
+<span class="fc bfc" id="L374" title="All 2 branches covered.">            job = tx(() -&gt; presetToken != null</span>
+<span class="fc" id="L375">                    ? loadAiJob(meetingId, preferredActorId, presetToken)</span>
+<span class="fc" id="L376">                    : claimAiJob(meetingId, preferredActorId));</span>
+<span class="nc" id="L377">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L378">            log.error(&quot;[Recording] Không nhận được job AI cho cuộc họp {}: {}&quot;, meetingId, e.getMessage(), e);</span>
+<span class="nc" id="L379">            return;</span>
+<span class="fc" id="L380">        }</span>
+<span class="fc bfc" id="L381" title="All 2 branches covered.">        if (job == null) {</span>
+<span class="fc" id="L382">            return;</span>
+        }
+<span class="fc bfc" id="L384" title="All 2 branches covered.">        if (job.actorId() == null) {</span>
+<span class="fc" id="L385">            finishAi(job, TranscriptAiStatus.FAILED, &quot;Không còn người tổ chức hay Trưởng dự án nào để chạy phân tích AI&quot;);</span>
+<span class="fc" id="L386">            return;</span>
+        }
+        try {
+            // Chạy trong transaction riêng của AiExtractionService; job không mở transaction bao ngoài
+<span class="fc" id="L390">            aiExtractionService.extractSignalsFromMeeting(meetingId, job.actorId());</span>
+<span class="fc" id="L391">            finishAi(job, TranscriptAiStatus.DONE, null);</span>
+<span class="fc" id="L392">        } catch (RuntimeException e) {</span>
+<span class="fc" id="L393">            log.warn(&quot;[Recording] Phân tích AI cuộc họp {} lỗi: {}&quot;, meetingId, e.getMessage());</span>
+<span class="fc" id="L394">            finishAi(job, TranscriptAiStatus.FAILED, &quot;Phân tích AI lỗi: &quot; + safeMessage(e));</span>
+<span class="fc" id="L395">        }</span>
+<span class="fc" id="L396">    }</span>
+
+    private AiJob claimAiJob(UUID meetingId, UUID preferredActorId) {
+<span class="fc" id="L399">        MeetingTranscript transcript = transcriptRepository.findByMeetingId(meetingId).orElse(null);</span>
+<span class="pc bpc" id="L400" title="2 of 4 branches missed.">        if (transcript == null || transcript.getProcessingStatus() != TranscriptStatus.COMPLETED</span>
+<span class="pc bpc" id="L401" title="1 of 2 branches missed.">                || transcript.getAiStatus() == TranscriptAiStatus.RUNNING) {</span>
+<span class="nc" id="L402">            return null;</span>
+        }
+<span class="fc" id="L404">        Instant token = newToken();</span>
+<span class="fc bfc" id="L405" title="All 2 branches covered.">        if (transcriptRepository.claimAi(transcript.getId(), token) == 0) {</span>
+<span class="fc" id="L406">            return null;</span>
+        }
+<span class="fc" id="L408">        return buildAiJob(transcript, meetingId, preferredActorId, token);</span>
+    }
+
+    /** Việc AI đã được nơi gọi nhận sẵn: chỉ chạy khi vé vẫn còn đúng (chưa bị nộp tay chen ngang). */
+    private AiJob loadAiJob(UUID meetingId, UUID preferredActorId, Instant token) {
+<span class="fc" id="L413">        MeetingTranscript transcript = transcriptRepository.findByMeetingId(meetingId).orElse(null);</span>
+<span class="pc bpc" id="L414" title="2 of 4 branches missed.">        if (transcript == null || transcript.getAiStatus() != TranscriptAiStatus.RUNNING</span>
+<span class="fc bfc" id="L415" title="All 2 branches covered.">                || !token.equals(transcript.getProcessingStartedAt())) {</span>
+<span class="fc" id="L416">            return null;</span>
+        }
+<span class="fc" id="L418">        return buildAiJob(transcript, meetingId, preferredActorId, token);</span>
+    }
+
+    private AiJob buildAiJob(MeetingTranscript transcript, UUID meetingId, UUID preferredActorId, Instant token) {
+<span class="fc" id="L422">        Meeting meeting = meetingRepository.findById(meetingId).orElse(null);</span>
+<span class="pc bpc" id="L423" title="1 of 2 branches missed.">        if (meeting == null) {</span>
+<span class="nc" id="L424">            return null;</span>
+        }
+<span class="fc" id="L426">        Project project = meeting.getProject();</span>
+<span class="fc" id="L427">        UUID actor = resolveAiActor(project, preferredActorId, meeting.getOrganizer().getId());</span>
+<span class="fc" id="L428">        return new AiJob(transcript.getId(), token, meetingId, project.getId(), actor);</span>
+    }
+
+    private UUID resolveAiActor(Project project, UUID preferredActorId, UUID organizerId) {
+<span class="pc bpc" id="L432" title="1 of 4 branches missed.">        if (preferredActorId != null &amp;&amp; projectSecurityService.getCurrentUserRole(project, preferredActorId) != null) {</span>
+<span class="fc" id="L433">            return preferredActorId;</span>
+        }
+<span class="fc bfc" id="L435" title="All 2 branches covered.">        if (projectSecurityService.getCurrentUserRole(project, organizerId) != null) {</span>
+<span class="fc" id="L436">            return organizerId;</span>
+        }
+<span class="fc" id="L438">        return projectSecurityService.getManagerUserIds(project).stream()</span>
+<span class="fc" id="L439">                .sorted()</span>
+<span class="fc" id="L440">                .findFirst()</span>
+<span class="fc" id="L441">                .orElse(null);</span>
+    }
+
+    private void finishAi(AiJob job, TranscriptAiStatus status, String error) {
+        boolean done;
+        try {
+<span class="fc" id="L447">            done = Boolean.TRUE.equals(tx(() -&gt;</span>
+<span class="pc bpc" id="L448" title="1 of 2 branches missed.">                    transcriptRepository.finishAi(job.transcriptId(), job.token(), status, error) &gt; 0));</span>
+<span class="nc" id="L449">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L450">            log.error(&quot;[Recording] Không lưu được trạng thái AI cuộc họp {}: {}&quot;, job.meetingId(), e.getMessage(), e);</span>
+<span class="nc" id="L451">            return;</span>
+<span class="fc" id="L452">        }</span>
+<span class="pc bpc" id="L453" title="1 of 2 branches missed.">        if (done) {</span>
+<span class="fc" id="L454">            broadcast(job.projectId(), job.meetingId(), &quot;MEETING_AI_READY&quot;, TranscriptStatus.COMPLETED, status, error);</span>
+        }
+<span class="fc" id="L456">    }</span>
+
+    // ===================================================================================
+    // Prompt, đọc kết quả, ghép biên bản (package-private để test)
+    // ===================================================================================
+
+    static String buildPrompt(int fileCount) {
+<span class="fc" id="L463">        return &quot;Bạn nhận &quot; + fileCount + &quot; file ghi âm của CÙNG MỘT cuộc họp công việc bằng tiếng Việt. &quot;</span>
+                + &quot;Mỗi file là micro của MỘT người; trước mỗi file có một dòng ghi số thứ tự file, tên người nói &quot;
+                + &quot;và thời điểm file bắt đầu (tính từ đầu cuộc họp).\n&quot;
+                + &quot;Nhiệm vụ: chép lại nguyên văn lời nói (tiếng Việt, giữ thuật ngữ tiếng Anh như khi nói), &quot;
+                + &quot;không dịch, không tóm tắt, không thêm nội dung.\n&quot;
+                + &quot;Quy tắc:\n&quot;
+                + &quot;1. Mỗi file chỉ chép lời của chính người sở hữu micro đó (giọng gần và rõ nhất).\n&quot;
+                + &quot;2. Một câu nghe được ở nhiều file trong cùng khoảng thời gian là tiếng vọng qua loa: &quot;
+                + &quot;chỉ giữ ở file nghe rõ nhất, bỏ ở các file còn lại.\n&quot;
+                + &quot;3. Bỏ đoạn im lặng, tiếng ồn, tiếng nhạc, câu không nghe rõ.\n&quot;
+                + &quot;4. Tách thành từng câu hoặc từng ý ngắn, mỗi phần có thời điểm bắt đầu tính bằng giây &quot;
+                + &quot;kể từ ĐẦU FILE đó (không phải đầu cuộc họp).\n&quot;
+                + &quot;Chỉ trả về một mảng JSON, không kèm giải thích, dạng: &quot;
+                + &quot;[{\&quot;fileIndex\&quot;: 1, \&quot;startSec\&quot;: 12.5, \&quot;text\&quot;: \&quot;...\&quot;}]. &quot;
+                + &quot;fileIndex là số thứ tự file (bắt đầu từ 1). Không có lời nói nào thì trả [].&quot;;
+    }
+
+    static String buildFileLabel(int fileIndex, String speaker, long offsetSec) {
+<span class="fc" id="L481">        return &quot;File &quot; + fileIndex + &quot;: người nói \&quot;&quot; + speaker + &quot;\&quot;, bắt đầu ghi ở phút &quot;</span>
+<span class="fc" id="L482">                + formatClock(offsetSec) + &quot; của cuộc họp.&quot;;</span>
+    }
+
+    /**
+     * Đọc JSON Gemini trả về. Chấp nhận mảng ở gốc hoặc nằm trong một trường của object, có thể bọc ```json.
+     * Phần tử sai (fileIndex ngoài khoảng, thiếu text) bị bỏ; mảng có phần tử mà không phần tử nào hợp lệ thì lỗi.
+     *
+     * @throws IllegalArgumentException khi không đọc được JSON
+     */
+    List&lt;Segment&gt; parseSegments(String raw, int fileCount) {
+<span class="fc" id="L492">        String json = raw.trim();</span>
+<span class="fc bfc" id="L493" title="All 2 branches covered.">        if (json.startsWith(&quot;```&quot;)) {</span>
+<span class="fc" id="L494">            json = json.replaceFirst(&quot;^```[a-zA-Z]*\\s*&quot;, &quot;&quot;).replaceFirst(&quot;\\s*```\\s*$&quot;, &quot;&quot;);</span>
+        }
+        JsonNode root;
+        try {
+<span class="fc" id="L498">            root = objectMapper.readTree(json);</span>
+<span class="fc" id="L499">        } catch (Exception e) {</span>
+<span class="fc" id="L500">            throw new IllegalArgumentException(&quot;JSON hỏng&quot;);</span>
+<span class="fc" id="L501">        }</span>
+<span class="fc" id="L502">        JsonNode array = root;</span>
+<span class="pc bpc" id="L503" title="1 of 4 branches missed.">        if (root != null &amp;&amp; root.isObject()) {</span>
+<span class="fc" id="L504">            array = null;</span>
+<span class="pc bpc" id="L505" title="1 of 2 branches missed.">            for (JsonNode child : root) {</span>
+<span class="pc bpc" id="L506" title="1 of 2 branches missed.">                if (child.isArray()) {</span>
+<span class="fc" id="L507">                    array = child;</span>
+<span class="fc" id="L508">                    break;</span>
+                }
+<span class="nc" id="L510">            }</span>
+        }
+<span class="pc bpc" id="L512" title="2 of 4 branches missed.">        if (array == null || !array.isArray()) {</span>
+<span class="nc" id="L513">            throw new IllegalArgumentException(&quot;không phải mảng JSON&quot;);</span>
+        }
+<span class="fc" id="L515">        List&lt;Segment&gt; segments = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L516" title="All 2 branches covered.">        for (JsonNode item : array) {</span>
+<span class="fc" id="L517">            int fileIndex = item.path(&quot;fileIndex&quot;).asInt(-1);</span>
+<span class="fc" id="L518">            String text = item.path(&quot;text&quot;).asText(&quot;&quot;).replaceAll(&quot;\\s+&quot;, &quot; &quot;).trim();</span>
+<span class="fc" id="L519">            Double start = parseSeconds(item.path(&quot;startSec&quot;));</span>
+<span class="pc bpc" id="L520" title="3 of 8 branches missed.">            if (fileIndex &lt; 1 || fileIndex &gt; fileCount || text.isEmpty() || start == null) {</span>
+<span class="nc" id="L521">                continue;</span>
+            }
+<span class="fc" id="L523">            segments.add(new Segment(fileIndex, Math.max(0, start), text));</span>
+<span class="fc" id="L524">        }</span>
+<span class="pc bpc" id="L525" title="1 of 4 branches missed.">        if (segments.isEmpty() &amp;&amp; !array.isEmpty()) {</span>
+<span class="nc" id="L526">            throw new IllegalArgumentException(&quot;không có câu nào hợp lệ&quot;);</span>
+        }
+<span class="fc" id="L528">        return segments;</span>
+    }
+
+    /** Số giây, hoặc chuỗi &quot;mm:ss&quot; phòng khi Gemini trả sai kiểu. */
+    private static Double parseSeconds(JsonNode node) {
+<span class="fc bfc" id="L533" title="All 2 branches covered.">        if (node.isNumber()) {</span>
+<span class="fc" id="L534">            return node.asDouble();</span>
+        }
+<span class="fc" id="L536">        String s = node.asText(&quot;&quot;).trim();</span>
+<span class="pc bpc" id="L537" title="1 of 2 branches missed.">        if (s.matches(&quot;\\d+(\\.\\d+)?&quot;)) {</span>
+<span class="nc" id="L538">            return Double.parseDouble(s);</span>
+        }
+<span class="pc bpc" id="L540" title="1 of 2 branches missed.">        if (s.matches(&quot;\\d{1,3}:\\d{2}&quot;)) {</span>
+<span class="fc" id="L541">            String[] p = s.split(&quot;:&quot;);</span>
+<span class="fc" id="L542">            return Integer.parseInt(p[0]) * 60.0 + Integer.parseInt(p[1]);</span>
+        }
+<span class="nc" id="L544">        return null;</span>
+    }
+
+    /**
+     * Mốc tuyệt đối = recording_started_at(file) + startSec − mốc bắt đầu (âm thì về 0), sắp tăng dần,
+     * bỏ câu trùng (tiếng vọng) ở file khác trong vòng {@value #ECHO_WINDOW_SEC} giây, xuất &quot;[mm:ss] Tên: câu&quot;.
+     */
+    static String formatTranscript(List&lt;Segment&gt; segments, List&lt;AudioMeta&gt; audios, Instant base) {
+<span class="fc" id="L552">        record Line(double atSec, int fileIndex, String speaker, String text) {</span>
+        }
+<span class="fc" id="L554">        List&lt;Line&gt; lines = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L555" title="All 2 branches covered.">        for (Segment s : segments) {</span>
+<span class="fc" id="L556">            AudioMeta a = audios.get(s.fileIndex() - 1);</span>
+<span class="fc" id="L557">            double fileOffset = Duration.between(base, a.recordingStartedAt()).toMillis() / 1000.0;</span>
+<span class="fc" id="L558">            lines.add(new Line(Math.max(0, fileOffset + s.startSec()), s.fileIndex(), sanitizeSpeaker(a.speaker()), s.text()));</span>
+<span class="fc" id="L559">        }</span>
+<span class="fc" id="L560">        lines.sort(Comparator.comparingDouble(Line::atSec).thenComparingInt(Line::fileIndex));</span>
+
+<span class="fc" id="L562">        Map&lt;String, List&lt;Line&gt;&gt; seen = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L563">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc bfc" id="L564" title="All 2 branches covered.">        for (Line line : lines) {</span>
+<span class="fc" id="L565">            String key = line.text().toLowerCase(Locale.ROOT).replaceAll(&quot;[\\p{Punct}\\s]+&quot;, &quot; &quot;).trim();</span>
+<span class="fc" id="L566">            List&lt;Line&gt; same = seen.computeIfAbsent(key, k -&gt; new ArrayList&lt;&gt;());</span>
+<span class="pc bpc" id="L567" title="1 of 2 branches missed.">            boolean echo = same.stream().anyMatch(o -&gt; o.fileIndex() != line.fileIndex()</span>
+<span class="fc bfc" id="L568" title="All 2 branches covered.">                    &amp;&amp; Math.abs(o.atSec() - line.atSec()) &lt;= ECHO_WINDOW_SEC);</span>
+<span class="fc bfc" id="L569" title="All 2 branches covered.">            if (echo) {</span>
+<span class="fc" id="L570">                continue;</span>
+            }
+<span class="fc" id="L572">            same.add(line);</span>
+<span class="fc bfc" id="L573" title="All 2 branches covered.">            if (!sb.isEmpty()) {</span>
+<span class="fc" id="L574">                sb.append('\n');</span>
+            }
+<span class="fc" id="L576">            sb.append('[').append(formatClock((long) line.atSec())).append(&quot;] &quot;)</span>
+<span class="fc" id="L577">                    .append(line.speaker()).append(&quot;: &quot;).append(line.text());</span>
+<span class="fc" id="L578">        }</span>
+<span class="fc" id="L579">        return sb.toString();</span>
+    }
+
+    /** Mốc 0 của biên bản: lúc cuộc họp bắt đầu, hoặc file bắt đầu sớm nhất nếu chưa có. */
+    static Instant timelineStart(Instant meetingStartedAt, List&lt;AudioMeta&gt; audios) {
+<span class="pc bpc" id="L584" title="1 of 2 branches missed.">        if (meetingStartedAt != null) {</span>
+<span class="fc" id="L585">            return meetingStartedAt;</span>
+        }
+<span class="nc" id="L587">        return audios.stream().map(AudioMeta::recordingStartedAt).min(Comparator.naturalOrder()).orElse(Instant.EPOCH);</span>
+    }
+
+    private static long offsetSeconds(Instant base, Instant at) {
+<span class="fc" id="L591">        return Math.max(0, Duration.between(base, at).getSeconds());</span>
+    }
+
+    /** &quot;mm:ss&quot; (phút có thể quá 59, đúng định dạng parser AI đọc: \d{1,2}:\d{2}). */
+    static String formatClock(long totalSec) {
+<span class="fc" id="L596">        return String.format(&quot;%02d:%02d&quot;, totalSec / 60, totalSec % 60);</span>
+    }
+
+    /** Tên người nói không được chứa ký tự phá định dạng &quot;[mm:ss] Tên: câu&quot;. */
+    private static String sanitizeSpeaker(String name) {
+<span class="pc bpc" id="L601" title="1 of 2 branches missed.">        String s = name == null ? &quot;&quot; : name.replaceAll(&quot;[\\[\\]:\\r\\n]&quot;, &quot; &quot;).replaceAll(&quot;\\s+&quot;, &quot; &quot;).trim();</span>
+<span class="pc bpc" id="L602" title="1 of 2 branches missed.">        return s.isEmpty() ? &quot;Thành viên&quot; : s;</span>
+    }
+
+    // ===================================================================================
+    // Tiện ích
+    // ===================================================================================
+
+    /** Vé = thời điểm hiện tại cắt tới mili giây (cột TIMESTAMPTZ giữ micro giây, so sánh bằng phải khớp). */
+    public static Instant newToken() {
+<span class="fc" id="L611">        return Instant.now().truncatedTo(ChronoUnit.MILLIS);</span>
+    }
+
+    private &lt;T&gt; T tx(Supplier&lt;T&gt; work) {
+<span class="fc" id="L615">        return transactionTemplate.execute(status -&gt; work.get());</span>
+    }
+
+    private static String safeMessage(Throwable e) {
+<span class="fc" id="L619">        String m = e.getMessage();</span>
+<span class="pc bpc" id="L620" title="2 of 4 branches missed.">        if (m == null || m.isBlank()) {</span>
+<span class="nc" id="L621">            return e.getClass().getSimpleName();</span>
+        }
+<span class="pc bpc" id="L623" title="1 of 2 branches missed.">        return m.length() &gt; 300 ? m.substring(0, 300) + &quot;…&quot; : m;</span>
+    }
+
+    /** Sự kiện trên /topic/project/{projectId}/meetings (đã ra khỏi transaction nên gửi ngay). */
+    private void broadcast(UUID projectId, UUID meetingId, String eventType, TranscriptStatus transcriptStatus,
+                           TranscriptAiStatus aiStatus, String error) {
+<span class="fc" id="L629">        Map&lt;String, Object&gt; event = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L630">        event.put(&quot;eventType&quot;, eventType);</span>
+<span class="fc" id="L631">        event.put(&quot;meetingId&quot;, meetingId.toString());</span>
+<span class="fc" id="L632">        event.put(&quot;projectId&quot;, projectId.toString());</span>
+<span class="pc bpc" id="L633" title="1 of 2 branches missed.">        if (transcriptStatus != null) {</span>
+<span class="fc" id="L634">            event.put(&quot;transcriptStatus&quot;, transcriptStatus.name());</span>
+        }
+<span class="fc bfc" id="L636" title="All 2 branches covered.">        if (aiStatus != null) {</span>
+<span class="fc" id="L637">            event.put(&quot;aiStatus&quot;, aiStatus.name());</span>
+        }
+<span class="fc bfc" id="L639" title="All 2 branches covered.">        if (error != null) {</span>
+<span class="fc" id="L640">            event.put(&quot;message&quot;, error);</span>
+        }
+<span class="fc" id="L642">        AfterCommit.run(() -&gt; messagingTemplate.convertAndSend(&quot;/topic/project/&quot; + projectId + &quot;/meetings&quot;, event));</span>
+<span class="fc" id="L643">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

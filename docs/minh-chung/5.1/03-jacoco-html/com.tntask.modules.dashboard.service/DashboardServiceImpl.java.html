@@ -1,0 +1,510 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DashboardServiceImpl.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.dashboard.service</a> &gt; <span class="el_source">DashboardServiceImpl.java</span></div><h1>DashboardServiceImpl.java</h1><pre class="source lang-java linenums">package com.tntask.modules.dashboard.service;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tntask.common.exception.AppException;
+import com.tntask.common.exception.ResourceNotFoundException;
+import com.tntask.modules.ai.client.GeminiAiClient;
+import com.tntask.modules.dashboard.dto.AiDashboardInsightsResponse;
+import com.tntask.modules.task.dto.MemberTaskStatsProjection;
+import com.tntask.modules.dashboard.dto.MemberWorkloadResponse;
+import com.tntask.modules.dashboard.dto.ProjectDashboardOverviewResponse;
+import com.tntask.modules.dashboard.dto.SprintComparisonResponse;
+import com.tntask.modules.task.dto.SprintTaskStatsProjection;
+import com.tntask.modules.dashboard.entity.AiDashboardInsight;
+import com.tntask.modules.dashboard.repository.AiDashboardInsightRepository;
+import com.tntask.modules.project.dto.ProjectTaskStatsResponse;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.entity.ProjectMember;
+import com.tntask.modules.project.entity.ProjectMemberStatus;
+import com.tntask.modules.project.entity.ProjectRole;
+import com.tntask.modules.project.repository.ProjectMemberRepository;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.sprint.entity.Sprint;
+import com.tntask.modules.sprint.entity.SprintStatus;
+import com.tntask.modules.sprint.repository.SprintRepository;
+import com.tntask.modules.task.repository.TaskRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * Triển khai nghiệp vụ Dashboard &amp; Báo cáo (SRS Mục 3.11, FR-DASH-01 -&gt; FR-DASH-04).
+ */
+<span class="fc" id="L50">@Slf4j</span>
+@Service
+@RequiredArgsConstructor
+public class DashboardServiceImpl implements DashboardService {
+
+    private final ProjectMemberRepository projectMemberRepository;
+    private final ProjectSecurityService projectSecurityService;
+    private final SprintRepository sprintRepository;
+    private final TaskRepository taskRepository;
+    private final AiDashboardInsightRepository aiDashboardInsightRepository;
+    private final GeminiAiClient geminiAiClient;
+    private final ObjectMapper objectMapper;
+    private final TransactionTemplate transactionTemplate;
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProjectDashboardOverviewResponse getProjectOverview(UUID projectId, UUID currentUserId, UUID sprintId) {
+<span class="fc" id="L67">        Project project = getProjectOrThrow(projectId);</span>
+<span class="fc" id="L68">        projectSecurityService.requireProjectMember(project, currentUserId);</span>
+
+<span class="fc" id="L70">        LocalDate today = LocalDate.now();</span>
+        long total;
+        long todo;
+        long inProgress;
+        long review;
+        long done;
+        long blocked;
+        long overdue;
+
+<span class="fc bfc" id="L79" title="All 2 branches covered.">        if (sprintId != null) {</span>
+            // Kiểm tra Sprint có thuộc Project không (FR-DASH-04)
+<span class="fc" id="L81">            sprintRepository.findByIdAndProjectId(sprintId, projectId)</span>
+<span class="pc" id="L82">                    .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Không tìm thấy Sprint trong Dự án này&quot;));</span>
+
+<span class="fc" id="L84">            total = taskRepository.countBySprintIdAndDeletedAtIsNull(sprintId);</span>
+<span class="fc" id="L85">            todo = taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, &quot;TODO&quot;);</span>
+<span class="fc" id="L86">            inProgress = taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, &quot;IN_PROGRESS&quot;);</span>
+<span class="fc" id="L87">            review = taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, &quot;REVIEW&quot;);</span>
+<span class="fc" id="L88">            done = taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, &quot;DONE&quot;);</span>
+<span class="fc" id="L89">            blocked = taskRepository.countBySprintIdAndStatusAndDeletedAtIsNull(sprintId, &quot;BLOCKED&quot;);</span>
+<span class="fc" id="L90">            overdue = taskRepository.countOverdueTasksBySprintId(sprintId, today);</span>
+        } else {
+            // Tổng quan toàn bộ Project
+<span class="fc" id="L93">            total = taskRepository.countByProjectIdAndDeletedAtIsNull(projectId);</span>
+<span class="fc" id="L94">            todo = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, &quot;TODO&quot;);</span>
+<span class="fc" id="L95">            inProgress = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, &quot;IN_PROGRESS&quot;);</span>
+<span class="fc" id="L96">            review = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, &quot;REVIEW&quot;);</span>
+<span class="fc" id="L97">            done = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, &quot;DONE&quot;);</span>
+<span class="fc" id="L98">            blocked = taskRepository.countByProjectIdAndStatusAndDeletedAtIsNull(projectId, &quot;BLOCKED&quot;);</span>
+<span class="fc" id="L99">            overdue = taskRepository.countOverdueTasksByProjectId(projectId, today);</span>
+        }
+
+<span class="fc" id="L102">        ProjectTaskStatsResponse stats = ProjectTaskStatsResponse.of(total, todo, inProgress, review, done, blocked, overdue);</span>
+<span class="fc" id="L103">        long activeSprintsCount = sprintRepository.countByProjectIdAndStatus(projectId, SprintStatus.ACTIVE);</span>
+<span class="fc" id="L104">        long totalMembersCount = projectMemberRepository.countByProjectIdAndStatus(projectId, ProjectMemberStatus.ACTIVE);</span>
+
+<span class="fc" id="L106">        return new ProjectDashboardOverviewResponse(</span>
+<span class="fc" id="L107">                project.getId(),</span>
+<span class="fc" id="L108">                project.getName(),</span>
+                sprintId,
+                stats,
+                activeSprintsCount,
+                overdue,
+                totalMembersCount,
+<span class="fc" id="L114">                stats.completionPercent()</span>
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List&lt;MemberWorkloadResponse&gt; getMemberWorkload(UUID projectId, UUID currentUserId) {
+<span class="fc" id="L121">        Project project = getProjectOrThrow(projectId);</span>
+<span class="fc" id="L122">        projectSecurityService.requireProjectMember(project, currentUserId);</span>
+
+<span class="fc" id="L124">        ProjectRole currentRole = projectSecurityService.getCurrentUserRole(project, currentUserId);</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        boolean isPM = currentRole == ProjectRole.PROJECT_MANAGER;</span>
+<span class="fc" id="L126">        LocalDate today = LocalDate.now();</span>
+
+        // SRS 3.11.3: PM xem tất cả thành viên, Member chỉ xem số liệu của bản thân
+<span class="fc bfc" id="L129" title="All 2 branches covered.">        if (isPM) {</span>
+<span class="fc" id="L130">            List&lt;ProjectMember&gt; members = projectMemberRepository.findByProjectIdAndStatusWithUser(</span>
+                    projectId, ProjectMemberStatus.ACTIVE
+            );
+
+<span class="fc" id="L134">            List&lt;MemberTaskStatsProjection&gt; statsList = taskRepository.getMemberTaskStatsByProjectId(projectId, today);</span>
+<span class="fc" id="L135">            Map&lt;UUID, MemberTaskStatsProjection&gt; statsMap = statsList.stream()</span>
+<span class="pc" id="L136">                    .collect(Collectors.toMap(MemberTaskStatsProjection::getUserId, s -&gt; s, (s1, s2) -&gt; s1));</span>
+
+<span class="fc" id="L138">            return members.stream()</span>
+<span class="fc" id="L139">                    .map(m -&gt; mapToMemberWorkload(m, statsMap.get(m.getUser().getId())))</span>
+<span class="fc" id="L140">                    .sorted(Comparator.comparingLong(MemberWorkloadResponse::totalTasks).reversed()</span>
+<span class="fc" id="L141">                            .thenComparing(MemberWorkloadResponse::fullName))</span>
+<span class="fc" id="L142">                    .toList();</span>
+        } else {
+<span class="fc" id="L144">            ProjectMember currentMember = projectMemberRepository.findByProjectIdAndUserIdAndStatus(</span>
+                    projectId, currentUserId, ProjectMemberStatus.ACTIVE
+<span class="pc" id="L146">            ).orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy thông tin thành viên của bạn trong dự án&quot;, HttpStatus.FORBIDDEN));</span>
+
+<span class="fc" id="L148">            Optional&lt;MemberTaskStatsProjection&gt; statOpt = taskRepository.getMemberTaskStatsByProjectIdAndUserId(</span>
+                    projectId, currentUserId, today
+            );
+
+<span class="fc" id="L152">            return List.of(mapToMemberWorkload(currentMember, statOpt.orElse(null)));</span>
+        }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List&lt;SprintComparisonResponse&gt; getSprintComparison(UUID projectId, UUID currentUserId) {
+<span class="fc" id="L159">        Project project = getProjectOrThrow(projectId);</span>
+<span class="fc" id="L160">        projectSecurityService.requireProjectMember(project, currentUserId);</span>
+
+<span class="fc" id="L162">        List&lt;Sprint&gt; sprints = sprintRepository.findByProjectIdOrderByStartDateAscCreatedAtDesc(projectId);</span>
+<span class="fc" id="L163">        LocalDate today = LocalDate.now();</span>
+
+<span class="fc" id="L165">        List&lt;SprintTaskStatsProjection&gt; statsList = taskRepository.getSprintTaskStatsByProjectId(projectId, today);</span>
+<span class="fc" id="L166">        Map&lt;UUID, SprintTaskStatsProjection&gt; statsMap = statsList.stream()</span>
+<span class="pc" id="L167">                .collect(Collectors.toMap(SprintTaskStatsProjection::getSprintId, s -&gt; s, (s1, s2) -&gt; s1));</span>
+
+<span class="fc" id="L169">        return sprints.stream()</span>
+<span class="fc" id="L170">                .map(s -&gt; {</span>
+<span class="fc" id="L171">                    SprintTaskStatsProjection stat = statsMap.get(s.getId());</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">                    long total = stat != null ? stat.getTotal() : 0;</span>
+<span class="fc bfc" id="L173" title="All 2 branches covered.">                    long todo = stat != null ? stat.getTodo() : 0;</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">                    long inProgress = stat != null ? stat.getInProgress() : 0;</span>
+<span class="fc bfc" id="L175" title="All 2 branches covered.">                    long review = stat != null ? stat.getReview() : 0;</span>
+<span class="fc bfc" id="L176" title="All 2 branches covered.">                    long done = stat != null ? stat.getDone() : 0;</span>
+<span class="fc bfc" id="L177" title="All 2 branches covered.">                    long blocked = stat != null ? stat.getBlocked() : 0;</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">                    long overdue = stat != null ? stat.getOverdue() : 0;</span>
+<span class="fc" id="L179">                    long incomplete = total - done;</span>
+<span class="fc bfc" id="L180" title="All 2 branches covered.">                    int percent = total &gt; 0 ? (int) Math.round((double) done / total * 100) : 0;</span>
+
+<span class="fc" id="L182">                    return new SprintComparisonResponse(</span>
+<span class="fc" id="L183">                            s.getId(),</span>
+<span class="fc" id="L184">                            s.getName(),</span>
+<span class="fc" id="L185">                            s.getGoal(),</span>
+<span class="fc" id="L186">                            s.getStartDate(),</span>
+<span class="fc" id="L187">                            s.getEndDate(),</span>
+<span class="fc" id="L188">                            s.getStatus(),</span>
+                            total,
+                            done,
+                            incomplete,
+                            todo,
+                            inProgress,
+                            review,
+                            blocked,
+                            overdue,
+                            percent
+                    );
+                })
+<span class="fc" id="L200">                .toList();</span>
+    }
+
+    private Project getProjectOrThrow(UUID projectId) {
+<span class="fc" id="L204">        return projectSecurityService.getAccessibleProject(projectId);</span>
+    }
+
+    private MemberWorkloadResponse mapToMemberWorkload(ProjectMember member, MemberTaskStatsProjection stat) {
+<span class="fc bfc" id="L208" title="All 2 branches covered.">        long total = stat != null ? stat.getTotal() : 0;</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">        long todo = stat != null ? stat.getTodo() : 0;</span>
+<span class="fc bfc" id="L210" title="All 2 branches covered.">        long inProgress = stat != null ? stat.getInProgress() : 0;</span>
+<span class="fc bfc" id="L211" title="All 2 branches covered.">        long review = stat != null ? stat.getReview() : 0;</span>
+<span class="fc bfc" id="L212" title="All 2 branches covered.">        long done = stat != null ? stat.getDone() : 0;</span>
+<span class="fc bfc" id="L213" title="All 2 branches covered.">        long blocked = stat != null ? stat.getBlocked() : 0;</span>
+<span class="fc bfc" id="L214" title="All 2 branches covered.">        long overdue = stat != null ? stat.getOverdue() : 0;</span>
+<span class="fc bfc" id="L215" title="All 2 branches covered.">        int percent = total &gt; 0 ? (int) Math.round((double) done / total * 100) : 0;</span>
+
+<span class="fc" id="L217">        return new MemberWorkloadResponse(</span>
+<span class="fc" id="L218">                member.getUser().getId(),</span>
+<span class="fc" id="L219">                member.getUser().getFullName(),</span>
+<span class="fc" id="L220">                member.getUser().getEmail(),</span>
+<span class="fc" id="L221">                member.getUser().getAvatarUrl(),</span>
+<span class="fc" id="L222">                member.getRole(),</span>
+                total,
+                todo,
+                inProgress,
+                review,
+                done,
+                blocked,
+                overdue,
+                percent
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AiDashboardInsightsResponse getLatestAiInsights(UUID projectId, UUID currentUserId, UUID sprintId) {
+<span class="fc" id="L237">        Project project = getProjectOrThrow(projectId);</span>
+<span class="fc" id="L238">        projectSecurityService.requireProjectMember(project, currentUserId);</span>
+
+<span class="fc bfc" id="L240" title="All 2 branches covered.">        if (sprintId != null) {</span>
+<span class="fc" id="L241">            sprintRepository.findByIdAndProjectId(sprintId, projectId)</span>
+<span class="fc" id="L242">                    .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Không tìm thấy Sprint trong Dự án này&quot;));</span>
+        }
+
+<span class="fc" id="L245">        return findSavedInsight(projectId, sprintId)</span>
+<span class="fc" id="L246">                .map(this::toInsightsResponse)</span>
+<span class="fc" id="L247">                .orElse(null);</span>
+    }
+
+    @Override
+    public AiDashboardInsightsResponse generateAiInsights(UUID projectId, UUID currentUserId, UUID sprintId) {
+        // Đọc số liệu trong giao dịch ngắn để không giữ kết nối DB trong lúc chờ Gemini phản hồi
+<span class="fc" id="L253">        InsightsContext context = prepareInsightsContext(projectId, currentUserId, sprintId);</span>
+
+<span class="fc" id="L255">        String aiResponse = null;</span>
+        try {
+<span class="fc" id="L257">            aiResponse = geminiAiClient.generate(context.prompt());</span>
+<span class="fc" id="L258">        } catch (Exception e) {</span>
+<span class="fc" id="L259">            log.warn(&quot;[AI Dashboard Insights] Gọi Gemini thất bại, chuyển sang chế độ quy tắc: {}&quot;, e.getMessage());</span>
+<span class="fc" id="L260">        }</span>
+
+<span class="fc" id="L262">        AiDashboardInsightsResponse result = parseAiInsightsOrFallback(aiResponse, context.overview());</span>
+<span class="fc" id="L263">        return saveLatestInsight(projectId, sprintId, currentUserId, result);</span>
+    }
+
+<span class="fc" id="L266">    private record InsightsContext(ProjectDashboardOverviewResponse overview, String prompt) {}</span>
+
+    private InsightsContext prepareInsightsContext(UUID projectId, UUID currentUserId, UUID sprintId) {
+<span class="fc" id="L269">        return transactionTemplate.execute(status -&gt; {</span>
+<span class="fc" id="L270">            Project project = getProjectOrThrow(projectId);</span>
+<span class="fc" id="L271">            projectSecurityService.requireProjectMember(project, currentUserId);</span>
+
+<span class="fc" id="L273">            ProjectDashboardOverviewResponse overview = getProjectOverview(projectId, currentUserId, sprintId);</span>
+<span class="fc" id="L274">            List&lt;MemberWorkloadResponse&gt; workloads = getMemberWorkload(projectId, currentUserId);</span>
+
+<span class="fc" id="L276">            String scopeName = &quot;Toàn bộ công việc trong Dự án&quot;;</span>
+<span class="fc bfc" id="L277" title="All 2 branches covered.">            if (sprintId != null) {</span>
+<span class="fc" id="L278">                scopeName = sprintRepository.findByIdAndProjectId(sprintId, projectId)</span>
+<span class="fc" id="L279">                        .map(s -&gt; &quot;Sprint: &quot; + s.getName())</span>
+<span class="fc" id="L280">                        .orElse(&quot;Sprint đã chọn&quot;);</span>
+            }
+
+<span class="fc" id="L283">            String prompt = buildAiInsightsPrompt(project.getName(), scopeName, overview, workloads);</span>
+<span class="fc" id="L284">            return new InsightsContext(overview, prompt);</span>
+        });
+    }
+
+    private AiDashboardInsightsResponse parseAiInsightsOrFallback(
+            String aiResponse,
+            ProjectDashboardOverviewResponse overview
+    ) {
+<span class="pc bpc" id="L292" title="1 of 4 branches missed.">        if (aiResponse != null &amp;&amp; !aiResponse.isBlank()) {</span>
+            try {
+<span class="fc" id="L294">                String cleanJson = aiResponse.trim();</span>
+<span class="fc bfc" id="L295" title="All 2 branches covered.">                if (cleanJson.startsWith(&quot;```json&quot;)) {</span>
+<span class="fc" id="L296">                    cleanJson = cleanJson.substring(7);</span>
+<span class="pc bpc" id="L297" title="1 of 2 branches missed.">                } else if (cleanJson.startsWith(&quot;```&quot;)) {</span>
+<span class="nc" id="L298">                    cleanJson = cleanJson.substring(3);</span>
+                }
+<span class="fc bfc" id="L300" title="All 2 branches covered.">                if (cleanJson.endsWith(&quot;```&quot;)) {</span>
+<span class="fc" id="L301">                    cleanJson = cleanJson.substring(0, cleanJson.length() - 3);</span>
+                }
+<span class="fc" id="L303">                cleanJson = cleanJson.trim();</span>
+
+<span class="fc" id="L305">                JsonNode root = objectMapper.readTree(cleanJson);</span>
+<span class="fc" id="L306">                String summary = root.path(&quot;summary&quot;).asText(&quot;&quot;);</span>
+<span class="fc" id="L307">                String tone = root.path(&quot;evaluationTone&quot;).asText(&quot;ON_TRACK&quot;);</span>
+<span class="fc" id="L308">                List&lt;String&gt; strengths = objectMapper.convertValue(root.path(&quot;strengths&quot;), new TypeReference&lt;List&lt;String&gt;&gt;() {});</span>
+<span class="fc" id="L309">                List&lt;String&gt; risks = objectMapper.convertValue(root.path(&quot;risks&quot;), new TypeReference&lt;List&lt;String&gt;&gt;() {});</span>
+<span class="fc" id="L310">                List&lt;String&gt; recommendations = objectMapper.convertValue(root.path(&quot;recommendations&quot;), new TypeReference&lt;List&lt;String&gt;&gt;() {});</span>
+
+<span class="fc" id="L312">                return new AiDashboardInsightsResponse(</span>
+<span class="pc bpc" id="L313" title="2 of 4 branches missed.">                        summary != null &amp;&amp; !summary.isBlank() ? summary : &quot;Đã hoàn thành phân tích dữ liệu dự án.&quot;,</span>
+<span class="pc bpc" id="L314" title="2 of 4 branches missed.">                        tone != null &amp;&amp; !tone.isBlank() ? tone : &quot;ON_TRACK&quot;,</span>
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">                        strengths != null ? strengths : List.of(),</span>
+<span class="pc bpc" id="L316" title="1 of 2 branches missed.">                        risks != null ? risks : List.of(),</span>
+<span class="pc bpc" id="L317" title="1 of 2 branches missed.">                        recommendations != null ? recommendations : List.of(),</span>
+<span class="fc" id="L318">                        LocalDateTime.now()</span>
+                );
+<span class="fc" id="L320">            } catch (Exception e) {</span>
+<span class="fc" id="L321">                log.warn(&quot;[AI Dashboard Insights] Lỗi phân tích JSON từ Gemini: {}. Chuyển sang fallback quy tắc.&quot;, e.getMessage());</span>
+            }
+        }
+
+        // Chế độ dự phòng (Rule-based Fallback)
+<span class="fc" id="L326">        return buildFallbackInsights(overview);</span>
+    }
+
+    private AiDashboardInsightsResponse saveLatestInsight(
+            UUID projectId,
+            UUID sprintId,
+            UUID currentUserId,
+            AiDashboardInsightsResponse result
+    ) {
+        try {
+<span class="fc" id="L336">            return upsertInsightInTx(projectId, sprintId, currentUserId, result);</span>
+<span class="fc" id="L337">        } catch (DataIntegrityViolationException ex) {</span>
+            // Hai request cùng tạo lần đầu cho cùng phạm vi -&gt; thử cập nhật lại bản ghi vừa được commit
+<span class="fc" id="L339">            return upsertInsightInTx(projectId, sprintId, currentUserId, result);</span>
+        }
+    }
+
+    private AiDashboardInsightsResponse upsertInsightInTx(
+            UUID projectId,
+            UUID sprintId,
+            UUID currentUserId,
+            AiDashboardInsightsResponse result
+    ) {
+<span class="fc" id="L349">        return transactionTemplate.execute(status -&gt; {</span>
+<span class="fc" id="L350">            AiDashboardInsight entity = findSavedInsight(projectId, sprintId)</span>
+<span class="fc" id="L351">                    .orElseGet(() -&gt; AiDashboardInsight.builder()</span>
+<span class="fc" id="L352">                            .projectId(projectId)</span>
+<span class="fc" id="L353">                            .sprintId(sprintId)</span>
+<span class="fc" id="L354">                            .build());</span>
+
+<span class="fc" id="L356">            entity.setSummary(result.summary());</span>
+<span class="fc" id="L357">            entity.setEvaluationTone(result.evaluationTone());</span>
+<span class="fc" id="L358">            entity.setStrengthsJson(writeJsonList(result.strengths()));</span>
+<span class="fc" id="L359">            entity.setRisksJson(writeJsonList(result.risks()));</span>
+<span class="fc" id="L360">            entity.setRecommendationsJson(writeJsonList(result.recommendations()));</span>
+<span class="fc" id="L361">            entity.setGeneratedBy(currentUserId);</span>
+<span class="fc" id="L362">            entity.setGeneratedAt(Instant.now());</span>
+
+<span class="fc" id="L364">            AiDashboardInsight saved = aiDashboardInsightRepository.saveAndFlush(entity);</span>
+<span class="fc" id="L365">            return toInsightsResponse(saved);</span>
+        });
+    }
+
+    private Optional&lt;AiDashboardInsight&gt; findSavedInsight(UUID projectId, UUID sprintId) {
+<span class="fc bfc" id="L370" title="All 2 branches covered.">        return sprintId == null</span>
+<span class="fc" id="L371">                ? aiDashboardInsightRepository.findByProjectIdAndSprintIdIsNull(projectId)</span>
+<span class="fc" id="L372">                : aiDashboardInsightRepository.findByProjectIdAndSprintId(projectId, sprintId);</span>
+    }
+
+    private AiDashboardInsightsResponse toInsightsResponse(AiDashboardInsight entity) {
+<span class="fc" id="L376">        LocalDateTime generatedAt = LocalDateTime.ofInstant(entity.getGeneratedAt(), ZoneId.systemDefault());</span>
+<span class="fc" id="L377">        return new AiDashboardInsightsResponse(</span>
+<span class="fc" id="L378">                entity.getSummary(),</span>
+<span class="fc" id="L379">                entity.getEvaluationTone(),</span>
+<span class="fc" id="L380">                readJsonList(entity.getStrengthsJson()),</span>
+<span class="fc" id="L381">                readJsonList(entity.getRisksJson()),</span>
+<span class="fc" id="L382">                readJsonList(entity.getRecommendationsJson()),</span>
+                generatedAt
+        );
+    }
+
+    private String writeJsonList(List&lt;String&gt; items) {
+        try {
+<span class="pc bpc" id="L389" title="1 of 2 branches missed.">            return objectMapper.writeValueAsString(items != null ? items : List.of());</span>
+<span class="nc" id="L390">        } catch (Exception e) {</span>
+<span class="nc" id="L391">            return &quot;[]&quot;;</span>
+        }
+    }
+
+    private List&lt;String&gt; readJsonList(String json) {
+<span class="pc bpc" id="L396" title="2 of 4 branches missed.">        if (json == null || json.isBlank()) {</span>
+<span class="nc" id="L397">            return List.of();</span>
+        }
+        try {
+<span class="fc" id="L400">            List&lt;String&gt; list = objectMapper.readValue(json, new TypeReference&lt;List&lt;String&gt;&gt;() {});</span>
+<span class="pc bpc" id="L401" title="1 of 2 branches missed.">            return list != null ? list : List.of();</span>
+<span class="nc" id="L402">        } catch (Exception e) {</span>
+<span class="nc" id="L403">            return List.of();</span>
+        }
+    }
+
+    private String buildAiInsightsPrompt(String projectName, String scopeName, ProjectDashboardOverviewResponse o, List&lt;MemberWorkloadResponse&gt; workloads) {
+<span class="fc" id="L408">        ProjectTaskStatsResponse stats = o.taskStats();</span>
+<span class="pc bpc" id="L409" title="1 of 2 branches missed.">        long total = stats != null ? stats.total() : 0;</span>
+<span class="pc bpc" id="L410" title="1 of 2 branches missed.">        long todo = stats != null ? stats.todo() : 0;</span>
+<span class="pc bpc" id="L411" title="1 of 2 branches missed.">        long inProgress = stats != null ? stats.inProgress() : 0;</span>
+<span class="pc bpc" id="L412" title="1 of 2 branches missed.">        long review = stats != null ? stats.review() : 0;</span>
+<span class="pc bpc" id="L413" title="1 of 2 branches missed.">        long done = stats != null ? stats.done() : 0;</span>
+<span class="pc bpc" id="L414" title="1 of 2 branches missed.">        long blocked = stats != null ? stats.blocked() : 0;</span>
+<span class="fc" id="L415">        long overdue = o.overdueTasksCount();</span>
+<span class="fc" id="L416">        int completionPercent = o.completionPercent();</span>
+
+<span class="fc" id="L418">        StringBuilder sb = new StringBuilder();</span>
+<span class="fc" id="L419">        sb.append(&quot;Bạn là một chuyên gia Quản lý Dự án Agile và Scrum Master dày dặn kinh nghiệm. Hãy phân tích tình hình tiến độ của dự án phần mềm dựa trên các số liệu định lượng sau:\n&quot;);</span>
+<span class="fc" id="L420">        sb.append(&quot;- Tên dự án: &quot;).append(projectName).append(&quot;\n&quot;);</span>
+<span class="fc" id="L421">        sb.append(&quot;- Phạm vi thống kê: &quot;).append(scopeName).append(&quot;\n&quot;);</span>
+<span class="fc" id="L422">        sb.append(String.format(&quot;- Tổng số Task: %d (To Do: %d, In Progress: %d, In Review: %d, Done: %d, Blocked: %d)\n&quot;,</span>
+<span class="fc" id="L423">                total, todo, inProgress, review, done, blocked));</span>
+<span class="fc" id="L424">        sb.append(String.format(&quot;- Số Task quá hạn (Overdue): %d\n&quot;, overdue));</span>
+<span class="fc" id="L425">        sb.append(String.format(&quot;- Tỷ lệ hoàn thành: %d%%\n&quot;, completionPercent));</span>
+<span class="fc" id="L426">        sb.append(&quot;- Số thành viên: &quot;).append(workloads.size()).append(&quot;\n\n&quot;);</span>
+<span class="fc" id="L427">        sb.append(&quot;Hãy trả về kết quả dưới dạng JSON duy nhất (không bọc markdown) có cấu trúc sau:\n&quot;);</span>
+<span class="fc" id="L428">        sb.append(&quot;{\n&quot;);</span>
+<span class="fc" id="L429">        sb.append(&quot;  \&quot;summary\&quot;: \&quot;Đoạn văn súc tích từ 2-3 câu đánh giá khách quan về nhịp độ thực hiện và tình hình tiến độ hiện tại\&quot;,\n&quot;);</span>
+<span class="fc" id="L430">        sb.append(&quot;  \&quot;evaluationTone\&quot;: \&quot;ON_TRACK hoặc AT_RISK hoặc CRITICAL\&quot;,\n&quot;);</span>
+<span class="fc" id="L431">        sb.append(&quot;  \&quot;strengths\&quot;: [\&quot;Điểm tích cực 1\&quot;, \&quot;Điểm tích cực 2\&quot;],\n&quot;);</span>
+<span class="fc" id="L432">        sb.append(&quot;  \&quot;risks\&quot;: [\&quot;Rủi ro/Điểm nghẽn 1\&quot;, \&quot;Rủi ro 2\&quot;],\n&quot;);</span>
+<span class="fc" id="L433">        sb.append(&quot;  \&quot;recommendations\&quot;: [\&quot;Khuyến nghị hành động 1\&quot;, \&quot;Khuyến nghị 2\&quot;]\n&quot;);</span>
+<span class="fc" id="L434">        sb.append(&quot;}\n&quot;);</span>
+<span class="fc" id="L435">        sb.append(&quot;Quy tắc: Viết bằng tiếng Việt tự nhiên, chuẩn mực quản trị dự án, các gạch đầu dòng ngắn gọn và thiết thực.&quot;);</span>
+<span class="fc" id="L436">        return sb.toString();</span>
+    }
+
+    private AiDashboardInsightsResponse buildFallbackInsights(ProjectDashboardOverviewResponse o) {
+<span class="fc" id="L440">        ProjectTaskStatsResponse stats = o.taskStats();</span>
+<span class="pc bpc" id="L441" title="1 of 2 branches missed.">        long total = stats != null ? stats.total() : 0;</span>
+<span class="pc bpc" id="L442" title="1 of 2 branches missed.">        long inProgress = stats != null ? stats.inProgress() : 0;</span>
+<span class="pc bpc" id="L443" title="1 of 2 branches missed.">        long review = stats != null ? stats.review() : 0;</span>
+<span class="pc bpc" id="L444" title="1 of 2 branches missed.">        long done = stats != null ? stats.done() : 0;</span>
+<span class="pc bpc" id="L445" title="1 of 2 branches missed.">        long blocked = stats != null ? stats.blocked() : 0;</span>
+<span class="fc" id="L446">        long overdue = o.overdueTasksCount();</span>
+<span class="fc" id="L447">        int completionPercent = o.completionPercent();</span>
+
+        String tone;
+<span class="fc" id="L450">        List&lt;String&gt; strengths = new java.util.ArrayList&lt;&gt;();</span>
+<span class="fc" id="L451">        List&lt;String&gt; risks = new java.util.ArrayList&lt;&gt;();</span>
+<span class="fc" id="L452">        List&lt;String&gt; recs = new java.util.ArrayList&lt;&gt;();</span>
+
+<span class="pc bpc" id="L454" title="1 of 4 branches missed.">        if (overdue &gt; 2 || blocked &gt; 2) {</span>
+<span class="fc" id="L455">            tone = &quot;CRITICAL&quot;;</span>
+<span class="pc bpc" id="L456" title="5 of 6 branches missed.">        } else if (overdue &gt; 0 || blocked &gt; 0 || completionPercent &lt; 40) {</span>
+<span class="fc" id="L457">            tone = &quot;AT_RISK&quot;;</span>
+        } else {
+<span class="nc" id="L459">            tone = &quot;ON_TRACK&quot;;</span>
+        }
+
+<span class="pc bpc" id="L462" title="1 of 2 branches missed.">        if (done &gt; 0) {</span>
+<span class="fc" id="L463">            strengths.add(&quot;Đã hoàn thành &quot; + done + &quot; công việc, đạt tỷ lệ &quot; + completionPercent + &quot;% khối lượng đề ra.&quot;);</span>
+        }
+<span class="pc bpc" id="L465" title="1 of 2 branches missed.">        if (inProgress &gt; 0) {</span>
+<span class="fc" id="L466">            strengths.add(&quot;Có &quot; + inProgress + &quot; công việc đang được các thành viên tích cực triển khai.&quot;);</span>
+        }
+<span class="pc bpc" id="L468" title="1 of 2 branches missed.">        if (review &gt; 0) {</span>
+<span class="fc" id="L469">            strengths.add(&quot;Có &quot; + review + &quot; công việc đang trong giai đoạn Review nghiệm thu chất lượng.&quot;);</span>
+        }
+<span class="pc bpc" id="L471" title="1 of 2 branches missed.">        if (strengths.isEmpty()) {</span>
+<span class="nc" id="L472">            strengths.add(&quot;Dự án đã thiết lập &quot; + total + &quot; đầu việc cụ thể và phân bổ kế hoạch thực hiện.&quot;);</span>
+        }
+
+<span class="pc bpc" id="L475" title="1 of 2 branches missed.">        if (overdue &gt; 0) {</span>
+<span class="fc" id="L476">            risks.add(&quot;Đang có &quot; + overdue + &quot; công việc bị quá hạn deadline cần xử lý ngay.&quot;);</span>
+        }
+<span class="fc bfc" id="L478" title="All 2 branches covered.">        if (blocked &gt; 0) {</span>
+<span class="fc" id="L479">            risks.add(&quot;Có &quot; + blocked + &quot; công việc đang ở trạng thái Bị chặn (Blocked) do vướng mắc kỹ thuật/nghiệp vụ.&quot;);</span>
+        }
+<span class="pc bpc" id="L481" title="1 of 2 branches missed.">        if (risks.isEmpty()) {</span>
+<span class="nc" id="L482">            risks.add(&quot;Chưa ghi nhận điểm nghẽn hoặc công việc quá hạn nào trong phạm vi đang xem.&quot;);</span>
+        }
+
+<span class="fc bfc" id="L485" title="All 2 branches covered.">        if (blocked &gt; 0) {</span>
+<span class="fc" id="L486">            recs.add(&quot;Tổ chức trao đổi ngắn giải quyết dứt điểm các vướng mắc của &quot; + blocked + &quot; công việc bị Blocked.&quot;);</span>
+        }
+<span class="pc bpc" id="L488" title="1 of 2 branches missed.">        if (overdue &gt; 0) {</span>
+<span class="fc" id="L489">            recs.add(&quot;Ưu tiên tái phân công hoặc gia hạn khả thi cho các công việc đã quá hạn.&quot;);</span>
+        }
+<span class="fc" id="L491">        recs.add(&quot;Duy trì nhịp độ cập nhật trạng thái trên Kanban Board để phản ánh chính xác tiến độ thực tế.&quot;);</span>
+
+<span class="fc" id="L493">        String summary = String.format(</span>
+                &quot;Dự án hiện có tổng cộng %d công việc, với %d việc đã hoàn thành (đạt %d%%). Trạng thái tiến độ chung được đánh giá ở mức: %s.&quot;,
+<span class="fc" id="L495">                total, done, completionPercent,</span>
+<span class="pc bpc" id="L496" title="1 of 4 branches missed.">                &quot;ON_TRACK&quot;.equals(tone) ? &quot;Đang tiến triển thuận lợi&quot; : &quot;AT_RISK&quot;.equals(tone) ? &quot;Cần lưu ý một số điểm trễ hạn&quot; : &quot;Cần can thiệp gỡ vướng khẩn cấp&quot;</span>
+        );
+
+<span class="fc" id="L499">        return new AiDashboardInsightsResponse(</span>
+                summary,
+                tone,
+                strengths,
+                risks,
+                recs,
+<span class="fc" id="L505">                LocalDateTime.now()</span>
+        );
+    }
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

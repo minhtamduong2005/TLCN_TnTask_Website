@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TaskDeadlineScheduler.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.task.scheduler</a> &gt; <span class="el_source">TaskDeadlineScheduler.java</span></div><h1>TaskDeadlineScheduler.java</h1><pre class="source lang-java linenums">package com.tntask.modules.task.scheduler;
+
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.service.EmailService;
+import com.tntask.modules.notification.repository.NotificationRepository;
+import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.task.entity.Task;
+import com.tntask.modules.task.entity.TaskAssignee;
+import com.tntask.modules.task.repository.TaskAssigneeRepository;
+import com.tntask.modules.task.repository.TaskRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.UUID;
+import java.util.Set;
+import java.util.Map;
+import java.util.HashMap;
+
+/**
+ * TaskDeadlineScheduler — Tự động quét và gửi cảnh báo hạn chót (Deadline) trước 24 giờ (SRS Mục 3.10, FR-NOTI-01).
+ * Hỗ trợ đồng thời 2 kênh: Thông báo In-App (WebSocket) và Email thông báo qua SMTP.
+ */
+<span class="fc" id="L38">@Slf4j</span>
+@Component
+@RequiredArgsConstructor
+public class TaskDeadlineScheduler {
+
+    private final TaskRepository taskRepository;
+    private final TaskAssigneeRepository taskAssigneeRepository;
+    private final ProjectRepository projectRepository;
+    private final ProjectSecurityService projectSecurityService;
+    private final NotificationService notificationService;
+    private final NotificationRepository notificationRepository;
+    private final EmailService emailService;
+
+    @Value(&quot;${app.frontend.url:http://localhost:3000}&quot;)
+    private String frontendUrl;
+
+    @Value(&quot;${app.scheduling.deadline-reminder.enabled:true}&quot;)
+    private boolean reminderEnabled;
+
+    @Value(&quot;${app.scheduling.deadline-reminder.hours-ahead:24}&quot;)
+    private int hoursAhead;
+
+    @Value(&quot;${app.scheduling.deadline-reminder.cooldown-hours:24}&quot;)
+    private int cooldownHours;
+
+    /** #79: chỉ báo quá hạn cho task có hạn chót trong N ngày gần đây, để lần chạy đầu không báo hàng loạt task cũ. */
+    @Value(&quot;${app.scheduling.deadline-reminder.overdue-lookback-days:2}&quot;)
+    private int overdueLookbackDays = 2;
+
+    /** Mỗi thông báo quá hạn chạy trong một giao dịch REQUIRES_NEW (#79). */
+    @org.springframework.beans.factory.annotation.Autowired
+    private PlatformTransactionManager txManager;
+
+    /**
+     * Chạy định kỳ để kiểm tra các task sắp đến hạn chót trong vòng 24 giờ.
+     * Mặc định quét mỗi 1 tiếng (&quot;0 0 * * * *&quot;).
+     */
+    // readOnly làm Hibernate không flush thông báo do createNotification lưu (tham gia giao dịch này)
+    @Scheduled(cron = &quot;${app.scheduling.deadline-reminder.cron:0 0 * * * *}&quot;)
+    @Transactional
+    public void scanAndRemindApproachingDeadlines() {
+<span class="pc bpc" id="L79" title="1 of 2 branches missed.">        if (!reminderEnabled) {</span>
+<span class="nc" id="L80">            log.debug(&quot;[DeadlineScheduler] Bộ quét hạn chót công việc đang tắt (disabled).&quot;);</span>
+<span class="nc" id="L81">            return;</span>
+        }
+
+<span class="fc" id="L84">        log.info(&quot;[DeadlineScheduler] Bắt đầu quét các công việc sắp đến hạn chót trong vòng {} giờ...&quot;, hoursAhead);</span>
+        try {
+<span class="fc" id="L86">            LocalDate today = LocalDate.now();</span>
+<span class="fc" id="L87">            int daysAhead = Math.max(1, (int) Math.ceil(hoursAhead / 24.0));</span>
+<span class="fc" id="L88">            LocalDate endDate = today.plusDays(daysAhead);</span>
+
+<span class="fc" id="L90">            List&lt;Task&gt; urgentTasks = taskRepository.findTasksApproachingDeadline(today, endDate);</span>
+<span class="fc bfc" id="L91" title="All 2 branches covered.">            if (urgentTasks.isEmpty()) {</span>
+<span class="fc" id="L92">                log.info(&quot;[DeadlineScheduler] Không có công việc nào sắp đến hạn chót cần nhắc nhở.&quot;);</span>
+<span class="fc" id="L93">                return;</span>
+            }
+
+<span class="fc" id="L96">            int remindedCount = 0;</span>
+<span class="fc" id="L97">            Instant cooldownThreshold = Instant.now().minus(cooldownHours, ChronoUnit.HOURS);</span>
+
+            // #58: query trên đã lọc project/workspace còn dùng được (#19); nạp project và assignee theo lô
+<span class="fc" id="L100">            Map&lt;UUID, Project&gt; projects = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L101" title="All 2 branches covered.">            for (Project p : projectRepository.findAllById(urgentTasks.stream().map(Task::getProjectId).collect(Collectors.toSet()))) {</span>
+<span class="fc" id="L102">                projects.put(p.getId(), p);</span>
+<span class="fc" id="L103">            }</span>
+<span class="fc" id="L104">            Map&lt;UUID, List&lt;TaskAssignee&gt;&gt; assigneesByTask = taskAssigneeRepository</span>
+<span class="fc" id="L105">                    .findByTaskIdInWithUser(urgentTasks.stream().map(Task::getId).toList())</span>
+<span class="fc" id="L106">                    .stream()</span>
+<span class="fc" id="L107">                    .collect(Collectors.groupingBy(ta -&gt; ta.getTask().getId()));</span>
+<span class="fc" id="L108">            Map&lt;UUID, Set&lt;UUID&gt;&gt; accessByProject = new HashMap&lt;&gt;();</span>
+
+<span class="fc bfc" id="L110" title="All 2 branches covered.">            for (Task task : urgentTasks) {</span>
+<span class="fc" id="L111">                Project project = projects.get(task.getProjectId());</span>
+<span class="fc bfc" id="L112" title="All 2 branches covered.">                if (project == null) {</span>
+<span class="fc" id="L113">                    continue;</span>
+                }
+<span class="fc" id="L115">                String projectName = project.getName();</span>
+
+<span class="fc" id="L117">                List&lt;TaskAssignee&gt; assignees = assigneesByTask.getOrDefault(task.getId(), List.of());</span>
+<span class="fc bfc" id="L118" title="All 2 branches covered.">                for (TaskAssignee ta : assignees) {</span>
+<span class="fc" id="L119">                    User user = ta.getUser();</span>
+<span class="pc bpc" id="L120" title="2 of 4 branches missed.">                    if (user == null || user.getId() == null) {</span>
+<span class="nc" id="L121">                        continue;</span>
+                    }
+                    // #46: không nhắc tài khoản bị khóa
+<span class="fc bfc" id="L124" title="All 2 branches covered.">                    if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) {</span>
+<span class="fc" id="L125">                        continue;</span>
+                    }
+                    // #19: không nhắc người không còn là thành viên project (Workspace OWNER vẫn được tính)
+<span class="fc" id="L128">                    Set&lt;UUID&gt; allowed = accessByProject.computeIfAbsent(project.getId(),</span>
+<span class="fc" id="L129">                            id -&gt; projectSecurityService.getUserIdsWithProjectAccess(project));</span>
+<span class="fc bfc" id="L130" title="All 2 branches covered.">                    if (!allowed.contains(user.getId())) {</span>
+<span class="fc" id="L131">                        continue;</span>
+                    }
+
+                    // Kiểm tra xem đã gửi thông báo loại TASK_DEADLINE_APPROACHING cho user đối với task này trong 24h qua chưa
+<span class="fc" id="L135">                    boolean alreadyNotified = notificationRepository.existsByUserIdAndTypeAndResourceIdAndCreatedAtAfter(</span>
+<span class="fc" id="L136">                            user.getId(), &quot;TASK_DEADLINE_APPROACHING&quot;, task.getId(), cooldownThreshold</span>
+                    );
+
+<span class="fc bfc" id="L139" title="All 2 branches covered.">                    if (!alreadyNotified) {</span>
+                        // 1. Tạo thông báo thời gian thực In-App (WebSocket)
+<span class="fc" id="L141">                        String title = &quot;Hạn chót công việc sắp tới (còn ~&quot; + hoursAhead + &quot;h)&quot;;</span>
+<span class="fc" id="L142">                        String content = &quot;Công việc: \&quot;&quot; + task.getTitle() + &quot;\&quot; thuộc dự án \&quot;&quot; + projectName + &quot;\&quot; sẽ đến hạn vào &quot; + task.getDeadline() + &quot;. Vui lòng kiểm tra và hoàn thành sớm!&quot;;</span>
+<span class="fc" id="L143">                        notificationService.createNotification(</span>
+<span class="fc" id="L144">                                user.getId(),</span>
+                                &quot;TASK_DEADLINE_APPROACHING&quot;,
+                                title,
+                                content,
+                                &quot;TASK&quot;,
+<span class="fc" id="L149">                                task.getId()</span>
+                        );
+
+                        // 2. Gửi Email thông báo qua SMTP
+<span class="pc bpc" id="L153" title="2 of 4 branches missed.">                        if (user.getEmail() != null &amp;&amp; !user.getEmail().isBlank()) {</span>
+<span class="fc" id="L154">                            String taskUrl = frontendUrl + &quot;/workspace/projects/&quot; + task.getProjectId();</span>
+<span class="fc" id="L155">                            emailService.sendTaskDeadlineReminderEmail(</span>
+<span class="fc" id="L156">                                    user.getEmail(),</span>
+<span class="fc" id="L157">                                    user.getFullName(),</span>
+<span class="fc" id="L158">                                    task.getTitle(),</span>
+                                    projectName,
+<span class="pc bpc" id="L160" title="1 of 2 branches missed.">                                    task.getDeadline() != null ? task.getDeadline().toString() : &quot;Hôm nay&quot;,</span>
+<span class="fc" id="L161">                                    task.getPriority(),</span>
+                                    taskUrl
+                            );
+                        }
+
+<span class="fc" id="L166">                        remindedCount++;</span>
+                    }
+<span class="fc" id="L168">                }</span>
+<span class="fc" id="L169">            }</span>
+
+<span class="fc" id="L171">            log.info(&quot;[DeadlineScheduler] Hoàn tất quét hạn chót. Đã gửi nhắc nhở cho {} lượt phân công.&quot;, remindedCount);</span>
+<span class="nc" id="L172">        } catch (Exception e) {</span>
+<span class="nc" id="L173">            log.error(&quot;[DeadlineScheduler] Lỗi trong quá trình quét hạn chót: {}&quot;, e.getMessage(), e);</span>
+<span class="fc" id="L174">        }</span>
+<span class="fc" id="L175">    }</span>
+
+    /**
+     * #45 (FR-NOTI-01): báo task đã quá hạn cho assignee còn quyền, mỗi (user, task) một lần; chỉ in-app.
+     */
+    @Scheduled(cron = &quot;${app.scheduling.deadline-reminder.cron:0 0 * * * *}&quot;)
+    @Transactional
+    public void scanAndNotifyOverdue() {
+<span class="pc bpc" id="L183" title="1 of 2 branches missed.">        if (!reminderEnabled) {</span>
+<span class="nc" id="L184">            return;</span>
+        }
+        try {
+<span class="fc" id="L187">            LocalDate today = LocalDate.now();</span>
+<span class="fc" id="L188">            LocalDate earliest = today.minusDays(Math.max(1, overdueLookbackDays));</span>
+<span class="fc" id="L189">            List&lt;Task&gt; overdue = taskRepository.findOverdueTasks(today).stream()</span>
+<span class="pc bpc" id="L190" title="1 of 4 branches missed.">                    .filter(t -&gt; t.getDeadline() != null &amp;&amp; !t.getDeadline().isBefore(earliest))</span>
+<span class="fc" id="L191">                    .toList();</span>
+<span class="fc bfc" id="L192" title="All 2 branches covered.">            if (overdue.isEmpty()) {</span>
+<span class="fc" id="L193">                return;</span>
+            }
+<span class="fc" id="L195">            Map&lt;UUID, Project&gt; projects = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L196" title="All 2 branches covered.">            for (Project p : projectRepository.findAllById(overdue.stream().map(Task::getProjectId).collect(Collectors.toSet()))) {</span>
+<span class="fc" id="L197">                projects.put(p.getId(), p);</span>
+<span class="fc" id="L198">            }</span>
+<span class="fc" id="L199">            Map&lt;UUID, List&lt;TaskAssignee&gt;&gt; assigneesByTask = taskAssigneeRepository</span>
+<span class="fc" id="L200">                    .findByTaskIdInWithUser(overdue.stream().map(Task::getId).toList())</span>
+<span class="fc" id="L201">                    .stream()</span>
+<span class="fc" id="L202">                    .collect(Collectors.groupingBy(ta -&gt; ta.getTask().getId()));</span>
+<span class="fc" id="L203">            Map&lt;UUID, Set&lt;UUID&gt;&gt; accessByProject = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L204">            int sent = 0;</span>
+
+<span class="fc bfc" id="L206" title="All 2 branches covered.">            for (Task task : overdue) {</span>
+<span class="fc" id="L207">                Project project = projects.get(task.getProjectId());</span>
+<span class="pc bpc" id="L208" title="1 of 2 branches missed.">                if (project == null) {</span>
+<span class="nc" id="L209">                    continue;</span>
+                }
+<span class="fc" id="L211">                Set&lt;UUID&gt; allowed = accessByProject.computeIfAbsent(project.getId(),</span>
+<span class="fc" id="L212">                        id -&gt; projectSecurityService.getUserIdsWithProjectAccess(project));</span>
+<span class="fc bfc" id="L213" title="All 2 branches covered.">                for (TaskAssignee ta : assigneesByTask.getOrDefault(task.getId(), List.of())) {</span>
+<span class="fc" id="L214">                    User user = ta.getUser();</span>
+<span class="pc bpc" id="L215" title="2 of 4 branches missed.">                    if (user == null || user.getId() == null) {</span>
+<span class="nc" id="L216">                        continue;</span>
+                    }
+<span class="fc bfc" id="L218" title="All 2 branches covered.">                    if (user.getStatus() == com.tntask.modules.auth.entity.UserStatus.LOCKED) {</span>
+<span class="fc" id="L219">                        continue;</span>
+                    }
+<span class="pc bpc" id="L221" title="1 of 2 branches missed.">                    if (!allowed.contains(user.getId())) {</span>
+<span class="nc" id="L222">                        continue;</span>
+                    }
+<span class="fc bfc" id="L224" title="All 2 branches covered.">                    if (notificationRepository.existsByUserIdAndTypeAndResourceId(user.getId(), &quot;TASK_OVERDUE&quot;, task.getId())) {</span>
+<span class="fc" id="L225">                        continue;</span>
+                    }
+                    // #79: mỗi thông báo một giao dịch riêng; một lỗi không làm rollback-only cả lượt quét
+<span class="fc" id="L228">                    String content = &quot;Công việc \&quot;&quot; + task.getTitle() + &quot;\&quot; thuộc dự án \&quot;&quot; + project.getName() + &quot;\&quot; đã quá hạn từ &quot; + task.getDeadline() + &quot;.&quot;;</span>
+<span class="fc" id="L229">                    UUID userId = user.getId();</span>
+<span class="fc" id="L230">                    UUID taskId = task.getId();</span>
+                    try {
+<span class="fc" id="L232">                        requiresNewTx().executeWithoutResult(status -&gt; notificationService.createNotification(</span>
+                                userId, &quot;TASK_OVERDUE&quot;, &quot;Công việc đã quá hạn&quot;, content, &quot;TASK&quot;, taskId));
+<span class="fc" id="L234">                        sent++;</span>
+<span class="fc" id="L235">                    } catch (Exception e) {</span>
+<span class="fc" id="L236">                        log.warn(&quot;[DeadlineScheduler] Không gửi được TASK_OVERDUE cho user {} task {}: {}&quot;, userId, taskId, e.getMessage());</span>
+<span class="fc" id="L237">                    }</span>
+<span class="fc" id="L238">                }</span>
+<span class="fc" id="L239">            }</span>
+<span class="fc" id="L240">            log.info(&quot;[DeadlineScheduler] Đã gửi {} thông báo task quá hạn.&quot;, sent);</span>
+<span class="nc" id="L241">        } catch (Exception e) {</span>
+<span class="nc" id="L242">            log.error(&quot;[DeadlineScheduler] Lỗi khi quét task quá hạn: {}&quot;, e.getMessage(), e);</span>
+<span class="fc" id="L243">        }</span>
+<span class="fc" id="L244">    }</span>
+
+    private TransactionTemplate requiresNewTx() {
+<span class="fc" id="L247">        TransactionTemplate template = new TransactionTemplate(txManager);</span>
+<span class="fc" id="L248">        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);</span>
+<span class="fc" id="L249">        return template;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

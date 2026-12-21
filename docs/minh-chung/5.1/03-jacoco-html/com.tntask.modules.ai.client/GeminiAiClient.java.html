@@ -1,0 +1,466 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GeminiAiClient.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.ai.client</a> &gt; <span class="el_source">GeminiAiClient.java</span></div><h1>GeminiAiClient.java</h1><pre class="source lang-java linenums">package com.tntask.modules.ai.client;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Client AI duy nhất mà các module gọi (SRS FR-AI-06, FR-AI-08, FR-AI-09): Google Gemini REST API,
+ * lỗi/quá tải thì chuyển sang {@link GroqAiClient} nếu có GROQ_API_KEY.
+ * Sử dụng Spring RestClient tích hợp sẵn, không cần SDK ngoài.
+ *
+ * &lt;p&gt;Những gì đã đo được ở gói free (11/2026) và cách xử lý:
+ * &lt;ul&gt;
+ *   &lt;li&gt;Lúc quá tải Gemini thường không trả 503 mà giữ request rất lâu (đo được 120 s cho một câu ngắn)
+ *       và chỉ gửi header khi xong. Read timeout khi đó bị Spring bọc thành {@code RestClientException}
+ *       &quot;Error while extracting response ... application/octet-stream&quot; (nguyên nhân SocketTimeoutException),
+ *       nên mọi IOException trong chuỗi nguyên nhân đều tính là lỗi tạm thời.&lt;/li&gt;
+ *   &lt;li&gt;Hạn mức free rất thấp (gemini-3.5-flash: 20 request/ngày). 429 kèm &quot;retry in ...&quot; thì model đó bị
+ *       tạm bỏ (cooldown) tới hết thời gian chờ, không gọi lại ở các lần sau.&lt;/li&gt;
+ *   &lt;li&gt;Phần suy nghĩ (thinking) tính vào maxOutputTokens và làm chậm: đặt thinkingLevel (mặc định low).&lt;/li&gt;
+ *   &lt;li&gt;Key gửi qua header {@code x-goog-api-key}, không nằm trong URL (URL lọt vào message của exception → log).&lt;/li&gt;
+ * &lt;/ul&gt;
+ */
+<span class="fc" id="L42">@Slf4j</span>
+@Component
+public class GeminiAiClient {
+
+    private static final String GEMINI_API_BASE = &quot;https://generativelanguage.googleapis.com/v1beta/models&quot;;
+
+    @Value(&quot;${integration.ai.gemini.api-key:}&quot;)
+    private String apiKey;
+
+    @Value(&quot;${integration.ai.gemini.model:gemini-3.5-flash-lite}&quot;)
+    private String model;
+
+    @Value(&quot;${integration.ai.gemini.fallback-model:gemini-3.5-flash}&quot;)
+    private String fallbackModel;
+
+    /** {@code thinkingConfig.thinkingLevel} (Gemini 3.x); để trống = không gửi (dùng cho model 2.x). */
+    @Value(&quot;${integration.ai.gemini.thinking-level:low}&quot;)
+    private String thinkingLevel;
+
+    /**
+     * Tổng dung lượng âm thanh (byte gốc) tối đa gửi inline trong một request.
+     * Tài liệu Gemini (audio understanding, 11/2026): cả request inline tối đa 20 MB, gồm prompt và mọi file;
+     * base64 làm phình 4/3 nên giữ dữ liệu gốc dưới 14 MB (≈ 18,7 MB sau mã hoá).
+     */
+    public static final long MAX_INLINE_AUDIO_BYTES = 14L * 1024 * 1024;
+
+    /** Read timeout từng lần gọi. Text ngắn để nhanh chuyển model/nhà cung cấp khi Gemini giữ request. */
+    static final int GEMINI_TEXT_TIMEOUT_MS = 12_000;
+    static final int AUDIO_TIMEOUT_MS = 90_000;
+
+    /**
+     * Tổng thời gian cho một lần {@link #generate}: frontend chờ trích xuất chat 60 s, nên phải trả lời
+     * (kể cả null → bộ luật) trước đó. Audio chạy nền, giữ dưới watchdog 10 phút.
+     */
+    static final long TEXT_BUDGET_MS = 50_000;
+    static final long AUDIO_BUDGET_MS = 8 * 60_000;
+
+    private static final int TEXT_ROUNDS = 3;
+    private static final int AUDIO_ROUNDS = 2;
+    /** Thời gian chờ trước vòng 2, vòng 3. */
+<span class="fc" id="L82">    private static final long[] RETRY_BACKOFF_MS = {2_000, 5_000};</span>
+    /** 429 không nói chờ bao lâu thì tạm bỏ model trong 60 s; tối đa 24 h. */
+    private static final long DEFAULT_COOLDOWN_MS = 60_000;
+    private static final long MAX_COOLDOWN_MS = 24 * 3_600_000L;
+
+<span class="fc" id="L87">    private static final Pattern RETRY_IN = Pattern.compile(</span>
+            &quot;retry in (?:(\\d+)h)?(?:(\\d+)m(?!s))?(?:([\\d.]+)s)?&quot;, Pattern.CASE_INSENSITIVE);
+<span class="fc" id="L89">    private static final Pattern RETRY_DELAY = Pattern.compile(&quot;\&quot;retryDelay\&quot;\\s*:\\s*\&quot;([\\d.]+)s\&quot;&quot;);</span>
+
+    private final RestClient restClient;
+    /** Client riêng cho audio: đọc lâu hơn (90 s) vì Gemini phải nghe hết file. */
+    private final RestClient audioRestClient;
+    private final ObjectMapper objectMapper;
+    private final GroqAiClient groqAiClient;
+
+    /** &quot;provider:model&quot; → thời điểm (ms) được gọi lại, sau một 429. */
+<span class="fc" id="L98">    private final Map&lt;String, Long&gt; cooldownUntil = new ConcurrentHashMap&lt;&gt;();</span>
+    /** Thay được trong test. */
+<span class="fc" id="L100">    LongSupplier clock = System::currentTimeMillis;</span>
+<span class="fc" id="L101">    Sleeper sleeper = Thread::sleep;</span>
+
+    /** Một file ghi âm gửi cho AI; {@code label} là dòng văn bản đứng trước file (người nói, mốc giờ). */
+<span class="fc" id="L104">    public record AudioInput(String label, String mimeType, byte[] data) {</span>
+    }
+
+    @FunctionalInterface
+    interface ProviderCall {
+        String call() throws Exception;
+    }
+
+    @FunctionalInterface
+    interface Sleeper {
+        void sleep(long ms) throws InterruptedException;
+    }
+
+    /** Một lựa chọn trong chuỗi dự phòng; {@code provider} dùng để bỏ cả nhóm khi lỗi cứng (key sai...). */
+<span class="fc" id="L118">    record Attempt(String provider, String model, long timeoutMs, ProviderCall call) {</span>
+        String key() {
+<span class="fc" id="L120">            return provider + &quot;:&quot; + model;</span>
+        }
+    }
+
+<span class="fc" id="L124">    public GeminiAiClient(ObjectMapper objectMapper, GroqAiClient groqAiClient) {</span>
+<span class="fc" id="L125">        this.restClient = RestClient.builder()</span>
+<span class="fc" id="L126">                .requestFactory(requestFactory(GEMINI_TEXT_TIMEOUT_MS))</span>
+<span class="fc" id="L127">                .build();</span>
+<span class="fc" id="L128">        this.audioRestClient = RestClient.builder()</span>
+<span class="fc" id="L129">                .requestFactory(requestFactory(AUDIO_TIMEOUT_MS))</span>
+<span class="fc" id="L130">                .build();</span>
+<span class="fc" id="L131">        this.objectMapper = objectMapper;</span>
+<span class="fc" id="L132">        this.groqAiClient = groqAiClient;</span>
+<span class="fc" id="L133">    }</span>
+
+    static SimpleClientHttpRequestFactory requestFactory(int readTimeoutMs) {
+<span class="fc" id="L136">        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();</span>
+<span class="fc" id="L137">        requestFactory.setConnectTimeout(5_000);</span>
+<span class="fc" id="L138">        requestFactory.setReadTimeout(readTimeoutMs);</span>
+<span class="fc" id="L139">        return requestFactory;</span>
+    }
+
+    private boolean isGeminiConfigured() {
+<span class="pc bpc" id="L143" title="1 of 4 branches missed.">        return apiKey != null &amp;&amp; !apiKey.isBlank();</span>
+    }
+
+    /** Có ít nhất một nhà cung cấp AI (GEMINI_API_KEY hoặc GROQ_API_KEY); job ghi âm dùng để báo lỗi rõ ràng. */
+    public boolean isConfigured() {
+<span class="fc bfc" id="L148" title="All 4 branches covered.">        return isGeminiConfigured() || groqAiClient.isConfigured();</span>
+    }
+
+    /**
+     * Gửi prompt và nhận phản hồi văn bản (Gemini, lỗi thì Groq).
+     * Trả về null nếu chưa cấu hình nhà cung cấp nào, tất cả đều lỗi hoặc hết {@link #TEXT_BUDGET_MS}.
+     */
+    public String generate(String prompt) {
+<span class="fc bfc" id="L156" title="All 2 branches covered.">        if (!isConfigured()) {</span>
+<span class="fc" id="L157">            log.warn(&quot;[GeminiAiClient] Chưa cấu hình GEMINI_API_KEY/GROQ_API_KEY. Fallback về chế độ quy tắc.&quot;);</span>
+<span class="fc" id="L158">            return null;</span>
+        }
+<span class="fc" id="L160">        List&lt;Attempt&gt; attempts = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L161" title="All 2 branches covered.">        if (isGeminiConfigured()) {</span>
+<span class="fc" id="L162">            Map&lt;String, Object&gt; body = Map.of(</span>
+<span class="fc" id="L163">                    &quot;contents&quot;, List.of(Map.of(&quot;parts&quot;, List.of(Map.of(&quot;text&quot;, prompt)))),</span>
+<span class="fc" id="L164">                    &quot;generationConfig&quot;, generationConfig(0.2, 8192));</span>
+<span class="fc bfc" id="L165" title="All 2 branches covered.">            for (String m : geminiModels()) {</span>
+<span class="fc" id="L166">                attempts.add(new Attempt(&quot;gemini&quot;, m, GEMINI_TEXT_TIMEOUT_MS, () -&gt; callModel(restClient, m, body)));</span>
+<span class="fc" id="L167">            }</span>
+        }
+<span class="fc bfc" id="L169" title="All 2 branches covered.">        if (groqAiClient.isConfigured()) {</span>
+<span class="fc" id="L170">            attempts.add(new Attempt(&quot;groq&quot;, groqAiClient.modelName(), GroqAiClient.TEXT_TIMEOUT_MS,</span>
+<span class="fc" id="L171">                    () -&gt; groqAiClient.generate(prompt)));</span>
+        }
+<span class="fc" id="L173">        return callWithFallback(attempts, TEXT_ROUNDS, TEXT_BUDGET_MS);</span>
+    }
+
+    /**
+     * Gửi nhiều file ghi âm trong một request (mỗi file có một phần text mô tả đứng trước) cùng prompt,
+     * nhận về văn bản (JSON) của Gemini; Gemini lỗi thì chép từng file bằng Groq Whisper (cùng dạng JSON).
+     * Trả null khi chưa có API key hoặc gọi lỗi.
+     *
+     * @throws IllegalArgumentException khi tổng dung lượng vượt {@link #MAX_INLINE_AUDIO_BYTES} (không cắt file)
+     */
+    public String transcribeAudio(List&lt;AudioInput&gt; inputs, String prompt) {
+<span class="fc" id="L184">        long total = inputs.stream().mapToLong(a -&gt; a.data().length).sum();</span>
+<span class="pc bpc" id="L185" title="1 of 2 branches missed.">        if (total &gt; MAX_INLINE_AUDIO_BYTES) {</span>
+<span class="nc" id="L186">            throw new IllegalArgumentException(&quot;Tổng dung lượng ghi âm &quot; + (total / (1024 * 1024))</span>
+                    + &quot; MB vượt giới hạn &quot; + (MAX_INLINE_AUDIO_BYTES / (1024 * 1024)) + &quot; MB gửi được cho AI&quot;);
+        }
+<span class="pc bpc" id="L189" title="1 of 2 branches missed.">        if (!isConfigured()) {</span>
+<span class="nc" id="L190">            log.warn(&quot;[GeminiAiClient] Chưa cấu hình GEMINI_API_KEY/GROQ_API_KEY, không chép được ghi âm.&quot;);</span>
+<span class="nc" id="L191">            return null;</span>
+        }
+<span class="fc" id="L193">        List&lt;Attempt&gt; attempts = new ArrayList&lt;&gt;();</span>
+<span class="pc bpc" id="L194" title="1 of 2 branches missed.">        if (isGeminiConfigured()) {</span>
+<span class="fc" id="L195">            List&lt;Map&lt;String, Object&gt;&gt; parts = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L196">            parts.add(Map.of(&quot;text&quot;, prompt));</span>
+<span class="fc bfc" id="L197" title="All 2 branches covered.">            for (AudioInput input : inputs) {</span>
+<span class="fc" id="L198">                parts.add(Map.of(&quot;text&quot;, input.label()));</span>
+<span class="fc" id="L199">                parts.add(Map.of(&quot;inline_data&quot;, Map.of(</span>
+<span class="fc" id="L200">                        &quot;mime_type&quot;, input.mimeType(),</span>
+<span class="fc" id="L201">                        &quot;data&quot;, Base64.getEncoder().encodeToString(input.data()))));</span>
+<span class="fc" id="L202">            }</span>
+<span class="fc" id="L203">            Map&lt;String, Object&gt; body = Map.of(</span>
+<span class="fc" id="L204">                    &quot;contents&quot;, List.of(Map.of(&quot;parts&quot;, parts)),</span>
+<span class="fc" id="L205">                    &quot;generationConfig&quot;, generationConfig(0.0, 16384));</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">            for (String m : geminiModels()) {</span>
+<span class="pc" id="L207">                attempts.add(new Attempt(&quot;gemini&quot;, m, AUDIO_TIMEOUT_MS, () -&gt; callModel(audioRestClient, m, body)));</span>
+<span class="fc" id="L208">            }</span>
+        }
+<span class="pc bpc" id="L210" title="1 of 2 branches missed.">        if (groqAiClient.isConfigured()) {</span>
+<span class="fc" id="L211">            attempts.add(new Attempt(&quot;groq&quot;, groqAiClient.audioModelName(),</span>
+<span class="fc" id="L212">                    (long) GroqAiClient.AUDIO_TIMEOUT_MS * inputs.size(),</span>
+<span class="fc" id="L213">                    () -&gt; groqAiClient.transcribeAudio(inputs)));</span>
+        }
+<span class="fc" id="L215">        return callWithFallback(attempts, AUDIO_ROUNDS, AUDIO_BUDGET_MS);</span>
+    }
+
+    private Map&lt;String, Object&gt; generationConfig(double temperature, int maxOutputTokens) {
+<span class="fc" id="L219">        Map&lt;String, Object&gt; config = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L220">        config.put(&quot;temperature&quot;, temperature);</span>
+<span class="fc" id="L221">        config.put(&quot;maxOutputTokens&quot;, maxOutputTokens);</span>
+<span class="fc" id="L222">        config.put(&quot;responseMimeType&quot;, &quot;application/json&quot;);</span>
+<span class="pc bpc" id="L223" title="2 of 4 branches missed.">        if (thinkingLevel != null &amp;&amp; !thinkingLevel.isBlank()) {</span>
+<span class="fc" id="L224">            config.put(&quot;thinkingConfig&quot;, Map.of(&quot;thinkingLevel&quot;, thinkingLevel.trim()));</span>
+        }
+<span class="fc" id="L226">        return config;</span>
+    }
+
+    /**
+     * Chạy lần lượt các lựa chọn, tối đa {@code rounds} vòng, trong {@code budgetMs}:
+     * &lt;ul&gt;
+     *   &lt;li&gt;lỗi tạm thời (5xx, timeout/IO, phản hồi rỗng): sang lựa chọn kế, vòng sau thử lại;&lt;/li&gt;
+     *   &lt;li&gt;429: tạm bỏ model đó tới hết thời gian chờ Gemini/Groq báo (cả các lần gọi sau);&lt;/li&gt;
+     *   &lt;li&gt;kết quả cố định (bị chặn, cắt vì MAX_TOKENS): bỏ model đó trong lần gọi này;&lt;/li&gt;
+     *   &lt;li&gt;lỗi cứng khác (400, 401, 403, 404): bỏ cả nhà cung cấp trong lần gọi này.&lt;/li&gt;
+     * &lt;/ul&gt;
+     * Lựa chọn nào có timeout vượt thời gian còn lại thì bỏ qua, để không trả lời trễ hơn budget.
+     */
+    String callWithFallback(List&lt;Attempt&gt; attempts, int rounds, long budgetMs) {
+<span class="fc" id="L240">        long deadline = clock.getAsLong() + budgetMs;</span>
+<span class="fc" id="L241">        List&lt;Attempt&gt; alive = new ArrayList&lt;&gt;(attempts);</span>
+<span class="fc" id="L242">        int roundsRun = 0;</span>
+<span class="fc bfc" id="L243" title="All 4 branches covered.">        for (int round = 0; round &lt; rounds &amp;&amp; !alive.isEmpty(); round++) {</span>
+<span class="fc bfc" id="L244" title="All 2 branches covered.">            if (round &gt; 0) {</span>
+<span class="fc" id="L245">                long waitMs = RETRY_BACKOFF_MS[Math.min(round - 1, RETRY_BACKOFF_MS.length - 1)];</span>
+<span class="pc bpc" id="L246" title="1 of 2 branches missed.">                if (clock.getAsLong() + waitMs &gt;= deadline) {</span>
+<span class="nc" id="L247">                    break;</span>
+                }
+<span class="fc" id="L249">                log.warn(&quot;[GeminiAiClient] AI đang quá tải, chờ {} ms rồi thử lại (vòng {}/{})&quot;, waitMs, round + 1, rounds);</span>
+                try {
+<span class="fc" id="L251">                    sleeper.sleep(waitMs);</span>
+<span class="nc" id="L252">                } catch (InterruptedException ie) {</span>
+<span class="nc" id="L253">                    Thread.currentThread().interrupt();</span>
+<span class="nc" id="L254">                    return null;</span>
+<span class="fc" id="L255">                }</span>
+            }
+<span class="fc" id="L257">            roundsRun++;</span>
+<span class="fc bfc" id="L258" title="All 2 branches covered.">            for (Attempt attempt : new ArrayList&lt;&gt;(alive)) {</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">                if (!alive.contains(attempt)) {</span>
+<span class="fc" id="L260">                    continue; // bị bỏ cùng nhóm nhà cung cấp ở lần thử trước trong vòng này</span>
+                }
+<span class="fc" id="L262">                long now = clock.getAsLong();</span>
+<span class="fc" id="L263">                Long until = cooldownUntil.get(attempt.key());</span>
+<span class="fc bfc" id="L264" title="All 4 branches covered.">                if (until != null &amp;&amp; until &gt; now) {</span>
+<span class="fc" id="L265">                    log.info(&quot;[GeminiAiClient] Bỏ qua {} (hết hạn mức, thử lại sau {} s)&quot;, attempt.key(), (until - now) / 1000);</span>
+<span class="fc" id="L266">                    alive.remove(attempt);</span>
+<span class="fc" id="L267">                    continue;</span>
+                }
+<span class="fc bfc" id="L269" title="All 2 branches covered.">                if (now + attempt.timeoutMs() &gt; deadline) {</span>
+<span class="fc" id="L270">                    log.warn(&quot;[GeminiAiClient] Bỏ qua {}: không đủ thời gian còn lại&quot;, attempt.key());</span>
+<span class="fc" id="L271">                    continue;</span>
+                }
+                try {
+<span class="fc" id="L274">                    String result = attempt.call().call();</span>
+<span class="pc bpc" id="L275" title="1 of 4 branches missed.">                    if (round &gt; 0 || attempt != attempts.get(0)) {</span>
+<span class="fc" id="L276">                        log.info(&quot;[GeminiAiClient] Trả lời bởi {} (vòng {})&quot;, attempt.key(), round + 1);</span>
+                    }
+<span class="fc" id="L278">                    return result;</span>
+<span class="fc" id="L279">                } catch (Exception e) {</span>
+<span class="fc" id="L280">                    String reason = describe(e);</span>
+<span class="pc bpc" id="L281" title="1 of 5 branches missed.">                    switch (classify(e)) {</span>
+<span class="fc" id="L282">                        case TRANSIENT -&gt; log.warn(&quot;[GeminiAiClient] {} lỗi tạm thời: {}&quot;, attempt.key(), reason);</span>
+                        case RATE_LIMITED -&gt; {
+<span class="fc" id="L284">                            long cooldown = retryAfterMs(e);</span>
+<span class="fc" id="L285">                            cooldownUntil.put(attempt.key(), clock.getAsLong() + cooldown);</span>
+<span class="fc" id="L286">                            alive.remove(attempt);</span>
+<span class="fc" id="L287">                            log.warn(&quot;[GeminiAiClient] {} hết hạn mức (429), tạm bỏ {} s&quot;, attempt.key(), cooldown / 1000);</span>
+<span class="fc" id="L288">                        }</span>
+                        case DETERMINISTIC -&gt; {
+<span class="fc" id="L290">                            alive.remove(attempt);</span>
+<span class="fc" id="L291">                            log.warn(&quot;[GeminiAiClient] {}: {}, chuyển lựa chọn khác&quot;, attempt.key(), reason);</span>
+<span class="fc" id="L292">                        }</span>
+                        case FATAL -&gt; {
+<span class="fc" id="L294">                            alive.removeIf(a -&gt; a.provider().equals(attempt.provider()));</span>
+<span class="fc" id="L295">                            log.error(&quot;[GeminiAiClient] {} lỗi không thử lại được, bỏ {}: {}&quot;,</span>
+<span class="fc" id="L296">                                    attempt.key(), attempt.provider(), reason);</span>
+<span class="fc" id="L297">                        }</span>
+                        default -&gt; {
+<span class="nc" id="L299">                            alive.remove(attempt);</span>
+<span class="nc" id="L300">                            log.warn(&quot;[GeminiAiClient] {}: {}, chuyển lựa chọn khác&quot;, attempt.key(), reason);</span>
+                        }
+                    }
+                }
+<span class="fc" id="L304">            }</span>
+        }
+<span class="fc" id="L306">        log.error(&quot;[GeminiAiClient] Không nhà cung cấp AI nào trả lời được ({} vòng đã chạy), trả null để caller fallback&quot;,</span>
+<span class="fc" id="L307">                roundsRun);</span>
+<span class="fc" id="L308">        return null;</span>
+    }
+
+    private List&lt;String&gt; geminiModels() {
+<span class="pc bpc" id="L312" title="3 of 6 branches missed.">        if (fallbackModel == null || fallbackModel.isBlank() || fallbackModel.equals(model)) {</span>
+<span class="nc" id="L313">            return List.of(model);</span>
+        }
+<span class="fc" id="L315">        return List.of(model, fallbackModel);</span>
+    }
+
+    String callModel(RestClient client, String modelName, Map&lt;String, Object&gt; requestBody) throws Exception {
+<span class="nc" id="L319">        String responseStr = client.post()</span>
+<span class="nc" id="L320">                .uri(GEMINI_API_BASE + &quot;/&quot; + modelName + &quot;:generateContent&quot;)</span>
+<span class="nc" id="L321">                .header(&quot;x-goog-api-key&quot;, apiKey)</span>
+<span class="nc" id="L322">                .contentType(MediaType.APPLICATION_JSON)</span>
+<span class="nc" id="L323">                .body(requestBody)</span>
+<span class="nc" id="L324">                .retrieve()</span>
+<span class="nc" id="L325">                .body(String.class);</span>
+<span class="nc" id="L326">        return extractText(objectMapper.readTree(responseStr), modelName);</span>
+    }
+
+    /**
+     * Ghép mọi phần text (bỏ phần &quot;thought&quot;).
+     * Bị chặn / cắt vì hết token → {@link DeterministicResponseException} (thử lại cùng model vô ích);
+     * không có text vì lý do khác → {@link EmptyResponseException} (lỗi tạm thời).
+     */
+    static String extractText(JsonNode root, String modelName) {
+<span class="fc" id="L335">        String blockReason = root.path(&quot;promptFeedback&quot;).path(&quot;blockReason&quot;).asText(&quot;&quot;);</span>
+<span class="fc" id="L336">        JsonNode candidate = root.path(&quot;candidates&quot;).path(0);</span>
+<span class="fc" id="L337">        String finishReason = candidate.path(&quot;finishReason&quot;).asText(&quot;&quot;);</span>
+<span class="fc bfc" id="L338" title="All 2 branches covered.">        if (!blockReason.isEmpty()) {</span>
+<span class="fc" id="L339">            throw new DeterministicResponseException(&quot;Gemini (&quot; + modelName + &quot;) chặn prompt: &quot; + blockReason);</span>
+        }
+<span class="fc" id="L341">        StringBuilder text = new StringBuilder();</span>
+<span class="fc bfc" id="L342" title="All 2 branches covered.">        for (JsonNode part : candidate.path(&quot;content&quot;).path(&quot;parts&quot;)) {</span>
+<span class="pc bpc" id="L343" title="1 of 4 branches missed.">            if (!part.path(&quot;thought&quot;).asBoolean(false) &amp;&amp; part.hasNonNull(&quot;text&quot;)) {</span>
+<span class="fc" id="L344">                text.append(part.path(&quot;text&quot;).asText());</span>
+            }
+<span class="fc" id="L346">        }</span>
+<span class="fc bfc" id="L347" title="All 2 branches covered.">        if (&quot;MAX_TOKENS&quot;.equals(finishReason)) {</span>
+<span class="fc" id="L348">            throw new DeterministicResponseException(&quot;Gemini (&quot; + modelName + &quot;) bị cắt vì hết token&quot;);</span>
+        }
+<span class="fc bfc" id="L350" title="All 2 branches covered.">        if (text.toString().isBlank()) {</span>
+<span class="pc bpc" id="L351" title="2 of 4 branches missed.">            if (finishReason.equals(&quot;SAFETY&quot;) || finishReason.equals(&quot;RECITATION&quot;)</span>
+<span class="pc bpc" id="L352" title="2 of 4 branches missed.">                    || finishReason.equals(&quot;PROHIBITED_CONTENT&quot;) || finishReason.equals(&quot;BLOCKLIST&quot;)) {</span>
+<span class="nc" id="L353">                throw new DeterministicResponseException(&quot;Gemini (&quot; + modelName + &quot;) chặn phản hồi: &quot; + finishReason);</span>
+            }
+<span class="fc" id="L355">            throw new EmptyResponseException(&quot;Gemini (&quot; + modelName + &quot;) trả về phản hồi rỗng, finishReason=&quot;</span>
+<span class="pc bpc" id="L356" title="1 of 2 branches missed.">                    + (finishReason.isEmpty() ? &quot;?&quot; : finishReason));</span>
+        }
+<span class="fc" id="L358">        return text.toString();</span>
+    }
+
+    /** Phản hồi 200 nhưng không có nội dung — đáng thử lại như quá tải. */
+    static class EmptyResponseException extends RuntimeException {
+        EmptyResponseException(String message) {
+<span class="fc" id="L364">            super(message);</span>
+<span class="fc" id="L365">        }</span>
+    }
+
+    /** Phản hồi 200 nhưng dùng không được và gọi lại cùng model cũng thế (bị chặn, cắt vì hết token). */
+    static class DeterministicResponseException extends RuntimeException {
+        DeterministicResponseException(String message) {
+<span class="fc" id="L371">            super(message);</span>
+<span class="fc" id="L372">        }</span>
+    }
+
+<span class="fc" id="L375">    enum ErrorKind { TRANSIENT, RATE_LIMITED, DETERMINISTIC, FATAL }</span>
+
+    static ErrorKind classify(Exception e) {
+<span class="fc bfc" id="L378" title="All 2 branches covered.">        if (e instanceof RestClientResponseException re) {</span>
+<span class="fc" id="L379">            int code = re.getStatusCode().value();</span>
+<span class="fc bfc" id="L380" title="All 2 branches covered.">            if (code == 429) {</span>
+<span class="fc" id="L381">                return ErrorKind.RATE_LIMITED;</span>
+            }
+<span class="pc bpc" id="L383" title="1 of 4 branches missed.">            if (code &gt;= 500 || code == 408) {</span>
+<span class="fc" id="L384">                return ErrorKind.TRANSIENT;</span>
+            }
+<span class="fc" id="L386">            return ErrorKind.FATAL;</span>
+        }
+<span class="fc bfc" id="L388" title="All 2 branches covered.">        if (e instanceof DeterministicResponseException) {</span>
+<span class="fc" id="L389">            return ErrorKind.DETERMINISTIC;</span>
+        }
+<span class="pc bpc" id="L391" title="3 of 6 branches missed.">        if (e instanceof EmptyResponseException || e instanceof ResourceAccessException || hasIoCause(e)) {</span>
+<span class="fc" id="L392">            return ErrorKind.TRANSIENT;</span>
+        }
+<span class="nc" id="L394">        return ErrorKind.FATAL;</span>
+    }
+
+    /** Read timeout sau khi đã gửi request bị Spring bọc trong RestClientException thường, nguyên nhân là IOException. */
+    private static boolean hasIoCause(Throwable e) {
+<span class="pc bpc" id="L399" title="1 of 2 branches missed.">        for (Throwable t = e; t != null; t = t.getCause()) {</span>
+<span class="fc bfc" id="L400" title="All 2 branches covered.">            if (t instanceof IOException) {</span>
+<span class="fc" id="L401">                return true;</span>
+            }
+<span class="pc bpc" id="L403" title="1 of 2 branches missed.">            if (t.getCause() == t) {</span>
+<span class="nc" id="L404">                break;</span>
+            }
+        }
+<span class="nc" id="L407">        return false;</span>
+    }
+
+    /**
+     * Thời gian chờ sau 429: header Retry-After (Groq), &quot;Please retry in 3h28m54.3s&quot; hoặc RetryInfo.retryDelay
+     * (Gemini); không có thì {@link #DEFAULT_COOLDOWN_MS}.
+     */
+    static long retryAfterMs(Exception e) {
+<span class="fc" id="L415">        long ms = -1;</span>
+<span class="pc bpc" id="L416" title="1 of 2 branches missed.">        if (e instanceof RestClientResponseException re) {</span>
+<span class="fc bfc" id="L417" title="All 2 branches covered.">            String header = re.getResponseHeaders() == null ? null : re.getResponseHeaders().getFirst(&quot;retry-after&quot;);</span>
+<span class="fc bfc" id="L418" title="All 2 branches covered.">            if (header != null) {</span>
+                try {
+<span class="fc" id="L420">                    ms = (long) (Double.parseDouble(header.trim()) * 1000);</span>
+<span class="nc" id="L421">                } catch (NumberFormatException ignored) {</span>
+                    // dạng ngày HTTP: bỏ qua, dùng các cách sau
+<span class="fc" id="L423">                }</span>
+            }
+<span class="fc" id="L425">            String body = re.getResponseBodyAsString();</span>
+<span class="fc bfc" id="L426" title="All 2 branches covered.">            if (ms &lt; 0) {</span>
+<span class="fc" id="L427">                Matcher m = RETRY_IN.matcher(body);</span>
+<span class="fc bfc" id="L428" title="All 2 branches covered.">                while (m.find()) {</span>
+<span class="pc bpc" id="L429" title="2 of 6 branches missed.">                    if (m.group(1) != null || m.group(2) != null || m.group(3) != null) {</span>
+<span class="fc bfc" id="L430" title="All 2 branches covered.">                        double sec = (m.group(1) == null ? 0 : Long.parseLong(m.group(1)) * 3600)</span>
+<span class="fc bfc" id="L431" title="All 2 branches covered.">                                + (m.group(2) == null ? 0 : Long.parseLong(m.group(2)) * 60)</span>
+<span class="pc bpc" id="L432" title="1 of 2 branches missed.">                                + (m.group(3) == null ? 0 : Double.parseDouble(m.group(3)));</span>
+<span class="fc" id="L433">                        ms = (long) (sec * 1000);</span>
+<span class="fc" id="L434">                        break;</span>
+                    }
+                }
+            }
+<span class="fc bfc" id="L438" title="All 2 branches covered.">            if (ms &lt; 0) {</span>
+<span class="fc" id="L439">                Matcher m = RETRY_DELAY.matcher(body);</span>
+<span class="fc bfc" id="L440" title="All 2 branches covered.">                if (m.find()) {</span>
+<span class="fc" id="L441">                    ms = (long) (Double.parseDouble(m.group(1)) * 1000);</span>
+                }
+            }
+        }
+<span class="fc bfc" id="L445" title="All 2 branches covered.">        if (ms &lt;= 0) {</span>
+<span class="fc" id="L446">            ms = DEFAULT_COOLDOWN_MS;</span>
+        }
+<span class="fc" id="L448">        return Math.min(ms, MAX_COOLDOWN_MS);</span>
+    }
+
+    /** Mô tả lỗi ngắn gọn cho log (body 429 của Gemini dài cả nghìn ký tự). */
+    private static String describe(Exception e) {
+<span class="fc bfc" id="L453" title="All 2 branches covered.">        String msg = e instanceof RestClientResponseException re</span>
+<span class="fc" id="L454">                ? re.getStatusCode().value() + &quot; &quot; + re.getStatusText()</span>
+<span class="fc" id="L455">                : e.getClass().getSimpleName() + &quot;: &quot; + e.getMessage();</span>
+<span class="fc" id="L456">        Throwable root = e;</span>
+<span class="pc bpc" id="L457" title="1 of 4 branches missed.">        while (root.getCause() != null &amp;&amp; root.getCause() != root) {</span>
+<span class="fc" id="L458">            root = root.getCause();</span>
+        }
+<span class="fc bfc" id="L460" title="All 2 branches covered.">        if (root != e) {</span>
+<span class="fc" id="L461">            msg += &quot; (&quot; + root.getClass().getSimpleName() + &quot;: &quot; + root.getMessage() + &quot;)&quot;;</span>
+        }
+<span class="pc bpc" id="L463" title="1 of 2 branches missed.">        return msg.length() &gt; 300 ? msg.substring(0, 300) + &quot;...&quot; : msg;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

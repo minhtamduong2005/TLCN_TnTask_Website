@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProjectSummaryResponse.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.project.dto</a> &gt; <span class="el_source">ProjectSummaryResponse.java</span></div><h1>ProjectSummaryResponse.java</h1><pre class="source lang-java linenums">package com.tntask.modules.project.dto;
+
+import com.tntask.modules.project.entity.ProjectRole;
+import com.tntask.modules.project.entity.ProjectStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+
+@Schema(description = &quot;Thông tin tóm tắt của Project phục vụ danh sách thẻ (FR-PRJ-02, FR-DASH-01)&quot;)
+<span class="fc" id="L12">public record ProjectSummaryResponse(</span>
+        @Schema(description = &quot;ID của Project&quot;)
+        UUID id,
+
+        @Schema(description = &quot;ID của Workspace chứa Project&quot;)
+        UUID workspaceId,
+
+        @Schema(description = &quot;Tên dự án&quot;)
+        String name,
+
+        @Schema(description = &quot;Mô tả dự án&quot;)
+        String description,
+
+        @Schema(description = &quot;Ngày bắt đầu&quot;)
+        LocalDate startDate,
+
+        @Schema(description = &quot;Ngày kết thúc dự kiến&quot;)
+        LocalDate endDate,
+
+        @Schema(description = &quot;Trạng thái dự án&quot;)
+        ProjectStatus status,
+
+        @Schema(description = &quot;Số lượng thành viên đang hoạt động&quot;)
+        long memberCount,
+
+        @Schema(description = &quot;Thống kê tiến độ Task&quot;)
+        ProjectTaskStatsResponse taskStats,
+
+        @Schema(description = &quot;Số lượng Sprint đang hoạt động (ACTIVE)&quot;)
+        long activeSprintsCount,
+
+        @Schema(description = &quot;Số lượng Task quá hạn&quot;)
+        long overdueTasksCount,
+
+        @Schema(description = &quot;Vai trò của người dùng hiện tại trong dự án&quot;)
+        ProjectRole currentUserRole,
+
+        @Schema(description = &quot;Thời điểm tạo&quot;)
+        Instant createdAt
+) {}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

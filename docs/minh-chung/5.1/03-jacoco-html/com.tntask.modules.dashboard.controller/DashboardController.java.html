@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>DashboardController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.dashboard.controller</a> &gt; <span class="el_source">DashboardController.java</span></div><h1>DashboardController.java</h1><pre class="source lang-java linenums">package com.tntask.modules.dashboard.controller;
+
+import com.tntask.common.base.BaseResponse;
+import com.tntask.common.security.UserPrincipal;
+import com.tntask.modules.dashboard.dto.AiDashboardInsightsResponse;
+import com.tntask.modules.dashboard.dto.MemberWorkloadResponse;
+import com.tntask.modules.dashboard.dto.ProjectDashboardOverviewResponse;
+import com.tntask.modules.dashboard.dto.SprintComparisonResponse;
+import com.tntask.modules.dashboard.service.DashboardService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping(&quot;/projects/{projectId}/dashboard&quot;)
+@RequiredArgsConstructor
+@Tag(name = &quot;Dashboard &amp; Reporting&quot;, description = &quot;API Bảng điều khiển và Báo cáo tổng hợp dự án (SRS Mục 3.11, FR-DASH-01 -&gt; FR-DASH-04)&quot;)
+public class DashboardController {
+
+    private final DashboardService dashboardService;
+
+    @GetMapping(&quot;/overview&quot;)
+    @Operation(
+            summary = &quot;Xem Dashboard tổng quan Project (FR-DASH-01, FR-DASH-04)&quot;,
+            description = &quot;Trả về số liệu tổng quan gồm các trạng thái Task, số Task quá hạn, số Sprint active, hỗ trợ lọc theo sprintId&quot;
+    )
+    public ResponseEntity&lt;BaseResponse&lt;ProjectDashboardOverviewResponse&gt;&gt; getProjectOverview(
+            @PathVariable UUID projectId,
+            @RequestParam(required = false) UUID sprintId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L43">        ProjectDashboardOverviewResponse response = dashboardService.getProjectOverview(</span>
+<span class="nc" id="L44">                projectId, currentUser.getId(), sprintId</span>
+        );
+<span class="nc" id="L46">        return ResponseEntity.ok(BaseResponse.ok(response));</span>
+    }
+
+    @GetMapping(&quot;/member-workload&quot;)
+    @Operation(
+            summary = &quot;Thống kê Task theo thành viên (FR-DASH-02)&quot;,
+            description = &quot;Trả về khối lượng công việc của thành viên trong dự án. PM xem tất cả, Member chỉ xem bản thân (SRS 3.11.3)&quot;
+    )
+    public ResponseEntity&lt;BaseResponse&lt;List&lt;MemberWorkloadResponse&gt;&gt;&gt; getMemberWorkload(
+            @PathVariable UUID projectId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L58">        List&lt;MemberWorkloadResponse&gt; response = dashboardService.getMemberWorkload(</span>
+<span class="nc" id="L59">                projectId, currentUser.getId()</span>
+        );
+<span class="nc" id="L61">        return ResponseEntity.ok(BaseResponse.ok(response));</span>
+    }
+
+    @GetMapping(&quot;/sprint-comparison&quot;)
+    @Operation(
+            summary = &quot;Thống kê tiến độ theo Sprint (FR-DASH-03)&quot;,
+            description = &quot;So sánh hiệu suất và tiến độ hoàn thành Task giữa các Sprint đã và đang chạy trong dự án&quot;
+    )
+    public ResponseEntity&lt;BaseResponse&lt;List&lt;SprintComparisonResponse&gt;&gt;&gt; getSprintComparison(
+            @PathVariable UUID projectId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L73">        List&lt;SprintComparisonResponse&gt; response = dashboardService.getSprintComparison(</span>
+<span class="nc" id="L74">                projectId, currentUser.getId()</span>
+        );
+<span class="nc" id="L76">        return ResponseEntity.ok(BaseResponse.ok(response));</span>
+    }
+
+    @GetMapping(&quot;/ai-insights&quot;)
+    @Operation(
+            summary = &quot;Lấy bản phân tích tiến độ AI gần nhất đã lưu&quot;,
+            description = &quot;Trả về bản phân tích AI gần nhất theo phạm vi Project hoặc Sprint (null nếu chưa từng phân tích)&quot;
+    )
+    public ResponseEntity&lt;BaseResponse&lt;AiDashboardInsightsResponse&gt;&gt; getLatestAiInsights(
+            @PathVariable UUID projectId,
+            @RequestParam(required = false) UUID sprintId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L89">        AiDashboardInsightsResponse response = dashboardService.getLatestAiInsights(</span>
+<span class="nc" id="L90">                projectId, currentUser.getId(), sprintId</span>
+        );
+<span class="nc" id="L92">        return ResponseEntity.ok(BaseResponse.ok(response));</span>
+    }
+
+    @PostMapping(&quot;/ai-insights&quot;)
+    @Operation(
+            summary = &quot;AI tổng hợp nhận xét báo cáo tiến độ (FR-AI-25)&quot;,
+            description = &quot;AI phân tích số liệu định lượng của dự án/sprint, lưu bản phân tích gần nhất và trả về kết quả&quot;
+    )
+    public ResponseEntity&lt;BaseResponse&lt;AiDashboardInsightsResponse&gt;&gt; generateAiInsights(
+            @PathVariable UUID projectId,
+            @RequestParam(required = false) UUID sprintId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L105">        AiDashboardInsightsResponse response = dashboardService.generateAiInsights(</span>
+<span class="nc" id="L106">                projectId, currentUser.getId(), sprintId</span>
+        );
+<span class="nc" id="L108">        return ResponseEntity.ok(BaseResponse.ok(&quot;Phân tích tiến độ bằng AI thành công&quot;, response));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

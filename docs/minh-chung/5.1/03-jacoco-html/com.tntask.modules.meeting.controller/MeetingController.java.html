@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MeetingController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.meeting.controller</a> &gt; <span class="el_source">MeetingController.java</span></div><h1>MeetingController.java</h1><pre class="source lang-java linenums">package com.tntask.modules.meeting.controller;
+
+import com.tntask.common.base.BaseResponse;
+import com.tntask.common.security.UserPrincipal;
+import com.tntask.modules.meeting.dto.CreateMeetingRequest;
+import com.tntask.modules.meeting.dto.MeetingDetailResponse;
+import com.tntask.modules.meeting.dto.MeetingJoinResponse;
+import com.tntask.modules.meeting.dto.MeetingParticipantDto;
+import com.tntask.modules.meeting.dto.MeetingResponse;
+import com.tntask.modules.meeting.dto.MeetingTranscriptDto;
+import com.tntask.modules.meeting.dto.SubmitTranscriptRequest;
+import com.tntask.modules.meeting.dto.UpdateMeetingRequest;
+import com.tntask.modules.meeting.entity.MeetingStatus;
+import com.tntask.modules.meeting.dto.MeetingAudioUploadResponse;
+import com.tntask.modules.meeting.service.MeetingAudioService;
+import com.tntask.modules.meeting.service.MeetingService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Controller cung cấp REST API Quản lý Cuộc họp trực tuyến (SRS Mục 3.8, FR-MEET-01 -&gt; FR-MEET-06).
+ */
+@RestController
+@RequiredArgsConstructor
+@Tag(name = &quot;Meeting Management&quot;, description = &quot;Các API lên lịch, tham gia, kết thúc và quản lý biên bản cuộc họp trực tuyến&quot;)
+public class MeetingController {
+
+    private final MeetingService meetingService;
+    private final MeetingAudioService meetingAudioService;
+
+    @PostMapping(value = &quot;/meetings/{meetingId}/audio&quot;, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = &quot;Gửi file ghi âm micro của mình (FR-MEET-05, BR-MEET-02)&quot;,
+            description = &quot;Mỗi lần vào phòng một file (webm/ogg/mp4, tối đa 15 MB, 30 phút); dùng để tạo biên bản tự động&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;MeetingAudioUploadResponse&gt;&gt; uploadAudio(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestPart(&quot;file&quot;) MultipartFile file,
+            @RequestParam Long recordingStartedAt,
+            @RequestParam Long durationMs
+    ) {
+<span class="nc" id="L60">        MeetingAudioUploadResponse response = meetingAudioService.uploadAudio(</span>
+<span class="nc" id="L61">                meetingId, file, recordingStartedAt, durationMs, currentUser.getId());</span>
+<span class="nc" id="L62">        return ResponseEntity.status(HttpStatus.CREATED)</span>
+<span class="nc" id="L63">                .body(BaseResponse.ok(&quot;Đã nhận file ghi âm&quot;, response));</span>
+    }
+
+    @PostMapping(&quot;/projects/{projectId}/meetings&quot;)
+    @Operation(summary = &quot;Tạo và lên lịch cuộc họp mới trong Dự án (FR-MEET-01)&quot;, description = &quot;Lên lịch cuộc họp, tự sinh đường dẫn JaaS và gửi thông báo mời thành viên&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;MeetingResponse&gt;&gt; createMeeting(
+            @PathVariable UUID projectId,
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @Valid @RequestBody CreateMeetingRequest request
+    ) {
+<span class="fc" id="L73">        MeetingResponse response = meetingService.createMeeting(projectId, request, currentUser.getId());</span>
+<span class="fc" id="L74">        return ResponseEntity.status(HttpStatus.CREATED)</span>
+<span class="fc" id="L75">                .body(BaseResponse.ok(&quot;Tạo cuộc họp thành công&quot;, response));</span>
+    }
+
+    @GetMapping(&quot;/projects/{projectId}/meetings&quot;)
+    @Operation(summary = &quot;Lấy danh sách cuộc họp theo Dự án (FR-MEET-06)&quot;, description = &quot;Xem lịch sử cuộc họp trong dự án, hỗ trợ lọc theo trạng thái SCHEDULED, ONGOING, ENDED, CANCELLED&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;List&lt;MeetingResponse&gt;&gt;&gt; getProjectMeetings(
+            @PathVariable UUID projectId,
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestParam(required = false) MeetingStatus status
+    ) {
+<span class="fc" id="L85">        List&lt;MeetingResponse&gt; response = meetingService.getProjectMeetings(projectId, status, currentUser.getId());</span>
+<span class="fc" id="L86">        return ResponseEntity.ok(BaseResponse.ok(response));</span>
+    }
+
+    @GetMapping(&quot;/workspaces/{workspaceId}/meetings&quot;)
+    @Operation(summary = &quot;Lấy danh sách cuộc họp theo Không gian làm việc&quot;, description = &quot;Tổng hợp toàn bộ cuộc họp sắp tới và gần đây trong Workspace&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;List&lt;MeetingResponse&gt;&gt;&gt; getWorkspaceMeetings(
+            @PathVariable UUID workspaceId,
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @RequestParam(required = false) MeetingStatus status
+    ) {
+<span class="fc" id="L96">        List&lt;MeetingResponse&gt; response = meetingService.getWorkspaceMeetings(workspaceId, status, currentUser.getId());</span>
+<span class="fc" id="L97">        return ResponseEntity.ok(BaseResponse.ok(response));</span>
+    }
+
+    @GetMapping(&quot;/meetings/{meetingId}&quot;)
+    @Operation(summary = &quot;Xem thông tin chi tiết cuộc họp&quot;, description = &quot;Lấy thông tin phòng họp, danh sách người tham dự và trạng thái biên bản transcript&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;MeetingDetailResponse&gt;&gt; getMeetingDetail(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="fc" id="L106">        MeetingDetailResponse response = meetingService.getMeetingDetail(meetingId, currentUser.getId());</span>
+<span class="fc" id="L107">        return ResponseEntity.ok(BaseResponse.ok(response));</span>
+    }
+
+    @PutMapping(&quot;/meetings/{meetingId}&quot;)
+    @Operation(summary = &quot;Cập nhật thông tin cuộc họp&quot;, description = &quot;Chỉnh sửa tiêu đề, thời gian lên lịch hoặc mời thêm thành viên (chỉ Organizer hoặc PM)&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;MeetingResponse&gt;&gt; updateMeeting(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @Valid @RequestBody UpdateMeetingRequest request
+    ) {
+<span class="nc" id="L117">        MeetingResponse response = meetingService.updateMeeting(meetingId, request, currentUser.getId());</span>
+<span class="nc" id="L118">        return ResponseEntity.ok(BaseResponse.ok(&quot;Cập nhật cuộc họp thành công&quot;, response));</span>
+    }
+
+    @DeleteMapping(&quot;/meetings/{meetingId}&quot;)
+    @Operation(summary = &quot;Hủy cuộc họp&quot;, description = &quot;Hủy bỏ cuộc họp đã lên lịch&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;Void&gt;&gt; cancelMeeting(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="fc" id="L127">        meetingService.cancelMeeting(meetingId, currentUser.getId());</span>
+<span class="fc" id="L128">        return ResponseEntity.ok(BaseResponse.ok(&quot;Hủy cuộc họp thành công&quot;, null));</span>
+    }
+
+    @PostMapping(&quot;/meetings/{meetingId}/join&quot;)
+    @Operation(summary = &quot;Tham gia cuộc họp (FR-MEET-02)&quot;, description = &quot;Cập nhật trạng thái người tham gia và chuyển cuộc họp sang ONGOING&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;MeetingJoinResponse&gt;&gt; joinMeeting(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="fc" id="L137">        MeetingJoinResponse response = meetingService.joinMeeting(meetingId, currentUser.getId());</span>
+<span class="fc" id="L138">        return ResponseEntity.ok(BaseResponse.ok(&quot;Tham gia phòng họp thành công&quot;, response));</span>
+    }
+
+    @PostMapping(&quot;/meetings/{meetingId}/leave&quot;)
+    @Operation(summary = &quot;Rời phòng họp (FR-MEET-04)&quot;, description = &quot;Ghi nhận thời điểm rời phòng (leftAt) của người tham gia&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;MeetingParticipantDto&gt;&gt; leaveMeeting(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="fc" id="L147">        MeetingParticipantDto response = meetingService.leaveMeeting(meetingId, currentUser.getId());</span>
+<span class="fc" id="L148">        return ResponseEntity.ok(BaseResponse.ok(&quot;Đã rời phòng họp&quot;, response));</span>
+    }
+
+    @DeleteMapping(&quot;/meetings/{meetingId}/participants/{userId}&quot;)
+    @Operation(summary = &quot;Gỡ người được mời (#41)&quot;, description = &quot;Người tổ chức hoặc Trưởng dự án gỡ một người khỏi danh sách mời khi cuộc họp chưa bắt đầu&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;Void&gt;&gt; removeParticipant(
+            @PathVariable UUID meetingId,
+            @PathVariable UUID userId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="fc" id="L158">        meetingService.removeParticipant(meetingId, userId, currentUser.getId());</span>
+<span class="fc" id="L159">        return ResponseEntity.ok(BaseResponse.ok(&quot;Đã gỡ người khỏi danh sách mời&quot;, null));</span>
+    }
+
+    @PostMapping(&quot;/meetings/{meetingId}/end&quot;)
+    @Operation(summary = &quot;Kết thúc cuộc họp (FR-MEET-04)&quot;, description = &quot;Chuyển trạng thái cuộc họp sang ENDED và ghi nhận thời gian kết thúc thực tế&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;MeetingResponse&gt;&gt; endMeeting(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="fc" id="L168">        MeetingResponse response = meetingService.endMeeting(meetingId, currentUser.getId());</span>
+<span class="fc" id="L169">        return ResponseEntity.ok(BaseResponse.ok(&quot;Đã kết thúc cuộc họp&quot;, response));</span>
+    }
+
+    @PostMapping(&quot;/meetings/{meetingId}/transcript&quot;)
+    @Operation(summary = &quot;Nộp biên bản thoại Transcript (FR-MEET-05)&quot;, description = &quot;Lưu trữ nội dung trao đổi dạng [mm:ss] sau khi cuộc họp kết thúc&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;MeetingTranscriptDto&gt;&gt; submitTranscript(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @Valid @RequestBody SubmitTranscriptRequest request
+    ) {
+<span class="fc" id="L179">        MeetingTranscriptDto response = meetingService.submitTranscript(meetingId, request, currentUser.getId());</span>
+<span class="fc" id="L180">        return ResponseEntity.ok(BaseResponse.ok(&quot;Đã cập nhật biên bản cuộc họp&quot;, response));</span>
+    }
+
+    @GetMapping(&quot;/meetings/{meetingId}/transcript&quot;)
+    @Operation(summary = &quot;Xem biên bản thoại Transcript của cuộc họp&quot;, description = &quot;Lấy nội dung biên bản trao đổi kèm mốc thời gian&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;MeetingTranscriptDto&gt;&gt; getTranscript(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L189">        MeetingTranscriptDto response = meetingService.getTranscript(meetingId, currentUser.getId());</span>
+<span class="nc" id="L190">        return ResponseEntity.ok(BaseResponse.ok(response));</span>
+    }
+
+    @PostMapping(&quot;/meetings/{meetingId}/transcript/reprocess&quot;)
+    @Operation(summary = &quot;Phân tích lại biên bản (FR-AI-06)&quot;,
+            description = &quot;Biên bản ghi âm lỗi: chạy lại chép lời; biên bản đã có (AI lỗi hoặc sửa tay): chạy lại phân tích AI. Chạy nền, kết quả báo qua WebSocket&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;MeetingTranscriptDto&gt;&gt; reprocessTranscript(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L200">        MeetingTranscriptDto response = meetingService.reprocessTranscript(meetingId, currentUser.getId());</span>
+<span class="nc" id="L201">        return ResponseEntity.status(HttpStatus.ACCEPTED)</span>
+<span class="nc" id="L202">                .body(BaseResponse.ok(&quot;Đã đưa biên bản vào hàng chờ phân tích&quot;, response));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

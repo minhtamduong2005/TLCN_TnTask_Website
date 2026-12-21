@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>TaskWebSocketEvent.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.task.dto</a> &gt; <span class="el_source">TaskWebSocketEvent.java</span></div><h1>TaskWebSocketEvent.java</h1><pre class="source lang-java linenums">package com.tntask.modules.task.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * TaskWebSocketEvent — Payload sự kiện thời gian thực cho Bảng Kanban (FR-KANBAN-03).
+ * Được phát tới destination /topic/projects/{projectId}/tasks khi có bất kỳ thay đổi nào.
+ */
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class TaskWebSocketEvent {
+
+<span class="fc" id="L22">    public enum EventType {</span>
+<span class="fc" id="L23">        STATUS_UPDATED,</span>
+<span class="fc" id="L24">        TASK_CREATED,</span>
+<span class="fc" id="L25">        TASK_UPDATED,</span>
+<span class="fc" id="L26">        TASK_DELETED,</span>
+<span class="fc" id="L27">        ASSIGNEES_UPDATED</span>
+    }
+
+    private EventType eventType;
+    private UUID projectId;
+    private UUID taskId;
+    private UUID sprintId;
+    private String status;
+    private TaskResponse task;
+    private UUID updatedByUserId;
+    private String warningMessage;
+    // #23: mã cảnh báo mềm (DEPENDENCIES_NOT_DONE | SUBTASKS_NOT_DONE) và tham số, để frontend dịch qua i18n
+    private String warningCode;
+    private Map&lt;String, String&gt; warningParams;
+    private Instant timestamp;
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

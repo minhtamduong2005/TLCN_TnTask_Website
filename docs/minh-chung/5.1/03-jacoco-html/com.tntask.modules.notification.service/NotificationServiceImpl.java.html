@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>NotificationServiceImpl.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.notification.service</a> &gt; <span class="el_source">NotificationServiceImpl.java</span></div><h1>NotificationServiceImpl.java</h1><pre class="source lang-java linenums">package com.tntask.modules.notification.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.common.tx.AfterCommit;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.entity.UserStatus;
+import com.tntask.modules.auth.repository.UserRepository;
+import com.tntask.modules.notification.dto.NotificationListResponse;
+import com.tntask.modules.notification.dto.NotificationResponse;
+import com.tntask.modules.notification.entity.Notification;
+import com.tntask.modules.notification.repository.NotificationRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+<span class="fc" id="L23">@Slf4j</span>
+@Service
+@RequiredArgsConstructor
+public class NotificationServiceImpl implements NotificationService {
+
+    private final NotificationRepository notificationRepository;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final UserRepository userRepository;
+
+    @org.springframework.beans.factory.annotation.Value(&quot;${app.notification.max-page-size:50}&quot;)
+    private int maxPageSize;
+
+    @Override
+    @Transactional
+    public NotificationResponse createNotification(
+            UUID userId,
+            String type,
+            String title,
+            String content,
+            String resourceType,
+            UUID resourceId
+    ) {
+        // #46: người nhận không còn hoặc bị khóa thì không tạo thông báo
+<span class="fc" id="L46">        User recipient = userRepository.findById(userId).orElse(null);</span>
+<span class="fc bfc" id="L47" title="All 4 branches covered.">        if (recipient == null || recipient.getStatus() == UserStatus.LOCKED) {</span>
+<span class="fc" id="L48">            log.debug(&quot;Bỏ qua thông báo {} cho user {}: không tồn tại hoặc bị khóa&quot;, type, userId);</span>
+<span class="fc" id="L49">            return null;</span>
+        }
+
+<span class="fc" id="L52">        Notification notification = Notification.builder()</span>
+<span class="fc" id="L53">                .userId(userId)</span>
+<span class="fc" id="L54">                .type(type)</span>
+<span class="fc" id="L55">                .title(title)</span>
+<span class="fc" id="L56">                .content(content)</span>
+<span class="fc" id="L57">                .isRead(false)</span>
+<span class="fc" id="L58">                .resourceType(resourceType)</span>
+<span class="fc" id="L59">                .resourceId(resourceId)</span>
+<span class="fc" id="L60">                .build();</span>
+
+<span class="fc" id="L62">        Notification saved = notificationRepository.save(notification);</span>
+<span class="fc" id="L63">        NotificationResponse response = mapToResponse(saved);</span>
+
+        // #45: chỉ đẩy WebSocket sau khi giao dịch của nơi gọi commit (rollback thì không đẩy)
+<span class="fc" id="L66">        AfterCommit.run(() -&gt; messagingTemplate.convertAndSend(&quot;/topic/user/&quot; + userId + &quot;/notifications&quot;, response));</span>
+
+<span class="fc" id="L68">        return response;</span>
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public NotificationListResponse getUserNotifications(UUID userId, int page, int size) {
+<span class="pc bpc" id="L74" title="1 of 2 branches missed.">        int pageSize = Math.max(1, Math.min(size, maxPageSize &gt; 0 ? maxPageSize : 50));</span>
+<span class="fc" id="L75">        int pageIndex = Math.max(0, page);</span>
+
+<span class="fc" id="L77">        List&lt;Notification&gt; list = notificationRepository.findByUserIdOrderByCreatedAtDesc(</span>
+<span class="fc" id="L78">                userId, PageRequest.of(pageIndex, pageSize)</span>
+        );
+
+<span class="fc" id="L81">        long unreadCount = notificationRepository.countByUserIdAndIsReadFalse(userId);</span>
+
+<span class="fc" id="L83">        List&lt;NotificationResponse&gt; responses = list.stream()</span>
+<span class="fc" id="L84">                .map(this::mapToResponse)</span>
+<span class="fc" id="L85">                .toList();</span>
+
+<span class="fc" id="L87">        return NotificationListResponse.builder()</span>
+<span class="fc" id="L88">                .notifications(responses)</span>
+<span class="fc" id="L89">                .unreadCount(unreadCount)</span>
+<span class="fc" id="L90">                .build();</span>
+    }
+
+    @Override
+    @Transactional
+    public NotificationResponse markAsRead(UUID notificationId, UUID userId) {
+<span class="fc" id="L96">        Notification notification = notificationRepository.findByIdAndUserId(notificationId, userId)</span>
+<span class="pc" id="L97">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy thông báo&quot;, HttpStatus.NOT_FOUND));</span>
+
+<span class="fc" id="L99">        notification.setRead(true);</span>
+<span class="fc" id="L100">        Notification saved = notificationRepository.save(notification);</span>
+<span class="fc" id="L101">        return mapToResponse(saved);</span>
+    }
+
+    @Override
+    @Transactional
+    public void markAllAsRead(UUID userId) {
+<span class="fc" id="L107">        notificationRepository.markAllAsRead(userId);</span>
+<span class="fc" id="L108">    }</span>
+
+    private NotificationResponse mapToResponse(Notification n) {
+<span class="fc" id="L111">        return NotificationResponse.builder()</span>
+<span class="fc" id="L112">                .id(n.getId())</span>
+<span class="fc" id="L113">                .userId(n.getUserId())</span>
+<span class="fc" id="L114">                .type(n.getType())</span>
+<span class="fc" id="L115">                .title(n.getTitle())</span>
+<span class="fc" id="L116">                .content(n.getContent())</span>
+<span class="fc" id="L117">                .isRead(n.isRead())</span>
+<span class="fc" id="L118">                .createdAt(n.getCreatedAt())</span>
+<span class="fc" id="L119">                .resourceType(n.getResourceType())</span>
+<span class="fc" id="L120">                .resourceId(n.getResourceId())</span>
+<span class="fc" id="L121">                .build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

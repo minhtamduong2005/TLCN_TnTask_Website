@@ -1,0 +1,215 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MeetingAudioService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.meeting.service</a> &gt; <span class="el_source">MeetingAudioService.java</span></div><h1>MeetingAudioService.java</h1><pre class="source lang-java linenums">package com.tntask.modules.meeting.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.common.tx.AfterCommit;
+import com.tntask.modules.meeting.dto.MeetingAudioUploadResponse;
+import com.tntask.modules.meeting.entity.Meeting;
+import com.tntask.modules.meeting.entity.MeetingAudio;
+import com.tntask.modules.meeting.entity.MeetingParticipant;
+import com.tntask.modules.meeting.entity.MeetingStatus;
+import com.tntask.modules.meeting.entity.MeetingTranscript;
+import com.tntask.modules.meeting.entity.TranscriptSource;
+import com.tntask.modules.meeting.entity.TranscriptStatus;
+import com.tntask.modules.meeting.repository.MeetingAudioRepository;
+import com.tntask.modules.meeting.repository.MeetingParticipantRepository;
+import com.tntask.modules.meeting.repository.MeetingRepository;
+import com.tntask.modules.meeting.repository.MeetingTranscriptRepository;
+import com.tntask.modules.meeting.storage.MeetingAudioProperties;
+import com.tntask.modules.meeting.storage.MeetingAudioStorage;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Nhận file ghi âm micro của từng người trong phòng họp (FR-MEET-05, BR-MEET-02).
+ * File lưu ngoài uploads/ (không phục vụ công khai) và chỉ dùng để tạo biên bản tự động.
+ */
+<span class="fc" id="L41">@Slf4j</span>
+@Service
+@RequiredArgsConstructor
+public class MeetingAudioService {
+
+    /** MIME cơ sở được nhận → đuôi file. audio/mp4 là định dạng Safari ghi. */
+<span class="fc" id="L47">    private static final Map&lt;String, String&gt; ALLOWED_MIME = Map.of(</span>
+            &quot;audio/webm&quot;, &quot;webm&quot;,
+            &quot;audio/ogg&quot;, &quot;ogg&quot;,
+            &quot;audio/mp4&quot;, &quot;m4a&quot;
+    );
+
+    private final MeetingRepository meetingRepository;
+    private final MeetingParticipantRepository meetingParticipantRepository;
+    private final MeetingTranscriptRepository meetingTranscriptRepository;
+    private final MeetingAudioRepository meetingAudioRepository;
+    private final ProjectSecurityService projectSecurityService;
+    private final MeetingAudioStorage storage;
+    private final MeetingAudioProperties properties;
+    private final MeetingRecordingProcessor recordingProcessor;
+
+    @Transactional
+    public MeetingAudioUploadResponse uploadAudio(UUID meetingId, MultipartFile file, Long recordingStartedAt,
+                                                  Long durationMs, UUID currentUserId) {
+<span class="fc bfc" id="L65" title="All 2 branches covered.">        if (!properties.isEnabled()) {</span>
+<span class="fc" id="L66">            throw new AppException(&quot;Tính năng ghi âm cuộc họp đang tắt&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="fc" id="L69">        Meeting meeting = meetingRepository.findById(meetingId)</span>
+<span class="fc" id="L70">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy cuộc họp&quot;, HttpStatus.NOT_FOUND));</span>
+<span class="fc" id="L71">        projectSecurityService.getAccessibleProject(meeting.getProject().getId());</span>
+<span class="fc" id="L72">        projectSecurityService.requireProjectMember(meeting.getProject(), currentUserId);</span>
+
+        // Chỉ người đã thực sự vào phòng mới có ghi âm
+<span class="fc" id="L75">        MeetingParticipant participant = meetingParticipantRepository.findByMeetingIdAndUserId(meetingId, currentUserId)</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">                .filter(p -&gt; p.getJoinedAt() != null)</span>
+<span class="fc" id="L77">                .orElseThrow(() -&gt; new AppException(&quot;Bạn chưa vào phòng họp này&quot;, HttpStatus.FORBIDDEN));</span>
+<span class="fc" id="L78">        projectSecurityService.requireWritable(meeting.getProject());</span>
+
+<span class="fc" id="L80">        requireAcceptingAudio(meeting);</span>
+
+<span class="fc bfc" id="L82" title="All 2 branches covered.">        if (meetingAudioRepository.countByMeetingIdAndUserId(meetingId, currentUserId) &gt;= properties.getMaxFilesPerUser()) {</span>
+<span class="fc" id="L83">            throw new AppException(&quot;Bạn đã gửi quá số lần ghi âm cho cuộc họp này&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="pc bpc" id="L86" title="1 of 2 branches missed.">        String mimeType = normalizeMime(file == null ? null : file.getContentType());</span>
+<span class="fc" id="L87">        String extension = validateFile(file, mimeType);</span>
+<span class="fc" id="L88">        validateMetadata(recordingStartedAt, durationMs);</span>
+
+        String relativePath;
+<span class="fc" id="L91">        try (InputStream in = file.getInputStream()) {</span>
+<span class="fc" id="L92">            relativePath = storage.save(meetingId, extension, in);</span>
+<span class="nc" id="L93">        } catch (IOException | UncheckedIOException e) {</span>
+<span class="nc" id="L94">            log.error(&quot;Lưu ghi âm cuộc họp {} lỗi: {}&quot;, meetingId, e.getMessage(), e);</span>
+<span class="nc" id="L95">            throw new AppException(&quot;Không lưu được file ghi âm&quot;, HttpStatus.INTERNAL_SERVER_ERROR);</span>
+<span class="fc" id="L96">        }</span>
+<span class="fc" id="L97">        deleteFileOnRollback(relativePath);</span>
+
+<span class="fc" id="L99">        MeetingAudio audio = meetingAudioRepository.save(MeetingAudio.builder()</span>
+<span class="fc" id="L100">                .meeting(meeting)</span>
+<span class="fc" id="L101">                .user(participant.getUser())</span>
+<span class="fc" id="L102">                .filePath(relativePath)</span>
+<span class="fc" id="L103">                .mimeType(mimeType)</span>
+<span class="fc" id="L104">                .sizeBytes(file.getSize())</span>
+<span class="fc" id="L105">                .recordingStartedAt(Instant.ofEpochMilli(recordingStartedAt))</span>
+<span class="fc" id="L106">                .durationMs(durationMs)</span>
+<span class="fc" id="L107">                .build());</span>
+
+<span class="fc" id="L109">        long receivedCount = meetingAudioRepository.countByMeetingId(meetingId);</span>
+        // Hook &quot;đủ file chưa&quot; (job thật ở phiên R2), chạy sau commit để job thấy file vừa lưu
+<span class="fc" id="L111">        AfterCommit.run(() -&gt; recordingProcessor.onAudioUploaded(meetingId));</span>
+
+<span class="fc" id="L113">        return MeetingAudioUploadResponse.builder()</span>
+<span class="fc" id="L114">                .id(audio.getId())</span>
+<span class="fc" id="L115">                .receivedCount(receivedCount)</span>
+<span class="fc" id="L116">                .build();</span>
+    }
+
+    /**
+     * Nhận khi đang ONGOING, hoặc ENDED mà biên bản tự động chưa qua bước tạo từ ghi âm
+     * (PROCESSING, hoặc FAILED để chạy lại có thêm file).
+     */
+    private void requireAcceptingAudio(Meeting meeting) {
+<span class="fc" id="L124">        MeetingStatus status = meeting.getStatus();</span>
+<span class="fc bfc" id="L125" title="All 2 branches covered.">        if (status == MeetingStatus.ONGOING) {</span>
+<span class="fc" id="L126">            return;</span>
+        }
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        if (status != MeetingStatus.ENDED) {</span>
+<span class="fc" id="L129">            throw new AppException(&quot;Cuộc họp chưa bắt đầu hoặc đã bị hủy, không nhận ghi âm&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="fc" id="L131">        MeetingTranscript transcript = meetingTranscriptRepository.findByMeetingId(meeting.getId()).orElse(null);</span>
+<span class="fc bfc" id="L132" title="All 2 branches covered.">        boolean stillProcessing = transcript != null</span>
+<span class="fc bfc" id="L133" title="All 2 branches covered.">                &amp;&amp; transcript.getSource() == TranscriptSource.AUDIO</span>
+<span class="fc bfc" id="L134" title="All 2 branches covered.">                &amp;&amp; (transcript.getProcessingStatus() == TranscriptStatus.PROCESSING</span>
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">                    || transcript.getProcessingStatus() == TranscriptStatus.FAILED);</span>
+<span class="fc bfc" id="L136" title="All 2 branches covered.">        if (!stillProcessing) {</span>
+<span class="fc" id="L137">            throw new AppException(&quot;Biên bản đã được tạo, không nhận thêm ghi âm&quot;, HttpStatus.CONFLICT);</span>
+        }
+<span class="fc" id="L139">    }</span>
+
+    private String validateFile(MultipartFile file, String mimeType) {
+<span class="pc bpc" id="L142" title="1 of 4 branches missed.">        if (file == null || file.isEmpty()) {</span>
+<span class="fc" id="L143">            throw new AppException(&quot;File ghi âm rỗng&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="fc" id="L145">        String extension = ALLOWED_MIME.get(mimeType);</span>
+<span class="fc bfc" id="L146" title="All 2 branches covered.">        if (extension == null) {</span>
+<span class="fc" id="L147">            throw new AppException(&quot;Định dạng ghi âm không được hỗ trợ (chỉ nhận webm, ogg, mp4)&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="fc bfc" id="L149" title="All 2 branches covered.">        if (file.getSize() &gt; properties.getMaxBytes()) {</span>
+<span class="fc" id="L150">            throw new AppException(&quot;File ghi âm vượt quá &quot; + (properties.getMaxBytes() / (1024 * 1024)) + &quot; MB&quot;,</span>
+                    HttpStatus.BAD_REQUEST);
+        }
+<span class="fc bfc" id="L153" title="All 2 branches covered.">        if (!hasExpectedSignature(file, mimeType)) {</span>
+<span class="fc" id="L154">            throw new AppException(&quot;Nội dung file không khớp định dạng ghi âm&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="fc" id="L156">        return extension;</span>
+    }
+
+    private void validateMetadata(Long recordingStartedAt, Long durationMs) {
+<span class="pc bpc" id="L160" title="1 of 4 branches missed.">        if (recordingStartedAt == null || recordingStartedAt &lt;= 0) {</span>
+<span class="fc" id="L161">            throw new AppException(&quot;Thiếu thời điểm bắt đầu ghi âm&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="pc bpc" id="L163" title="2 of 4 branches missed.">        if (durationMs == null || durationMs &lt; 0) {</span>
+<span class="nc" id="L164">            throw new AppException(&quot;Thời lượng ghi âm không hợp lệ&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="fc bfc" id="L166" title="All 2 branches covered.">        if (durationMs &gt; properties.getMaxDurationMs()) {</span>
+<span class="fc" id="L167">            throw new AppException(&quot;Ghi âm dài quá &quot; + (properties.getMaxDurationMs() / 60000) + &quot; phút&quot;,</span>
+                    HttpStatus.BAD_REQUEST);
+        }
+<span class="fc" id="L170">    }</span>
+
+    /** &quot;audio/webm;codecs=opus&quot; → &quot;audio/webm&quot;. */
+    static String normalizeMime(String contentType) {
+<span class="fc bfc" id="L174" title="All 2 branches covered.">        if (contentType == null) {</span>
+<span class="fc" id="L175">            return &quot;&quot;;</span>
+        }
+<span class="fc" id="L177">        int semi = contentType.indexOf(';');</span>
+<span class="fc bfc" id="L178" title="All 2 branches covered.">        String base = semi &gt;= 0 ? contentType.substring(0, semi) : contentType;</span>
+<span class="fc" id="L179">        return base.trim().toLowerCase(Locale.ROOT);</span>
+    }
+
+    /** Kiểm tra vài byte đầu: WebM (EBML 1A45DFA3), Ogg (&quot;OggS&quot;), MP4 (&quot;ftyp&quot; ở byte 4). */
+    private static boolean hasExpectedSignature(MultipartFile file, String mimeType) {
+<span class="fc" id="L184">        byte[] head = new byte[12];</span>
+        int n;
+<span class="fc" id="L186">        try (InputStream in = file.getInputStream()) {</span>
+<span class="fc" id="L187">            n = in.readNBytes(head, 0, head.length);</span>
+<span class="nc" id="L188">        } catch (IOException e) {</span>
+<span class="nc" id="L189">            return false;</span>
+<span class="fc" id="L190">        }</span>
+<span class="pc bpc" id="L191" title="1 of 4 branches missed.">        return switch (mimeType) {</span>
+<span class="pc bpc" id="L192" title="4 of 10 branches missed.">            case &quot;audio/webm&quot; -&gt; n &gt;= 4 &amp;&amp; (head[0] &amp; 0xFF) == 0x1A &amp;&amp; (head[1] &amp; 0xFF) == 0x45</span>
+                    &amp;&amp; (head[2] &amp; 0xFF) == 0xDF &amp;&amp; (head[3] &amp; 0xFF) == 0xA3;
+<span class="pc bpc" id="L194" title="5 of 10 branches missed.">            case &quot;audio/ogg&quot; -&gt; n &gt;= 4 &amp;&amp; head[0] == 'O' &amp;&amp; head[1] == 'g' &amp;&amp; head[2] == 'g' &amp;&amp; head[3] == 'S';</span>
+<span class="pc bpc" id="L195" title="5 of 10 branches missed.">            case &quot;audio/mp4&quot; -&gt; n &gt;= 8 &amp;&amp; head[4] == 'f' &amp;&amp; head[5] == 't' &amp;&amp; head[6] == 'y' &amp;&amp; head[7] == 'p';</span>
+<span class="nc" id="L196">            default -&gt; false;</span>
+        };
+    }
+
+    /** Giao dịch rollback (ví dụ lỗi lưu DB) thì xoá file vừa ghi, không để lại file mồ côi. */
+    private void deleteFileOnRollback(String relativePath) {
+<span class="pc bpc" id="L202" title="1 of 2 branches missed.">        if (!TransactionSynchronizationManager.isSynchronizationActive()) {</span>
+<span class="fc" id="L203">            return;</span>
+        }
+<span class="nc" id="L205">        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {</span>
+            @Override
+            public void afterCompletion(int status) {
+<span class="nc bnc" id="L208" title="All 2 branches missed.">                if (status != STATUS_COMMITTED) {</span>
+<span class="nc" id="L209">                    storage.delete(relativePath);</span>
+                }
+<span class="nc" id="L211">            }</span>
+        });
+<span class="nc" id="L213">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

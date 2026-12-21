@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UpdateProjectRequest.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.project.dto</a> &gt; <span class="el_source">UpdateProjectRequest.java</span></div><h1>UpdateProjectRequest.java</h1><pre class="source lang-java linenums">package com.tntask.modules.project.dto;
+
+import com.tntask.modules.project.entity.ProjectStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.time.LocalDate;
+
+@Schema(description = &quot;Yêu cầu cập nhật thông tin Project (FR-PRJ-04)&quot;)
+<span class="fc" id="L12">public record UpdateProjectRequest(</span>
+
+        @NotBlank(message = &quot;Tên dự án không được để trống&quot;)
+        @Size(min = 2, max = 100, message = &quot;Tên dự án phải từ 2 đến 100 ký tự&quot;)
+        @Schema(description = &quot;Tên dự án&quot;, example = &quot;Core Platform V2 (Updated)&quot;)
+        String name,
+
+        @Size(max = 2000, message = &quot;Mô tả không được vượt quá 2000 ký tự&quot;)
+        @Schema(description = &quot;Mô tả dự án&quot;, example = &quot;Dự án phát triển nền tảng lõi cho TnTask&quot;)
+        String description,
+
+        @NotNull(message = &quot;Ngày bắt đầu không được để trống&quot;)
+        @Schema(description = &quot;Ngày bắt đầu dự án&quot;, example = &quot;2026-03-01&quot;)
+        LocalDate startDate,
+
+        @Schema(description = &quot;Ngày kết thúc dự kiến&quot;, example = &quot;2026-08-30&quot;)
+        LocalDate endDate,
+
+        @Schema(description = &quot;Trạng thái dự án&quot;, example = &quot;ACTIVE&quot;)
+        ProjectStatus status
+) {}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

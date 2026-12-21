@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>UserPrincipal.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.common.security</a> &gt; <span class="el_source">UserPrincipal.java</span></div><h1>UserPrincipal.java</h1><pre class="source lang-java linenums">package com.tntask.common.security;
+
+import com.tntask.modules.auth.entity.SystemRole;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.entity.UserStatus;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
+@Getter
+@Builder
+@AllArgsConstructor
+public class UserPrincipal implements UserDetails {
+
+    private final UUID id;
+    private final String email;
+    private final String password;
+    private final String fullName;
+    private final SystemRole systemRole;
+    private final UserStatus status;
+    private final Collection&lt;? extends GrantedAuthority&gt; authorities;
+
+    public static UserPrincipal create(User user) {
+<span class="fc" id="L31">        List&lt;GrantedAuthority&gt; authorities = List.of(</span>
+<span class="fc" id="L32">                new SimpleGrantedAuthority(&quot;ROLE_&quot; + user.getSystemRole().name())</span>
+        );
+
+<span class="fc" id="L35">        return UserPrincipal.builder()</span>
+<span class="fc" id="L36">                .id(user.getId())</span>
+<span class="fc" id="L37">                .email(user.getEmail())</span>
+<span class="fc" id="L38">                .password(user.getPasswordHash())</span>
+<span class="fc" id="L39">                .fullName(user.getFullName())</span>
+<span class="fc" id="L40">                .systemRole(user.getSystemRole())</span>
+<span class="fc" id="L41">                .status(user.getStatus())</span>
+<span class="fc" id="L42">                .authorities(authorities)</span>
+<span class="fc" id="L43">                .build();</span>
+    }
+
+    @Override
+    public Collection&lt;? extends GrantedAuthority&gt; getAuthorities() {
+<span class="fc" id="L48">        return authorities;</span>
+    }
+
+    @Override
+    public String getPassword() {
+<span class="nc" id="L53">        return password;</span>
+    }
+
+    @Override
+    public String getUsername() {
+<span class="fc" id="L58">        return email;</span>
+    }
+
+    @Override
+    public boolean isAccountNonExpired() {
+<span class="nc" id="L63">        return true;</span>
+    }
+
+    @Override
+    public boolean isAccountNonLocked() {
+<span class="fc bfc" id="L68" title="All 2 branches covered.">        return status != UserStatus.LOCKED;</span>
+    }
+
+    @Override
+    public boolean isCredentialsNonExpired() {
+<span class="nc" id="L73">        return true;</span>
+    }
+
+    @Override
+    public boolean isEnabled() {
+<span class="pc bpc" id="L78" title="1 of 2 branches missed.">        return status == UserStatus.ACTIVE;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

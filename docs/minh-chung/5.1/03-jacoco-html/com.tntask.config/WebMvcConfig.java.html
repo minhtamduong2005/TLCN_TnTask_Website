@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WebMvcConfig.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.config</a> &gt; <span class="el_source">WebMvcConfig.java</span></div><h1>WebMvcConfig.java</h1><pre class="source lang-java linenums">package com.tntask.config;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.servlet.HandlerInterceptor;
+
+import java.nio.file.Path;
+import java.nio.file.Paths;
+
+/**
+ * Cấu hình Spring MVC phục vụ các tệp tin tĩnh (như ảnh avatar được tải lên).
+ * Mọi yêu cầu tới /uploads/** sẽ được trỏ tới thư mục uploads/ trên đĩa cục bộ.
+ */
+@Configuration
+<span class="nc" id="L21">public class WebMvcConfig implements WebMvcConfigurer {</span>
+
+    @Value(&quot;${app.upload.dir:uploads}&quot;)
+    private String uploadDir;
+
+    @Override
+    public void addResourceHandlers(ResourceHandlerRegistry registry) {
+<span class="nc" id="L28">        Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();</span>
+<span class="nc" id="L29">        String uploadUri = uploadPath.toUri().toString();</span>
+<span class="nc bnc" id="L30" title="All 2 branches missed.">        if (!uploadUri.endsWith(&quot;/&quot;)) {</span>
+<span class="nc" id="L31">            uploadUri += &quot;/&quot;;</span>
+        }
+<span class="nc" id="L33">        registry.addResourceHandler(&quot;/uploads/**&quot;)</span>
+<span class="nc" id="L34">                .addResourceLocations(uploadUri);</span>
+<span class="nc" id="L35">    }</span>
+
+    /**
+     * #133: tệp trong /uploads/** phục vụ cùng origin với ứng dụng nên luôn bị cấm chạy script và cấm đoán loại nội dung,
+     * để tệp HTML/SVG lạc vào thư mục (kể cả tệp cũ) không chạy được script hay đọc được localStorage.
+     */
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+<span class="nc" id="L43">        registry.addInterceptor(new HandlerInterceptor() {</span>
+            @Override
+            public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+<span class="nc" id="L46">                response.setHeader(&quot;Content-Security-Policy&quot;, &quot;script-src 'none'&quot;);</span>
+<span class="nc" id="L47">                response.setHeader(&quot;X-Content-Type-Options&quot;, &quot;nosniff&quot;);</span>
+<span class="nc" id="L48">                return true;</span>
+            }
+<span class="nc" id="L50">        }).addPathPatterns(&quot;/uploads/**&quot;);</span>
+<span class="nc" id="L51">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

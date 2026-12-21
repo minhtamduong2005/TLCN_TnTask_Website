@@ -1,0 +1,540 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AdminServiceImpl.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.admin.service</a> &gt; <span class="el_source">AdminServiceImpl.java</span></div><h1>AdminServiceImpl.java</h1><pre class="source lang-java linenums">package com.tntask.modules.admin.service;
+
+import com.tntask.common.base.IdCountProjection;
+import com.tntask.modules.admin.dto.AdminProjectSummaryResponse;
+import com.tntask.modules.admin.dto.AdminWorkspaceSummaryResponse;
+import com.tntask.modules.workspace.entity.Workspace;
+import com.tntask.modules.workspace.entity.WorkspaceRole;
+import com.tntask.modules.project.entity.Project;
+import java.time.Instant;
+import com.tntask.common.exception.AppException;
+import com.tntask.common.exception.ResourceNotFoundException;
+import com.tntask.modules.admin.dto.AdminProjectAuditDto;
+import com.tntask.modules.admin.dto.AdminSystemOverviewResponse;
+import com.tntask.modules.admin.dto.AdminUserDetailResponse;
+import com.tntask.modules.admin.dto.AdminUserSummaryResponse;
+import com.tntask.modules.admin.dto.AdminWorkspaceAuditDto;
+import com.tntask.config.WebSocketSessionRegistry;
+import com.tntask.modules.admin.dto.AdminAuditLogResponse;
+import com.tntask.modules.admin.entity.AdminAuditAction;
+import com.tntask.modules.admin.entity.AdminAuditLog;
+import com.tntask.modules.admin.repository.AdminAuditLogRepository;
+import com.tntask.modules.notification.service.NotificationService;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import org.springframework.http.HttpStatus;
+import java.util.Collection;
+import com.tntask.modules.auth.entity.SystemRole;
+import com.tntask.modules.auth.entity.User;
+import com.tntask.modules.auth.entity.UserStatus;
+import com.tntask.modules.auth.repository.UserRepository;
+import com.tntask.modules.project.entity.ProjectMember;
+import com.tntask.modules.project.entity.ProjectMemberStatus;
+import com.tntask.modules.project.entity.ProjectStatus;
+import com.tntask.modules.project.repository.ProjectMemberRepository;
+import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.task.repository.TaskRepository;
+import com.tntask.modules.workspace.entity.MemberStatus;
+import com.tntask.modules.workspace.entity.WorkspaceMember;
+import com.tntask.modules.workspace.repository.WorkspaceMemberRepository;
+import com.tntask.modules.workspace.repository.WorkspaceRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+<span class="fc" id="L54">@Slf4j</span>
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class AdminServiceImpl implements AdminService {
+
+    private final UserRepository userRepository;
+    private final WorkspaceRepository workspaceRepository;
+    private final WorkspaceMemberRepository workspaceMemberRepository;
+    private final ProjectRepository projectRepository;
+    private final ProjectMemberRepository projectMemberRepository;
+    private final TaskRepository taskRepository;
+    private final com.tntask.modules.meeting.repository.MeetingParticipantRepository meetingParticipantRepository;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
+    private final AdminAuditLogRepository adminAuditLogRepository;
+    private final NotificationService notificationService;
+    private final ProjectSecurityService projectSecurityService;
+
+    static final String LAST_ADMIN_MESSAGE = &quot;Hệ thống phải còn ít nhất một Quản trị viên hệ thống đang hoạt động&quot;;
+
+    @Override
+    public AdminSystemOverviewResponse getSystemOverview() {
+<span class="fc" id="L76">        long totalUsers = userRepository.count();</span>
+<span class="fc" id="L77">        long activeUsers = userRepository.countByStatus(UserStatus.ACTIVE);</span>
+<span class="fc" id="L78">        long lockedUsers = userRepository.countByStatus(UserStatus.LOCKED);</span>
+<span class="fc" id="L79">        long systemAdmins = userRepository.countBySystemRole(SystemRole.SYSTEM_ADMIN);</span>
+
+<span class="fc" id="L81">        long totalWorkspaces = workspaceRepository.countByDeletedAtIsNull();</span>
+        // #47: chỉ tính project/task mà chính nó, project và workspace đều chưa xóa
+<span class="fc" id="L83">        long totalProjects = projectRepository.countVisible();</span>
+<span class="fc" id="L84">        long activeProjects = projectRepository.countVisibleByStatus(ProjectStatus.ACTIVE);</span>
+<span class="fc" id="L85">        long archivedProjects = projectRepository.countVisibleByStatus(ProjectStatus.ARCHIVED);</span>
+<span class="fc" id="L86">        long totalTasks = taskRepository.countVisible();</span>
+
+<span class="fc" id="L88">        return AdminSystemOverviewResponse.builder()</span>
+<span class="fc" id="L89">                .totalUsers(totalUsers)</span>
+<span class="fc" id="L90">                .activeUsers(activeUsers)</span>
+<span class="fc" id="L91">                .lockedUsers(lockedUsers)</span>
+<span class="fc" id="L92">                .systemAdmins(systemAdmins)</span>
+<span class="fc" id="L93">                .totalWorkspaces(totalWorkspaces)</span>
+<span class="fc" id="L94">                .totalProjects(totalProjects)</span>
+<span class="fc" id="L95">                .activeProjects(activeProjects)</span>
+<span class="fc" id="L96">                .archivedProjects(archivedProjects)</span>
+<span class="fc" id="L97">                .totalTasks(totalTasks)</span>
+<span class="fc" id="L98">                .build();</span>
+    }
+
+    @Override
+    public Page&lt;AdminUserSummaryResponse&gt; getUsers(
+            String keyword,
+            UserStatus status,
+            SystemRole role,
+            int page,
+            int size
+    ) {
+<span class="pc bpc" id="L109" title="2 of 4 branches missed.">        String sanitizedKeyword = (keyword != null &amp;&amp; !keyword.trim().isEmpty()) ? keyword.trim() : null;</span>
+<span class="fc" id="L110">        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)));</span>
+
+<span class="fc" id="L112">        Page&lt;User&gt; usersPage = userRepository.searchUsers(sanitizedKeyword, status, role, pageable);</span>
+
+        // #47: đếm theo lô cho cả trang, không truy vấn theo từng dòng
+<span class="fc" id="L115">        List&lt;UUID&gt; userIds = usersPage.getContent().stream().map(User::getId).toList();</span>
+<span class="pc bpc" id="L116" title="1 of 2 branches missed.">        Map&lt;UUID, Long&gt; wsCounts = userIds.isEmpty() ? Map.of() : toCountMap(workspaceMemberRepository.countActiveGroupedByUserIdIn(userIds));</span>
+<span class="pc bpc" id="L117" title="1 of 2 branches missed.">        Map&lt;UUID, Long&gt; prjCounts = userIds.isEmpty() ? Map.of() : toCountMap(projectMemberRepository.countActiveGroupedByUserIdIn(userIds));</span>
+
+<span class="fc" id="L119">        return usersPage.map(u -&gt; {</span>
+<span class="fc" id="L120">            long wsCount = wsCounts.getOrDefault(u.getId(), 0L);</span>
+<span class="fc" id="L121">            long prjCount = prjCounts.getOrDefault(u.getId(), 0L);</span>
+<span class="fc" id="L122">            return AdminUserSummaryResponse.builder()</span>
+<span class="fc" id="L123">                    .id(u.getId())</span>
+<span class="fc" id="L124">                    .email(u.getEmail())</span>
+<span class="fc" id="L125">                    .fullName(u.getFullName())</span>
+<span class="fc" id="L126">                    .avatarUrl(u.getAvatarUrl())</span>
+<span class="fc" id="L127">                    .status(u.getStatus())</span>
+<span class="fc" id="L128">                    .systemRole(u.getSystemRole())</span>
+<span class="fc" id="L129">                    .createdAt(u.getCreatedAt())</span>
+<span class="fc" id="L130">                    .workspaceCount(wsCount)</span>
+<span class="fc" id="L131">                    .projectCount(prjCount)</span>
+<span class="fc" id="L132">                    .build();</span>
+        });
+    }
+
+    @Override
+    public AdminUserDetailResponse getUserDetail(UUID targetUserId) {
+<span class="fc" id="L138">        User user = userRepository.findById(targetUserId)</span>
+<span class="pc" id="L139">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Không tìm thấy thông tin tài khoản người dùng&quot;));</span>
+
+<span class="fc" id="L141">        List&lt;WorkspaceMember&gt; wsMembers = workspaceMemberRepository.findAllByUserIdWithWorkspace(targetUserId);</span>
+<span class="fc" id="L142">        List&lt;AdminWorkspaceAuditDto&gt; wsAuditList = wsMembers.stream().map(wm -&gt;</span>
+<span class="fc" id="L143">                AdminWorkspaceAuditDto.builder()</span>
+<span class="fc" id="L144">                        .workspaceId(wm.getWorkspace().getId())</span>
+<span class="fc" id="L145">                        .workspaceName(wm.getWorkspace().getName())</span>
+<span class="fc" id="L146">                        .workspaceAvatarUrl(wm.getWorkspace().getAvatarUrl())</span>
+<span class="fc" id="L147">                        .role(wm.getRole())</span>
+<span class="fc" id="L148">                        .status(wm.getStatus())</span>
+<span class="fc" id="L149">                        .joinedAt(wm.getCreatedAt())</span>
+<span class="fc" id="L150">                        .build()</span>
+<span class="fc" id="L151">        ).toList();</span>
+
+<span class="fc" id="L153">        List&lt;ProjectMember&gt; prjMembers = projectMemberRepository.findAllByUserIdWithProject(targetUserId);</span>
+<span class="fc" id="L154">        List&lt;AdminProjectAuditDto&gt; prjAuditList = prjMembers.stream().map(pm -&gt;</span>
+<span class="fc" id="L155">                AdminProjectAuditDto.builder()</span>
+<span class="fc" id="L156">                        .projectId(pm.getProject().getId())</span>
+<span class="fc" id="L157">                        .projectName(pm.getProject().getName())</span>
+<span class="fc" id="L158">                        .workspaceId(pm.getProject().getWorkspace().getId())</span>
+<span class="fc" id="L159">                        .workspaceName(pm.getProject().getWorkspace().getName())</span>
+<span class="fc" id="L160">                        .role(pm.getRole())</span>
+<span class="fc" id="L161">                        .status(pm.getStatus())</span>
+<span class="fc" id="L162">                        .joinedAt(pm.getCreatedAt())</span>
+<span class="fc" id="L163">                        .build()</span>
+<span class="fc" id="L164">        ).toList();</span>
+
+<span class="fc" id="L166">        return AdminUserDetailResponse.builder()</span>
+<span class="fc" id="L167">                .id(user.getId())</span>
+<span class="fc" id="L168">                .email(user.getEmail())</span>
+<span class="fc" id="L169">                .fullName(user.getFullName())</span>
+<span class="fc" id="L170">                .avatarUrl(user.getAvatarUrl())</span>
+<span class="fc" id="L171">                .status(user.getStatus())</span>
+<span class="fc" id="L172">                .systemRole(user.getSystemRole())</span>
+<span class="fc" id="L173">                .createdAt(user.getCreatedAt())</span>
+<span class="fc" id="L174">                .updatedAt(user.getUpdatedAt())</span>
+<span class="fc" id="L175">                .workspaces(wsAuditList)</span>
+<span class="fc" id="L176">                .projects(prjAuditList)</span>
+<span class="fc" id="L177">                .build();</span>
+    }
+
+    @Override
+    @Transactional
+    public AdminUserDetailResponse updateUserStatus(UUID currentAdminId, UUID targetUserId, UserStatus newStatus) {
+<span class="fc bfc" id="L183" title="All 2 branches covered.">        if (currentAdminId.equals(targetUserId)) {</span>
+<span class="fc" id="L184">            throw new AppException(&quot;Bạn không thể tự khóa tài khoản của chính mình&quot;);</span>
+        }
+
+<span class="fc" id="L187">        User user = userRepository.findById(targetUserId)</span>
+<span class="pc" id="L188">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Không tìm thấy tài khoản người dùng&quot;));</span>
+
+<span class="fc" id="L190">        UserStatus oldStatus = user.getStatus();</span>
+<span class="pc bpc" id="L191" title="1 of 4 branches missed.">        if (newStatus == UserStatus.LOCKED &amp;&amp; oldStatus != UserStatus.LOCKED) {</span>
+            // #46: không khóa admin ACTIVE cuối cùng
+<span class="fc" id="L193">            requireAnotherActiveAdmin(user);</span>
+        }
+
+<span class="fc" id="L196">        user.setStatus(newStatus);</span>
+<span class="fc" id="L197">        userRepository.save(user);</span>
+<span class="fc bfc" id="L198" title="All 2 branches covered.">        if (newStatus == UserStatus.LOCKED) {</span>
+            // #46: phiên WebSocket đang mở không qua lại bộ lọc JWT, nên phải đóng chủ động (sau commit)
+<span class="fc" id="L200">            webSocketSessionRegistry.closeUserSessions(targetUserId);</span>
+        }
+<span class="fc bfc" id="L202" title="All 2 branches covered.">        if (oldStatus != newStatus) {</span>
+<span class="fc bfc" id="L203" title="All 2 branches covered.">            boolean locked = newStatus == UserStatus.LOCKED;</span>
+<span class="fc bfc" id="L204" title="All 2 branches covered.">            audit(currentAdminId, locked ? AdminAuditAction.USER_LOCKED : AdminAuditAction.USER_UNLOCKED,</span>
+<span class="fc" id="L205">                    &quot;USER&quot;, user.getId(), user.getEmail(), oldStatus + &quot; → &quot; + newStatus);</span>
+<span class="fc bfc" id="L206" title="All 2 branches covered.">            if (!locked) {</span>
+<span class="fc" id="L207">                notify(List.of(user.getId()), &quot;ACCOUNT_UNLOCKED&quot;, &quot;Tài khoản đã được mở khóa&quot;,</span>
+<span class="fc" id="L208">                        &quot;Quản trị viên hệ thống đã mở khóa tài khoản của bạn.&quot;, &quot;USER&quot;, user.getId());</span>
+            }
+        }
+<span class="fc" id="L211">        log.info(&quot;System Admin {} updated user {} status to {}&quot;, currentAdminId, targetUserId, newStatus);</span>
+
+<span class="fc" id="L213">        return getUserDetail(targetUserId);</span>
+    }
+
+    @Override
+    @Transactional
+    public AdminUserDetailResponse updateSystemRole(UUID currentAdminId, UUID targetUserId, SystemRole newRole) {
+<span class="pc bpc" id="L219" title="1 of 2 branches missed.">        if (currentAdminId.equals(targetUserId)) {</span>
+<span class="nc" id="L220">            throw new AppException(&quot;Bạn không thể tự thay đổi vai trò hệ thống của chính mình&quot;);</span>
+        }
+
+<span class="fc" id="L223">        User user = userRepository.findById(targetUserId)</span>
+<span class="pc" id="L224">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Không tìm thấy tài khoản người dùng&quot;));</span>
+
+<span class="fc" id="L226">        SystemRole oldRole = user.getSystemRole();</span>
+<span class="pc bpc" id="L227" title="1 of 4 branches missed.">        if (oldRole == SystemRole.SYSTEM_ADMIN &amp;&amp; newRole != SystemRole.SYSTEM_ADMIN) {</span>
+            // #46: hai admin hạ quyền nhau cùng lúc không được làm hệ thống mất admin
+<span class="fc" id="L229">            requireAnotherActiveAdmin(user);</span>
+        }
+
+<span class="fc" id="L232">        user.setSystemRole(newRole);</span>
+<span class="fc" id="L233">        userRepository.save(user);</span>
+<span class="pc bpc" id="L234" title="1 of 2 branches missed.">        if (oldRole != newRole) {</span>
+<span class="fc" id="L235">            audit(currentAdminId, AdminAuditAction.USER_ROLE_CHANGED, &quot;USER&quot;, user.getId(), user.getEmail(),</span>
+                    oldRole + &quot; → &quot; + newRole);
+<span class="fc" id="L237">            notify(List.of(user.getId()), &quot;SYSTEM_ROLE_CHANGED&quot;, &quot;Vai trò hệ thống đã thay đổi&quot;,</span>
+<span class="fc" id="L238">                    &quot;Vai trò hệ thống của bạn đã được đổi thành &quot; + newRole + &quot;.&quot;, &quot;USER&quot;, user.getId());</span>
+        }
+<span class="fc" id="L240">        log.info(&quot;System Admin {} updated user {} system_role to {}&quot;, currentAdminId, targetUserId, newRole);</span>
+
+<span class="fc" id="L242">        return getUserDetail(targetUserId);</span>
+    }
+
+    @Override
+    @Transactional
+    public void deleteUser(UUID currentAdminId, UUID targetUserId) {
+<span class="fc bfc" id="L248" title="All 2 branches covered.">        if (currentAdminId.equals(targetUserId)) {</span>
+<span class="fc" id="L249">            throw new AppException(&quot;Bạn không thể tự xóa tài khoản của chính mình&quot;);</span>
+        }
+
+<span class="fc" id="L252">        User user = userRepository.findById(targetUserId)</span>
+<span class="pc" id="L253">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Không tìm thấy tài khoản người dùng&quot;));</span>
+
+<span class="fc" id="L255">        List&lt;UUID&gt; soleOwnerWs = workspaceMemberRepository.findWorkspaceIdsWhereUserIsSoleOwner(targetUserId);</span>
+<span class="pc bpc" id="L256" title="1 of 2 branches missed.">        if (!soleOwnerWs.isEmpty()) {</span>
+<span class="nc" id="L257">            throw new AppException(&quot;Không thể xóa tài khoản đang là chủ sở hữu (Owner) duy nhất của Workspace. Vui lòng chuyển giao quyền sở hữu trước.&quot;);</span>
+        }
+        // #47: không để project còn sống mất Trưởng dự án cuối cùng
+<span class="fc bfc" id="L260" title="All 2 branches covered.">        if (!projectMemberRepository.findProjectIdsWhereUserIsSoleManager(targetUserId).isEmpty()) {</span>
+<span class="fc" id="L261">            throw new AppException(&quot;Không thể xóa tài khoản đang là Trưởng dự án duy nhất của Dự án. Vui lòng chỉ định Trưởng dự án khác trước.&quot;);</span>
+        }
+        // #46: không xóa admin ACTIVE cuối cùng
+<span class="fc" id="L264">        requireAnotherActiveAdmin(user);</span>
+        // Ghi audit trước khi xóa (giữ email làm ảnh chụp); lỗi FK rollback cả audit
+<span class="fc" id="L266">        audit(currentAdminId, AdminAuditAction.USER_DELETED, &quot;USER&quot;, user.getId(), user.getEmail(), user.getFullName());</span>
+
+        try {
+            // #47: lời mời họp chưa từng vào phòng không phải lịch sử; dòng thành viên xóa hết,
+            // kể cả của workspace/project đã xóa mềm (FK RESTRICT)
+<span class="fc" id="L271">            meetingParticipantRepository.deleteNeverJoinedByUserId(targetUserId);</span>
+<span class="fc" id="L272">            projectMemberRepository.deleteAllByUserId(targetUserId);</span>
+<span class="fc" id="L273">            workspaceMemberRepository.deleteAllByUserId(targetUserId);</span>
+
+<span class="fc" id="L275">            userRepository.delete(user);</span>
+<span class="fc" id="L276">            userRepository.flush();</span>
+            // #46: phiên WebSocket đang mở của user đã xóa phải đóng (sau commit)
+<span class="fc" id="L278">            webSocketSessionRegistry.closeUserSessions(targetUserId);</span>
+<span class="fc" id="L279">            log.info(&quot;System Admin {} permanently deleted user {}&quot;, currentAdminId, targetUserId);</span>
+<span class="fc" id="L280">        } catch (DataIntegrityViolationException ex) {</span>
+<span class="fc" id="L281">            log.warn(&quot;Cannot delete user {} due to foreign key constraints: {}&quot;, targetUserId, ex.getMessage());</span>
+<span class="fc" id="L282">            throw new AppException(&quot;Không thể xóa vĩnh viễn tài khoản do có ràng buộc dữ liệu lịch sử (Task, Chat, Cuộc họp...). Bạn hãy sử dụng tính năng Khóa tài khoản &quot; +</span>
+                    &quot;(Lock) để vô hiệu hóa tài khoản an toàn.&quot;);
+<span class="fc" id="L284">        }</span>
+<span class="fc" id="L285">    }</span>
+
+    @Override
+    public Page&lt;AdminWorkspaceSummaryResponse&gt; getWorkspaces(String keyword, Boolean suspended, int page, int size) {
+<span class="pc bpc" id="L289" title="2 of 4 branches missed.">        String sanitizedKeyword = (keyword != null &amp;&amp; !keyword.trim().isEmpty()) ? keyword.trim() : null;</span>
+<span class="fc" id="L290">        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)));</span>
+
+<span class="fc" id="L292">        Page&lt;Workspace&gt; wsPage = workspaceRepository.searchWorkspacesForAdmin(sanitizedKeyword, suspended, pageable);</span>
+
+        // #47: owner và số đếm theo lô cho cả trang
+<span class="fc" id="L295">        List&lt;UUID&gt; wsIds = wsPage.getContent().stream().map(Workspace::getId).toList();</span>
+<span class="fc" id="L296">        Map&lt;UUID, User&gt; owners = new HashMap&lt;&gt;();</span>
+<span class="fc" id="L297">        Map&lt;UUID, Long&gt; memberCounts = Map.of();</span>
+<span class="fc" id="L298">        Map&lt;UUID, Long&gt; projectCounts = Map.of();</span>
+<span class="pc bpc" id="L299" title="1 of 2 branches missed.">        if (!wsIds.isEmpty()) {</span>
+<span class="pc bpc" id="L300" title="1 of 2 branches missed.">            for (WorkspaceMember wm : workspaceMemberRepository.findByWorkspaceIdInAndRoleAndStatusWithUser(</span>
+                    wsIds, WorkspaceRole.OWNER, MemberStatus.ACTIVE)) {
+<span class="nc" id="L302">                owners.putIfAbsent(wm.getWorkspace().getId(), wm.getUser());</span>
+<span class="nc" id="L303">            }</span>
+<span class="fc" id="L304">            memberCounts = toCountMap(workspaceMemberRepository.countActiveGroupedByWorkspaceIdIn(wsIds));</span>
+<span class="fc" id="L305">            projectCounts = toCountMap(projectRepository.countNotDeletedGroupedByWorkspaceIdIn(wsIds));</span>
+        }
+<span class="fc" id="L307">        Map&lt;UUID, Long&gt; finalMemberCounts = memberCounts;</span>
+<span class="fc" id="L308">        Map&lt;UUID, Long&gt; finalProjectCounts = projectCounts;</span>
+
+<span class="fc" id="L310">        return wsPage.map(w -&gt; {</span>
+<span class="fc" id="L311">            User owner = owners.get(w.getId());</span>
+
+<span class="fc" id="L313">            long membersCount = finalMemberCounts.getOrDefault(w.getId(), 0L);</span>
+<span class="fc" id="L314">            long projectsCount = finalProjectCounts.getOrDefault(w.getId(), 0L);</span>
+
+<span class="fc" id="L316">            return AdminWorkspaceSummaryResponse.builder()</span>
+<span class="fc" id="L317">                    .id(w.getId())</span>
+<span class="fc" id="L318">                    .name(w.getName())</span>
+<span class="fc" id="L319">                    .description(w.getDescription())</span>
+<span class="fc" id="L320">                    .avatarUrl(w.getAvatarUrl())</span>
+<span class="fc" id="L321">                    .createdAt(w.getCreatedAt())</span>
+<span class="pc bpc" id="L322" title="1 of 2 branches missed.">                    .ownerId(owner != null ? owner.getId() : null)</span>
+<span class="pc bpc" id="L323" title="1 of 2 branches missed.">                    .ownerName(owner != null ? owner.getFullName() : &quot;Chưa có chủ sở hữu&quot;)</span>
+<span class="pc bpc" id="L324" title="1 of 2 branches missed.">                    .ownerEmail(owner != null ? owner.getEmail() : &quot;&quot;)</span>
+<span class="fc" id="L325">                    .membersCount(membersCount)</span>
+<span class="fc" id="L326">                    .projectsCount(projectsCount)</span>
+<span class="fc" id="L327">                    .suspended(w.isSuspended())</span>
+<span class="fc" id="L328">                    .suspendedAt(w.getSuspendedAt())</span>
+<span class="fc" id="L329">                    .suspensionReason(w.getSuspensionReason())</span>
+<span class="fc" id="L330">                    .build();</span>
+        });
+    }
+
+    @Override
+    @Transactional
+    public AdminWorkspaceSummaryResponse toggleWorkspaceSuspension(UUID currentAdminId, UUID workspaceId, boolean suspend, String reason) {
+<span class="fc" id="L337">        Workspace workspace = workspaceRepository.findByIdAndDeletedAtIsNull(workspaceId)</span>
+<span class="pc" id="L338">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Không tìm thấy Không gian làm việc&quot;));</span>
+
+<span class="fc bfc" id="L340" title="All 2 branches covered.">        if (suspend) {</span>
+<span class="fc" id="L341">            workspace.setSuspendedAt(Instant.now());</span>
+<span class="pc bpc" id="L342" title="2 of 4 branches missed.">            workspace.setSuspensionReason(reason != null &amp;&amp; !reason.trim().isEmpty() ? reason.trim() : &quot;Quản trị viên hệ thống tạm đình chỉ&quot;);</span>
+<span class="fc" id="L343">            log.info(&quot;System Admin {} suspended workspace {} for reason: {}&quot;, currentAdminId, workspaceId, workspace.getSuspensionReason());</span>
+        } else {
+<span class="fc" id="L345">            workspace.setSuspendedAt(null);</span>
+<span class="fc" id="L346">            workspace.setSuspensionReason(null);</span>
+<span class="fc" id="L347">            log.info(&quot;System Admin {} unsuspended workspace {}&quot;, currentAdminId, workspaceId);</span>
+        }
+
+<span class="fc" id="L350">        workspaceRepository.save(workspace);</span>
+<span class="fc bfc" id="L351" title="All 2 branches covered.">        audit(currentAdminId, suspend ? AdminAuditAction.WORKSPACE_SUSPENDED : AdminAuditAction.WORKSPACE_UNSUSPENDED,</span>
+<span class="fc bfc" id="L352" title="All 2 branches covered.">                &quot;WORKSPACE&quot;, workspace.getId(), workspace.getName(), suspend ? workspace.getSuspensionReason() : null);</span>
+<span class="fc" id="L353">        List&lt;UUID&gt; memberIds = workspaceMemberRepository.findByWorkspaceIdAndStatus(workspace.getId(), MemberStatus.ACTIVE).stream()</span>
+<span class="fc" id="L354">                .map(m -&gt; m.getUser().getId())</span>
+<span class="fc" id="L355">                .toList();</span>
+<span class="fc" id="L356">        notify(memberIds,</span>
+<span class="fc bfc" id="L357" title="All 2 branches covered.">                suspend ? &quot;WORKSPACE_SUSPENDED&quot; : &quot;WORKSPACE_UNSUSPENDED&quot;,</span>
+<span class="fc bfc" id="L358" title="All 2 branches covered.">                suspend ? &quot;Không gian làm việc bị tạm đình chỉ&quot; : &quot;Không gian làm việc đã được mở lại&quot;,</span>
+<span class="fc bfc" id="L359" title="All 2 branches covered.">                suspend</span>
+<span class="fc" id="L360">                        ? &quot;Không gian làm việc \&quot;&quot; + workspace.getName() + &quot;\&quot; bị Quản trị viên hệ thống tạm đình chỉ: &quot; + workspace.getSuspensionReason()</span>
+<span class="fc" id="L361">                        : &quot;Không gian làm việc \&quot;&quot; + workspace.getName() + &quot;\&quot; đã được mở lại.&quot;,</span>
+<span class="fc" id="L362">                &quot;WORKSPACE&quot;, workspace.getId());</span>
+
+<span class="fc" id="L364">        var ownerOpt = workspaceMemberRepository.findFirstByWorkspaceIdAndRoleAndStatus(</span>
+<span class="fc" id="L365">                workspace.getId(), WorkspaceRole.OWNER, MemberStatus.ACTIVE</span>
+        );
+<span class="fc" id="L367">        User owner = ownerOpt.map(WorkspaceMember::getUser).orElse(null);</span>
+<span class="fc" id="L368">        long membersCount = workspaceMemberRepository.countByWorkspaceIdAndStatus(workspace.getId(), MemberStatus.ACTIVE);</span>
+<span class="fc" id="L369">        long projectsCount = projectRepository.countByWorkspaceIdAndDeletedAtIsNull(workspace.getId());</span>
+
+<span class="fc" id="L371">        return AdminWorkspaceSummaryResponse.builder()</span>
+<span class="fc" id="L372">                .id(workspace.getId())</span>
+<span class="fc" id="L373">                .name(workspace.getName())</span>
+<span class="fc" id="L374">                .description(workspace.getDescription())</span>
+<span class="fc" id="L375">                .avatarUrl(workspace.getAvatarUrl())</span>
+<span class="fc" id="L376">                .createdAt(workspace.getCreatedAt())</span>
+<span class="pc bpc" id="L377" title="1 of 2 branches missed.">                .ownerId(owner != null ? owner.getId() : null)</span>
+<span class="pc bpc" id="L378" title="1 of 2 branches missed.">                .ownerName(owner != null ? owner.getFullName() : &quot;Chưa có chủ sở hữu&quot;)</span>
+<span class="pc bpc" id="L379" title="1 of 2 branches missed.">                .ownerEmail(owner != null ? owner.getEmail() : &quot;&quot;)</span>
+<span class="fc" id="L380">                .membersCount(membersCount)</span>
+<span class="fc" id="L381">                .projectsCount(projectsCount)</span>
+<span class="fc" id="L382">                .suspended(workspace.isSuspended())</span>
+<span class="fc" id="L383">                .suspendedAt(workspace.getSuspendedAt())</span>
+<span class="fc" id="L384">                .suspensionReason(workspace.getSuspensionReason())</span>
+<span class="fc" id="L385">                .build();</span>
+    }
+
+    @Override
+    public Page&lt;AdminProjectSummaryResponse&gt; getProjects(UUID workspaceId, String keyword, Boolean suspended, int page, int size) {
+<span class="pc bpc" id="L390" title="2 of 4 branches missed.">        String sanitizedKeyword = (keyword != null &amp;&amp; !keyword.trim().isEmpty()) ? keyword.trim() : null;</span>
+<span class="fc" id="L391">        Pageable pageable = PageRequest.of(Math.max(0, page), Math.min(100, Math.max(1, size)));</span>
+
+<span class="fc" id="L393">        Page&lt;Project&gt; prjPage = projectRepository.searchProjectsForAdmin(workspaceId, sanitizedKeyword, suspended, pageable);</span>
+
+        // #47: số đếm theo lô cho cả trang
+<span class="fc" id="L396">        List&lt;UUID&gt; prjIds = prjPage.getContent().stream().map(Project::getId).toList();</span>
+<span class="pc bpc" id="L397" title="1 of 2 branches missed.">        Map&lt;UUID, Long&gt; memberCounts = prjIds.isEmpty() ? Map.of() : toCountMap(projectMemberRepository.countActiveGroupedByProjectIdIn(prjIds));</span>
+<span class="pc bpc" id="L398" title="1 of 2 branches missed.">        Map&lt;UUID, Long&gt; taskCounts = prjIds.isEmpty() ? Map.of() : toCountMap(taskRepository.countNotDeletedGroupedByProjectIdIn(prjIds));</span>
+
+<span class="fc" id="L400">        return prjPage.map(p -&gt; {</span>
+<span class="fc" id="L401">            long membersCount = memberCounts.getOrDefault(p.getId(), 0L);</span>
+<span class="fc" id="L402">            long tasksCount = taskCounts.getOrDefault(p.getId(), 0L);</span>
+
+<span class="fc" id="L404">            return AdminProjectSummaryResponse.builder()</span>
+<span class="fc" id="L405">                    .id(p.getId())</span>
+<span class="fc" id="L406">                    .name(p.getName())</span>
+<span class="fc" id="L407">                    .description(p.getDescription())</span>
+<span class="fc" id="L408">                    .workspaceId(p.getWorkspace().getId())</span>
+<span class="fc" id="L409">                    .workspaceName(p.getWorkspace().getName())</span>
+<span class="fc" id="L410">                    .status(p.getStatus())</span>
+<span class="fc" id="L411">                    .startDate(p.getStartDate())</span>
+<span class="fc" id="L412">                    .endDate(p.getEndDate())</span>
+<span class="fc" id="L413">                    .createdAt(p.getCreatedAt())</span>
+<span class="fc" id="L414">                    .membersCount(membersCount)</span>
+<span class="fc" id="L415">                    .tasksCount(tasksCount)</span>
+<span class="fc" id="L416">                    .suspended(p.isSuspended())</span>
+<span class="fc" id="L417">                    .suspendedAt(p.getSuspendedAt())</span>
+<span class="fc" id="L418">                    .suspensionReason(p.getSuspensionReason())</span>
+<span class="fc" id="L419">                    .build();</span>
+        });
+    }
+
+    @Override
+    @Transactional
+    public AdminProjectSummaryResponse toggleProjectSuspension(UUID currentAdminId, UUID projectId, boolean suspend, String reason) {
+        // #47: project thuộc workspace đã xóa cũng coi như không tồn tại
+<span class="fc" id="L427">        Project project = projectRepository.findAccessibleById(projectId)</span>
+<span class="fc" id="L428">                .orElseThrow(() -&gt; new ResourceNotFoundException(&quot;Không tìm thấy Dự án&quot;));</span>
+
+<span class="fc bfc" id="L430" title="All 2 branches covered.">        if (suspend) {</span>
+<span class="fc" id="L431">            project.setSuspendedAt(Instant.now());</span>
+<span class="pc bpc" id="L432" title="2 of 4 branches missed.">            project.setSuspensionReason(reason != null &amp;&amp; !reason.trim().isEmpty() ? reason.trim() : &quot;Quản trị viên hệ thống tạm đình chỉ&quot;);</span>
+<span class="fc" id="L433">            log.info(&quot;System Admin {} suspended project {} for reason: {}&quot;, currentAdminId, projectId, project.getSuspensionReason());</span>
+        } else {
+<span class="fc" id="L435">            project.setSuspendedAt(null);</span>
+<span class="fc" id="L436">            project.setSuspensionReason(null);</span>
+<span class="fc" id="L437">            log.info(&quot;System Admin {} unsuspended project {}&quot;, currentAdminId, projectId);</span>
+        }
+
+<span class="fc" id="L440">        projectRepository.save(project);</span>
+<span class="fc bfc" id="L441" title="All 2 branches covered.">        audit(currentAdminId, suspend ? AdminAuditAction.PROJECT_SUSPENDED : AdminAuditAction.PROJECT_UNSUSPENDED,</span>
+<span class="fc bfc" id="L442" title="All 2 branches covered.">                &quot;PROJECT&quot;, project.getId(), project.getName(), suspend ? project.getSuspensionReason() : null);</span>
+<span class="fc" id="L443">        notify(projectSecurityService.getUserIdsWithProjectAccess(project),</span>
+<span class="fc bfc" id="L444" title="All 2 branches covered.">                suspend ? &quot;PROJECT_SUSPENDED&quot; : &quot;PROJECT_UNSUSPENDED&quot;,</span>
+<span class="fc bfc" id="L445" title="All 2 branches covered.">                suspend ? &quot;Dự án bị tạm đình chỉ&quot; : &quot;Dự án đã được mở lại&quot;,</span>
+<span class="fc bfc" id="L446" title="All 2 branches covered.">                suspend</span>
+<span class="fc" id="L447">                        ? &quot;Dự án \&quot;&quot; + project.getName() + &quot;\&quot; bị Quản trị viên hệ thống tạm đình chỉ: &quot; + project.getSuspensionReason()</span>
+<span class="fc" id="L448">                        : &quot;Dự án \&quot;&quot; + project.getName() + &quot;\&quot; đã được mở lại.&quot;,</span>
+<span class="fc" id="L449">                &quot;PROJECT&quot;, project.getId());</span>
+
+<span class="fc" id="L451">        long membersCount = projectMemberRepository.countByProjectIdAndStatus(project.getId(), ProjectMemberStatus.ACTIVE);</span>
+<span class="fc" id="L452">        long tasksCount = taskRepository.countByProjectIdAndDeletedAtIsNull(project.getId());</span>
+
+<span class="fc" id="L454">        return AdminProjectSummaryResponse.builder()</span>
+<span class="fc" id="L455">                .id(project.getId())</span>
+<span class="fc" id="L456">                .name(project.getName())</span>
+<span class="fc" id="L457">                .description(project.getDescription())</span>
+<span class="fc" id="L458">                .workspaceId(project.getWorkspace().getId())</span>
+<span class="fc" id="L459">                .workspaceName(project.getWorkspace().getName())</span>
+<span class="fc" id="L460">                .status(project.getStatus())</span>
+<span class="fc" id="L461">                .startDate(project.getStartDate())</span>
+<span class="fc" id="L462">                .endDate(project.getEndDate())</span>
+<span class="fc" id="L463">                .createdAt(project.getCreatedAt())</span>
+<span class="fc" id="L464">                .membersCount(membersCount)</span>
+<span class="fc" id="L465">                .tasksCount(tasksCount)</span>
+<span class="fc" id="L466">                .suspended(project.isSuspended())</span>
+<span class="fc" id="L467">                .suspendedAt(project.getSuspendedAt())</span>
+<span class="fc" id="L468">                .suspensionReason(project.getSuspensionReason())</span>
+<span class="fc" id="L469">                .build();</span>
+    }
+
+    private static Map&lt;UUID, Long&gt; toCountMap(List&lt;IdCountProjection&gt; rows) {
+<span class="fc" id="L473">        Map&lt;UUID, Long&gt; map = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L474" title="All 2 branches covered.">        for (IdCountProjection r : rows) {</span>
+<span class="fc" id="L475">            map.put(r.getId(), r.getCount());</span>
+<span class="fc" id="L476">        }</span>
+<span class="fc" id="L477">        return map;</span>
+    }
+
+    @Override
+    public Page&lt;AdminAuditLogResponse&gt; getAuditLogs(AdminAuditAction action, int page, int size) {
+<span class="fc" id="L482">        Pageable pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)));</span>
+<span class="fc bfc" id="L483" title="All 2 branches covered.">        Page&lt;AdminAuditLog&gt; logs = action == null</span>
+<span class="fc" id="L484">                ? adminAuditLogRepository.findAllByOrderByCreatedAtDesc(pageable)</span>
+<span class="fc" id="L485">                : adminAuditLogRepository.findByActionOrderByCreatedAtDesc(action, pageable);</span>
+<span class="pc" id="L486">        return logs.map(l -&gt; AdminAuditLogResponse.builder()</span>
+<span class="nc" id="L487">                .id(l.getId())</span>
+<span class="nc" id="L488">                .adminId(l.getAdminId())</span>
+<span class="nc" id="L489">                .adminEmail(l.getAdminEmail())</span>
+<span class="nc" id="L490">                .action(l.getAction())</span>
+<span class="nc" id="L491">                .targetType(l.getTargetType())</span>
+<span class="nc" id="L492">                .targetId(l.getTargetId())</span>
+<span class="nc" id="L493">                .targetName(l.getTargetName())</span>
+<span class="nc" id="L494">                .detail(l.getDetail())</span>
+<span class="nc" id="L495">                .createdAt(l.getCreatedAt())</span>
+<span class="nc" id="L496">                .build());</span>
+    }
+
+    /**
+     * #46: hạ quyền / khóa / xóa một SYSTEM_ADMIN chỉ được khi còn admin ACTIVE khác.
+     * Khóa hàng mọi admin (thứ tự id) để hai admin thao tác lên nhau cùng lúc phải xếp hàng;
+     * giao dịch sau đọc lại sau khi chờ khóa nên thấy kết quả của giao dịch trước.
+     */
+    private void requireAnotherActiveAdmin(User target) {
+<span class="fc bfc" id="L505" title="All 2 branches covered.">        if (target.getSystemRole() != SystemRole.SYSTEM_ADMIN) {</span>
+<span class="fc" id="L506">            return;</span>
+        }
+<span class="fc" id="L508">        boolean anotherActive = userRepository.findBySystemRoleForUpdate(SystemRole.SYSTEM_ADMIN).stream()</span>
+<span class="fc bfc" id="L509" title="All 4 branches covered.">                .anyMatch(a -&gt; !a.getId().equals(target.getId()) &amp;&amp; a.getStatus() == UserStatus.ACTIVE);</span>
+<span class="fc bfc" id="L510" title="All 2 branches covered.">        if (!anotherActive) {</span>
+<span class="fc" id="L511">            throw new AppException(LAST_ADMIN_MESSAGE, HttpStatus.CONFLICT);</span>
+        }
+<span class="fc" id="L513">    }</span>
+
+    /** #46: ghi audit đồng bộ trong giao dịch của thao tác. */
+    private void audit(UUID adminId, AdminAuditAction action, String targetType, UUID targetId, String targetName, String detail) {
+<span class="fc" id="L517">        String adminEmail = userRepository.findById(adminId).map(User::getEmail).orElse(String.valueOf(adminId));</span>
+<span class="fc" id="L518">        adminAuditLogRepository.save(AdminAuditLog.builder()</span>
+<span class="fc" id="L519">                .adminId(adminId)</span>
+<span class="fc" id="L520">                .adminEmail(adminEmail)</span>
+<span class="fc" id="L521">                .action(action)</span>
+<span class="fc" id="L522">                .targetType(targetType)</span>
+<span class="fc" id="L523">                .targetId(targetId)</span>
+<span class="fc" id="L524">                .targetName(targetName)</span>
+<span class="fc" id="L525">                .detail(detail)</span>
+<span class="fc" id="L526">                .build());</span>
+<span class="fc" id="L527">    }</span>
+
+    /** Thông báo best-effort cho người bị ảnh hưởng; lỗi không làm hỏng thao tác admin. */
+    private void notify(Collection&lt;UUID&gt; userIds, String type, String title, String content, String resourceType, UUID resourceId) {
+<span class="fc bfc" id="L531" title="All 2 branches covered.">        for (UUID userId : userIds) {</span>
+            try {
+<span class="fc" id="L533">                notificationService.createNotification(userId, type, title, content, resourceType, resourceId);</span>
+<span class="nc" id="L534">            } catch (Exception e) {</span>
+<span class="nc" id="L535">                log.warn(&quot;Không gửi được thông báo {} cho user {}: {}&quot;, type, userId, e.getMessage());</span>
+<span class="fc" id="L536">            }</span>
+<span class="fc" id="L537">        }</span>
+<span class="fc" id="L538">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

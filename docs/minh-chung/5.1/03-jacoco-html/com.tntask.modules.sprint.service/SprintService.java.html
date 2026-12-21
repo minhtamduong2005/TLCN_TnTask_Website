@@ -1,0 +1,476 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>SprintService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.sprint.service</a> &gt; <span class="el_source">SprintService.java</span></div><h1>SprintService.java</h1><pre class="source lang-java linenums">package com.tntask.modules.sprint.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.sprint.dto.CompleteSprintRequest;
+import com.tntask.modules.sprint.dto.CreateSprintRequest;
+import com.tntask.modules.sprint.dto.QuickCreateTaskRequest;
+import com.tntask.modules.sprint.dto.SprintDetailResponse;
+import com.tntask.modules.sprint.dto.SprintProgressResponse;
+import com.tntask.modules.sprint.dto.SprintSummaryResponse;
+import com.tntask.modules.sprint.dto.SprintTaskResponse;
+import com.tntask.modules.sprint.dto.SprintTaskStatsResponse;
+import com.tntask.modules.sprint.dto.UpdateSprintRequest;
+import com.tntask.modules.sprint.entity.Sprint;
+import com.tntask.modules.sprint.entity.SprintStatus;
+import com.tntask.modules.sprint.repository.SprintRepository;
+import com.tntask.modules.task.dto.CreateTaskRequest;
+import com.tntask.modules.task.dto.TaskAssigneeResponse;
+import com.tntask.modules.task.dto.TaskDetailResponse;
+import com.tntask.modules.task.dto.TaskStatusCountProjection;
+import com.tntask.modules.task.entity.Task;
+import com.tntask.modules.task.repository.TaskRepository;
+import com.tntask.modules.task.service.TaskService;
+import com.tntask.modules.activitylog.entity.ActivityAction;
+import com.tntask.modules.activitylog.service.ActivityLogService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * SprintService — Hiện thực nghiệp vụ quản lý Sprint (SRS Mục 3.4, FR-SPR-01 -&gt; FR-SPR-08).
+ */
+@Service
+@RequiredArgsConstructor
+public class SprintService {
+
+    private static final String ONE_ACTIVE_SPRINT_MESSAGE =
+            &quot;Dự án đã có một Sprint đang diễn ra. Vui lòng hoàn thành Sprint hiện tại trước khi bắt đầu Sprint mới.&quot;;
+
+    private final SprintRepository sprintRepository;
+    private final TaskRepository taskRepository;
+    private final ProjectSecurityService projectSecurityService;
+    private final ActivityLogService activityLogService;
+    private final TaskService taskService;
+
+    /**
+     * FR-SPR-01: Tạo Sprint mới trong Project.
+     */
+    @Transactional
+    public SprintDetailResponse createSprint(UUID projectId, UUID currentUserId, CreateSprintRequest request) {
+<span class="nc" id="L62">        Project project = getValidProject(projectId);</span>
+<span class="nc" id="L63">        projectSecurityService.requireWritable(project);</span>
+<span class="nc" id="L64">        projectSecurityService.requireProjectManager(project, currentUserId);</span>
+
+<span class="nc" id="L66">        validateDates(request.getStartDate(), request.getEndDate());</span>
+
+<span class="nc" id="L68">        Sprint sprint = Sprint.builder()</span>
+<span class="nc" id="L69">                .project(project)</span>
+<span class="nc" id="L70">                .name(request.getName().trim())</span>
+<span class="nc bnc" id="L71" title="All 2 branches missed.">                .goal(request.getGoal() != null ? request.getGoal().trim() : null)</span>
+<span class="nc" id="L72">                .startDate(request.getStartDate())</span>
+<span class="nc" id="L73">                .endDate(request.getEndDate())</span>
+<span class="nc" id="L74">                .status(SprintStatus.PLANNED)</span>
+<span class="nc" id="L75">                .build();</span>
+
+<span class="nc" id="L77">        Sprint saved = sprintRepository.save(sprint);</span>
+<span class="nc" id="L78">        activityLogService.log(</span>
+                currentUserId,
+                projectId,
+                ActivityAction.SPRINT_CREATED,
+                &quot;SPRINT&quot;,
+<span class="nc" id="L83">                saved.getId(),</span>
+<span class="nc" id="L84">                saved.getName(),</span>
+<span class="nc" id="L85">                &quot;Tạo Sprint: &quot; + saved.getName()</span>
+        );
+<span class="nc" id="L87">        return toDetailResponse(saved, List.of());</span>
+    }
+
+    /**
+     * FR-SPR-02: Xem danh sách Sprint của Project.
+     */
+    @Transactional(readOnly = true)
+    public List&lt;SprintSummaryResponse&gt; getProjectSprints(UUID projectId, UUID currentUserId, SprintStatus statusFilter) {
+<span class="fc" id="L95">        Project project = getValidProject(projectId);</span>
+<span class="fc" id="L96">        projectSecurityService.requireProjectMember(project, currentUserId);</span>
+
+        List&lt;Sprint&gt; sprints;
+<span class="pc bpc" id="L99" title="1 of 2 branches missed.">        if (statusFilter != null) {</span>
+<span class="nc" id="L100">            sprints = sprintRepository.findByProjectIdAndStatusOrderByStartDateAsc(projectId, statusFilter);</span>
+        } else {
+<span class="fc" id="L102">            sprints = sprintRepository.findByProjectIdOrderByStartDateAscCreatedAtDesc(projectId);</span>
+        }
+
+<span class="fc" id="L105">        Map&lt;UUID, SprintTaskStatsResponse&gt; statsBySprint =</span>
+<span class="fc" id="L106">                computeSprintTaskStats(sprints.stream().map(Sprint::getId).toList());</span>
+<span class="fc" id="L107">        return sprints.stream()</span>
+<span class="fc" id="L108">                .map(sp -&gt; toSummaryResponse(sp, statsBySprint.get(sp.getId())))</span>
+<span class="fc" id="L109">                .toList();</span>
+    }
+
+    /**
+     * FR-SPR-03: Xem chi tiết Sprint (bao gồm danh sách Task và thống kê).
+     */
+    @Transactional(readOnly = true)
+    public SprintDetailResponse getSprintDetail(UUID sprintId, UUID currentUserId) {
+<span class="fc" id="L117">        Sprint sprint = getValidSprint(sprintId);</span>
+<span class="fc" id="L118">        projectSecurityService.requireProjectMember(sprint.getProject(), currentUserId);</span>
+
+<span class="fc" id="L120">        List&lt;Task&gt; tasks = taskRepository.findBySprintIdAndDeletedAtIsNullOrderByCreatedAtDesc(sprintId);</span>
+<span class="fc" id="L121">        List&lt;SprintTaskResponse&gt; taskResponses = toTaskResponses(tasks);</span>
+
+<span class="fc" id="L123">        return toDetailResponse(sprint, taskResponses);</span>
+    }
+
+    /**
+     * FR-SPR-04: Cập nhật thông tin Sprint.
+     */
+    @Transactional
+    public SprintSummaryResponse updateSprint(UUID sprintId, UUID currentUserId, UpdateSprintRequest request) {
+<span class="fc" id="L131">        Sprint sprint = getValidSprint(sprintId);</span>
+<span class="fc" id="L132">        projectSecurityService.requireWritable(sprint.getProject());</span>
+<span class="fc" id="L133">        projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);</span>
+
+<span class="pc bpc" id="L135" title="1 of 2 branches missed.">        if (sprint.getStatus() == SprintStatus.COMPLETED) {</span>
+<span class="nc" id="L136">            throw new AppException(&quot;Không thể chỉnh sửa Sprint đã hoàn thành&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="fc" id="L139">        validateDates(request.getStartDate(), request.getEndDate());</span>
+
+<span class="fc" id="L141">        sprint.setName(request.getName().trim());</span>
+<span class="pc bpc" id="L142" title="1 of 2 branches missed.">        sprint.setGoal(request.getGoal() != null ? request.getGoal().trim() : null);</span>
+<span class="fc" id="L143">        sprint.setStartDate(request.getStartDate());</span>
+<span class="fc" id="L144">        sprint.setEndDate(request.getEndDate());</span>
+
+<span class="fc" id="L146">        Sprint updated = sprintRepository.save(sprint);</span>
+        // #44
+<span class="fc" id="L148">        activityLogService.log(</span>
+                currentUserId,
+<span class="fc" id="L150">                updated.getProject().getId(),</span>
+                ActivityAction.SPRINT_UPDATED,
+                &quot;SPRINT&quot;,
+<span class="fc" id="L153">                updated.getId(),</span>
+<span class="fc" id="L154">                updated.getName(),</span>
+<span class="fc" id="L155">                &quot;Cập nhật Sprint: &quot; + updated.getName()</span>
+        );
+<span class="fc" id="L157">        return toSummaryResponse(updated);</span>
+    }
+
+    /**
+     * FR-SPR-05: Bắt đầu Sprint (PLANNED -&gt; ACTIVE).
+     * Chỉ 1 Sprint được phép ACTIVE tại 1 thời điểm trong Project (SRS 3.4.2 &amp; 3.4.5).
+     */
+    @Transactional
+    public SprintSummaryResponse startSprint(UUID sprintId, UUID currentUserId) {
+<span class="fc" id="L166">        Sprint sprint = getValidSprint(sprintId);</span>
+<span class="fc" id="L167">        projectSecurityService.requireWritable(sprint.getProject());</span>
+<span class="fc" id="L168">        projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);</span>
+
+<span class="pc bpc" id="L170" title="1 of 2 branches missed.">        if (sprint.getStatus() != SprintStatus.PLANNED) {</span>
+<span class="nc" id="L171">            throw new AppException(&quot;Chỉ có thể bắt đầu Sprint đang ở trạng thái Chưa bắt đầu (PLANNED)&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="fc" id="L174">        boolean hasActive = sprintRepository.existsByProjectIdAndStatus(sprint.getProject().getId(), SprintStatus.ACTIVE);</span>
+<span class="pc bpc" id="L175" title="1 of 2 branches missed.">        if (hasActive) {</span>
+<span class="nc" id="L176">            throw new AppException(ONE_ACTIVE_SPRINT_MESSAGE, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="fc" id="L179">        sprint.setStatus(SprintStatus.ACTIVE);</span>
+        Sprint updated;
+        try {
+            // #13: unique index uq_sprint_one_active_per_project chặn hai yêu cầu bắt đầu đồng thời.
+            // Transaction đã bị đánh rollback-only nên phải ném lỗi, không được chạy tiếp.
+<span class="nc" id="L184">            updated = sprintRepository.saveAndFlush(sprint);</span>
+<span class="fc" id="L185">        } catch (DataIntegrityViolationException e) {</span>
+<span class="fc" id="L186">            throw new AppException(ONE_ACTIVE_SPRINT_MESSAGE, HttpStatus.BAD_REQUEST);</span>
+<span class="nc" id="L187">        }</span>
+<span class="nc" id="L188">        activityLogService.log(</span>
+                currentUserId,
+<span class="nc" id="L190">                sprint.getProject().getId(),</span>
+                ActivityAction.SPRINT_STARTED,
+                &quot;SPRINT&quot;,
+<span class="nc" id="L193">                updated.getId(),</span>
+<span class="nc" id="L194">                updated.getName(),</span>
+<span class="nc" id="L195">                &quot;Bắt đầu Sprint: &quot; + updated.getName()</span>
+        );
+<span class="nc" id="L197">        return toSummaryResponse(updated);</span>
+    }
+
+    /**
+     * FR-SPR-06: Kết thúc Sprint (ACTIVE -&gt; COMPLETED).
+     * Xử lý các Task chưa hoàn thành: chuyển sang Sprint tiếp theo hoặc đưa về Backlog.
+     */
+    @Transactional
+    public SprintSummaryResponse completeSprint(UUID sprintId, UUID currentUserId, CompleteSprintRequest request) {
+<span class="nc" id="L206">        Sprint sprint = getValidSprint(sprintId);</span>
+<span class="nc" id="L207">        projectSecurityService.requireWritable(sprint.getProject());</span>
+<span class="nc" id="L208">        projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);</span>
+
+<span class="nc bnc" id="L210" title="All 2 branches missed.">        if (sprint.getStatus() != SprintStatus.ACTIVE) {</span>
+<span class="nc" id="L211">            throw new AppException(&quot;Chỉ có thể kết thúc Sprint đang diễn ra (ACTIVE)&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="nc bnc" id="L214" title="All 4 branches missed.">        if (request != null &amp;&amp; request.getMoveToSprintId() != null) {</span>
+<span class="nc" id="L215">            Sprint targetSprint = sprintRepository.findByIdAndProjectId(request.getMoveToSprintId(), sprint.getProject().getId())</span>
+<span class="nc" id="L216">                    .orElseThrow(() -&gt; new AppException(&quot;Sprint đích không tồn tại hoặc không thuộc dự án này&quot;, HttpStatus.BAD_REQUEST));</span>
+
+<span class="nc bnc" id="L218" title="All 2 branches missed.">            if (targetSprint.getStatus() != SprintStatus.PLANNED) {</span>
+<span class="nc" id="L219">                throw new AppException(&quot;Sprint đích phải ở trạng thái Chưa bắt đầu (PLANNED)&quot;, HttpStatus.BAD_REQUEST);</span>
+            }
+
+<span class="nc" id="L222">            taskRepository.moveIncompleteTasksToSprint(sprintId, targetSprint.getId());</span>
+<span class="nc" id="L223">        } else {</span>
+<span class="nc" id="L224">            taskRepository.moveIncompleteTasksToBacklog(sprintId);</span>
+        }
+
+<span class="nc" id="L227">        sprint.setStatus(SprintStatus.COMPLETED);</span>
+<span class="nc" id="L228">        Sprint completed = sprintRepository.save(sprint);</span>
+<span class="nc" id="L229">        activityLogService.log(</span>
+                currentUserId,
+<span class="nc" id="L231">                sprint.getProject().getId(),</span>
+                ActivityAction.SPRINT_COMPLETED,
+                &quot;SPRINT&quot;,
+<span class="nc" id="L234">                completed.getId(),</span>
+<span class="nc" id="L235">                completed.getName(),</span>
+<span class="nc" id="L236">                &quot;Hoàn thành Sprint: &quot; + completed.getName()</span>
+        );
+<span class="nc" id="L238">        return toSummaryResponse(completed);</span>
+    }
+
+    /**
+     * FR-SPR-07: Xóa Sprint.
+     * Toàn bộ Task trong Sprint bị xóa sẽ được đưa an toàn về Backlog (không xóa Task).
+     */
+    @Transactional
+    public void deleteSprint(UUID sprintId, UUID currentUserId) {
+<span class="fc" id="L247">        Sprint sprint = getValidSprint(sprintId);</span>
+<span class="fc" id="L248">        projectSecurityService.requireWritable(sprint.getProject());</span>
+<span class="fc" id="L249">        projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);</span>
+
+        // SRS 3.4.3: chỉ PLANNED → Đã xóa; Sprint COMPLETED giữ lại số liệu tiến độ (#11)
+<span class="fc bfc" id="L252" title="All 2 branches covered.">        if (sprint.getStatus() != SprintStatus.PLANNED) {</span>
+<span class="fc" id="L253">            throw new AppException(&quot;Chỉ có thể xóa Sprint chưa bắt đầu (PLANNED)&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+        // An toàn dữ liệu: đưa toàn bộ task thuộc sprint này về Backlog
+<span class="fc" id="L257">        taskRepository.moveAllTasksToBacklog(sprintId);</span>
+<span class="fc" id="L258">        sprintRepository.delete(sprint);</span>
+<span class="fc" id="L259">        activityLogService.log(</span>
+                currentUserId,
+<span class="fc" id="L261">                sprint.getProject().getId(),</span>
+                ActivityAction.SPRINT_DELETED,
+                &quot;SPRINT&quot;,
+<span class="fc" id="L264">                sprint.getId(),</span>
+<span class="fc" id="L265">                sprint.getName(),</span>
+<span class="fc" id="L266">                &quot;Xóa Sprint: &quot; + sprint.getName()</span>
+        );
+<span class="fc" id="L268">    }</span>
+
+    /**
+     * FR-SPR-08: Theo dõi tiến độ Sprint thời gian thực.
+     */
+    @Transactional(readOnly = true)
+    public SprintProgressResponse getSprintProgress(UUID sprintId, UUID currentUserId) {
+<span class="nc" id="L275">        Sprint sprint = getValidSprint(sprintId);</span>
+<span class="nc" id="L276">        projectSecurityService.requireProjectMember(sprint.getProject(), currentUserId);</span>
+
+<span class="nc" id="L278">        SprintTaskStatsResponse stats = computeSprintTaskStats(sprintId);</span>
+<span class="nc" id="L279">        LocalDate today = LocalDate.now();</span>
+<span class="nc" id="L280">        long daysTotal = ChronoUnit.DAYS.between(sprint.getStartDate(), sprint.getEndDate());</span>
+<span class="nc" id="L281">        long daysRemaining = ChronoUnit.DAYS.between(today, sprint.getEndDate());</span>
+<span class="nc bnc" id="L282" title="All 4 branches missed.">        boolean isOverdue = today.isAfter(sprint.getEndDate()) &amp;&amp; sprint.getStatus() != SprintStatus.COMPLETED;</span>
+
+<span class="nc" id="L284">        return SprintProgressResponse.builder()</span>
+<span class="nc" id="L285">                .sprintId(sprint.getId())</span>
+<span class="nc" id="L286">                .sprintName(sprint.getName())</span>
+<span class="nc" id="L287">                .status(sprint.getStatus())</span>
+<span class="nc" id="L288">                .startDate(sprint.getStartDate())</span>
+<span class="nc" id="L289">                .endDate(sprint.getEndDate())</span>
+<span class="nc" id="L290">                .daysTotal(Math.max(0, daysTotal))</span>
+<span class="nc" id="L291">                .daysRemaining(daysRemaining)</span>
+<span class="nc" id="L292">                .isOverdue(isOverdue)</span>
+<span class="nc" id="L293">                .stats(stats)</span>
+<span class="nc" id="L294">                .build();</span>
+    }
+
+    /**
+     * Lấy danh sách Task trong Backlog của Project.
+     */
+    @Transactional(readOnly = true)
+    public List&lt;SprintTaskResponse&gt; getProjectBacklog(UUID projectId, UUID currentUserId) {
+<span class="fc" id="L302">        Project project = getValidProject(projectId);</span>
+<span class="fc" id="L303">        projectSecurityService.requireProjectMember(project, currentUserId);</span>
+
+<span class="fc" id="L305">        List&lt;Task&gt; tasks = taskRepository.findByProjectIdAndSprintIdIsNullAndDeletedAtIsNullOrderByCreatedAtDesc(projectId);</span>
+<span class="fc" id="L306">        return toTaskResponses(tasks);</span>
+    }
+
+    /**
+     * Gán Task vào Sprint. Kiểm tra (cùng project, Sprint chưa COMPLETED), log và WebSocket nằm ở TaskService (#12).
+     */
+    @Transactional
+    public void assignTaskToSprint(UUID sprintId, UUID taskId, UUID currentUserId) {
+<span class="fc" id="L314">        getValidSprint(sprintId);</span>
+<span class="fc" id="L315">        taskService.moveTaskToSprint(taskId, sprintId, currentUserId);</span>
+<span class="fc" id="L316">    }</span>
+
+    /**
+     * Đưa Task ra khỏi Sprint về Backlog.
+     */
+    @Transactional
+    public void removeTaskFromSprint(UUID sprintId, UUID taskId, UUID currentUserId) {
+<span class="fc" id="L323">        Sprint sprint = getValidSprint(sprintId);</span>
+        // #66: kiểm quyền trước, để người không có quyền không phân biệt được 404/400
+<span class="fc" id="L325">        projectSecurityService.requireProjectManager(sprint.getProject(), currentUserId);</span>
+
+<span class="fc" id="L327">        Task task = taskRepository.findByIdAndDeletedAtIsNull(taskId)</span>
+<span class="pc" id="L328">                .orElseThrow(() -&gt; new AppException(&quot;Công việc không tồn tại&quot;, HttpStatus.NOT_FOUND));</span>
+
+<span class="pc bpc" id="L330" title="1 of 4 branches missed.">        if (task.getSprintId() == null || !task.getSprintId().equals(sprintId)) {</span>
+<span class="fc" id="L331">            throw new AppException(&quot;Công việc không thuộc Sprint này&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+
+<span class="fc" id="L334">        taskService.moveTaskToSprint(taskId, null, currentUserId);</span>
+<span class="fc" id="L335">    }</span>
+
+    /**
+     * Tạo nhanh Task vào Backlog hoặc vào Sprint.
+     * Đi qua TaskService.createTask để có cùng kiểm tra Sprint, priority, assignee, log, thông báo, WebSocket (#9).
+     */
+    @Transactional
+    public SprintTaskResponse quickCreateTask(UUID projectId, UUID sprintId, UUID currentUserId, QuickCreateTaskRequest request) {
+<span class="fc" id="L343">        CreateTaskRequest createRequest = CreateTaskRequest.builder()</span>
+<span class="fc" id="L344">                .title(request.getTitle())</span>
+<span class="fc" id="L345">                .description(request.getDescription())</span>
+<span class="fc" id="L346">                .sprintId(sprintId)</span>
+<span class="fc" id="L347">                .priority(request.getPriority())</span>
+<span class="fc" id="L348">                .deadline(request.getDeadline())</span>
+<span class="fc" id="L349">                .label(request.getLabel())</span>
+<span class="fc" id="L350">                .assigneeIds(request.getAssigneeIds())</span>
+<span class="fc" id="L351">                .build();</span>
+
+<span class="fc" id="L353">        TaskDetailResponse created = taskService.createTask(projectId, currentUserId, createRequest);</span>
+<span class="fc" id="L354">        Task task = taskRepository.findById(created.getId())</span>
+<span class="pc" id="L355">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy công việc vừa tạo&quot;, HttpStatus.INTERNAL_SERVER_ERROR));</span>
+<span class="fc" id="L356">        return toTaskResponses(List.of(task)).get(0);</span>
+    }
+
+    // =========================================================================
+    // HELPER &amp; MAPPING METHODS
+    // =========================================================================
+
+    private Project getValidProject(UUID projectId) {
+<span class="fc" id="L364">        return projectSecurityService.getAccessibleProject(projectId);</span>
+    }
+
+    /**
+     * FR-PRJ-06 / BR-WS-04: Sprint của project (hoặc workspace) đã xóa coi như không tồn tại.
+     */
+    private Sprint getValidSprint(UUID sprintId) {
+<span class="fc" id="L371">        Sprint sprint = sprintRepository.findById(sprintId)</span>
+<span class="pc" id="L372">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy Sprint yêu cầu&quot;, HttpStatus.NOT_FOUND));</span>
+<span class="fc" id="L373">        projectSecurityService.getAccessibleProject(sprint.getProject().getId());</span>
+<span class="fc" id="L374">        return sprint;</span>
+    }
+
+
+    private void validateDates(LocalDate startDate, LocalDate endDate) {
+<span class="pc bpc" id="L379" title="1 of 2 branches missed.">        if (!endDate.isAfter(startDate)) {</span>
+<span class="nc" id="L380">            throw new AppException(&quot;Ngày kết thúc phải sau ngày bắt đầu&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="fc" id="L382">    }</span>
+
+    private SprintTaskStatsResponse computeSprintTaskStats(UUID sprintId) {
+<span class="fc" id="L385">        return computeSprintTaskStats(List.of(sprintId)).get(sprintId);</span>
+    }
+
+    /**
+     * #15: thống kê task theo trạng thái cho nhiều sprint bằng một truy vấn GROUP BY.
+     * Sprint không có task nào vẫn có mặt trong map với mọi số bằng 0.
+     */
+    private Map&lt;UUID, SprintTaskStatsResponse&gt; computeSprintTaskStats(Collection&lt;UUID&gt; sprintIds) {
+<span class="fc" id="L393">        Map&lt;UUID, Map&lt;String, Long&gt;&gt; counts = new HashMap&lt;&gt;();</span>
+<span class="pc bpc" id="L394" title="1 of 2 branches missed.">        if (!sprintIds.isEmpty()) {</span>
+<span class="fc bfc" id="L395" title="All 2 branches covered.">            for (TaskStatusCountProjection c : taskRepository.countByStatusGroupedBySprintIdIn(sprintIds)) {</span>
+<span class="fc" id="L396">                counts.computeIfAbsent(c.getGroupId(), k -&gt; new HashMap&lt;&gt;()).put(c.getStatus(), c.getCount());</span>
+<span class="fc" id="L397">            }</span>
+        }
+<span class="fc" id="L399">        Map&lt;UUID, SprintTaskStatsResponse&gt; result = new HashMap&lt;&gt;();</span>
+<span class="fc bfc" id="L400" title="All 2 branches covered.">        for (UUID id : sprintIds) {</span>
+<span class="fc" id="L401">            Map&lt;String, Long&gt; m = counts.getOrDefault(id, Map.of());</span>
+<span class="fc" id="L402">            long total = m.values().stream().mapToLong(Long::longValue).sum();</span>
+<span class="fc" id="L403">            result.put(id, SprintTaskStatsResponse.of(total,</span>
+<span class="fc" id="L404">                    m.getOrDefault(&quot;TODO&quot;, 0L), m.getOrDefault(&quot;IN_PROGRESS&quot;, 0L), m.getOrDefault(&quot;REVIEW&quot;, 0L),</span>
+<span class="fc" id="L405">                    m.getOrDefault(&quot;DONE&quot;, 0L), m.getOrDefault(&quot;BLOCKED&quot;, 0L)));</span>
+<span class="fc" id="L406">        }</span>
+<span class="fc" id="L407">        return result;</span>
+    }
+
+    private SprintSummaryResponse toSummaryResponse(Sprint sprint) {
+<span class="fc" id="L411">        return toSummaryResponse(sprint, computeSprintTaskStats(sprint.getId()));</span>
+    }
+
+    private SprintSummaryResponse toSummaryResponse(Sprint sprint, SprintTaskStatsResponse stats) {
+
+<span class="fc" id="L416">        return SprintSummaryResponse.builder()</span>
+<span class="fc" id="L417">                .id(sprint.getId())</span>
+<span class="fc" id="L418">                .projectId(sprint.getProject().getId())</span>
+<span class="fc" id="L419">                .name(sprint.getName())</span>
+<span class="fc" id="L420">                .goal(sprint.getGoal())</span>
+<span class="fc" id="L421">                .startDate(sprint.getStartDate())</span>
+<span class="fc" id="L422">                .endDate(sprint.getEndDate())</span>
+<span class="fc" id="L423">                .status(sprint.getStatus())</span>
+<span class="fc" id="L424">                .stats(stats)</span>
+<span class="fc" id="L425">                .createdAt(sprint.getCreatedAt())</span>
+<span class="fc" id="L426">                .updatedAt(sprint.getUpdatedAt())</span>
+<span class="fc" id="L427">                .build();</span>
+    }
+
+    private SprintDetailResponse toDetailResponse(Sprint sprint, List&lt;SprintTaskResponse&gt; tasks) {
+<span class="fc" id="L431">        SprintTaskStatsResponse stats = computeSprintTaskStats(sprint.getId());</span>
+
+<span class="fc" id="L433">        return SprintDetailResponse.builder()</span>
+<span class="fc" id="L434">                .id(sprint.getId())</span>
+<span class="fc" id="L435">                .projectId(sprint.getProject().getId())</span>
+<span class="fc" id="L436">                .name(sprint.getName())</span>
+<span class="fc" id="L437">                .goal(sprint.getGoal())</span>
+<span class="fc" id="L438">                .startDate(sprint.getStartDate())</span>
+<span class="fc" id="L439">                .endDate(sprint.getEndDate())</span>
+<span class="fc" id="L440">                .status(sprint.getStatus())</span>
+<span class="fc" id="L441">                .stats(stats)</span>
+<span class="fc" id="L442">                .tasks(tasks)</span>
+<span class="fc" id="L443">                .createdAt(sprint.getCreatedAt())</span>
+<span class="fc" id="L444">                .updatedAt(sprint.getUpdatedAt())</span>
+<span class="fc" id="L445">                .build();</span>
+    }
+
+    /** #15: assignee nạp theo lô qua TaskService.loadVisibleAssignees (cùng quy tắc ẩn người đã bị loại). */
+    private List&lt;SprintTaskResponse&gt; toTaskResponses(List&lt;Task&gt; tasks) {
+<span class="pc bpc" id="L450" title="1 of 2 branches missed.">        if (tasks.isEmpty()) {</span>
+<span class="nc" id="L451">            return List.of();</span>
+        }
+<span class="fc" id="L453">        Map&lt;UUID, List&lt;TaskAssigneeResponse&gt;&gt; assigneesByTask = taskService.loadVisibleAssignees(tasks);</span>
+<span class="fc" id="L454">        return tasks.stream()</span>
+<span class="fc" id="L455">                .map(t -&gt; toTaskResponse(t, assigneesByTask.getOrDefault(t.getId(), List.of())))</span>
+<span class="fc" id="L456">                .toList();</span>
+    }
+
+    private SprintTaskResponse toTaskResponse(Task task, List&lt;TaskAssigneeResponse&gt; assignees) {
+<span class="fc" id="L460">        return SprintTaskResponse.builder()</span>
+<span class="fc" id="L461">                .id(task.getId())</span>
+<span class="fc" id="L462">                .projectId(task.getProjectId())</span>
+<span class="fc" id="L463">                .sprintId(task.getSprintId())</span>
+<span class="fc" id="L464">                .title(task.getTitle())</span>
+<span class="fc" id="L465">                .description(task.getDescription())</span>
+<span class="fc" id="L466">                .priority(task.getPriority())</span>
+<span class="fc" id="L467">                .status(task.getStatus())</span>
+<span class="fc" id="L468">                .deadline(task.getDeadline())</span>
+<span class="fc" id="L469">                .label(task.getLabel())</span>
+<span class="fc" id="L470">                .needsReassignment(task.isNeedsReassignment())</span>
+<span class="fc" id="L471">                .assignees(assignees)</span>
+<span class="fc" id="L472">                .createdAt(task.getCreatedAt())</span>
+<span class="fc" id="L473">                .build();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

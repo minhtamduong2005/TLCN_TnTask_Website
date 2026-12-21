@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AddProjectMemberRequest.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.project.dto</a> &gt; <span class="el_source">AddProjectMemberRequest.java</span></div><h1>AddProjectMemberRequest.java</h1><pre class="source lang-java linenums">package com.tntask.modules.project.dto;
+
+import com.tntask.modules.project.entity.ProjectRole;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotNull;
+
+import java.util.UUID;
+
+@Schema(description = &quot;Yêu cầu thêm thành viên vào Project từ Workspace (FR-PRJ-07, BR-PRJ-02)&quot;)
+public record AddProjectMemberRequest(
+
+        @NotNull(message = &quot;ID người dùng không được để trống&quot;)
+        @Schema(description = &quot;ID người dùng (phải là thành viên ACTIVE trong Workspace)&quot;, example = &quot;3fa85f64-5717-4562-b3fc-2c963f66afa6&quot;)
+        UUID userId,
+
+        @Schema(description = &quot;Vai trò trong dự án (Mặc định: PROJECT_MEMBER)&quot;, example = &quot;PROJECT_MEMBER&quot;)
+        ProjectRole role
+) {
+<span class="fc" id="L19">    public AddProjectMemberRequest {</span>
+<span class="pc bpc" id="L20" title="1 of 2 branches missed.">        if (role == null) {</span>
+<span class="fc" id="L21">            role = ProjectRole.PROJECT_MEMBER;</span>
+        }
+<span class="fc" id="L23">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

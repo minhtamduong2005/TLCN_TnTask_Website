@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ChatWebSocketController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.chat.controller</a> &gt; <span class="el_source">ChatWebSocketController.java</span></div><h1>ChatWebSocketController.java</h1><pre class="source lang-java linenums">package com.tntask.modules.chat.controller;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tntask.common.exception.AppException;
+import com.tntask.common.security.UserPrincipal;
+import com.tntask.modules.chat.dto.ChatSendErrorResponse;
+import com.tntask.modules.chat.dto.SendMessageRequest;
+import com.tntask.modules.chat.service.ChatService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.converter.MessageConversionException;
+import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
+import org.springframework.messaging.handler.annotation.MessageMapping;
+import org.springframework.messaging.handler.annotation.Payload;
+import org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Controller;
+
+import java.security.Principal;
+import java.util.UUID;
+
+/**
+ * ChatWebSocketController — tiếp nhận các frame tin nhắn STOMP từ client gửi lên /app/chat.send (WBS 2.3).
+ */
+<span class="fc" id="L30">@Slf4j</span>
+@Controller
+@RequiredArgsConstructor
+public class ChatWebSocketController {
+
+    static final String ERROR_QUEUE = &quot;/queue/errors&quot;;
+    static final String GENERIC_SEND_ERROR = &quot;Không gửi được tin nhắn, vui lòng thử lại&quot;;
+    static final String INVALID_PAYLOAD_ERROR = &quot;Dữ liệu tin nhắn không hợp lệ&quot;;
+
+    private final ChatService chatService;
+    private final SimpMessagingTemplate messagingTemplate;
+    private final ObjectMapper objectMapper;
+
+    @MessageMapping(&quot;/chat.send&quot;)
+    public void handleSendMessage(@Payload @Valid SendMessageRequest request, Principal principal) {
+<span class="pc bpc" id="L45" title="1 of 2 branches missed.">        if (principal == null) {</span>
+<span class="nc" id="L46">            log.warn(&quot;STOMP /chat.send: Principal is null&quot;);</span>
+<span class="nc" id="L47">            throw new AppException(&quot;Yêu cầu xác thực danh tính trước khi gửi tin nhắn&quot;, HttpStatus.UNAUTHORIZED);</span>
+        }
+
+<span class="fc" id="L50">        UUID senderId = extractSenderId(principal);</span>
+        try {
+<span class="nc" id="L52">            chatService.sendMessage(senderId, request);</span>
+<span class="fc" id="L53">        } catch (AppException e) {</span>
+            // #32: báo lỗi riêng cho người gửi để client bỏ trạng thái &quot;đang gửi&quot; của tin lạc quan
+<span class="fc" id="L55">            sendError(principal, request, e.getMessage());</span>
+<span class="fc" id="L56">        } catch (RuntimeException e) {</span>
+<span class="fc" id="L57">            log.error(&quot;STOMP /chat.send lỗi bất ngờ của user {}: {}&quot;, senderId, e.getMessage(), e);</span>
+<span class="fc" id="L58">            sendError(principal, request, GENERIC_SEND_ERROR);</span>
+<span class="pc" id="L59">        }</span>
+<span class="fc" id="L60">    }</span>
+
+    /**
+     * #72: lỗi lọt ra ngoài khối try của handleSendMessage (chuyển đổi payload như UUID sai, @Valid,
+     * không nhận diện được người gửi) vẫn được báo cho người gửi, kèm clientMessageId nếu đọc được từ payload thô.
+     * Không có principal thì không có đích để gửi, chỉ ghi log; client tự hết giờ chờ.
+     */
+    @MessageExceptionHandler
+    public void handleUnhandledException(Exception e, Principal principal, Message&lt;?&gt; message) {
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        if (principal == null) {</span>
+<span class="fc" id="L70">            log.warn(&quot;STOMP lỗi khi chưa xác thực: {}&quot;, e.getMessage());</span>
+<span class="fc" id="L71">            return;</span>
+        }
+        String errorMessage;
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        if (e instanceof AppException appException) {</span>
+<span class="fc" id="L75">            errorMessage = appException.getMessage();</span>
+<span class="pc bpc" id="L76" title="3 of 4 branches missed.">        } else if (e instanceof MessageConversionException || e instanceof MethodArgumentNotValidException) {</span>
+<span class="fc" id="L77">            errorMessage = INVALID_PAYLOAD_ERROR;</span>
+        } else {
+<span class="nc" id="L79">            log.error(&quot;STOMP lỗi bất ngờ ngoài khối xử lý: {}&quot;, e.getMessage(), e);</span>
+<span class="nc" id="L80">            errorMessage = GENERIC_SEND_ERROR;</span>
+        }
+<span class="pc bpc" id="L82" title="1 of 2 branches missed.">        String clientMessageId = message != null ? readClientMessageId(message.getPayload()) : null;</span>
+<span class="fc" id="L83">        messagingTemplate.convertAndSendToUser(principal.getName(), ERROR_QUEUE,</span>
+                new ChatSendErrorResponse(clientMessageId, errorMessage));
+<span class="fc" id="L85">    }</span>
+
+    private String readClientMessageId(Object payload) {
+        try {
+            JsonNode node;
+<span class="pc bpc" id="L90" title="1 of 2 branches missed.">            if (payload instanceof byte[] bytes) {</span>
+<span class="fc" id="L91">                node = objectMapper.readTree(bytes);</span>
+<span class="nc bnc" id="L92" title="All 2 branches missed.">            } else if (payload instanceof String text) {</span>
+<span class="nc" id="L93">                node = objectMapper.readTree(text);</span>
+            } else {
+<span class="nc" id="L95">                return null;</span>
+            }
+<span class="pc bpc" id="L97" title="1 of 2 branches missed.">            JsonNode id = node == null ? null : node.get(&quot;clientMessageId&quot;);</span>
+<span class="pc bpc" id="L98" title="2 of 4 branches missed.">            return id != null &amp;&amp; id.isTextual() ? id.asText() : null;</span>
+<span class="fc" id="L99">        } catch (Exception ex) {</span>
+<span class="fc" id="L100">            return null;</span>
+        }
+    }
+
+    private void sendError(Principal principal, SendMessageRequest request, String message) {
+<span class="fc" id="L105">        messagingTemplate.convertAndSendToUser(principal.getName(), ERROR_QUEUE,</span>
+<span class="fc" id="L106">                new ChatSendErrorResponse(request.getClientMessageId(), message));</span>
+<span class="fc" id="L107">    }</span>
+
+    private UUID extractSenderId(Principal principal) {
+<span class="pc bpc" id="L110" title="2 of 4 branches missed.">        if (principal instanceof Authentication auth &amp;&amp; auth.getPrincipal() instanceof UserPrincipal userPrincipal) {</span>
+<span class="fc" id="L111">            return userPrincipal.getId();</span>
+        }
+<span class="nc" id="L113">        throw new AppException(&quot;Không thể nhận diện danh tính người gửi&quot;, HttpStatus.UNAUTHORIZED);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

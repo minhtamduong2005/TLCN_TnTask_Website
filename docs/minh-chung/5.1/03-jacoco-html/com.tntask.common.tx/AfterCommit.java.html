@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AfterCommit.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.common.tx</a> &gt; <span class="el_source">AfterCommit.java</span></div><h1>AfterCommit.java</h1><pre class="source lang-java linenums">package com.tntask.common.tx;
+
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/**
+ * Chạy tác dụng phụ (ghi log, đẩy WebSocket, đóng phiên) chỉ sau khi giao dịch của nơi gọi commit.
+ * Không có giao dịch thì chạy ngay. Rollback thì không chạy. Lỗi của action chỉ được ghi log,
+ * không ném ra (giao dịch đã commit, không được làm hỏng response).
+ */
+<span class="fc" id="L12">@Slf4j</span>
+public final class AfterCommit {
+
+    private AfterCommit() {
+    }
+
+    public static void run(Runnable action) {
+<span class="fc bfc" id="L19" title="All 2 branches covered.">        if (TransactionSynchronizationManager.isSynchronizationActive()) {</span>
+<span class="fc" id="L20">            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {</span>
+                @Override
+                public void afterCommit() {
+<span class="fc" id="L23">                    runSafely(action);</span>
+<span class="fc" id="L24">                }</span>
+            });
+        } else {
+<span class="fc" id="L27">            runSafely(action);</span>
+        }
+<span class="fc" id="L29">    }</span>
+
+    private static void runSafely(Runnable action) {
+        try {
+<span class="fc" id="L33">            action.run();</span>
+<span class="fc" id="L34">        } catch (RuntimeException e) {</span>
+<span class="fc" id="L35">            log.warn(&quot;Tác dụng phụ sau commit bị lỗi: {}&quot;, e.getMessage(), e);</span>
+<span class="fc" id="L36">        }</span>
+<span class="fc" id="L37">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

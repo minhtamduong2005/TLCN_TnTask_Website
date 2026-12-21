@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ProjectSecurityService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.project.service</a> &gt; <span class="el_source">ProjectSecurityService.java</span></div><h1>ProjectSecurityService.java</h1><pre class="source lang-java linenums">package com.tntask.modules.project.service;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.entity.ProjectMember;
+import com.tntask.modules.project.entity.ProjectMemberStatus;
+import com.tntask.modules.project.entity.ProjectRole;
+import com.tntask.modules.project.entity.ProjectStatus;
+import com.tntask.modules.workspace.entity.Workspace;
+import com.tntask.modules.project.repository.ProjectMemberRepository;
+import com.tntask.modules.project.repository.ProjectRepository;
+import com.tntask.modules.workspace.entity.WorkspaceRole;
+import com.tntask.modules.workspace.service.WorkspaceSecurityService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import com.tntask.modules.project.repository.ProjectWriteState;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.stereotype.Service;
+
+import java.util.Optional;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * ProjectSecurityService — kiểm soát quyền truy cập theo ranh giới Project (SRS 3.3, BR-ACL-02, BR-ACL-04, BR-ACL-05).
+ */
+@Service
+@RequiredArgsConstructor
+public class ProjectSecurityService {
+
+    private static final String DEFAULT_SUSPENSION_REASON = &quot;Vi phạm quy định&quot;;
+
+    private final ProjectMemberRepository projectMemberRepository;
+    private final WorkspaceSecurityService workspaceSecurityService;
+    private final ProjectRepository projectRepository;
+
+    /**
+     * BR-WS-04 / FR-PRJ-06: Lấy Project theo id, chặn khi project hoặc workspace chứa nó đã bị xóa.
+     * Mọi đường tra project (kể cả từ id con: sprint, task, message, meeting...) phải đi qua hàm này.
+     * Chỉ tra cứu, không kiểm tra thành viên.
+     */
+    public Project getAccessibleProject(UUID projectId) {
+<span class="fc" id="L45">        return projectRepository.findAccessibleById(projectId)</span>
+<span class="fc" id="L46">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy Dự án hoặc dự án đã bị xóa&quot;, HttpStatus.NOT_FOUND));</span>
+    }
+
+    /**
+     * #8 / #60: Chặn thao tác ghi khi Workspace bị Quản trị viên hệ thống tạm đình chỉ (createProject).
+     * Ủy quyền cho WorkspaceSecurityService, đọc trạng thái có khóa hàng.
+     */
+    public void requireWorkspaceNotSuspended(Workspace workspace) {
+<span class="fc" id="L54">        workspaceSecurityService.requireNotSuspended(workspace.getId());</span>
+<span class="fc" id="L55">    }</span>
+
+    /**
+     * #8 / #62: Chặn thao tác ghi khi Project hoặc Workspace chứa nó bị tạm đình chỉ.
+     * Dùng cho thao tác vẫn được phép trên dự án đã lưu trữ (removeMember, kết thúc họp...).
+     * Đọc trạng thái mới nhất từ DB và khóa FOR SHARE dòng project + workspace đến hết giao dịch.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNotSuspended(Project project) {
+<span class="fc" id="L64">        checkSuspension(lockState(project, false));</span>
+<span class="fc" id="L65">    }</span>
+
+    /** #62: như requireNotSuspended, khóa FOR UPDATE dòng project — cho thao tác sửa chính dòng project (archive/unarchive/delete). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNotSuspendedForUpdate(Project project) {
+<span class="fc" id="L70">        checkSuspension(lockState(project, true));</span>
+<span class="fc" id="L71">    }</span>
+
+    /**
+     * #8 / BR-PRJ-04 / #62: Mọi thao tác ghi trên Project — chặn khi bị tạm đình chỉ hoặc đã lưu trữ (Archived).
+     * Tạm đình chỉ = chỉ đọc: thao tác đọc không gọi hàm này. Đọc trạng thái có khóa hàng (FOR SHARE).
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireWritable(Project project) {
+<span class="fc" id="L79">        checkWritable(lockState(project, false));</span>
+<span class="fc" id="L80">    }</span>
+
+    /** #62: như requireWritable, khóa FOR UPDATE dòng project — cho thao tác sửa chính dòng project (updateProject). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireWritableForUpdate(Project project) {
+<span class="fc" id="L85">        checkWritable(lockState(project, true));</span>
+<span class="fc" id="L86">    }</span>
+
+    /**
+     * #62: kiểm tra nhanh trên entity, không khóa — chỉ để fail-fast trước việc tốn thời gian (gọi Gemini).
+     * Vẫn phải gọi requireWritable trước khi ghi.
+     */
+    public void precheckWritable(Project project) {
+<span class="fc" id="L93">        Workspace ws = project.getWorkspace();</span>
+<span class="pc bpc" id="L94" title="1 of 2 branches missed.">        checkWritable(new EntityWriteState(project.getStatus() != null ? project.getStatus().name() : null,</span>
+<span class="pc bpc" id="L95" title="1 of 2 branches missed.">                project.isSuspended(), project.getSuspensionReason(),</span>
+<span class="pc bpc" id="L96" title="2 of 4 branches missed.">                ws != null &amp;&amp; ws.isSuspended(), ws != null ? ws.getSuspensionReason() : null));</span>
+<span class="nc" id="L97">    }</span>
+
+<span class="fc" id="L99">    private record EntityWriteState(String getStatus, Boolean getProjectSuspended, String getProjectSuspensionReason,</span>
+                                    Boolean getWorkspaceSuspended, String getWorkspaceSuspensionReason)
+            implements ProjectWriteState {}
+
+    private ProjectWriteState lockState(Project project, boolean forUpdate) {
+<span class="fc bfc" id="L104" title="All 2 branches covered.">        return (forUpdate ? projectRepository.lockWriteStateForUpdate(project.getId())</span>
+<span class="fc" id="L105">                : projectRepository.lockWriteState(project.getId()))</span>
+<span class="fc" id="L106">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy Dự án hoặc dự án đã bị xóa&quot;, HttpStatus.NOT_FOUND));</span>
+    }
+
+    private void checkSuspension(ProjectWriteState state) {
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        if (Boolean.TRUE.equals(state.getProjectSuspended())) {</span>
+<span class="fc" id="L111">            throw new AppException(</span>
+                    &quot;Dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: &quot; +
+<span class="fc bfc" id="L113" title="All 2 branches covered.">                    (state.getProjectSuspensionReason() != null ? state.getProjectSuspensionReason() : DEFAULT_SUSPENSION_REASON),</span>
+                    HttpStatus.FORBIDDEN
+            );
+        }
+<span class="fc bfc" id="L117" title="All 2 branches covered.">        if (Boolean.TRUE.equals(state.getWorkspaceSuspended())) {</span>
+<span class="fc" id="L118">            throw new AppException(</span>
+                    &quot;Không gian làm việc chứa dự án này đang bị Quản trị viên hệ thống tạm đình chỉ: &quot; +
+<span class="pc bpc" id="L120" title="1 of 2 branches missed.">                    (state.getWorkspaceSuspensionReason() != null ? state.getWorkspaceSuspensionReason() : DEFAULT_SUSPENSION_REASON),</span>
+                    HttpStatus.FORBIDDEN
+            );
+        }
+<span class="fc" id="L124">    }</span>
+
+    private void checkWritable(ProjectWriteState state) {
+<span class="fc" id="L127">        checkSuspension(state);</span>
+<span class="fc bfc" id="L128" title="All 2 branches covered.">        if (ProjectStatus.ARCHIVED.name().equals(state.getStatus())) {</span>
+<span class="fc" id="L129">            throw new AppException(&quot;Không thể thao tác trên Dự án đã lưu trữ (Archived)&quot;, HttpStatus.BAD_REQUEST);</span>
+        }
+<span class="fc" id="L131">    }</span>
+
+    /**
+     * Kiểm tra người dùng có phải là Chủ sở hữu (OWNER) của Workspace chứa Project hay không (BR-ACL-04).
+     */
+    /**
+     * #58: tập user có quyền trong project theo getCurrentUserRole != null:
+     * thành viên ACTIVE của project ∪ OWNER ACTIVE của workspace (BR-ACL-04). Dùng khi xét nhiều user một lúc.
+     */
+    public Set&lt;UUID&gt; getUserIdsWithProjectAccess(Project project) {
+<span class="fc" id="L141">        Set&lt;UUID&gt; ids = new HashSet&lt;&gt;(projectMemberRepository.findActiveUserIdsByProjectId(project.getId()));</span>
+<span class="fc" id="L142">        ids.addAll(workspaceSecurityService.getActiveOwnerIds(project.getWorkspace().getId()));</span>
+<span class="fc" id="L143">        return ids;</span>
+    }
+
+    /**
+     * #45: người quản lý của project = thành viên ACTIVE vai trò PROJECT_MANAGER ∪ OWNER ACTIVE của workspace.
+     */
+    public Set&lt;UUID&gt; getManagerUserIds(Project project) {
+<span class="fc" id="L150">        Set&lt;UUID&gt; ids = new HashSet&lt;&gt;(projectMemberRepository.findActiveUserIdsByProjectIdAndRole(project.getId(), ProjectRole.PROJECT_MANAGER));</span>
+<span class="fc" id="L151">        ids.addAll(workspaceSecurityService.getActiveOwnerIds(project.getWorkspace().getId()));</span>
+<span class="fc" id="L152">        return ids;</span>
+    }
+
+    public boolean isWorkspaceOwner(Project project, UUID userId) {
+<span class="nc bnc" id="L156" title="All 2 branches missed.">        return workspaceSecurityService.getRole(project.getWorkspace().getId(), userId) == WorkspaceRole.OWNER;</span>
+    }
+
+    /**
+     * Kiểm tra người dùng có quyền quản lý trong Workspace hay không (OWNER hoặc PROJECT_MANAGER cấp Workspace).
+     */
+    public boolean canCreateProjectInWorkspace(UUID workspaceId, UUID userId) {
+<span class="nc" id="L163">        WorkspaceRole role = workspaceSecurityService.getRole(workspaceId, userId);</span>
+<span class="nc bnc" id="L164" title="All 4 branches missed.">        return role == WorkspaceRole.OWNER || role == WorkspaceRole.PROJECT_MANAGER;</span>
+    }
+
+    /**
+     * Lấy vai trò hiệu lực của người dùng trong Project.
+     * Nếu là Workspace Owner -&gt; có toàn quyền tương đương PROJECT_MANAGER (BR-ACL-04).
+     * Nếu là thành viên Project -&gt; lấy vai trò từ ProjectMember (BR-PRJ-01).
+     */
+    public ProjectRole getCurrentUserRole(Project project, UUID userId) {
+<span class="nc bnc" id="L173" title="All 2 branches missed.">        if (isWorkspaceOwner(project, userId)) {</span>
+<span class="nc" id="L174">            return ProjectRole.PROJECT_MANAGER;</span>
+        }
+
+<span class="nc" id="L177">        return projectMemberRepository.findByProjectIdAndUserIdAndStatus(project.getId(), userId, ProjectMemberStatus.ACTIVE)</span>
+<span class="nc" id="L178">                .map(ProjectMember::getRole)</span>
+<span class="nc" id="L179">                .orElse(null);</span>
+    }
+
+    /**
+     * BR-ACL-05: Yêu cầu người dùng phải là thành viên hợp lệ của Project hoặc là Workspace Owner.
+     */
+    public void requireProjectMember(Project project, UUID userId) {
+<span class="nc bnc" id="L186" title="All 2 branches missed.">        if (isWorkspaceOwner(project, userId)) {</span>
+<span class="nc" id="L187">            return;</span>
+        }
+
+<span class="nc" id="L190">        boolean isMember = projectMemberRepository.existsByProjectIdAndUserIdAndStatus(</span>
+<span class="nc" id="L191">                project.getId(), userId, ProjectMemberStatus.ACTIVE</span>
+        );
+
+<span class="nc bnc" id="L194" title="All 2 branches missed.">        if (!isMember) {</span>
+<span class="nc" id="L195">            throw new AppException(&quot;Bạn không có quyền truy cập vào Dự án này&quot;, HttpStatus.FORBIDDEN);</span>
+        }
+<span class="nc" id="L197">    }</span>
+
+    /**
+     * Yêu cầu quyền Quản lý dự án (PROJECT_MANAGER hoặc Workspace OWNER) (SRS 3.3.4).
+     */
+    public void requireProjectManager(Project project, UUID userId) {
+<span class="nc bnc" id="L203" title="All 2 branches missed.">        if (isWorkspaceOwner(project, userId)) {</span>
+<span class="nc" id="L204">            return;</span>
+        }
+
+<span class="nc" id="L207">        Optional&lt;ProjectMember&gt; memberOpt = projectMemberRepository.findByProjectIdAndUserIdAndStatus(</span>
+<span class="nc" id="L208">                project.getId(), userId, ProjectMemberStatus.ACTIVE</span>
+        );
+
+<span class="nc bnc" id="L211" title="All 4 branches missed.">        if (memberOpt.isEmpty() || memberOpt.get().getRole() != ProjectRole.PROJECT_MANAGER) {</span>
+<span class="nc" id="L212">            throw new AppException(&quot;Chỉ Trưởng dự án hoặc Chủ sở hữu Workspace mới có quyền thực hiện thao tác này&quot;, HttpStatus.FORBIDDEN);</span>
+        }
+<span class="nc" id="L214">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

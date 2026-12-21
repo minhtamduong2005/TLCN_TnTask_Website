@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MemberWorkloadResponse.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.dashboard.dto</a> &gt; <span class="el_source">MemberWorkloadResponse.java</span></div><h1>MemberWorkloadResponse.java</h1><pre class="source lang-java linenums">package com.tntask.modules.dashboard.dto;
+
+import com.tntask.modules.project.entity.ProjectRole;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+import java.util.UUID;
+
+@Schema(description = &quot;Thống kê khối lượng công việc theo từng thành viên (FR-DASH-02)&quot;)
+<span class="fc" id="L9">public record MemberWorkloadResponse(</span>
+        @Schema(description = &quot;ID người dùng&quot;)
+        UUID userId,
+
+        @Schema(description = &quot;Họ và tên&quot;)
+        String fullName,
+
+        @Schema(description = &quot;Email người dùng&quot;)
+        String email,
+
+        @Schema(description = &quot;Đường dẫn ảnh đại diện&quot;)
+        String avatarUrl,
+
+        @Schema(description = &quot;Vai trò trong dự án (PROJECT_MANAGER hoặc PROJECT_MEMBER)&quot;)
+        ProjectRole role,
+
+        @Schema(description = &quot;Tổng số Task được phân công&quot;)
+        long totalTasks,
+
+        @Schema(description = &quot;Số Task cần làm (TODO)&quot;)
+        long todoTasks,
+
+        @Schema(description = &quot;Số Task đang làm (IN_PROGRESS)&quot;)
+        long inProgressTasks,
+
+        @Schema(description = &quot;Số Task đang duyệt (REVIEW)&quot;)
+        long reviewTasks,
+
+        @Schema(description = &quot;Số Task đã hoàn thành (DONE)&quot;)
+        long doneTasks,
+
+        @Schema(description = &quot;Số Task bị nghẽn (BLOCKED)&quot;)
+        long blockedTasks,
+
+        @Schema(description = &quot;Số Task quá hạn (chưa hoàn thành và quá hạn chót)&quot;)
+        long overdueTasks,
+
+        @Schema(description = &quot;Tỷ lệ hoàn thành công việc cá nhân (%)&quot;)
+        int completionPercent
+) {}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

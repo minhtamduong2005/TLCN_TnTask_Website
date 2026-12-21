@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>AiSuggestionController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.ai.suggestion.controller</a> &gt; <span class="el_source">AiSuggestionController.java</span></div><h1>AiSuggestionController.java</h1><pre class="source lang-java linenums">package com.tntask.modules.ai.suggestion.controller;
+
+import jakarta.validation.Valid;
+import com.tntask.common.base.BaseResponse;
+import com.tntask.common.security.UserPrincipal;
+import com.tntask.modules.ai.extraction.service.AiExtractionService;
+import com.tntask.modules.ai.suggestion.dto.AiSuggestionResponse;
+import com.tntask.modules.ai.suggestion.dto.ConvertSuggestionRequest;
+import com.tntask.modules.task.dto.TaskDetailResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequiredArgsConstructor
+@Tag(name = &quot;AI Copilot &amp; Extraction&quot;, description = &quot;Các API trích xuất công việc tự động từ Chat / Họp và chuyển đổi thành Task (SRS Mục 3.9, FR-CHAT-06)&quot;)
+public class AiSuggestionController {
+
+    private final AiExtractionService aiExtractionService;
+
+    @PostMapping(&quot;/chat/messages/{messageId}/extract-tasks&quot;)
+    @Operation(summary = &quot;Trích xuất công việc từ tin nhắn Chat bằng AI&quot;, description = &quot;Phân tích ngữ cảnh tin nhắn và tạo các bản ghi AiSuggestion loại ACTION_ITEM&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;List&lt;AiSuggestionResponse&gt;&gt;&gt; extractTasksFromMessage(
+            @PathVariable UUID messageId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L38">        List&lt;AiSuggestionResponse&gt; responses = aiExtractionService.extractActionItemsFromMessage(</span>
+<span class="nc" id="L39">                messageId, currentUser.getId()</span>
+        );
+<span class="nc" id="L41">        return ResponseEntity.ok(BaseResponse.ok(responses));</span>
+    }
+
+    @GetMapping(&quot;/chat/messages/{messageId}/suggestions&quot;)
+    @Operation(summary = &quot;Lấy danh sách các gợi ý AI đã trích xuất từ tin nhắn&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;List&lt;AiSuggestionResponse&gt;&gt;&gt; getSuggestionsForMessage(
+            @PathVariable UUID messageId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L50">        List&lt;AiSuggestionResponse&gt; responses = aiExtractionService.getSuggestionsForMessage(</span>
+<span class="nc" id="L51">                messageId, currentUser.getId()</span>
+        );
+<span class="nc" id="L53">        return ResponseEntity.ok(BaseResponse.ok(responses));</span>
+    }
+
+    @PostMapping(&quot;/ai-suggestions/{id}/convert-to-task&quot;)
+    @Operation(summary = &quot;Phê duyệt gợi ý AI và tạo Task mới trong Dự án (FR-AI-17, FR-AI-18)&quot;, description = &quot;Chuyển trạng thái sang ACCEPTED, hỗ trợ chỉnh sửa (Edit &amp; &quot; +
+            &quot;Accept) và ghi nhận liên kết truy vết ai_trace_link&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;TaskDetailResponse&gt;&gt; convertToTask(
+            @PathVariable UUID id,
+            @Valid @RequestBody(required = false) ConvertSuggestionRequest request,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L64">        TaskDetailResponse taskDetail = aiExtractionService.convertSuggestionToTask(</span>
+<span class="nc" id="L65">                id, currentUser.getId(), request</span>
+        );
+<span class="nc" id="L67">        return ResponseEntity.ok(BaseResponse.ok(taskDetail));</span>
+    }
+
+    @PatchMapping(&quot;/ai-suggestions/{id}/reject&quot;)
+    @Operation(summary = &quot;Từ chối gợi ý AI&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;AiSuggestionResponse&gt;&gt; rejectSuggestion(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L76">        AiSuggestionResponse response = aiExtractionService.rejectSuggestion(</span>
+<span class="nc" id="L77">                id, currentUser.getId()</span>
+        );
+<span class="nc" id="L79">        return ResponseEntity.ok(BaseResponse.ok(response));</span>
+    }
+
+    @PatchMapping(&quot;/ai-suggestions/{id}/restore&quot;)
+    @Operation(summary = &quot;Khôi phục đề xuất AI đã bị từ chối/bỏ qua về trạng thái chờ duyệt (PENDING)&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;AiSuggestionResponse&gt;&gt; restoreSuggestion(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L88">        AiSuggestionResponse response = aiExtractionService.restoreSuggestion(</span>
+<span class="nc" id="L89">                id, currentUser.getId()</span>
+        );
+<span class="nc" id="L91">        return ResponseEntity.ok(BaseResponse.ok(&quot;Khôi phục đề xuất thành công&quot;, response));</span>
+    }
+
+    @PostMapping({&quot;/meetings/{meetingId}/extract-signals&quot;, &quot;/meetings/{meetingId}/ai-extract&quot;})
+    @Operation(summary = &quot;Kích hoạt Meeting Intelligence trích xuất 6 nhóm tín hiệu từ Transcript (SRS Mục 3.9.3, FR-AI-06 -&gt; FR-AI-09)&quot;,
+            description = &quot;Phân tích biên bản cuộc họp và trích xuất Action Item,Decision, Requirement, Blocker, Dependency, Risk kèm mốc thời gian&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;List&lt;AiSuggestionResponse&gt;&gt;&gt; extractSignalsFromMeeting(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L101">        List&lt;AiSuggestionResponse&gt; responses = aiExtractionService.extractSignalsFromMeeting(</span>
+<span class="nc" id="L102">                meetingId, currentUser.getId()</span>
+        );
+<span class="nc" id="L104">        return ResponseEntity.ok(BaseResponse.ok(&quot;Trích xuất tín hiệu cuộc họp thành công&quot;, responses));</span>
+    }
+
+    @GetMapping({&quot;/meetings/{meetingId}/suggestions&quot;, &quot;/meetings/{meetingId}/ai-suggestions&quot;})
+    @Operation(summary = &quot;Lấy danh sách các đề xuất AI đã trích xuất từ cuộc họp (FR-AI-10)&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;List&lt;AiSuggestionResponse&gt;&gt;&gt; getSuggestionsForMeeting(
+            @PathVariable UUID meetingId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L113">        List&lt;AiSuggestionResponse&gt; responses = aiExtractionService.getSuggestionsForMeeting(</span>
+<span class="nc" id="L114">                meetingId, currentUser.getId()</span>
+        );
+<span class="nc" id="L116">        return ResponseEntity.ok(BaseResponse.ok(responses));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

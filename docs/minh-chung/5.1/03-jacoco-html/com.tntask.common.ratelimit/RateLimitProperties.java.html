@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RateLimitProperties.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.common.ratelimit</a> &gt; <span class="el_source">RateLimitProperties.java</span></div><h1>RateLimitProperties.java</h1><pre class="source lang-java linenums">package com.tntask.common.ratelimit;
+
+import lombok.Getter;
+import lombok.Setter;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.stereotype.Component;
+
+/** Giới hạn tần suất tầng backend; mọi giá trị đổi được bằng biến môi trường {@code RATE_LIMIT_*}. */
+@Getter
+@Setter
+@Component
+@ConfigurationProperties(&quot;tntask.rate-limit&quot;)
+<span class="fc" id="L13">public class RateLimitProperties {</span>
+
+    /** Tắt cả tầng backend (dev/test): {@code RATE_LIMIT_ENABLED=false}. */
+<span class="fc" id="L16">    private boolean enabled = true;</span>
+    /** Số lần gọi AI mỗi phút cho mỗi người dùng. */
+<span class="fc" id="L18">    private long aiPerMin = 10;</span>
+    /** Số lần tải tệp lên mỗi phút cho mỗi người dùng. */
+<span class="fc" id="L20">    private long uploadPerMin = 20;</span>
+    /** Số lần đăng nhập sai tối đa theo (email + IP) trong cửa sổ. */
+<span class="fc" id="L22">    private long loginMaxFailures = 5;</span>
+<span class="fc" id="L23">    private long loginWindowMinutes = 15;</span>
+    /** Số lần yêu cầu quên mật khẩu tối đa mỗi giờ cho mỗi email. */
+<span class="fc" id="L25">    private long forgotPasswordPerHour = 3;</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

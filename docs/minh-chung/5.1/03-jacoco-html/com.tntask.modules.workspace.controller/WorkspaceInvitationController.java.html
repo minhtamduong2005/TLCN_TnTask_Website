@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WorkspaceInvitationController.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.workspace.controller</a> &gt; <span class="el_source">WorkspaceInvitationController.java</span></div><h1>WorkspaceInvitationController.java</h1><pre class="source lang-java linenums">package com.tntask.modules.workspace.controller;
+
+import com.tntask.common.base.BaseResponse;
+import com.tntask.common.security.UserPrincipal;
+import com.tntask.modules.workspace.dto.InviteMemberRequest;
+import com.tntask.modules.workspace.dto.WorkspaceDetailResponse;
+import com.tntask.modules.workspace.dto.WorkspaceInvitationResponse;
+import com.tntask.modules.workspace.service.WorkspaceInvitationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping
+@RequiredArgsConstructor
+@Tag(name = &quot;Workspace Invitations&quot;, description = &quot;Các API quản lý lời mời tham gia Không gian làm việc&quot;)
+public class WorkspaceInvitationController {
+
+    private final WorkspaceInvitationService workspaceInvitationService;
+
+    @PostMapping(&quot;/workspaces/{workspaceId}/invitations&quot;)
+    @Operation(summary = &quot;Mời thành viên vào Workspace (FR-WS-06)&quot;, description = &quot;Gửi lời mời tham gia qua Email với vai trò chỉ định (Chỉ OWNER hoặc PM)&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;WorkspaceInvitationResponse&gt;&gt; inviteMember(
+            @PathVariable UUID workspaceId,
+            @AuthenticationPrincipal UserPrincipal currentUser,
+            @Valid @RequestBody InviteMemberRequest request
+    ) {
+<span class="nc" id="L41">        WorkspaceInvitationResponse response = workspaceInvitationService.inviteMember(</span>
+<span class="nc" id="L42">                workspaceId, currentUser.getId(), request</span>
+        );
+<span class="nc" id="L44">        return ResponseEntity.status(HttpStatus.CREATED)</span>
+<span class="nc" id="L45">                .body(BaseResponse.ok(&quot;Đã tạo và gửi lời mời thành công&quot;, response));</span>
+    }
+
+    @GetMapping(&quot;/workspaces/{workspaceId}/invitations&quot;)
+    @Operation(summary = &quot;Xem danh sách lời mời đang chờ trong Workspace&quot;, description = &quot;Dành cho OWNER hoặc PM xem các lời mời PENDING&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;List&lt;WorkspaceInvitationResponse&gt;&gt;&gt; getWorkspaceInvitations(
+            @PathVariable UUID workspaceId,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L54">        List&lt;WorkspaceInvitationResponse&gt; response = workspaceInvitationService.getWorkspacePendingInvitations(</span>
+<span class="nc" id="L55">                workspaceId, currentUser.getId()</span>
+        );
+<span class="nc" id="L57">        return ResponseEntity.ok(BaseResponse.ok(&quot;Lấy danh sách lời mời thành công&quot;, response));</span>
+    }
+
+    @GetMapping(&quot;/workspaces/invitations/me&quot;)
+    @Operation(summary = &quot;Xem danh sách lời mời gửi đến tài khoản của tôi (FR-WS-07)&quot;, description = &quot;Người dùng xem các lời mời tham gia Workspace đang chờ phản hồi&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;List&lt;WorkspaceInvitationResponse&gt;&gt;&gt; getMyPendingInvitations(
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L65">        List&lt;WorkspaceInvitationResponse&gt; response = workspaceInvitationService.getMyPendingInvitations(currentUser.getId());</span>
+<span class="nc" id="L66">        return ResponseEntity.ok(BaseResponse.ok(&quot;Lấy danh sách lời mời gửi đến bạn thành công&quot;, response));</span>
+    }
+
+    @PostMapping(&quot;/workspaces/invitations/{token}/accept&quot;)
+    @Operation(summary = &quot;Chấp nhận lời mời tham gia Workspace (FR-WS-07)&quot;, description = &quot;Chấp nhận lời mời để trở thành thành viên chính thức của Workspace&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;WorkspaceDetailResponse&gt;&gt; acceptInvitation(
+            @PathVariable String token,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L75">        WorkspaceDetailResponse response = workspaceInvitationService.acceptInvitation(token, currentUser.getId());</span>
+<span class="nc" id="L76">        return ResponseEntity.ok(BaseResponse.ok(&quot;Đã tham gia Không gian làm việc thành công&quot;, response));</span>
+    }
+
+    @PostMapping(&quot;/workspaces/invitations/{token}/reject&quot;)
+    @Operation(summary = &quot;Từ chối lời mời tham gia Workspace (FR-WS-07)&quot;, description = &quot;Từ chối lời mời tham gia Không gian làm việc&quot;)
+    public ResponseEntity&lt;BaseResponse&lt;Void&gt;&gt; rejectInvitation(
+            @PathVariable String token,
+            @AuthenticationPrincipal UserPrincipal currentUser
+    ) {
+<span class="nc" id="L85">        workspaceInvitationService.rejectInvitation(token, currentUser.getId());</span>
+<span class="nc" id="L86">        return ResponseEntity.ok(BaseResponse.ok(&quot;Đã từ chối lời mời&quot;, null));</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

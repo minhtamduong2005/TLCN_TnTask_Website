@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>MeetingRecordingWatchdog.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.meeting.scheduler</a> &gt; <span class="el_source">MeetingRecordingWatchdog.java</span></div><h1>MeetingRecordingWatchdog.java</h1><pre class="source lang-java linenums">package com.tntask.modules.meeting.scheduler;
+
+import com.tntask.common.tx.AfterCommit;
+import com.tntask.modules.meeting.repository.MeetingAudioRepository;
+import com.tntask.modules.meeting.repository.MeetingTranscriptRepository;
+import com.tntask.modules.meeting.service.MeetingRecordingProcessor;
+import com.tntask.modules.meeting.storage.MeetingAudioProperties;
+import com.tntask.modules.meeting.storage.MeetingAudioStorage;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Phiên R2.6: dọn job ghi âm bị gián đoạn do server khởi động lại.
+ * &lt;ul&gt;
+ *   &lt;li&gt;Bước tạo biên bản hoặc bước AI đã nhận việc quá {@code stale-minutes} phút → FAILED (&quot;Bị gián đoạn&quot;).&lt;/li&gt;
+ *   &lt;li&gt;Lúc khởi động: transcript AUDIO đang chờ mà chưa ai nhận (lịch hẹn nằm trong bộ nhớ đã mất) → hẹn lại.&lt;/li&gt;
+ *   &lt;li&gt;Định kỳ (mặc định mỗi giờ): xoá file ghi âm quá {@code retention-days} ngày mà không có job đang chờ/chạy,
+ *       và thư mục ghi âm không còn dòng nào trong DB.&lt;/li&gt;
+ * &lt;/ul&gt;
+ */
+<span class="fc" id="L30">@Slf4j</span>
+@Component
+@RequiredArgsConstructor
+public class MeetingRecordingWatchdog {
+
+    static final String INTERRUPTED_MESSAGE = &quot;Bị gián đoạn, hãy chạy lại&quot;;
+    /** Thư mục mồ côi phải cũ hơn chừng này mới xoá: upload ghi file trước rồi mới commit dòng meeting_audio. */
+    static final long ORPHAN_GRACE_SECONDS = 3600;
+
+    private final MeetingTranscriptRepository transcriptRepository;
+    private final MeetingRecordingProcessor recordingProcessor;
+    private final MeetingAudioProperties properties;
+    private final TransactionTemplate transactionTemplate;
+    private final MeetingAudioRepository audioRepository;
+    private final MeetingAudioStorage storage;
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void onApplicationReady() {
+<span class="nc" id="L48">        failStaleJobs();</span>
+<span class="nc" id="L49">        List&lt;UUID&gt; waiting = transcriptRepository.findMeetingIdsAwaitingTranscription();</span>
+<span class="nc bnc" id="L50" title="All 2 branches missed.">        for (UUID meetingId : waiting) {</span>
+<span class="nc" id="L51">            recordingProcessor.scheduleTranscription(meetingId);</span>
+<span class="nc" id="L52">        }</span>
+<span class="nc bnc" id="L53" title="All 2 branches missed.">        if (!waiting.isEmpty()) {</span>
+<span class="nc" id="L54">            log.info(&quot;[Recording] Hẹn lại {} biên bản đang chờ tạo từ ghi âm&quot;, waiting.size());</span>
+        }
+<span class="nc" id="L56">    }</span>
+
+    /** Chạy định kỳ (mặc định 5 phút) để job treo không nằm PROCESSING/RUNNING mãi. */
+    @Scheduled(fixedDelayString = &quot;${app.meeting-audio.watchdog-interval-ms:300000}&quot;,
+            initialDelayString = &quot;${app.meeting-audio.watchdog-interval-ms:300000}&quot;)
+    public void failStaleJobs() {
+<span class="nc" id="L62">        Instant cutoff = Instant.now().minusSeconds(Math.max(1, properties.getStaleMinutes()) * 60L);</span>
+<span class="nc" id="L63">        Integer total = transactionTemplate.execute(status -&gt;</span>
+<span class="nc" id="L64">                transcriptRepository.failStaleTranscriptions(cutoff, INTERRUPTED_MESSAGE)</span>
+<span class="nc" id="L65">                        + transcriptRepository.failStaleAi(cutoff, INTERRUPTED_MESSAGE));</span>
+<span class="nc bnc" id="L66" title="All 4 branches missed.">        if (total != null &amp;&amp; total &gt; 0) {</span>
+<span class="nc" id="L67">            log.warn(&quot;[Recording] Đánh FAILED {} job ghi âm/AI bị treo quá {} phút&quot;, total, properties.getStaleMinutes());</span>
+        }
+<span class="nc" id="L69">    }</span>
+
+    /**
+     * Dọn ghi âm bị bỏ lại: biên bản FAILED không ai chạy lại, cuộc họp không bao giờ kết thúc, file sót trên đĩa.
+     * File chỉ là dữ liệu tạm để tạo biên bản, không được nằm trên server vô thời hạn.
+     */
+    @Scheduled(fixedDelayString = &quot;${app.meeting-audio.cleanup-interval-ms:3600000}&quot;,
+            initialDelayString = &quot;${app.meeting-audio.cleanup-interval-ms:3600000}&quot;)
+    public void cleanupExpiredAudio() {
+<span class="fc bfc" id="L78" title="All 4 branches covered.">        if (properties.isKeepFiles() || properties.getRetentionDays() &lt;= 0) {</span>
+<span class="fc" id="L79">            return;</span>
+        }
+<span class="fc" id="L81">        Instant cutoff = Instant.now().minusSeconds(properties.getRetentionDays() * 86_400L);</span>
+<span class="fc" id="L82">        int meetings = 0;</span>
+<span class="fc bfc" id="L83" title="All 2 branches covered.">        for (UUID meetingId : audioRepository.findMeetingIdsWithExpiredAudio(cutoff)) {</span>
+            try {
+<span class="fc" id="L85">                Integer deleted = transactionTemplate.execute(status -&gt; {</span>
+<span class="fc" id="L86">                    int n = audioRepository.deleteByMeetingIdUnlessProcessing(meetingId);</span>
+<span class="fc bfc" id="L87" title="All 2 branches covered.">                    if (n &gt; 0) {</span>
+<span class="fc" id="L88">                        AfterCommit.run(() -&gt; storage.deleteMeetingDir(meetingId));</span>
+                    }
+<span class="fc" id="L90">                    return n;</span>
+                });
+<span class="pc bpc" id="L92" title="1 of 4 branches missed.">                if (deleted != null &amp;&amp; deleted &gt; 0) {</span>
+<span class="fc" id="L93">                    meetings++;</span>
+                }
+<span class="nc" id="L95">            } catch (RuntimeException e) {</span>
+<span class="nc" id="L96">                log.error(&quot;[Recording] Không dọn được ghi âm quá hạn của cuộc họp {}: {}&quot;, meetingId, e.getMessage(), e);</span>
+<span class="fc" id="L97">            }</span>
+<span class="fc" id="L98">        }</span>
+
+<span class="fc" id="L100">        Instant orphanCutoff = Instant.now().minusSeconds(ORPHAN_GRACE_SECONDS);</span>
+<span class="fc" id="L101">        int orphans = 0;</span>
+<span class="fc bfc" id="L102" title="All 2 branches covered.">        for (MeetingAudioStorage.MeetingDir dir : storage.listMeetingDirs()) {</span>
+<span class="fc bfc" id="L103" title="All 4 branches covered.">            if (dir.lastModified().isBefore(orphanCutoff) &amp;&amp; audioRepository.countByMeetingId(dir.meetingId()) == 0) {</span>
+<span class="fc" id="L104">                storage.deleteMeetingDir(dir.meetingId());</span>
+<span class="fc" id="L105">                orphans++;</span>
+            }
+<span class="fc" id="L107">        }</span>
+<span class="fc bfc" id="L108" title="All 4 branches covered.">        if (meetings &gt; 0 || orphans &gt; 0) {</span>
+<span class="fc" id="L109">            log.info(&quot;[Recording] Đã xoá ghi âm quá {} ngày của {} cuộc họp và {} thư mục mồ côi&quot;,</span>
+<span class="fc" id="L110">                    properties.getRetentionDays(), meetings, orphans);</span>
+        }
+<span class="fc" id="L112">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

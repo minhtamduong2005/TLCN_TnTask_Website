@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>ActivityAction.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.modules.activitylog.entity</a> &gt; <span class="el_source">ActivityAction.java</span></div><h1>ActivityAction.java</h1><pre class="source lang-java linenums">package com.tntask.modules.activitylog.entity;
+
+/**
+ * Các loại hành động được ghi nhận vào Activity Log (SRS Mục 3.13, FR-LOG-01).
+ */
+<span class="fc" id="L6">public enum ActivityAction {</span>
+    // Task
+<span class="fc" id="L8">    TASK_CREATED,</span>
+<span class="fc" id="L9">    TASK_UPDATED,</span>
+<span class="fc" id="L10">    TASK_STATUS_CHANGED,</span>
+<span class="fc" id="L11">    TASK_ASSIGNED,</span>
+<span class="fc" id="L12">    TASK_UNASSIGNED,</span>
+<span class="fc" id="L13">    TASK_DELETED,</span>
+
+    // Subtask
+<span class="fc" id="L16">    SUBTASK_CREATED,</span>
+<span class="fc" id="L17">    SUBTASK_STATUS_CHANGED,</span>
+<span class="fc" id="L18">    SUBTASK_DELETED,</span>
+
+    // Sprint
+<span class="fc" id="L21">    SPRINT_CREATED,</span>
+<span class="fc" id="L22">    SPRINT_UPDATED,</span>
+<span class="fc" id="L23">    SPRINT_STARTED,</span>
+<span class="fc" id="L24">    SPRINT_COMPLETED,</span>
+<span class="fc" id="L25">    SPRINT_DELETED,</span>
+
+    // Project (#44)
+<span class="fc" id="L28">    PROJECT_CREATED,</span>
+<span class="fc" id="L29">    PROJECT_UPDATED,</span>
+<span class="fc" id="L30">    PROJECT_ARCHIVED,</span>
+<span class="fc" id="L31">    PROJECT_UNARCHIVED,</span>
+<span class="fc" id="L32">    PROJECT_DELETED,</span>
+
+    // Meeting (#41)
+<span class="fc" id="L35">    MEETING_CREATED,</span>
+<span class="fc" id="L36">    MEETING_UPDATED,</span>
+<span class="fc" id="L37">    MEETING_STARTED,</span>
+<span class="fc" id="L38">    MEETING_CANCELLED,</span>
+<span class="fc" id="L39">    MEETING_ENDED,</span>
+<span class="fc" id="L40">    MEETING_TRANSCRIPT_SUBMITTED,</span>
+
+    // Project Member
+<span class="fc" id="L43">    MEMBER_ADDED,</span>
+<span class="fc" id="L44">    MEMBER_ROLE_CHANGED,</span>
+<span class="fc" id="L45">    MEMBER_REMOVED,</span>
+
+    // AI
+<span class="fc" id="L48">    AI_PROPOSAL_CONFIRMED,</span>
+<span class="fc" id="L49">    AI_PROPOSAL_REJECTED</span>
+}
+
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

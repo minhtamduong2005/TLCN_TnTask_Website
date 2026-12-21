@@ -1,0 +1,237 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>WebSocketAuthInterceptor.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.config</a> &gt; <span class="el_source">WebSocketAuthInterceptor.java</span></div><h1>WebSocketAuthInterceptor.java</h1><pre class="source lang-java linenums">package com.tntask.config;
+
+import com.tntask.common.exception.AppException;
+import com.tntask.common.security.CustomUserDetailsService;
+import com.tntask.common.security.JwtTokenProvider;
+import com.tntask.common.security.UserPrincipal;
+import com.tntask.modules.project.entity.Project;
+import com.tntask.modules.project.service.ProjectSecurityService;
+import com.tntask.modules.task.entity.Task;
+import com.tntask.modules.chat.entity.ChatMessage;
+import com.tntask.modules.chat.repository.ChatMessageRepository;
+import com.tntask.modules.task.repository.TaskRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.MessageHeaderAccessor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.stereotype.Component;
+
+import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * WebSocketAuthInterceptor — xác thực JWT tại sự kiện CONNECT và kiểm soát RBAC
+ * ranh giới Project/Task khi client gửi lệnh SUBSCRIBE (TnTask Chat WBS 1.2).
+ */
+<span class="fc" id="L36">@Slf4j</span>
+@Component
+@RequiredArgsConstructor
+public class WebSocketAuthInterceptor implements ChannelInterceptor {
+
+    private static final String APP_DESTINATION_PREFIX = &quot;/app/&quot;;
+<span class="fc" id="L42">    private static final Pattern PROJECT_TOPIC_PATTERN = Pattern.compile(&quot;^/topic/project/([a-fA-F0-9\\-]+)(/.*)?$&quot;);</span>
+<span class="fc" id="L43">    private static final Pattern TASK_TOPIC_PATTERN = Pattern.compile(&quot;^/topic/task/([a-fA-F0-9\\-]+)(/.*)?$&quot;);</span>
+<span class="fc" id="L44">    private static final Pattern THREAD_TOPIC_PATTERN = Pattern.compile(&quot;^/topic/message/([a-fA-F0-9\\-]+)/replies$&quot;);</span>
+<span class="fc" id="L45">    private static final Pattern PROJECT_TASKS_TOPIC_PATTERN = Pattern.compile(&quot;^/topic/projects/([a-fA-F0-9\\-]+)/tasks$&quot;);</span>
+<span class="fc" id="L46">    private static final Pattern USER_NOTIFICATION_TOPIC_PATTERN = Pattern.compile(&quot;^/topic/user/([a-fA-F0-9\\-]+)/notifications$&quot;);</span>
+
+    private final JwtTokenProvider jwtTokenProvider;
+    private final CustomUserDetailsService customUserDetailsService;
+    private final ProjectSecurityService projectSecurityService;
+    private final TaskRepository taskRepository;
+    private final ChatMessageRepository chatMessageRepository;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
+
+    @Override
+    public Message&lt;?&gt; preSend(Message&lt;?&gt; message, MessageChannel channel) {
+<span class="fc" id="L57">        StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);</span>
+<span class="pc bpc" id="L58" title="1 of 2 branches missed.">        if (accessor == null) {</span>
+<span class="nc" id="L59">            return message;</span>
+        }
+
+<span class="fc" id="L62">        StompCommand command = accessor.getCommand();</span>
+
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (StompCommand.CONNECT.equals(command)) {</span>
+<span class="fc" id="L65">            handleConnect(accessor);</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        } else if (StompCommand.SUBSCRIBE.equals(command)) {</span>
+            // #57: SUBSCRIBE bị từ chối thì bỏ frame (trả null) thay vì ném lỗi. Ném lỗi khiến Spring gửi frame ERROR
+            // và đóng kết nối, làm tab mất mọi realtime khác (thông báo) và client lặp kết nối lại.
+<span class="fc bfc" id="L69" title="All 2 branches covered.">            if (!handleSubscribe(accessor)) {</span>
+<span class="fc" id="L70">                return null;</span>
+            }
+<span class="fc bfc" id="L72" title="All 2 branches covered.">        } else if (StompCommand.SEND.equals(command)) {</span>
+            // Client chỉ được SEND tới @MessageMapping (/app/**). SEND thẳng vào /topic, /queue, /user sẽ được
+            // broker phát lại cho mọi subscriber mà không qua kiểm tra quyền nào (giả tin chat, giả thông báo).
+<span class="fc" id="L75">            String destination = accessor.getDestination();</span>
+<span class="pc bpc" id="L76" title="1 of 4 branches missed.">            if (destination == null || !destination.startsWith(APP_DESTINATION_PREFIX)) {</span>
+<span class="fc" id="L77">                log.warn(&quot;WebSocket SEND rejected: destination {} không thuộc {}&quot;, destination, APP_DESTINATION_PREFIX);</span>
+<span class="fc" id="L78">                return null;</span>
+            }
+<span class="pc bpc" id="L80" title="1 of 2 branches missed.">        } else if (StompCommand.UNSUBSCRIBE.equals(command)) {</span>
+<span class="fc" id="L81">            webSocketSessionRegistry.removeSubscription(accessor.getSessionId(), accessor.getSubscriptionId());</span>
+        }
+
+<span class="fc" id="L84">        return message;</span>
+    }
+
+    private void handleConnect(StompHeaderAccessor accessor) {
+<span class="fc" id="L88">        String authHeader = accessor.getFirstNativeHeader(&quot;Authorization&quot;);</span>
+<span class="pc bpc" id="L89" title="1 of 4 branches missed.">        if (authHeader == null || !authHeader.startsWith(&quot;Bearer &quot;)) {</span>
+<span class="fc" id="L90">            log.warn(&quot;WebSocket CONNECT rejected: Missing or invalid Authorization header&quot;);</span>
+<span class="fc" id="L91">            throw new AppException(&quot;Yêu cầu mã xác thực Bearer token trên kết nối WebSocket&quot;, HttpStatus.UNAUTHORIZED);</span>
+        }
+
+<span class="fc" id="L94">        String token = authHeader.substring(7);</span>
+<span class="fc bfc" id="L95" title="All 2 branches covered.">        if (!jwtTokenProvider.validateAccessToken(token)) {</span>
+<span class="fc" id="L96">            log.warn(&quot;WebSocket CONNECT rejected: Token is expired or invalid&quot;);</span>
+<span class="fc" id="L97">            throw new AppException(&quot;Token JWT không hợp lệ hoặc đã hết hạn&quot;, HttpStatus.UNAUTHORIZED);</span>
+        }
+
+<span class="fc" id="L100">        UUID userId = jwtTokenProvider.extractUserId(token);</span>
+<span class="fc" id="L101">        UserDetails userDetails = customUserDetailsService.loadUserById(userId);</span>
+<span class="pc bpc" id="L102" title="2 of 4 branches missed.">        if (!userDetails.isAccountNonLocked() || !userDetails.isEnabled()) {</span>
+<span class="nc" id="L103">            log.warn(&quot;WebSocket CONNECT rejected: User {} account is locked or disabled&quot;, userId);</span>
+<span class="nc" id="L104">            throw new AppException(&quot;Tài khoản của bạn đã bị khóa hoặc vô hiệu hóa&quot;, HttpStatus.UNAUTHORIZED);</span>
+        }
+<span class="fc" id="L106">        Authentication authentication = new UsernamePasswordAuthenticationToken(</span>
+<span class="fc" id="L107">                userDetails, null, userDetails.getAuthorities()</span>
+        );
+
+<span class="fc" id="L110">        accessor.setUser(authentication);</span>
+        // #46: ghi chủ phiên để khóa tài khoản đóng được phiên đang mở
+<span class="fc" id="L112">        webSocketSessionRegistry.bindUser(accessor.getSessionId(), userId);</span>
+        // #46: khóa/xóa có thể commit giữa bước kiểm ở trên và bindUser (lệnh đóng chạy sau commit nên bỏ sót phiên này).
+        // Kiểm lại sau khi bind: nếu giờ đã khóa hoặc không còn thì gỡ chủ phiên và từ chối.
+<span class="fc bfc" id="L115" title="All 2 branches covered.">        if (!isStillActive(userId)) {</span>
+<span class="fc" id="L116">            webSocketSessionRegistry.unbindUser(accessor.getSessionId());</span>
+<span class="fc" id="L117">            log.warn(&quot;WebSocket CONNECT rejected: User {} was locked or deleted during connect&quot;, userId);</span>
+<span class="fc" id="L118">            throw new AppException(&quot;Tài khoản của bạn đã bị khóa hoặc vô hiệu hóa&quot;, HttpStatus.UNAUTHORIZED);</span>
+        }
+<span class="fc" id="L120">        log.info(&quot;WebSocket user connected: userId={}, email={}&quot;, userId, userDetails.getUsername());</span>
+<span class="fc" id="L121">    }</span>
+
+    private boolean isStillActive(UUID userId) {
+        try {
+<span class="fc" id="L125">            UserDetails reloaded = customUserDetailsService.loadUserById(userId);</span>
+<span class="pc bpc" id="L126" title="1 of 4 branches missed.">            return reloaded.isAccountNonLocked() &amp;&amp; reloaded.isEnabled();</span>
+<span class="nc" id="L127">        } catch (RuntimeException e) {</span>
+<span class="nc" id="L128">            return false;</span>
+        }
+    }
+
+    /**
+     * @return true nếu cho phép SUBSCRIBE, false nếu từ chối (frame bị bỏ).
+     */
+    private boolean handleSubscribe(StompHeaderAccessor accessor) {
+<span class="fc" id="L136">        String destination = accessor.getDestination();</span>
+<span class="pc bpc" id="L137" title="1 of 2 branches missed.">        if (destination == null) {</span>
+<span class="nc" id="L138">            return true;</span>
+        }
+
+<span class="fc" id="L141">        UUID currentUserId = extractUserId(accessor);</span>
+
+<span class="fc" id="L143">        Matcher projectMatcher = PROJECT_TOPIC_PATTERN.matcher(destination);</span>
+<span class="fc bfc" id="L144" title="All 2 branches covered.">        if (projectMatcher.matches()) {</span>
+<span class="fc" id="L145">            UUID projectId = UUID.fromString(projectMatcher.group(1));</span>
+<span class="fc" id="L146">            return authorizeProjectTopic(accessor, currentUserId, destination,</span>
+<span class="fc" id="L147">                    () -&gt; projectSecurityService.getAccessibleProject(projectId));</span>
+        }
+
+<span class="fc" id="L150">        Matcher taskMatcher = TASK_TOPIC_PATTERN.matcher(destination);</span>
+<span class="fc bfc" id="L151" title="All 2 branches covered.">        if (taskMatcher.matches()) {</span>
+<span class="fc" id="L152">            UUID taskId = UUID.fromString(taskMatcher.group(1));</span>
+<span class="fc" id="L153">            return authorizeProjectTopic(accessor, currentUserId, destination, () -&gt; resolveTaskProject(taskId));</span>
+        }
+
+<span class="fc" id="L156">        Matcher threadMatcher = THREAD_TOPIC_PATTERN.matcher(destination);</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        if (threadMatcher.matches()) {</span>
+<span class="fc" id="L158">            UUID messageId = UUID.fromString(threadMatcher.group(1));</span>
+<span class="pc" id="L159">            return authorizeProjectTopic(accessor, currentUserId, destination, () -&gt; resolveThreadProject(messageId));</span>
+        }
+
+        // Topic Kanban /topic/projects/{id}/tasks (số nhiều) — BR-PRJ-05 (#16)
+<span class="fc" id="L163">        Matcher projectTasksMatcher = PROJECT_TASKS_TOPIC_PATTERN.matcher(destination);</span>
+<span class="fc bfc" id="L164" title="All 2 branches covered.">        if (projectTasksMatcher.matches()) {</span>
+<span class="fc" id="L165">            UUID projectId = UUID.fromString(projectTasksMatcher.group(1));</span>
+<span class="fc" id="L166">            return authorizeProjectTopic(accessor, currentUserId, destination,</span>
+<span class="fc" id="L167">                    () -&gt; projectSecurityService.getAccessibleProject(projectId));</span>
+        }
+
+        // Thông báo cá nhân: chỉ được nghe topic của chính mình (#16)
+<span class="fc" id="L171">        Matcher notificationMatcher = USER_NOTIFICATION_TOPIC_PATTERN.matcher(destination);</span>
+<span class="fc bfc" id="L172" title="All 2 branches covered.">        if (notificationMatcher.matches()) {</span>
+<span class="fc" id="L173">            UUID topicUserId = UUID.fromString(notificationMatcher.group(1));</span>
+<span class="fc bfc" id="L174" title="All 2 branches covered.">            if (!topicUserId.equals(currentUserId)) {</span>
+<span class="fc" id="L175">                log.warn(&quot;WebSocket SUBSCRIBE rejected: user {} nghe thông báo của người khác {}&quot;, currentUserId, destination);</span>
+<span class="fc" id="L176">                return false;</span>
+            }
+<span class="fc" id="L178">            return true;</span>
+        }
+
+        // Mặc định từ chối mọi /topic/** không khớp pattern nào, để topic thêm sau không bị lộ
+<span class="fc bfc" id="L182" title="All 2 branches covered.">        if (destination.startsWith(&quot;/topic/&quot;)) {</span>
+<span class="fc" id="L183">            log.warn(&quot;WebSocket SUBSCRIBE rejected: unknown topic {}&quot;, destination);</span>
+<span class="fc" id="L184">            return false;</span>
+        }
+<span class="fc" id="L186">        return true;</span>
+    }
+
+    /**
+     * #50/#57/#61: (1) tra project, (2) ghi subscription, (3) kiểm tra thành viên, (4) tra lại project;
+     * lỗi thì gỡ subscription. Ghi trước khi kiểm: lệnh đóng phiên (loại thành viên, xóa project) chạy sau commit
+     * nên hoặc thấy subscription này, hoặc bước (3)/(4) đã thấy dữ liệu đã commit.
+     */
+    private boolean authorizeProjectTopic(StompHeaderAccessor accessor, UUID userId, String destination,
+                                          Supplier&lt;Project&gt; projectResolver) {
+<span class="fc" id="L196">        String sessionId = accessor.getSessionId();</span>
+<span class="fc" id="L197">        String subscriptionId = accessor.getSubscriptionId();</span>
+<span class="fc" id="L198">        boolean recorded = false;</span>
+        try {
+<span class="fc" id="L200">            Project project = projectResolver.get();</span>
+<span class="fc bfc" id="L201" title="All 2 branches covered.">            UUID workspaceId = project.getWorkspace() != null ? project.getWorkspace().getId() : null;</span>
+            // Chỉ gỡ khi chính lần này đã ghi: id trùng thì bản ghi cũ (topic đang nghe thật) phải được giữ
+<span class="fc" id="L203">            recorded = webSocketSessionRegistry.recordSubscription(sessionId, subscriptionId, userId, project.getId(), workspaceId);</span>
+<span class="fc" id="L204">            projectSecurityService.requireProjectMember(project, userId);</span>
+            // #61: project có thể vừa bị xóa (và closeProjectSessions đã chạy) giữa bước (1) và (2)
+<span class="fc" id="L206">            projectSecurityService.getAccessibleProject(project.getId());</span>
+<span class="fc" id="L207">            return true;</span>
+<span class="fc" id="L208">        } catch (AppException e) {</span>
+<span class="fc bfc" id="L209" title="All 2 branches covered.">            if (recorded) {</span>
+<span class="fc" id="L210">                webSocketSessionRegistry.removeSubscription(sessionId, subscriptionId);</span>
+            }
+<span class="fc" id="L212">            log.warn(&quot;WebSocket SUBSCRIBE rejected: user {} topic {}: {}&quot;, userId, destination, e.getMessage());</span>
+<span class="fc" id="L213">            return false;</span>
+        }
+    }
+
+    private Project resolveThreadProject(UUID messageId) {
+<span class="fc" id="L218">        ChatMessage message = chatMessageRepository.findById(messageId)</span>
+<span class="pc" id="L219">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy tin nhắn&quot;, HttpStatus.NOT_FOUND));</span>
+<span class="nc" id="L220">        return projectSecurityService.getAccessibleProject(message.getProject().getId());</span>
+    }
+
+    private Project resolveTaskProject(UUID taskId) {
+<span class="fc" id="L224">        Task task = taskRepository.findByIdAndDeletedAtIsNull(taskId)</span>
+<span class="fc" id="L225">                .orElseThrow(() -&gt; new AppException(&quot;Không tìm thấy Task&quot;, HttpStatus.NOT_FOUND));</span>
+<span class="fc" id="L226">        return projectSecurityService.getAccessibleProject(task.getProjectId());</span>
+    }
+
+    private UUID extractUserId(StompHeaderAccessor accessor) {
+<span class="fc" id="L230">        Object userPrincipal = accessor.getUser();</span>
+<span class="pc bpc" id="L231" title="2 of 4 branches missed.">        if (userPrincipal instanceof Authentication auth &amp;&amp; auth.getPrincipal() instanceof UserPrincipal principal) {</span>
+<span class="fc" id="L232">            return principal.getId();</span>
+        }
+<span class="nc" id="L234">        throw new AppException(&quot;Chưa được xác thực danh tính trên phiên WebSocket&quot;, HttpStatus.UNAUTHORIZED);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>RateLimitFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.common.ratelimit</a> &gt; <span class="el_source">RateLimitFilter.java</span></div><h1>RateLimitFilter.java</h1><pre class="source lang-java linenums">package com.tntask.common.ratelimit;
+
+import com.tntask.common.security.UserPrincipal;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+import org.springframework.util.AntPathMatcher;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+
+/**
+ * Giới hạn tần suất theo userId cho endpoint tốn tiền: AI và tải tệp lên.
+ * Đặt sau {@code JwtAuthenticationFilter} (cần userId trong SecurityContext); request chưa đăng nhập
+ * để Spring Security trả 401 như cũ, không đếm.
+ */
+@Component
+@RequiredArgsConstructor
+public class RateLimitFilter extends OncePerRequestFilter {
+
+<span class="fc" id="L28">    private static final AntPathMatcher MATCHER = new AntPathMatcher();</span>
+<span class="fc" id="L29">    private static final Duration WINDOW = Duration.ofMinutes(1);</span>
+
+<span class="fc" id="L31">    private static final List&lt;String&gt; AI_PATHS = List.of(</span>
+            &quot;/chat/messages/*/extract-tasks&quot;,
+            &quot;/meetings/*/extract-signals&quot;,
+            &quot;/meetings/*/ai-extract&quot;,
+            &quot;/meetings/*/transcript/reprocess&quot;);
+<span class="fc" id="L36">    private static final List&lt;String&gt; UPLOAD_PATHS = List.of(</span>
+            &quot;/projects/*/attachments&quot;,
+            &quot;/meetings/*/audio&quot;,
+            &quot;/auth/me/avatar&quot;);
+
+    private final RateLimitService rateLimitService;
+    private final RateLimitProperties properties;
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+<span class="pc bpc" id="L47" title="1 of 4 branches missed.">        if (properties.isEnabled() &amp;&amp; &quot;POST&quot;.equals(request.getMethod())) {</span>
+<span class="fc" id="L48">            String group = groupOf(request.getServletPath());</span>
+<span class="fc" id="L49">            Authentication auth = SecurityContextHolder.getContext().getAuthentication();</span>
+<span class="pc bpc" id="L50" title="1 of 6 branches missed.">            if (group != null &amp;&amp; auth != null &amp;&amp; auth.getPrincipal() instanceof UserPrincipal principal) {</span>
+<span class="fc bfc" id="L51" title="All 2 branches covered.">                long limit = &quot;ai&quot;.equals(group) ? properties.getAiPerMin() : properties.getUploadPerMin();</span>
+<span class="fc" id="L52">                RateLimitDecision decision = rateLimitService.tryConsume(</span>
+<span class="fc" id="L53">                        group, principal.getId().toString(), new RateLimitRule(limit, WINDOW));</span>
+<span class="fc bfc" id="L54" title="All 2 branches covered.">                if (!decision.allowed()) {</span>
+<span class="fc" id="L55">                    reject(response, decision.retryAfterSeconds());</span>
+<span class="fc" id="L56">                    return;</span>
+                }
+            }
+        }
+<span class="fc" id="L60">        chain.doFilter(request, response);</span>
+<span class="fc" id="L61">    }</span>
+
+    private static String groupOf(String servletPath) {
+<span class="fc bfc" id="L64" title="All 2 branches covered.">        if (AI_PATHS.stream().anyMatch(p -&gt; MATCHER.match(p, servletPath))) {</span>
+<span class="fc" id="L65">            return &quot;ai&quot;;</span>
+        }
+<span class="fc bfc" id="L67" title="All 2 branches covered.">        if (UPLOAD_PATHS.stream().anyMatch(p -&gt; MATCHER.match(p, servletPath))) {</span>
+<span class="fc" id="L68">            return &quot;upload&quot;;</span>
+        }
+<span class="fc" id="L70">        return null;</span>
+    }
+
+    private static void reject(HttpServletResponse response, long retryAfterSeconds) throws IOException {
+<span class="fc" id="L74">        response.setStatus(429);</span>
+<span class="fc" id="L75">        response.setHeader(&quot;Retry-After&quot;, String.valueOf(retryAfterSeconds));</span>
+<span class="fc" id="L76">        response.setContentType(&quot;application/json;charset=UTF-8&quot;);</span>
+<span class="fc" id="L77">        response.getWriter().write(&quot;{\&quot;success\&quot;:false,\&quot;message\&quot;:\&quot;Bạn thao tác quá nhanh, vui lòng thử lại sau &quot;</span>
+                + retryAfterSeconds + &quot; giây\&quot;,\&quot;data\&quot;:null}&quot;);
+<span class="fc" id="L79">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

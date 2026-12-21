@@ -1,0 +1,5 @@
+nhanh: origin/main, commit 58095d9
+ngay do: 2026-12-14 19:26
+phan loai test: quet tep tntask-backend/src/test (dem @Test/@ParameterizedTest, nhan dien MockitoExtension, MockMvc, ArchUnit)
+so defect: docs/KNOWN_BUGS.md tren origin/main (muc "Loi chua sua" va "Da sua")
+log mvn test, JaCoCo: xem docs/minh-chung/5.1

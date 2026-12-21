@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>JwtAuthenticationFilter.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">tntask-backend</a> &gt; <a href="index.source.html" class="el_package">com.tntask.common.security</a> &gt; <span class="el_source">JwtAuthenticationFilter.java</span></div><h1>JwtAuthenticationFilter.java</h1><pre class="source lang-java linenums">package com.tntask.common.security;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+<span class="fc" id="L21">@Slf4j</span>
+@Component
+@RequiredArgsConstructor
+public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    /** Servlet path (không gồm context-path /api/v1) được phép nhận token qua query string. */
+<span class="fc" id="L27">    private static final Pattern QUERY_TOKEN_PATH =</span>
+<span class="fc" id="L28">            Pattern.compile(&quot;^/chat/attachments/[0-9a-fA-F-]{36}/download$&quot;);</span>
+
+    private final TokenProvider tokenProvider;
+    private final CustomUserDetailsService userDetailsService;
+
+    @Override
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain
+    ) throws ServletException, IOException {
+        try {
+<span class="fc" id="L40">            String jwt = getJwtFromRequest(request);</span>
+
+<span class="pc bpc" id="L42" title="1 of 4 branches missed.">            if (StringUtils.hasText(jwt) &amp;&amp; tokenProvider.validateAccessToken(jwt)) {</span>
+<span class="fc" id="L43">                UUID userId = tokenProvider.extractUserId(jwt);</span>
+
+<span class="fc" id="L45">                UserDetails userDetails = userDetailsService.loadUserById(userId);</span>
+<span class="pc bpc" id="L46" title="2 of 4 branches missed.">                if (!userDetails.isAccountNonLocked() || !userDetails.isEnabled()) {</span>
+<span class="nc" id="L47">                    log.warn(&quot;Blocked request from locked/disabled user: {}&quot;, userId);</span>
+<span class="nc" id="L48">                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);</span>
+<span class="nc" id="L49">                    response.setContentType(&quot;application/json;charset=UTF-8&quot;);</span>
+<span class="nc" id="L50">                    response.getWriter().write(&quot;{\&quot;success\&quot;:false,\&quot;message\&quot;:\&quot;Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.\&quot;,\&quot;data\&quot;:null}&quot;);</span>
+<span class="nc" id="L51">                    return;</span>
+                }
+<span class="fc" id="L53">                UsernamePasswordAuthenticationToken authentication =</span>
+<span class="fc" id="L54">                        new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());</span>
+<span class="fc" id="L55">                authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));</span>
+
+<span class="fc" id="L57">                SecurityContextHolder.getContext().setAuthentication(authentication);</span>
+            }
+<span class="nc" id="L59">        } catch (Exception ex) {</span>
+<span class="nc" id="L60">            log.error(&quot;Could not set user authentication in security context&quot;, ex);</span>
+<span class="fc" id="L61">        }</span>
+
+<span class="fc" id="L63">        filterChain.doFilter(request, response);</span>
+<span class="fc" id="L64">    }</span>
+
+    private String getJwtFromRequest(HttpServletRequest request) {
+<span class="fc" id="L67">        String bearerToken = request.getHeader(&quot;Authorization&quot;);</span>
+<span class="pc bpc" id="L68" title="1 of 4 branches missed.">        if (StringUtils.hasText(bearerToken) &amp;&amp; bearerToken.startsWith(&quot;Bearer &quot;)) {</span>
+<span class="fc" id="L69">            return bearerToken.substring(7);</span>
+        }
+
+        // Chỉ nhận JWT qua ?token= ở endpoint tải tệp đính kèm (mở trong tab mới không gắn được header),
+        // để token không lộ qua URL ở các endpoint khác (#49)
+<span class="fc" id="L74">        String servletPath = request.getServletPath();</span>
+<span class="pc bpc" id="L75" title="1 of 4 branches missed.">        if (servletPath != null &amp;&amp; QUERY_TOKEN_PATH.matcher(servletPath).matches()) {</span>
+<span class="fc" id="L76">            String tokenParam = request.getParameter(&quot;token&quot;);</span>
+<span class="pc bpc" id="L77" title="1 of 2 branches missed.">            if (StringUtils.hasText(tokenParam)) {</span>
+<span class="fc" id="L78">                return tokenParam;</span>
+            }
+        }
+
+<span class="fc" id="L82">        return null;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.14.202510111229</span></div></body></html>

@@ -2,10 +2,10 @@ Khớp với code ở commit `7bd050b`, xem `docs/CONVENTION_AUDIT.md`.
 
 # TnTask: Quy ước lập trình
 
-Quy ước này **rút ra từ code đã đọc**, không phải từ trí nhớ: mỗi quy tắc có mã `C-…`, một dòng trong sổ cái `docs/CONVENTION_AUDIT.md` (số tuân thủ n/N đếm trên toàn repo, lệnh kiểm, ngoại lệ, trạng thái) và ghi chú quan sát trong `docs/convention/K1…K12.md`. Kế hoạch thực hiện: `docs/TnTask_Convention_Plan.md`.
+Quy ước này **rút ra từ code đã đọc**, không phải từ trí nhớ: mỗi quy tắc có mã `C-…`, một dòng trong sổ cái `docs/CONVENTION_AUDIT.md` (số tuân thủ n/N đếm trên toàn repo, lệnh kiểm, ngoại lệ, trạng thái) và ghi chú quan sát K1…K12 (đã gỡ khỏi repo sau khi quy ước hoàn tất, còn trong lịch sử git). Kế hoạch thực hiện: `docs/TnTask_Convention_Plan.md`.
 
 - **[máy]**: một công cụ chặn được (`ConventionArchTest`, `scripts/check-convention.sh`, `scripts/check-doc-refs.sh`, ESLint, Checkstyle, `check:i18n`). Mỗi cổng máy đã thử một vi phạm cố ý và thấy đỏ.
-- **[tay]**: chỉ kiểm bằng đọc. Giới hạn nói thẳng: phần kiểm tay chỉ chứng minh "không thấy vi phạm trong các tệp đã đọc theo danh sách ghi trong `docs/convention/`".
+- **[tay]**: chỉ kiểm bằng đọc. Giới hạn nói thẳng: phần kiểm tay chỉ chứng minh "không thấy vi phạm trong các tệp đã đọc theo danh sách ghi trong các ghi chú K<n> (đã gỡ khỏi repo, xem lịch sử git)".
 - Ngưỡng thành quy tắc: tuân thủ ≥ 90% số chỗ áp dụng. Mẫu 60–90% không thành quy tắc trừ khi người dùng chốt (xem "Hướng dẫn"); quy tắc an toàn không bao giờ hạ cho khớp code.
 - Quy tắc ghi "code chưa tuân thủ" là **mục tiêu**: code lệch đã nằm trong `docs/KNOWN_BUGS.md`, chưa có cổng máy cho đến khi sửa.
 

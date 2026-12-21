@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<pmd xmlns="http://pmd.sourceforge.net/report/2.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://pmd.sourceforge.net/report/2.0.0 https://pmd.github.io/schema/report_2_0_0.xsd" version="7.7.0" timestamp="2026-12-12T01:05:14.671">
+<suppressedviolation filename="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\service\ChatServiceImpl.java" suppressiontype="@suppresswarnings" msg="Avoid unused private methods such as 'mapToChatMessageResponse(ChatMessage)'." usermsg=""></suppressedviolation>
+</pmd>

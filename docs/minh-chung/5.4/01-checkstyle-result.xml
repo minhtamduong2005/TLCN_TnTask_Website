@@ -1,0 +1,515 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<checkstyle version="9.3">
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\base\BaseEntity.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\base\BaseResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\base\IdCountProjection.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\exception\AppException.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\exception\DuplicateResourceException.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\exception\GlobalExceptionHandler.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\exception\ResourceNotFoundException.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\exception\UnauthorizedException.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\ratelimit\ClientIp.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\ratelimit\RateLimitDecision.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\ratelimit\RateLimitFilter.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\ratelimit\RateLimitProperties.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\ratelimit\RateLimitRule.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\ratelimit\RateLimitService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\ratelimit\RateLimitStore.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\ratelimit\RedisRateLimitStore.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\ratelimit\TooManyRequestsException.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\ratelimit\WindowCount.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\security\CustomUserDetailsService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\security\JwtAuthenticationEntryPoint.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\security\JwtAuthenticationFilter.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\security\JwtTokenProvider.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\security\TokenProvider.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\security\UserPrincipal.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\tx\AfterCommit.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\common\util\SafeFileTypes.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\config\AsyncConfig.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\config\CloudinaryConfig.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\config\FlywayConfig.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\config\JaaSProperties.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\config\JacksonConfig.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\config\SecurityConfig.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\config\WebMvcConfig.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\config\WebSocketAuthInterceptor.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\config\WebSocketConfig.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\config\WebSocketSessionRegistry.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\controller\ActivityLogController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\dto\ActivityLogPageResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\dto\ActivityLogResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\entity\ActivityAction.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\entity\ActivityLog.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\repository\ActivityLogRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\repository\ActivityLogSpecifications.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\service\ActivityLogCommand.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\service\ActivityLogService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\service\ActivityLogServiceImpl.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\activitylog\service\ActivityLogWriter.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\controller\AdminController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\AdminAuditLogResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\AdminProjectAuditDto.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\AdminProjectSummaryResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\AdminSystemOverviewResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\AdminUserDetailResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\AdminUserSummaryResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\AdminWorkspaceAuditDto.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\AdminWorkspaceSummaryResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\UpdateSuspensionRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\UpdateSystemRoleRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\dto\UpdateUserStatusRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\entity\AdminAuditAction.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\entity\AdminAuditLog.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\repository\AdminAuditLogRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\service\AdminService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\admin\service\AdminServiceImpl.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\client\GeminiAiClient.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\client\GroqAiClient.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\extraction\service\AiExtractionService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\extraction\service\AiExtractionServiceImpl.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\suggestion\controller\AiSuggestionController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\suggestion\dto\AiSuggestionResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\suggestion\dto\ConvertSuggestionRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\suggestion\entity\AiSuggestion.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\suggestion\repository\AiSuggestionKeyView.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\suggestion\repository\AiSuggestionRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\trace\entity\AiTraceLink.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\ai\trace\repository\AiTraceLinkRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\controller\AuthController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\dto\AuthResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\dto\ChangePasswordRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\dto\ForgotPasswordRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\dto\GoogleLoginRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\dto\LoginRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\dto\RefreshTokenRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\dto\RegisterRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\dto\ResetPasswordRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\dto\UpdateProfileRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\dto\UserResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\entity\SystemRole.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\entity\User.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\entity\UserStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\repository\UserRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\service\AuthService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\service\AuthServiceImpl.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\service\CloudinaryService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\service\CloudinaryServiceImpl.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\service\EmailService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\service\EmailServiceImpl.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\auth\service\GoogleAuthService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\controller\ChatController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\controller\ChatWebSocketController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\dto\ChatHistoryResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\dto\ChatMentionResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\dto\ChatMessageResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\dto\ChatSenderResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\dto\ChatSendErrorResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\dto\FileAttachmentRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\dto\FileAttachmentResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\dto\SendMessageRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\entity\ChatMention.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\entity\ChatMentionId.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\entity\ChatMessage.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\entity\FileAttachment.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\repository\ChatMentionRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\repository\ChatMessageRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\repository\FileAttachmentRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\service\ChatService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\chat\service\ChatServiceImpl.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\dashboard\controller\DashboardController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\dashboard\dto\AiDashboardInsightsResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\dashboard\dto\MemberWorkloadResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\dashboard\dto\ProjectDashboardOverviewResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\dashboard\dto\SprintComparisonResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\dashboard\entity\AiDashboardInsight.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\dashboard\repository\AiDashboardInsightRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\dashboard\service\DashboardService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\dashboard\service\DashboardServiceImpl.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\controller\MeetingController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\dto\CreateMeetingRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\dto\MeetingAudioUploadResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\dto\MeetingDetailResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\dto\MeetingJoinResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\dto\MeetingParticipantDto.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\dto\MeetingResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\dto\MeetingTranscriptDto.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\dto\SubmitTranscriptRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\dto\UpdateMeetingRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\entity\Meeting.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\entity\MeetingAudio.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\entity\MeetingParticipant.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\entity\MeetingStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\entity\MeetingTranscript.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\entity\ParticipantStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\entity\TranscriptAiStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\entity\TranscriptSource.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\entity\TranscriptStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\repository\MeetingAudioRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\repository\MeetingParticipantRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\repository\MeetingRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\repository\MeetingTranscriptRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\scheduler\MeetingRecordingWatchdog.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\scheduler\MeetingReminderScheduler.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\service\JaaSTokenService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\service\MeetingAudioService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\service\MeetingRecordingProcessor.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\service\MeetingService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\service\MeetingServiceImpl.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\storage\MeetingAudioProperties.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\meeting\storage\MeetingAudioStorage.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\notification\controller\NotificationController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\notification\dto\NotificationListResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\notification\dto\NotificationResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\notification\entity\Notification.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\notification\repository\NotificationRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\notification\service\NotificationService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\notification\service\NotificationServiceImpl.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\controller\ProjectController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\dto\AddProjectMemberRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\dto\CreateProjectRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\dto\ProjectDetailResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\dto\ProjectMemberResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\dto\ProjectSummaryResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\dto\ProjectTaskStatsResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\dto\UpdateProjectMemberRoleRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\dto\UpdateProjectRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\entity\Project.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\entity\ProjectMember.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\entity\ProjectMemberStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\entity\ProjectRole.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\entity\ProjectStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\repository\ProjectMemberRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\repository\ProjectRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\repository\ProjectWriteState.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\service\ProjectSecurityService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\project\service\ProjectService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\controller\SprintController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\dto\CompleteSprintRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\dto\CreateSprintRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\dto\QuickCreateTaskRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\dto\SprintDetailResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\dto\SprintProgressResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\dto\SprintSummaryResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\dto\SprintTaskResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\dto\SprintTaskStatsResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\dto\UpdateSprintRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\entity\Sprint.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\entity\SprintStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\repository\SprintRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\sprint\service\SprintService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\controller\TaskController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\AssignTaskRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\CreateSubtaskRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\CreateTaskRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\MemberTaskStatsProjection.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\SprintTaskStatsProjection.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\SubtaskCountProjection.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\SubtaskResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\TaskAssigneeResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\TaskDependencyResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\TaskDetailResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\TaskResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\TaskStatusCountProjection.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\TaskWebSocketEvent.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\UpdateSubtaskRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\UpdateTaskRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\dto\UpdateTaskStatusRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\entity\Subtask.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\entity\SubtaskStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\entity\Task.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\entity\TaskAssignee.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\entity\TaskAssigneeId.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\entity\TaskDependency.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\entity\TaskDependencyId.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\entity\TaskPriority.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\entity\TaskStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\repository\SubtaskRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\repository\TaskAssigneeRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\repository\TaskDependencyRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\repository\TaskRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\scheduler\TaskDeadlineScheduler.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\task\service\TaskService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\controller\WorkspaceController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\controller\WorkspaceInvitationController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\controller\WorkspaceMemberController.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\dto\ChangeRoleRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\dto\CreateWorkspaceRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\dto\InviteMemberRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\dto\UpdateWorkspaceRequest.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\dto\WorkspaceDetailResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\dto\WorkspaceInvitationResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\dto\WorkspaceMemberResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\dto\WorkspaceSummaryResponse.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\entity\InvitationStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\entity\MemberStatus.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\entity\Workspace.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\entity\WorkspaceInvitation.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\entity\WorkspaceMember.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\entity\WorkspaceRole.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\repository\WorkspaceInvitationRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\repository\WorkspaceMemberRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\repository\WorkspaceRepository.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\repository\WorkspaceSuspensionState.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\service\WorkspaceInvitationService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\service\WorkspaceMemberService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\service\WorkspaceSecurityService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\modules\workspace\service\WorkspaceService.java">
+</file>
+<file name="C:\Users\duong\AppData\Local\Temp\claude\s\545339029419\scratchpad\wt2\tntask-backend\src\main\java\com\tntask\TnTaskApplication.java">
+</file>
+</checkstyle>

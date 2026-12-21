@@ -1,0 +1,108 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Hinh 4.12" id="d1">
+    <mxGraphModel dx="2609" dy="675" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1260" pageHeight="800" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="user" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Người dùng (trình duyệt web)" vertex="1">
+          <mxGeometry height="60" width="150" x="-40" y="155" as="geometry" />
+        </mxCell>
+        <mxCell id="gh" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="GitHub Actions (release.yml, deploy.yml)" vertex="1">
+          <mxGeometry height="60" width="150" x="-60" y="560" as="geometry" />
+        </mxCell>
+        <mxCell id="ghcr" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="GHCR (image backend và frontend)" vertex="1">
+          <mxGeometry height="60" width="150" x="-40" y="670" as="geometry" />
+        </mxCell>
+        <mxCell id="vm" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#000000;fontColor=#000000;fontSize=13;fontStyle=1;fontFamily=Times New Roman;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;dashed=1;dashPattern=8 4;" value="AWS EC2 t3.small — Docker Compose (docker-compose.prod.yml)" vertex="1">
+          <mxGeometry height="700" width="640" x="230" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="net" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#000000;fontColor=#000000;fontSize=12;fontStyle=1;fontFamily=Times New Roman;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;dashed=1;dashPattern=8 4;" value="Mạng nội bộ Compose (chỉ Caddy mở cổng ra ngoài)" vertex="1">
+          <mxGeometry height="540" width="600" x="250" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="caddy" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Caddy 2 HTTPS tự động (Let&#39;s Encrypt), cổng 80 và 443" vertex="1">
+          <mxGeometry height="70" width="300" x="290" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="nginx" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Nginx phục vụ bản build giao diện React, chuyển tiếp /api, /ws, /uploads" vertex="1">
+          <mxGeometry height="80" width="300" x="290" y="270" as="geometry" />
+        </mxCell>
+        <mxCell id="be" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Backend Spring Boot Java 21, cổng 8080" vertex="1">
+          <mxGeometry height="80" width="300" x="290" y="390" as="geometry" />
+        </mxCell>
+        <mxCell id="pg" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="PostgreSQL 16 cổng 5432" vertex="1">
+          <mxGeometry height="60" width="150" x="290" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="rd" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Redis 7 cổng 6379" vertex="1">
+          <mxGeometry height="60" width="150" x="440" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="vols" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="Volume Docker: postgres_data, redis_data, uploads, meeting_audio, caddy_data" vertex="1">
+          <mxGeometry height="44" width="300" x="290" y="585" as="geometry" />
+        </mxCell>
+        <mxCell id="cron" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Cron 02:00 mỗi đêm backup.sh (pg_dump và thư mục uploads)" vertex="1">
+          <mxGeometry height="60" width="300" x="290" y="665" as="geometry" />
+        </mxCell>
+        <mxCell id="ext" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#000000;fontColor=#000000;fontSize=12;fontStyle=1;fontFamily=Times New Roman;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;dashed=1;dashPattern=8 4;" value="Dịch vụ bên ngoài (HTTPS)" vertex="1">
+          <mxGeometry height="400" width="310" x="930" y="230" as="geometry" />
+        </mxCell>
+        <mxCell id="n3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Google Gemini (AI chính)" vertex="1">
+          <mxGeometry height="40" width="270" x="950" y="275" as="geometry" />
+        </mxCell>
+        <mxCell id="n4" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Groq (AI dự phòng, chuyển giọng nói)" vertex="1">
+          <mxGeometry height="40" width="270" x="950" y="330" as="geometry" />
+        </mxCell>
+        <mxCell id="n5" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Cloudinary (lưu tệp tải lên)" vertex="1">
+          <mxGeometry height="40" width="270" x="950" y="385" as="geometry" />
+        </mxCell>
+        <mxCell id="n6" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Jitsi JaaS (họp trực tuyến)" vertex="1">
+          <mxGeometry height="40" width="270" x="950" y="440" as="geometry" />
+        </mxCell>
+        <mxCell id="n7" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="SMTP Gmail (gửi email)" vertex="1">
+          <mxGeometry height="40" width="270" x="950" y="495" as="geometry" />
+        </mxCell>
+        <mxCell id="n8" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Google OAuth (đăng nhập Google)" vertex="1">
+          <mxGeometry height="40" width="270" x="950" y="550" as="geometry" />
+        </mxCell>
+        <mxCell id="up" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;dashed=1;" value="UptimeRobot, CloudWatch qua SNS (giám sát và cảnh báo)" vertex="1">
+          <mxGeometry height="60" width="310" x="930" y="155" as="geometry" />
+        </mxCell>
+        <mxCell id="s3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;dashed=1;" value="AWS S3: bản sao lưu mã hóa bằng age (khi cấu hình BACKUP_S3_BUCKET)" vertex="1">
+          <mxGeometry height="60" width="310" x="930" y="665" as="geometry" />
+        </mxCell>
+        <mxCell id="n9" edge="1" parent="1" source="user" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;" target="caddy" value="HTTPS 443 (tntask.duckdns.org)">
+          <mxGeometry relative="1" y="15" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="n10" edge="1" parent="1" source="up" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;dashed=1;" target="caddy" value="kiểm tra health và trang chủ">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n11" edge="1" parent="1" source="caddy" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;" target="nginx" value="HTTP 80">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n12" edge="1" parent="1" source="nginx" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;" target="be" value="proxy 8080">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n13" edge="1" parent="1" source="be" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;exitX=0.25;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="pg" value="JDBC">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n14" edge="1" parent="1" source="be" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;exitX=0.75;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="rd" value="Redis">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n15" edge="1" parent="1" source="be" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;" target="ext" value="HTTPS">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n16" edge="1" parent="1" source="cron" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;dashed=1;" target="s3" value="đẩy bản sao lưu">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n17" edge="1" parent="1" source="gh" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="ghcr" value="đẩy image">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n18" edge="1" parent="1" source="gh" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.757;entryDx=0;entryDy=0;" target="vm" value="SSH chạy deploy.sh">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n19" edge="1" parent="1" source="ghcr" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;dashed=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.914;entryDx=0;entryDy=0;" target="vm" value="docker pull">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

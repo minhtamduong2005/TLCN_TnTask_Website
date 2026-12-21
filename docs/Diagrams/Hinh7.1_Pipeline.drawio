@@ -1,0 +1,79 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Hinh 7.1" id="d1">
+    <mxGraphModel dx="1552" dy="777" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1560" pageHeight="560" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="push" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Push vào nhánh main" vertex="1">
+          <mxGeometry height="60" width="130" x="20" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="ci" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#000000;fontColor=#000000;fontSize=13;fontStyle=1;fontFamily=Times New Roman;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;dashed=1;dashPattern=8 4;" value="ci.yml: 6 job chạy song song" vertex="1">
+          <mxGeometry height="360" width="420" x="190" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="n3" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="(1) Test backend Maven, JUnit, ArchUnit" vertex="1">
+          <mxGeometry height="80" width="190" x="205" y="175" as="geometry" />
+        </mxCell>
+        <mxCell id="n4" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="(2) Build và kiểm tra frontend tsc, Vite, i18n, ESLint, npm audit" vertex="1">
+          <mxGeometry height="80" width="190" x="405" y="175" as="geometry" />
+        </mxCell>
+        <mxCell id="n5" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="(3) Phân tích tĩnh backend Checkstyle, PMD" vertex="1">
+          <mxGeometry height="80" width="190" x="205" y="275" as="geometry" />
+        </mxCell>
+        <mxCell id="n6" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="(4) Kiểm tra quy ước và tài liệu check-convention, check-doc-refs" vertex="1">
+          <mxGeometry height="80" width="190" x="405" y="275" as="geometry" />
+        </mxCell>
+        <mxCell id="n7" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="(5) Quét secret gitleaks toàn lịch sử" vertex="1">
+          <mxGeometry height="80" width="190" x="205" y="375" as="geometry" />
+        </mxCell>
+        <mxCell id="n8" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="(6) Build Docker backend và frontend (không đẩy)" vertex="1">
+          <mxGeometry height="80" width="190" x="405" y="375" as="geometry" />
+        </mxCell>
+        <mxCell id="img" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="(7) Đóng gói và đẩy image lên GHCR (tag sha 7 ký tự, latest)" vertex="1">
+          <mxGeometry height="60" width="180" x="680" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="dp" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#000000;fontColor=#000000;fontSize=13;fontStyle=1;fontFamily=Times New Roman;verticalAlign=top;align=left;spacingLeft=8;spacingTop=2;dashed=1;dashPattern=8 4;" value="deploy.yml: gọi từ release.yml hoặc chạy tay" vertex="1">
+          <mxGeometry height="360" width="690" x="880" y="130" as="geometry" />
+        </mxCell>
+        <mxCell id="dep" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="(8) Triển khai SSH, deploy.sh: sao lưu, pull, up, backend healthy ≤ 180 giây" vertex="1">
+          <mxGeometry height="60" width="190" x="900" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="smoke" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="(9) Smoke test qua tên miền công khai" vertex="1">
+          <mxGeometry height="60" width="150" x="1130" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="ok" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;" value="Triển khai thành công" vertex="1">
+          <mxGeometry height="60" width="190" x="1360" y="280" as="geometry" />
+        </mxCell>
+        <mxCell id="rb" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;fontSize=11;" value="(10) Rollback: rollback.sh về tag tốt gần nhất (.last_good_tag)" vertex="1">
+          <mxGeometry height="60" width="390" x="1130" y="400" as="geometry" />
+        </mxCell>
+        <mxCell id="man" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#000000;fontColor=#000000;fontSize=12;fontFamily=Times New Roman;dashed=1;fontSize=11;" value="Chạy tay: workflow_dispatch với image_tag (triển khai lại hoặc quay về tag cũ)" vertex="1">
+          <mxGeometry height="50" width="300" x="1060" y="10" as="geometry" />
+        </mxCell>
+        <mxCell id="n9" edge="1" parent="1" source="push" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;" target="ci" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n10" edge="1" parent="1" source="ci" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;" target="img" value="tất cả đạt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n11" edge="1" parent="1" source="img" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;" target="dep" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n12" edge="1" parent="1" source="dep" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;" target="smoke" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n13" edge="1" parent="1" source="smoke" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;" target="ok" value="Health UP">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n14" edge="1" parent="1" source="smoke" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.19;entryY=0;entryDx=0;entryDy=0;" target="rb" value="lỗi">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n15" edge="1" parent="1" source="dep" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="rb" value="lỗi triển khai">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="n16" edge="1" parent="1" source="man" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#000000;fontColor=#000000;fontSize=11;fontFamily=Times New Roman;endArrow=block;endFill=1;labelBackgroundColor=#FFFFFF;dashed=1;" target="dp" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,6 @@
+Muc | Da sua | Chua sua | Tong
+Cao | 9 | 0 | 9
+Trung binh | 25 | 2 | 27
+Thap | 60 | 33 | 93
+Tong | 94 | 35 | 129
+(+4 han che da chap nhan: #34 #39 #40 #48)

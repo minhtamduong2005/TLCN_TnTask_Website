@@ -1,0 +1,187 @@
+58095d9 2026-12-04 minhtamkhung | Merge feat/rate-limit-backend: rate limit backend + frontend (L2, L3)
+dd4bdf3 2026-12-04 minhtamkhung | feat: frontend xử lý 429, tài liệu rate limit, đổi tên store giả cho đúng quy ước test (phiên L3)
+749fd07 2026-12-04 minhtamkhung | feat: giới hạn tần suất ở backend bằng Redis cho AI, tải tệp, đăng nhập sai, quên mật khẩu (phiên L2)
+484c151 2026-12-04 minhtamkhung | fix: smoke test rate limit dùng /workspaces thay /auth/me, xác nhận #102 trên production
+43818bc 2026-12-04 minhtamkhung | fix: nâng websocket-driver lên bản vá, npm audit về 0 lỗ hổng
+398feaa 2026-12-04 minhtamkhung | feat: giới hạn tần suất theo IP ở Nginx cho xác thực và API (phiên L1)
+e96bd54 2026-12-03 minhtamkhung | fix: i18n các chuỗi cứng ở trang quản lý dự án, đổi banner sang UiMessage, định dạng ngày theo ngôn ngữ
+02ba9a5 2026-12-02 minhtamkhung | docs: cập nhật commit tham chiếu của quy ước và sổ cái sau phiên sửa an toàn đầu vào/tệp
+7bd050b 2026-12-02 minhtamkhung | Merge branch 'fix/input-and-uploads' into develop
+9c9d5b4 2026-12-02 minhtamkhung | fix: sửa lỗi an toàn đầu vào và tệp tải lên #100 #103 #104 #105 #106 #111 #114 #115 #120 #123 #132 #133
+f14350f 2026-12-01 minhtamkhung | Merge branch 'chore/convention-k14' into develop
+ced01ff 2026-12-01 minhtamkhung | docs: kiểm độc lập 15 quy tắc, phụ lục cũ-so-mới, ghi lỗi an toàn #133 và sửa 6 dòng sổ cái (phiên K14)
+456c806 2026-12-01 minhtamkhung | Merge branch 'chore/convention-synthesis' into develop
+8598220 2026-12-01 minhtamkhung | docs: đồng bộ CLAUDE.md gốc, kế hoạch Quality/Convention và chú thích cấu hình với quy ước mới (phiên K13)
+9127dd7 2026-12-01 minhtamkhung | docs: viết lại CODING_CONVENTION.md từ code (91 quy tắc) và sổ cái CONVENTION_AUDIT.md (phiên K13)
+35907a9 2026-12-01 minhtamkhung | chore: thêm lý do cho 2 eslint-disable, sửa Phụ thuộc/Được dùng bởi của 7 CLAUDE.md module cho khớp import thật (phiên K13)
+364e88f 2026-12-01 minhtamkhung | ci: thêm scripts/check-convention.sh, check-doc-refs.sh và job convention vào ci.yml (phiên K13)
+4e7cb65 2026-12-01 minhtamkhung | test: thêm ConventionArchTest (11 quy tắc phân lớp, ArchUnit) vào mvn test (phiên K13)
+a7213c1 2026-12-01 minhtamkhung | Merge branch 'chore/convention-git-ci-docs' into develop
+27d01c4 2026-12-01 minhtamkhung | chore: chuyển 2 projection thống kê task từ dashboard/dto sang task/dto, hết vòng task-dashboard; sửa dòng phụ thuộc CLAUDE.md (phiên K12)
+b8216f1 2026-12-01 minhtamkhung | docs: cập nhật bảng trạng thái phiên K12
+c2a6384 2026-12-01 minhtamkhung | docs: ghi chú quan sát Git/CI/triển khai/tài liệu và lỗi uploads bị theo dõi (#132, phiên K12)
+7bc5fa6 2026-12-01 minhtamkhung | Merge branch 'chore/convention-frontend-features2' into develop
+d69e5d9 2026-12-01 minhtamkhung | docs: ghi chú quan sát frontend features nhóm 2, cập nhật bảng trạng thái (phiên K11)
+2016ac3 2026-12-01 minhtamkhung | docs: ghi lỗi i18n task/chat/dashboard và WebSocket Kanban không làm mới token (#130, #131, phiên K11)
+e7de8f5 2026-12-01 minhtamkhung | Merge branch 'chore/convention-frontend-features1' into develop
+9e9dccd 2026-12-01 minhtamkhung | docs: ghi chú quan sát frontend features nhóm 1, ghi lỗi i18n #129 (phiên K10)
+694e4f2 2026-12-01 minhtamkhung | Merge branch 'chore/convention-frontend-base' into develop
+ba76bc9 2026-12-01 minhtamkhung | docs: ghi lỗi i18n thiếu khóa, class Tailwind v4 không sinh CSS, chuỗi cứng api-client (#126-#128, phiên K9)
+00d92f1 2026-12-01 minhtamkhung | docs: ghi chú quan sát frontend nền, cập nhật bảng trạng thái (phiên K9)
+6e85fe9 2026-12-01 minhtamkhung | Merge branch 'chore/convention-test-migration' into develop
+cd8f7d9 2026-12-01 minhtamkhung | docs: ghi chú quan sát test, migration, application.yml (phiên K8)
+6c1b729 2026-12-01 minhtamkhung | docs: ghi lỗi Flyway bị mù và CI không chạy migration (#101, #125, phiên K8)
+d5fc775 2026-12-01 minhtamkhung | Merge branch 'chore/convention-meeting' into develop
+0e43372 2026-12-01 minhtamkhung | docs: cập nhật bảng trạng thái kế hoạch quy ước (phiên K7)
+c228569 2026-12-01 minhtamkhung | docs: ghi chú quan sát meeting và 2 lỗi an toàn mới (phiên K7)
+94dd183 2026-12-01 minhtamkhung | Merge branch 'chore/convention-ai-dashboard' into develop
+ae14ce5 2026-12-01 minhtamkhung | docs: ghi chú quan sát ai/dashboard và 4 lỗi an toàn (phiên K6)
+0a64dd7 2026-12-01 minhtamkhung | Merge branch 'chore/convention-task-chat' into develop
+af8e71f 2026-12-01 minhtamkhung | docs: ghi chú quan sát task/chat và 6 lỗi an toàn (phiên K5)
+7f18690 2026-12-01 minhtamkhung | Merge branch 'chore/convention-workspace-project-sprint' into develop
+3679591 2026-12-01 minhtamkhung | docs: ghi chú quan sát workspace/project/sprint và 4 lỗi an toàn (phiên K4)
+db8e871 2026-12-01 minhtamkhung | Merge branch 'chore/convention-auth-admin-notif-log' into develop
+6542d0c 2026-12-01 minhtamkhung | docs: ghi chú quan sát auth/admin/notification/activitylog và 7 lỗi an toàn (phiên K3)
+a14a4e2 2026-12-01 minhtamkhung | Merge branch 'chore/convention-common-config' into develop
+d36cbea 2026-12-01 minhtamkhung | docs: ghi chú quan sát common/config và số liệu backend (phiên K2)
+6b217c1 2026-12-01 minhtamkhung | Merge branch 'chore/convention-tools' into develop
+84b2e5c 2026-12-01 minhtamkhung | docs: ghi chú quan sát công cụ cho quy ước (phiên K1)
+75f8fb4 2026-12-01 minhtamkhung | Merge branch 'develop' of https://github.com/minhtamduong2005/TLCN_TnTask_Website into develop
+0629020 2026-12-01 minhtamkhung | Merge branch 'chore/quality-ci-gates' into develop
+bd7d15a 2026-12-01 minhtamkhung | docs: ghi kết quả chạy CI của phiên Q4
+720fd68 2026-12-01 minhtamkhung | fix: sửa cú pháp YAML tên bước PMD trong ci.yml
+8da4b93 2026-12-01 VinhThuy-2403 | bo sung testcase backend
+a296d6d 2026-12-01 minhtamkhung | fix: job quality-backend compile trước khi chạy PMD để tránh báo nhầm UnusedPrivateMethod
+6191b81 2026-12-01 minhtamkhung | chore: thêm cổng chất lượng vào ci.yml (ESLint, audit, Checkstyle, PMD, gitleaks)
+ae999d1 2026-12-01 minhtamkhung | Merge branch 'chore/quality-checkstyle-pmd' into develop
+13fea0e 2026-12-01 minhtamkhung | chore: đưa Checkstyle và PMD backend về 0 cảnh báo, đặt ngưỡng error
+f9e58db 2026-12-01 minhtamkhung | Merge branch 'chore/quality-eslint' into develop
+a5ced2e 2026-12-01 minhtamkhung | docs: ghi kết quả phiên Q2
+9c8c3e6 2026-12-01 minhtamkhung | chore: exhaustive-deps cố ý kèm lý do, bọc queryKey bằng useMemo
+a51a7e5 2026-12-01 minhtamkhung | chore: thay any bằng kiểu cụ thể (websocket, Jitsi, Google, props)
+3b2c82f 2026-12-01 minhtamkhung | chore: bỏ catch (err: any), dùng extractErrorText đọc thông báo lỗi
+a5ab0a1 2026-12-01 minhtamkhung | Merge branch 'chore/quality-deps' into develop
+108c496 2026-12-01 minhtamkhung | docs: ghi kết quả phiên Q1
+f27632d 2026-12-01 minhtamkhung | chore: nâng react-router-dom 7.18.7
+7e0aad4 2026-12-01 minhtamkhung | chore: nâng vite 6.4.6 và plugin-react 4.7
+99aed18 2026-12-01 minhtamkhung | chore: npm audit fix (follow-redirects, source-map-js, postcss-selector-parser)
+1c60235 2026-12-01 minhtamkhung | docs: kế hoạch chất lượng mã nguồn Q1-Q4, trỏ từ CLAUDE.md
+64a0705 2026-12-01 minhtamkhung | chore: thêm ESLint, Checkstyle, coding convention, sửa lỗi rules-of-hooks
+ccb9154 2026-12-01 minhtamkhung | fix: sửa lỗi nhóm task/sprint #64 #65 #66 #79
+12a40ab 2026-11-28 minhtamkhung | Merge branch 'chore/backup-restore' into develop
+580b12c 2026-11-28 minhtamkhung | docs: ghi kết quả diễn tập khôi phục trên VM thật qua S3/age
+1eedbe2 2026-11-28 minhtamkhung | chore: phiên B3 restore.sh, diễn tập khôi phục, RUNBOOK, cập nhật SRS 6.5
+b162f7f 2026-11-28 minhtamkhung | docs: B2 hoàn tất, ghi bucket S3 backup vào AWS_RESOURCES
+6df284e 2026-11-28 minhtamkhung | chore: phiên B2 đẩy backup lên S3, mã hoá age, ping healthchecks
+0a67356 2026-11-28 minhtamkhung | chore: phiên B1 backup cục bộ tự động (pg_dump + uploads, xoay vòng, cron, hook pre-deploy)
+46c449d 2026-11-27 minhtamkhung | Merge branch 'fix/upgradeAI' into develop
+2463a18 2026-11-27 minhtamkhung | fix: nút Phân tích lại cho mọi biên bản đã xong, thêm Lưu & phân tích
+6f87676 2026-11-27 minhtamkhung | fix: AI dự phòng Groq, xử lý timeout/429 của Gemini free tier
+db0d4d9 2026-11-27 minhtamkhung | Merge branch 'feat/meeting-recording' into develop
+9614b18 2026-11-27 minhtamkhung | docs: phiên R4 ghi âm cuộc họp - hoàn tất R4.5 kiểm chứng end-to-end
+9bad651 2026-11-27 minhtamkhung | fix: ghi âm cuộc họp - Gemini thử lại khi quá tải, tự dọn file ghi âm bị bỏ lại
+ecf6cde 2026-11-26 minhtamkhung | feat: phiên R4 ghi âm cuộc họp - UI trạng thái biên bản/AI, nút Phân tích lại, bỏ tự trích xuất khi mở tab AI, realtime + polling
+31603d4 2026-11-26 minhtamkhung | feat: phiên R3 ghi âm cuộc họp - hỏi đồng ý, ghi micro theo trạng thái Jitsi, upload khi rời phòng và trước khi kết thúc
+6529aaf 2026-11-26 minhtamkhung | fix: phiên R2 - nhận việc AI ngay trong request chạy lại (chặn bấm hai lần), chạy job ngay khi mọi người đã gửi file trước lúc kết thúc
+587657d 2026-11-26 minhtamkhung | feat: phiên R2 ghi âm cuộc họp - job nền Gemini audio -> biên bản -> AI, chạy lại, watchdog
+fc2d38a 2026-11-26 minhtamkhung | feat: phiên R1 ghi âm cuộc họp - schema, lưu file, API upload
+7741472 2026-11-26 minhtamkhung | ci: truyền VITE_GOOGLE_CLIENT_ID vào build image frontend (sửa mất đăng nhập Google trên prod)
+7218b16 2026-11-26 minhtamkhung | Merge branch 'chore/cicd-deploy' into develop
+48878ab 2026-11-26 minhtamkhung | docs: giải thích toàn bộ workflow deploy và CI/CD (làm gì, tại sao)
+854c2d9 2026-11-26 minhtamkhung | docs: phiên C3 hoàn tất (kiểm chứng deploy, rollback tự động và thủ công); thêm NFR CI/CD vào SRS
+40bf7ef 2026-11-25 minhtamkhung | Merge branch 'develop' into main (phiên C3)
+d5fb373 2026-11-25 minhtamkhung | Merge branch 'chore/cicd-deploy' into develop
+66a8cf3 2026-11-25 minhtamkhung | ci: bỏ khai báo secrets trong workflow_call của deploy.yml (secret nằm ở Environment production); ghi SG cổng 22 và key CI vào AWS_RESOURCES
+fddd122 2026-11-25 Dương Minh Tâm | Merge pull request #12 from minhtamduong2005/fix/AI_report
+2517661 2026-11-25 VinhThuy-2403 | Sua phan Ai report
+98fb68e 2026-11-17 minhtamkhung | ci: deploy qua SSH, smoke test, rollback tự động và thủ công (phiên C3, chưa kiểm chứng chạy thật)
+cc58ceb 2026-11-17 minhtamkhung | docs: phiên C2 hoàn tất
+783d0a2 2026-11-17 minhtamkhung | ci: release.yml build và đẩy image lên GHCR khi push main (phiên C2)
+553b8c6 2026-11-17 minhtamkhung | docs: phiên C1 hoàn tất
+a967726 2026-11-17 minhtamkhung | revert: xoá test lỗi cố ý sau khi kiểm chứng CI
+dcf8d30 2026-11-17 minhtamkhung | Merge test/ci-fail: thử CI đỏ (tạm thời)
+0fb7a7f 2026-11-17 minhtamkhung | test: lỗi cố ý để kiểm chứng CI báo đỏ (tạm thời)
+c2b86ad 2026-11-17 minhtamkhung | ci: chỉ chạy CI khi push vào main
+090820f 2026-11-17 minhtamkhung | ci: phiên C1 thêm workflow CI cho PR (test backend, build frontend, i18n, docker build)
+24a12db 2026-11-17 minhtamkhung | Merge branch 'bonus/cleanupprj' into develop
+4592b4d 2026-11-17 minhtamkhung | Merge remote-tracking branch 'origin/fix/AI_feat' into develop
+d945e7d 2026-11-17 minhtamkhung | thêm fallback AI
+7702cb1 2026-11-17 VinhThuy-2403 | Fix mot vai chuc nang cua AI
+9389ff8 2026-11-17 minhtamkhung | docs: phiên D4 nghiệm thu deploy, cập nhật SRS, guide triển khai và CLAUDE.md
+fe875c2 2026-11-17 minhtamkhung | Merge branch 'chore/deploy-vm-https' into develop
+f6f2730 2026-11-17 minhtamkhung | Merge branch 'chore/deploy-compose-prod' into develop
+cd62b24 2026-11-17 minhtamkhung | Merge branch 'chore/deploy-dong-goi' into develop
+b7dccbd 2026-11-17 minhtamkhung | docs: phiên D3 ghi kết quả deploy EC2
+939e805 2026-11-17 minhtamkhung | chore: phiên D3 thêm Caddy HTTPS, runbook deploy EC2
+5c56452 2026-11-17 minhtamkhung | chore: phiên D2 compose production, .env.example, siết CORS/WebSocket origin
+68cf593 2026-11-17 minhtamkhung | chore: phiên D1 đóng gói Dockerfile backend/frontend, Nginx, actuator health
+aaf44cc 2026-11-17 Le Vinh Thuy | Merge pull request #11 from minhtamduong2005/fix/meeting
+926f31a 2026-11-17 VinhThuy-2403 | Sua loi nghiep vu chuc nang Meeting
+41623cc 2026-11-17 Le Vinh Thuy | Merge pull request #10 from minhtamduong2005/feat/calender
+e5d3bcb 2026-11-17 VinhThuy-2403 | Hoan thanh chuc nang xem Lich
+903a66c 2026-11-16 Le Vinh Thuy | Merge pull request #9 from minhtamduong2005/bonus/cleanupprj
+b1083eb 2026-11-15 minhtamkhung | chỉnh sửa UIUX
+a04098d 2026-11-14 minhtamkhung | fix: phiên 10d frontend realtime và i18n còn sót (#84, #85, #86, #87, #88, #89, #90, #91, #92)
+a467c28 2026-11-14 minhtamkhung | fix: phiên 10a AI và chat còn sót (#68, #69, #70, #71, #72, #78)
+594b4cc 2026-11-14 minhtamkhung | fix: phiên 9d i18n (#41, #44, #45)
+7b81f9d 2026-11-14 minhtamkhung | fix: phiên 9c quy tắc và an toàn còn sót (#47, #60, #61, #62, #74, #75, #76)
+f6cafbf 2026-11-13 minhtamkhung | fix: phiên 9b log, thông báo và audit admin (#41 một phần, #44 một phần, #45 một phần, #46, #77)
+ef49d7b 2026-11-13 minhtamkhung | perf: phiên 9a hiệu năng N+1 (#15, #24, #58, #34 một phần, #41 một phần, #47 một phần)
+3d6baae 2026-11-13 minhtamkhung | Merge branch 'bonus/cleanupprj' into develop
+519ff57 2026-11-13 Le Vinh Thuy | Merge pull request #8 from minhtamduong2005/bonus/cleanupprj
+484efd9 2026-11-11 minhtamkhung | fix: phiên 8 xác thực và phòng họp (#5, #6, #7, #36, #39 một phần, #46 một phần)
+0bc3860 2026-11-11 minhtamkhung | fix: phiên 7 hợp đồng FE/BE và realtime (#14, #23, #32, #42, #51, #53, #54, #55, #56)
+757dfa0 2026-11-11 minhtamkhung | fix: phiên 6 quy tắc AI và Chat (#27, #28, #29, #30, #33, #67)
+940b18f 2026-11-11 minhtamkhung | fix: phiên 5 quy tắc Sprint và Task (#9, #11, #12, #13, #18, #20, #21, #22, #24 một phần)
+e906411 2026-11-10 minhtamkhung | fix: phiên 4 tạm khóa và lưu trữ (#8, #38, #50, #57, #59)
+b05ead2 2026-11-10 minhtamkhung | fix: phiên 3 loại thành viên (#2, #17, #19, #37, #50 một phần, #52)
+b94eca1 2026-11-10 minhtamkhung | fix: phiên 2 xóa mềm (#3, #10, #31, #38 một phần, #43)
+a97724f 2026-11-10 minhtamkhung | fix: phiên 1 bảo mật (#1, #4, #16, #25, #26, #35, #49)
+e7954eb 2026-11-10 minhtamkhung | review all feat hiện tại
+edb2b7b 2026-11-10 minhtamkhung | set up CLAUDE
+d660c9e 2026-11-04 minhtamkhung | dọn xung đột khi merge activity
+7a02119 2026-11-04 minhtamkhung | Merge branch 'feat/activity-log' into develop
+85f1c51 2026-11-04 minhtamkhung | Merge branch 'feat/admin' into develop
+fe43cf4 2026-11-04 minhtamkhung | hotfix
+369d99f 2026-11-04 minhtamkhung | tiếp tục chỉnh sửa admin
+c0a6f72 2026-11-04 minhtamkhung | thêm quản lý toàn hệ thống
+9b7d2b8 2026-11-04 Le Vinh Thuy | Merge pull request #7 from minhtamduong2005/feat/admin
+14ceb3c 2026-11-04 VinhThuy-2403 | Complete Administration feat
+f99faed 2026-11-04 minhtamkhung | 3.13 Activitylog 99%
+9a8da7d 2026-11-04 minhtamkhung | 3.11 Dashboard 99%
+3521a43 2026-11-03 minhtamkhung | tính năng thông báo 99%
+58af4b5 2026-11-03 minhtamkhung | update feat Chatting clean, 99,99%
+b65560e 2026-11-03 minhtamkhung | chỉnh sửa tính năng AI của meeting
+403a88f 2026-11-03 minhtamkhung | sửa một số lỗi về meeting và chatting
+f02d84c 2026-10-27 minhtamkhung | Merge branch 'develop' into bonus/cleanupprj
+bdd8e26 2026-10-23 minhtamkhung | 99%
+ee9307f 2026-10-22 minhtamkhung | test(meeting): add comprehensive unit and integration tests for MeetingController REST endpoints
+ce6762b 2026-10-22 minhtamkhung | feat(meeting): enhance AI minutes with sample transcript generator and category filter chips
+d5f6a78 2026-10-22 minhtamkhung | fix(sidebar): unlock meetings navigation button in workspace sidebar
+db71411 2026-10-22 minhtamkhung | feat(meeting): implement phase 5 and 6 - project meeting tab, i18n localization, and overview integration
+e8ad524 2026-10-22 minhtamkhung | feat(meeting): implement phase 4 - frontend meeting hub, jitsi room modal, and ai detail modal
+bb99fcf 2026-10-22 minhtamkhung | feat(meeting): implement phase 3 - meeting intelligence extraction and traceability linking
+0429804 2026-10-22 minhtamkhung | feat(meeting): implement phase 2 - meeting service, rest controllers, notifications, and tests
+4b9b4a5 2026-10-22 minhtamkhung | feat(meeting): implement phase 1 - domain entities, repositories, and dtos
+26cb386 2026-10-22 minhtamkhung | merge: resolve conflicts merging feat/chatting into develop with kanban and websocket support
+f9d6648 2026-10-22 minhtamkhung | fix errors
+2192050 2026-10-20 Le Vinh Thuy | Merge pull request #6 from minhtamduong2005/feat/kanban_board
+c52e593 2026-10-20 VinhThuy-2403 | Complete kanban board feature
+a4e2960 2026-10-15 minhtamkhung | Merge branch 'feat/workspace' into develop
+8481cf8 2026-10-15 minhtamkhung | chatting 99%
+b4063ab 2026-10-12 minhtamkhung | clean up project UI
+97e17cb 2026-10-11 minhtamkhung | update emailfeat
+d1f4e8f 2026-10-09 Le Vinh Thuy | Merge pull request #5 from minhtamduong2005/feat/task
+8263eb6 2026-10-09 VinhThuy-2403 | Complete Task Management Feature
+972a38c 2026-10-09 Le Vinh Thuy | Merge pull request #4 from minhtamduong2005/feat/sprint
+349e4bc 2026-10-09 VinhThuy-2403 | sprint management feature
+dc391b3 2026-10-08 Le Vinh Thuy | Merge pull request #3 from minhtamduong2005/feat/project
+a9c5282 2026-10-08 VinhThuy-2403 | project feature
+94653a7 2026-10-02 Le Vinh Thuy | Merge pull request #2 from minhtamduong2005/feat/profile
+2f825c3 2026-10-02 VinhThuy-2403 | profile feature
+de8c138 2026-10-02 Le Vinh Thuy | Merge pull request #1 from minhtamduong2005/feat/workspace
+4830e93 2026-10-01 minhtamkhung | fix BR-WS-03 and SRS 3.2.4
+5aa022f 2026-10-01 minhtamkhung | sample_seed_data and fix i18n, workspace
+e7937f9 2026-09-30 minhtamkhung | i18n and workspace
+399458f 2026-09-27 minhtamkhung | Auth
+e3782b7 2026-09-27 minhtamkhung | first commit

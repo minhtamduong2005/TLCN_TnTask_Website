@@ -1,0 +1,52 @@
+{
+  "project": "Core Platform V2",
+  "base": "https://tntask.duckdns.org/api/v1",
+  "measuredAt": "2026-12-14 17:56:31",
+  "ghiChu": "Khôi phục từ đầu ra của lần chạy do_kpi.py lúc 17:56 (file gốc bị lần chạy sau ghi đè).",
+  "kpi01": {
+    "runs": [
+      {
+        "run": 1,
+        "sendMessageS": 0.14,
+        "aiExtractS": 1.06,
+        "approveCreateTaskS": 0.32,
+        "totalS": 1.52,
+        "suggestionSource": "CHAT"
+      },
+      {
+        "run": 2,
+        "sendMessageS": 0.13,
+        "aiExtractS": 1.09,
+        "approveCreateTaskS": 0.16,
+        "totalS": 1.38,
+        "suggestionSource": "CHAT"
+      },
+      {
+        "run": 3,
+        "sendMessageS": 0.14,
+        "aiExtractS": 0.96,
+        "approveCreateTaskS": 0.17,
+        "totalS": 1.26,
+        "suggestionSource": "CHAT"
+      },
+      {
+        "run": 4,
+        "sendMessageS": 0.13,
+        "aiExtractS": 0.98,
+        "approveCreateTaskS": 0.2,
+        "totalS": 1.31,
+        "suggestionSource": "CHAT"
+      },
+      {
+        "run": 5,
+        "sendMessageS": 0.15,
+        "aiExtractS": 1.13,
+        "approveCreateTaskS": 0.16,
+        "totalS": 1.44,
+        "suggestionSource": "CHAT"
+      }
+    ],
+    "avgS": 1.38,
+    "maxS": 1.52
+  }
+}

@@ -6,3 +6,5 @@
 # Khóa ví dụ trong bản cũ của DEPLOYMENT_FREE_GUIDE.md
 edb2b7ba9eec9026914583f2070b86cd8243ff6e:docs/DEPLOYMENT_FREE_GUIDE.md:generic-api-key:135
 42b1c4c70a99021b896a42a9864a09d59e5cb458:docs/DEPLOYMENT_FREE_GUIDE.md:generic-api-key:135
+# Báo cáo JaCoCo HTML (đã gỡ khỏi repo): dòng mã nguồn JaaSTokenService chứa chuỗi tiêu đề PEM, không phải khoá thật
+b1f60917877fb11a617079b1b8c059285d8cecab:docs/minh-chung/5.1/03-jacoco-html/com.tntask.modules.meeting.service/JaaSTokenService.java.html:private-key:108

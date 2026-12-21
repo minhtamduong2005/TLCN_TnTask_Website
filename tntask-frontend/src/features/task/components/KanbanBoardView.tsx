@@ -930,7 +930,8 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
           }
           onTaskCreated={(created) => {
             setIsCreateModalOpen(false);
-            setTasks((prev) => [created, ...prev]);
+            // Sự kiện WebSocket TASK_CREATED có thể đến trước phản hồi API: bỏ bản trùng id
+            setTasks((prev) => [created, ...prev.filter((t) => t.id !== created.id)]);
             setAlertNotification({
               type: 'success',
               message: t('task:kanban.taskMovedSuccess', 'Tạo công việc mới thành công'),

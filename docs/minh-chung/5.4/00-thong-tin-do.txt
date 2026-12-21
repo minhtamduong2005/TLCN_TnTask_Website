@@ -1,0 +1,6 @@
+commit: 58095d9c4055e283bc3b060d91ae37ac6de0d1ce
+ngay do: 2026-12-12 01:04
+java: Apache Maven 3.9.14 (996c630dbc656c76214ce58821dcc58be960875b)
+node: v24.14.0
+main java lines: 21497
+ts/tsx lines: 31936

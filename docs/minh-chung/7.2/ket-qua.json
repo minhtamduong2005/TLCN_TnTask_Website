@@ -1,0 +1,79 @@
+{
+  "build": {
+    "tong": 15,
+    "thanh_cong": 14,
+    "ty_le_%": 93.3,
+    "that_bai": [
+      "feat: giới hạn tần suất theo IP ở Nginx cho xác thực và API "
+    ]
+  },
+  "deploy": {
+    "tu_dong_thanh_cong": 10,
+    "chay_tay_thanh_cong": 4,
+    "tong_thanh_cong": 14,
+    "chay_tay_that_bai": 1,
+    "theo_tuan": {
+      "2026-W48": 6,
+      "2026-W49": 4,
+      "2026-W51": 4
+    }
+  },
+  "push_den_trien_khai": [
+    {
+      "sha": "74a2bcc",
+      "run_bat_dau_den_xong_phut": 4.9,
+      "job_deploy_bat_dau_sau_phut": 3.9
+    },
+    {
+      "sha": "67192f5",
+      "run_bat_dau_den_xong_phut": 4.1,
+      "job_deploy_bat_dau_sau_phut": 3.2
+    },
+    {
+      "sha": "9746da4",
+      "run_bat_dau_den_xong_phut": 5.3,
+      "job_deploy_bat_dau_sau_phut": 4.3
+    },
+    {
+      "sha": "9868411",
+      "run_bat_dau_den_xong_phut": 4.4,
+      "job_deploy_bat_dau_sau_phut": 3.3
+    },
+    {
+      "sha": "58095d9",
+      "run_bat_dau_den_xong_phut": 4.5,
+      "job_deploy_bat_dau_sau_phut": 3.5
+    },
+    {
+      "sha": "484c151",
+      "run_bat_dau_den_xong_phut": 3.1,
+      "job_deploy_bat_dau_sau_phut": 2.2
+    },
+    {
+      "sha": "43818bc",
+      "run_bat_dau_den_xong_phut": 3.5,
+      "job_deploy_bat_dau_sau_phut": 2.2
+    },
+    {
+      "sha": "ccb9154",
+      "run_bat_dau_den_xong_phut": 5.0,
+      "job_deploy_bat_dau_sau_phut": 3.9
+    },
+    {
+      "sha": "7741472",
+      "run_bat_dau_den_xong_phut": 2.7,
+      "job_deploy_bat_dau_sau_phut": 1.7
+    },
+    {
+      "sha": "40bf7ef",
+      "run_bat_dau_den_xong_phut": 51.8,
+      "job_deploy_bat_dau_sau_phut": 50.8
+    }
+  ],
+  "tom_tat_thoi_gian": {
+    "trung_vi_phut": 4.5,
+    "max_phut": 51.8,
+    "so_lan_<=15_phut": 9,
+    "tren": 10
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "project": "TLCN",
+  "base": "https://tntask.duckdns.org/api/v1",
+  "measuredAt": "2026-12-14 18:00:02",
+  "kpi02": {
+    "totalMeetings": 5,
+    "ended": 5,
+    "endedWithMinutes": 5,
+    "rate": 100.0,
+    "meetings": [
+      {
+        "title": "Test AI biên bản 3",
+        "endedAt": "2026-12-02T03:51:31.195861Z",
+        "hasTranscript": true,
+        "transcriptSource": "MANUAL",
+        "transcriptStatus": "COMPLETED",
+        "aiStatus": "DONE"
+      },
+      {
+        "title": "Test AI Biên bản 1",
+        "endedAt": "2026-12-02T03:51:49.783660Z",
+        "hasTranscript": true,
+        "transcriptSource": "MANUAL",
+        "transcriptStatus": "COMPLETED",
+        "aiStatus": "DONE"
+      },
+      {
+        "title": "Test AI Biên bản 2",
+        "endedAt": "2026-12-02T03:51:37.400336Z",
+        "hasTranscript": true,
+        "transcriptSource": "MANUAL",
+        "transcriptStatus": "COMPLETED",
+        "aiStatus": "DONE"
+      },
+      {
+        "title": "test tính năng meeting",
+        "endedAt": "2026-11-26T08:25:24.877566Z",
+        "hasTranscript": true,
+        "transcriptSource": "MANUAL",
+        "transcriptStatus": "COMPLETED",
+        "aiStatus": "DONE"
+      },
+      {
+        "title": "Instant meeting: TLCN - 03:11 PM",
+        "endedAt": "2026-11-26T08:13:20.081916Z",
+        "hasTranscript": true,
+        "transcriptSource": "MANUAL",
+        "transcriptStatus": "COMPLETED",
+        "aiStatus": "NONE"
+      }
+    ]
+  }
+}

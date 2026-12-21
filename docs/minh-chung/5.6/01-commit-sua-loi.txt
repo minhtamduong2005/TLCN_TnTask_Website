@@ -1,0 +1,86 @@
+a97724f 2026-11-10 minhtamkhung
+fix: phiên 1 bảo mật (#1, #4, #16, #25, #26, #35, #49)
+
+
+ CLAUDE.md                                          |   2 +-
+ docs/KNOWN_BUGS.md                                 |  87 ++++++++
+ docs/MODULE_REVIEW.md                              | 108 ----------
+ docs/TnTask_Bugfix_Plan.md                         | 234 +++++++++++++++++++++
+ .../common/security/JwtAuthenticationFilter.java   |  19 +-
+ .../tntask/common/security/JwtTokenProvider.java   |  40 +++-
+ .../com/tntask/common/security/TokenProvider.java  |   7 +
+ .../tntask/config/WebSocketAuthInterceptor.java    |  29 ++-
+ .../src/main/java/com/tntask/modules/ai/CLAUDE.md  |   2 +-
+ .../service/AiExtractionServiceImpl.java           |  75 ++++---
+ .../main/java/com/tntask/modules/auth/CLAUDE.md    |   8 +-
+ .../modules/auth/service/AuthServiceImpl.java      |   2 +-
+ .../modules/auth/service/CloudinaryService.java    |   6 +
+ .../auth/service/CloudinaryServiceImpl.java        |  68 +++++-
+ .../main/java/com/tntask/modules/chat/CLAUDE.md    |   5 +-
+ .../modules/chat/service/ChatServiceImpl.java      |   9 +
+ .../main/java/com/tntask/modules/meeting/CLAUDE.md |   4 +-
+ .../meeting/repository/MeetingRepository.java      |  49 ++++-
+ .../meeting/service/MeetingServiceImpl.java        |   7 +-
+ .../java/com/tntask/modules/notification/CLAUDE.md |   2 +-
+ .../main/java/com/tntask/modules/sprint/CLAUDE.md  |   2 +-
+ .../main/java/com/tntask/modules/task/CLAUDE.md    |   4 +-
+ .../java/com/tntask/modules/workspace/CLAUDE.md    |   2 +-
+ .../security/JwtAuthenticationFilterTest.java      |  98 +++++++++
+ .../common/security/JwtTokenProviderTest.java      |  94 +++++++++
+ .../config/WebSocketAuthInterceptorTest.java       |  80 ++++++-
+ .../service/AiExtractionServiceTest.java           | 106 ++++++----
+ .../modules/auth/service/AuthServiceTest.java      |  15 +-
+ .../auth/service/CloudinaryServiceImplTest.java    |  87 ++++++++
+ .../modules/chat/service/ChatServiceTest.java      |  28 +++
+ .../meeting/service/MeetingServiceTest.java        |  44 ++++
+ .../src/features/task/hooks/useTaskWebSocket.ts    |  26 ++-
+ 32 files changed, 1112 insertions(+), 237 deletions(-)
+
+----
+7741472 2026-11-26 minhtamkhung
+ci: truyền VITE_GOOGLE_CLIENT_ID vào build image frontend (sửa mất đăng nhập Google trên prod)
+
+
+ .github/workflows/release.yml | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+----
+a296d6d 2026-12-01 minhtamkhung
+fix: job quality-backend compile trước khi chạy PMD để tránh báo nhầm UnusedPrivateMethod
+
+
+ .github/workflows/ci.yml  | 4 ++--
+ docs/CODING_CONVENTION.md | 2 +-
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+----
+720fd68 2026-12-01 minhtamkhung
+fix: sửa cú pháp YAML tên bước PMD trong ci.yml
+
+
+ .github/workflows/ci.yml | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+----
+484c151 2026-12-04 minhtamkhung
+fix: smoke test rate limit dùng /workspaces thay /auth/me, xác nhận #102 trên production
+
+
+ docs/KNOWN_BUGS.md            | 2 +-
+ docs/TnTask_RateLimit_Plan.md | 4 ++--
+ scripts/ratelimit-smoke.sh    | 7 ++++---
+ 3 files changed, 7 insertions(+), 6 deletions(-)
+
+----
+ced01ff 2026-12-01 minhtamkhung
+docs: kiểm độc lập 15 quy tắc, phụ lục cũ-so-mới, ghi lỗi an toàn #133 và sửa 6 dòng sổ cái (phiên K14)
+
+
+ docs/CODING_CONVENTION.md      |  4 ++-
+ docs/CONVENTION_AUDIT.md       | 59 +++++++++++++++++++++++++++++++++++++-----
+ docs/KNOWN_BUGS.md             |  1 +
+ docs/TnTask_Convention_Plan.md |  8 +++---
+ docs/convention/K14.md         | 27 +++++++++++++++++++
+ 5 files changed, 87 insertions(+), 12 deletions(-)
+
+----

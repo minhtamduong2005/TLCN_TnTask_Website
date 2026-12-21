@@ -1,0 +1,22 @@
+# Commit có dòng Co-Authored-By trên mọi nhánh (git log --all --grep="Co-Authored-By" -i)
+00aaf04 2026-11-10 fix: phiên 4 tạm khóa và lưu trữ (#8, #38, #50, #57, #59)
+cb3874d 2026-11-10 fix: phiên 3 loại thành viên (#2, #17, #19, #37, #50 một phần, #52)
+6c2cdc5 2026-11-10 fix: phiên 2 xóa mềm (#3, #10, #31, #38 một phần, #43)
+4673866 2026-11-10 docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên xóa mềm
+23cb73d 2026-11-10 fix(meeting): meeting và activity log chặn project đã xóa (#38, #43)
+13f39f4 2026-11-10 fix(chat): chat, AI và WebSocket chặn project/task đã xóa (#31)
+bb8c5e5 2026-11-10 fix(sprint): chặn sprint/task của project hoặc workspace đã xóa (#10)
+3e4aa00 2026-11-10 fix(project): thêm getAccessibleProject, chặn workspace đã xóa ở requireActiveMember (#3)
+3f708a2 2026-11-10 docs: kế hoạch chi tiết phiên 2 (xóa mềm)
+4f7753d 2026-11-10 docs: cập nhật KNOWN_BUGS và CLAUDE.md sau phiên bảo mật
+a7b0e4c 2026-11-10 fix(meeting): giới hạn danh sách họp workspace theo project được truy cập (#35)
+dc1e215 2026-11-10 fix(ai): kiểm tra quyền và trạng thái khi từ chối gợi ý (#26)
+0d925be 2026-11-10 fix(websocket): kiểm tra quyền topic Kanban/thông báo, từ chối topic lạ (#16)
+1a8665c 2026-11-10 fix(chat): kiểm tra fileUrl tệp đính kèm, chặn path traversal/SSRF (#25)
+6e99ad3 2026-11-10 fix(auth): chỉ nhận token qua query string ở endpoint tải tệp (#49)
+7761ac6 2026-11-10 fix(auth): phân loại access/refresh token, bắt buộc JWT_SECRET (#1, #4)
+
+# Nhánh chứa các commit này:
+
+# Trên origin/main:
+0 commit

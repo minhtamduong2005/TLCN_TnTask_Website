@@ -2,6 +2,7 @@ package com.tntask.modules.chat.service;
 
 import com.tntask.common.base.IdCountProjection;
 import com.tntask.common.exception.AppException;
+import com.tntask.common.tx.AfterCommit;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.auth.service.CloudinaryService;
@@ -359,24 +360,27 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private void broadcastMessage(ChatMessageResponse response) {
-        try {
-            // Kênh Project
-            messagingTemplate.convertAndSend("/topic/project/" + response.getProjectId(), response);
+        // #113: chỉ phát sau khi giao dịch commit; rollback thì không phát gì
+        AfterCommit.run(() -> {
+            try {
+                // Kênh Project
+                messagingTemplate.convertAndSend("/topic/project/" + response.getProjectId(), response);
 
-            // Kênh Task (nếu có)
-            if (response.getTaskId() != null) {
-                messagingTemplate.convertAndSend("/topic/task/" + response.getTaskId(), response);
-            }
+                // Kênh Task (nếu có)
+                if (response.getTaskId() != null) {
+                    messagingTemplate.convertAndSend("/topic/task/" + response.getTaskId(), response);
+                }
 
-            // Kênh Thread Reply (nếu có)
-            if (response.getParentMessageId() != null) {
-                messagingTemplate.convertAndSend(
-                        "/topic/message/" + response.getParentMessageId() + "/replies", response
-                );
+                // Kênh Thread Reply (nếu có)
+                if (response.getParentMessageId() != null) {
+                    messagingTemplate.convertAndSend(
+                            "/topic/message/" + response.getParentMessageId() + "/replies", response
+                    );
+                }
+            } catch (Exception e) {
+                log.error("Lỗi khi phát sự kiện WebSocket chat: {}", e.getMessage(), e);
             }
-        } catch (Exception e) {
-            log.error("Lỗi khi phát sự kiện WebSocket chat: {}", e.getMessage(), e);
-        }
+        });
     }
 
     @SuppressWarnings("unused")

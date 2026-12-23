@@ -65,7 +65,7 @@ Quy ước này **rút ra từ code đã đọc**, không phải từ trí nhớ
 - `C-SEC-12` **[tay]** Id con do client gửi (`memberId`, `sprintId`, `moveToSprintId`, assignee, task, tin gốc, người được nhắc) phải được kiểm thuộc workspace/project của đường dẫn trước khi dùng.
 - `C-SEC-13` **[tay]** Kiểm quyền (`requireProjectMember`, `requireProjectManager`) đứng trước kiểm trạng thái ghi (`requireWritable*`/`requireNotSuspended*`). *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #109, #116, #117)*
 - `C-SEC-14` **[tay]** Mọi chuỗi từ client lưu vào cột `VARCHAR(n)` (và chuỗi chỉnh sửa gửi sang đường tạo bản ghi khác) có `@Size` bằng độ dài cột.
-- `C-SEC-15` **[tay]** Đẩy realtime sau commit: `convertAndSend` trong giao dịch phải bọc `AfterCommit.run` hoặc đi qua `NotificationService`/`ActivityLogService`/`WebSocketSessionRegistry`. *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #113)*
+- `C-SEC-15` **[tay]** Đẩy realtime sau commit: `convertAndSend` trong giao dịch phải bọc `AfterCommit.run` hoặc đi qua `NotificationService`/`ActivityLogService`/`WebSocketSessionRegistry`.
 - `C-SEC-17` **[tay]** `fileUrl` do client gửi chỉ được lưu sau `CloudinaryService.isTrustedFileUrl`, và loại tệp có thể chạy script phải tải với `Content-Disposition: attachment`.
 - `C-SEC-18` **[máy]** Khóa API của nhà cung cấp AI chỉ gửi bằng header, không nằm trong URL hay log; khóa đọc từ `integration.ai.*.api-key`, mặc định rỗng.
 - `C-SEC-19` **[tay]** Mọi thao tác ghi do người dùng gọi qua REST gọi `ProjectSecurityService.requireWritable` (hoặc `precheck` + `require`). *(code chưa tuân thủ: lỗi trong KNOWN_BUGS (chờ sửa) #121)*

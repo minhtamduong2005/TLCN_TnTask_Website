@@ -1,0 +1,195 @@
+{
+  "measuredAt": "2026-12-23T09:46:09.075+00:00",
+  "chat": [
+    {
+      "n": 1,
+      "kind": "WORK",
+      "text": "Nhờ Minh hoàn thành báo cáo tiến độ tuần này trước thứ Sáu, ưu tiên cao",
+      "start": "2026-12-23T09:46:09.076+00:00",
+      "end": "2026-12-23T09:46:10.131+00:00",
+      "extractS": 0.92,
+      "count": 1,
+      "error": null,
+      "titles": [
+        "Hoàn thành báo cáo tiến độ tuần này"
+      ]
+    },
+    {
+      "n": 2,
+      "kind": "WORK",
+      "text": "Thụy cập nhật giao diện lịch Calendar trước ngày 30/12 nhé",
+      "start": "2026-12-23T09:46:17.133+00:00",
+      "end": "2026-12-23T09:46:18.283+00:00",
+      "extractS": 1.06,
+      "count": 1,
+      "error": null,
+      "titles": [
+        "Cập nhật giao diện lịch Calendar"
+      ]
+    },
+    {
+      "n": 3,
+      "kind": "WORK",
+      "text": "Tâm tối ưu query Dashboard giúp mình, gấp, hạn ngày mai",
+      "start": "2026-12-23T09:46:25.284+00:00",
+      "end": "2026-12-23T09:46:26.408+00:00",
+      "extractS": 1.0,
+      "count": 1,
+      "error": null,
+      "titles": [
+        "Tối ưu query Dashboard"
+      ]
+    },
+    {
+      "n": 4,
+      "kind": "WORK",
+      "text": "Cần viết thêm test cho module Chat trước cuối tuần",
+      "start": "2026-12-23T09:46:33.409+00:00",
+      "end": "2026-12-23T09:46:34.553+00:00",
+      "extractS": 1.02,
+      "count": 1,
+      "error": null,
+      "titles": [
+        "Viết thêm test cho module Chat"
+      ]
+    },
+    {
+      "n": 5,
+      "kind": "WORK",
+      "text": "An sửa lỗi đăng nhập Google trên bản chạy thật ngay hôm nay, mức khẩn cấp",
+      "start": "2026-12-23T09:46:41.553+00:00",
+      "end": "2026-12-23T09:46:43.011+00:00",
+      "extractS": 1.34,
+      "count": 1,
+      "error": null,
+      "titles": [
+        "Sửa lỗi đăng nhập Google trên bản chạy thật"
+      ]
+    },
+    {
+      "n": 6,
+      "kind": "WORK",
+      "text": "Bình chuẩn bị slide báo cáo sprint cho buổi họp thứ Hai tuần sau",
+      "start": "2026-12-23T09:46:50.012+00:00",
+      "end": "2026-12-23T09:46:51.033+00:00",
+      "extractS": 0.9,
+      "count": 1,
+      "error": null,
+      "titles": [
+        "Chuẩn bị slide báo cáo sprint cho buổi họp"
+      ]
+    },
+    {
+      "n": 7,
+      "kind": "WORK",
+      "text": "Nhớ deploy bản mới lên máy chủ sau khi merge nhé, hạn thứ Năm",
+      "start": "2026-12-23T09:46:58.033+00:00",
+      "end": "2026-12-23T09:46:59.254+00:00",
+      "extractS": 1.11,
+      "count": 1,
+      "error": null,
+      "titles": [
+        "Deploy bản mới lên máy chủ sau khi merge"
+      ]
+    },
+    {
+      "n": 8,
+      "kind": "WORK",
+      "text": "Cường rà soát lại tài liệu API Swagger trong tuần này",
+      "start": "2026-12-23T09:47:06.255+00:00",
+      "end": "2026-12-23T09:47:07.393+00:00",
+      "extractS": 1.01,
+      "count": 1,
+      "error": null,
+      "titles": [
+        "Rà soát tài liệu API Swagger"
+      ]
+    },
+    {
+      "n": 9,
+      "kind": "CHITCHAT",
+      "text": "Chào cả nhóm, chúc mọi người buổi sáng vui vẻ",
+      "start": "2026-12-23T09:47:14.393+00:00",
+      "end": "2026-12-23T09:47:15.669+00:00",
+      "extractS": 0.88,
+      "count": 0,
+      "error": null,
+      "titles": []
+    },
+    {
+      "n": 10,
+      "kind": "CHITCHAT",
+      "text": "Trưa nay ăn gì nhỉ?",
+      "start": "2026-12-23T09:47:22.669+00:00",
+      "end": "2026-12-23T09:47:27.035+00:00",
+      "extractS": 4.24,
+      "count": 0,
+      "error": null,
+      "titles": []
+    },
+    {
+      "n": 11,
+      "kind": "CHITCHAT",
+      "text": "Haha cái meme này hài quá",
+      "start": "2026-12-23T09:47:34.035+00:00",
+      "end": "2026-12-23T09:47:38.916+00:00",
+      "extractS": 4.77,
+      "count": 0,
+      "error": null,
+      "titles": []
+    },
+    {
+      "n": 12,
+      "kind": "CHITCHAT",
+      "text": "Cảm ơn bạn nhé, mình đã nhận được rồi",
+      "start": "2026-12-23T09:47:45.916+00:00",
+      "end": "2026-12-23T09:47:46.719+00:00",
+      "extractS": 0.69,
+      "count": 0,
+      "error": null,
+      "titles": []
+    }
+  ],
+  "meeting": [
+    {
+      "name": "Họp sprint tuần 1",
+      "expectedAtLeast": 4,
+      "start": "2026-12-23T09:47:53.719+00:00",
+      "extractS": 1.99,
+      "count": 5,
+      "titles": [
+        "Hoàn thành màn hình đăng nhập",
+        "Sử dụng PostgreSQL cho toàn bộ dữ liệu",
+        "Viết API tạo task",
+        "Kiểm thử luồng thanh toán",
+        "Server staging đang chạy chậm"
+      ],
+      "end": "2026-12-23T09:47:56.211+00:00"
+    },
+    {
+      "name": "Họp rà soát thiết kế",
+      "expectedAtLeast": 3,
+      "start": "2026-12-23T09:48:04.211+00:00",
+      "extractS": 3.55,
+      "count": 3,
+      "titles": [
+        "Chỉnh lại màu sắc biểu đồ theo góp ý",
+        "Giữ phương án thiết kế hai cột cho trang tổng quan",
+        "Bổ sung tài liệu hướng dẫn cho người dùng mới"
+      ],
+      "end": "2026-12-23T09:48:08.178+00:00"
+    },
+    {
+      "name": "Họp ngắn có tán gẫu",
+      "expectedAtLeast": 2,
+      "start": "2026-12-23T09:48:16.178+00:00",
+      "extractS": 1.29,
+      "count": 2,
+      "titles": [
+        "Cập nhật số liệu báo cáo tháng trước",
+        "Gửi hợp đồng cho khách hàng"
+      ],
+      "end": "2026-12-23T09:48:18.195+00:00"
+    }
+  ]
+}

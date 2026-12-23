@@ -886,4 +886,59 @@ class ChatServiceTest {
         verify(chatMessageRepository, never()).countRepliesGroupedByParentIdIn(any());
         verifyNoInteractions(chatMentionRepository, fileAttachmentRepository);
     }
+
+    // ===== #113: tin nhắn chỉ phát qua WebSocket sau commit =====
+
+    private SendMessageRequest stubSendProjectMessage() {
+        SendMessageRequest request = SendMessageRequest.builder()
+                .projectId(projectId)
+                .content("Tin nhắn thử sau commit")
+                .build();
+        when(projectSecurityService.getAccessibleProject(projectId)).thenReturn(testProject);
+        doNothing().when(projectSecurityService).requireProjectMember(testProject, userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(testUser));
+        ChatMessage savedEntity = ChatMessage.builder()
+                .id(UUID.randomUUID())
+                .project(testProject)
+                .sender(testUser)
+                .content(request.getContent())
+                .sentAt(Instant.now())
+                .build();
+        when(chatMessageRepository.save(any(ChatMessage.class))).thenReturn(savedEntity);
+        return request;
+    }
+
+    @Test
+    @DisplayName("#113: giao dịch bị hoàn tác thì không phát tin nhắn qua WebSocket")
+    void sendMessage_RolledBack_DoesNotBroadcast() {
+        SendMessageRequest request = stubSendProjectMessage();
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            chatService.sendMessage(userId, request);
+
+            verify(messagingTemplate, never()).convertAndSend(anyString(), any(Object.class));
+            org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations().forEach(
+                    s -> s.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK));
+            verify(messagingTemplate, never()).convertAndSend(anyString(), any(Object.class));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("#113: tin nhắn chỉ được phát sau khi giao dịch commit")
+    void sendMessage_Committed_BroadcastsOnlyAfterCommit() {
+        SendMessageRequest request = stubSendProjectMessage();
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            chatService.sendMessage(userId, request);
+
+            verify(messagingTemplate, never()).convertAndSend(anyString(), any(Object.class));
+            org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations().forEach(
+                    org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+            verify(messagingTemplate).convertAndSend(eq("/topic/project/" + projectId), any(ChatMessageResponse.class));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
 }

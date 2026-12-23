@@ -1,0 +1,195 @@
+{
+  "summary": {
+    "measuredAt": "2026-12-23T09:55:59.001Z",
+    "target": "tntask.duckdns.org",
+    "runs": 20,
+    "receivers": 2,
+    "minMs": 35.6,
+    "medianMs": 42.4,
+    "p95Ms": 102.1,
+    "maxMs": 107.2,
+    "note": "Đo từ lúc gửi yêu cầu đổi trạng thái đến lúc sự kiện STATUS_UPDATED tới từng cửa sổ; hai cửa sổ cùng một tài khoản, cùng một máy, một đồng hồ."
+  },
+  "rows": [
+    {
+      "run": 1,
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "wallClockSent": "2026-12-23T09:55:43.825Z",
+      "restResponseMs": 107.5,
+      "windowAReceivedMs": 107.2,
+      "windowBReceivedMs": 102.1
+    },
+    {
+      "run": 2,
+      "from": "IN_PROGRESS",
+      "to": "TODO",
+      "wallClockSent": "2026-12-23T09:55:44.646Z",
+      "restResponseMs": 47,
+      "windowAReceivedMs": 44.4,
+      "windowBReceivedMs": 41
+    },
+    {
+      "run": 3,
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "wallClockSent": "2026-12-23T09:55:45.403Z",
+      "restResponseMs": 44.4,
+      "windowAReceivedMs": 42.7,
+      "windowBReceivedMs": 38.4
+    },
+    {
+      "run": 4,
+      "from": "IN_PROGRESS",
+      "to": "TODO",
+      "wallClockSent": "2026-12-23T09:55:46.163Z",
+      "restResponseMs": 47.8,
+      "windowAReceivedMs": 46.3,
+      "windowBReceivedMs": 39.5
+    },
+    {
+      "run": 5,
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "wallClockSent": "2026-12-23T09:55:46.925Z",
+      "restResponseMs": 48.4,
+      "windowAReceivedMs": 44.4,
+      "windowBReceivedMs": 40.7
+    },
+    {
+      "run": 6,
+      "from": "IN_PROGRESS",
+      "to": "TODO",
+      "wallClockSent": "2026-12-23T09:55:47.684Z",
+      "restResponseMs": 43.3,
+      "windowAReceivedMs": 44.7,
+      "windowBReceivedMs": 37.8
+    },
+    {
+      "run": 7,
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "wallClockSent": "2026-12-23T09:55:48.430Z",
+      "restResponseMs": 43.5,
+      "windowAReceivedMs": 43.9,
+      "windowBReceivedMs": 38.2
+    },
+    {
+      "run": 8,
+      "from": "IN_PROGRESS",
+      "to": "TODO",
+      "wallClockSent": "2026-12-23T09:55:49.175Z",
+      "restResponseMs": 47.7,
+      "windowAReceivedMs": 42.2,
+      "windowBReceivedMs": 40.7
+    },
+    {
+      "run": 9,
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "wallClockSent": "2026-12-23T09:55:49.938Z",
+      "restResponseMs": 46.2,
+      "windowAReceivedMs": 42.8,
+      "windowBReceivedMs": 38.9
+    },
+    {
+      "run": 10,
+      "from": "IN_PROGRESS",
+      "to": "TODO",
+      "wallClockSent": "2026-12-23T09:55:50.699Z",
+      "restResponseMs": 43.7,
+      "windowAReceivedMs": 41.6,
+      "windowBReceivedMs": 38.6
+    },
+    {
+      "run": 11,
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "wallClockSent": "2026-12-23T09:55:51.446Z",
+      "restResponseMs": 40.8,
+      "windowAReceivedMs": 41.1,
+      "windowBReceivedMs": 35.6
+    },
+    {
+      "run": 12,
+      "from": "IN_PROGRESS",
+      "to": "TODO",
+      "wallClockSent": "2026-12-23T09:55:52.194Z",
+      "restResponseMs": 42,
+      "windowAReceivedMs": 40.8,
+      "windowBReceivedMs": 36.3
+    },
+    {
+      "run": 13,
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "wallClockSent": "2026-12-23T09:55:52.940Z",
+      "restResponseMs": 47.8,
+      "windowAReceivedMs": 48.3,
+      "windowBReceivedMs": 39.6
+    },
+    {
+      "run": 14,
+      "from": "IN_PROGRESS",
+      "to": "TODO",
+      "wallClockSent": "2026-12-23T09:55:53.701Z",
+      "restResponseMs": 45.5,
+      "windowAReceivedMs": 45,
+      "windowBReceivedMs": 40
+    },
+    {
+      "run": 15,
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "wallClockSent": "2026-12-23T09:55:54.459Z",
+      "restResponseMs": 42.6,
+      "windowAReceivedMs": 39.9,
+      "windowBReceivedMs": 37.8
+    },
+    {
+      "run": 16,
+      "from": "IN_PROGRESS",
+      "to": "TODO",
+      "wallClockSent": "2026-12-23T09:55:55.204Z",
+      "restResponseMs": 47.2,
+      "windowAReceivedMs": 42.4,
+      "windowBReceivedMs": 36.2
+    },
+    {
+      "run": 17,
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "wallClockSent": "2026-12-23T09:55:55.957Z",
+      "restResponseMs": 49.4,
+      "windowAReceivedMs": 48.7,
+      "windowBReceivedMs": 43.6
+    },
+    {
+      "run": 18,
+      "from": "IN_PROGRESS",
+      "to": "TODO",
+      "wallClockSent": "2026-12-23T09:55:56.716Z",
+      "restResponseMs": 52.9,
+      "windowAReceivedMs": 53.4,
+      "windowBReceivedMs": 48
+    },
+    {
+      "run": 19,
+      "from": "TODO",
+      "to": "IN_PROGRESS",
+      "wallClockSent": "2026-12-23T09:55:57.473Z",
+      "restResponseMs": 48.6,
+      "windowAReceivedMs": 49.1,
+      "windowBReceivedMs": 43
+    },
+    {
+      "run": 20,
+      "from": "IN_PROGRESS",
+      "to": "TODO",
+      "wallClockSent": "2026-12-23T09:55:58.227Z",
+      "restResponseMs": 64.4,
+      "windowAReceivedMs": 64.8,
+      "windowBReceivedMs": 64.8
+    }
+  ]
+}

@@ -25,6 +25,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -179,5 +180,52 @@ class TaskServiceTest {
 
         assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
         verify(subtaskRepository, never()).delete(any());
+    }
+
+    // ===== #113: sự kiện Kanban chỉ phát sau commit =====
+
+    @Test
+    void broadcastTaskEvent_RolledBack_DoesNotSend() {
+        org.springframework.messaging.simp.SimpMessagingTemplate template =
+                mock(org.springframework.messaging.simp.SimpMessagingTemplate.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(taskService, "messagingTemplate", template);
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            taskService.broadcastTaskEvent(taskEvent());
+
+            verify(template, never()).convertAndSend(anyString(), any(Object.class));
+            org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations().forEach(
+                    s -> s.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK));
+            verify(template, never()).convertAndSend(anyString(), any(Object.class));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void broadcastTaskEvent_Committed_SendsAfterCommitOnly() {
+        org.springframework.messaging.simp.SimpMessagingTemplate template =
+                mock(org.springframework.messaging.simp.SimpMessagingTemplate.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(taskService, "messagingTemplate", template);
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            com.tntask.modules.task.dto.TaskWebSocketEvent event = taskEvent();
+            taskService.broadcastTaskEvent(event);
+
+            verify(template, never()).convertAndSend(anyString(), any(Object.class));
+            org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations().forEach(
+                    org.springframework.transaction.support.TransactionSynchronization::afterCommit);
+            verify(template).convertAndSend("/topic/projects/" + event.getProjectId() + "/tasks", event);
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    private com.tntask.modules.task.dto.TaskWebSocketEvent taskEvent() {
+        return com.tntask.modules.task.dto.TaskWebSocketEvent.builder()
+                .eventType(com.tntask.modules.task.dto.TaskWebSocketEvent.EventType.TASK_UPDATED)
+                .projectId(UUID.randomUUID())
+                .taskId(UUID.randomUUID())
+                .build();
     }
 }

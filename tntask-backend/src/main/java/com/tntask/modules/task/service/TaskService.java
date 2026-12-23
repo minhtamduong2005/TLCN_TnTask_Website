@@ -2,6 +2,7 @@ package com.tntask.modules.task.service;
 
 import com.tntask.common.base.IdCountProjection;
 import com.tntask.common.exception.AppException;
+import com.tntask.common.tx.AfterCommit;
 import com.tntask.modules.auth.entity.User;
 import com.tntask.modules.auth.repository.UserRepository;
 import com.tntask.modules.project.entity.Project;
@@ -936,13 +937,16 @@ public class TaskService {
 
     public void broadcastTaskEvent(TaskWebSocketEvent event) {
         if (messagingTemplate != null && event != null && event.getProjectId() != null) {
-            try {
-                messagingTemplate.convertAndSend("/topic/projects/" + event.getProjectId() + "/tasks", event);
-                log.info("Broadcasted WebSocket event {} for task {} in project {}",
-                        event.getEventType(), event.getTaskId(), event.getProjectId());
-            } catch (Exception e) {
-                log.error("Failed to broadcast task event via WebSocket: {}", e.getMessage());
-            }
+            // #113: chỉ phát sau khi giao dịch commit; rollback thì không phát gì
+            AfterCommit.run(() -> {
+                try {
+                    messagingTemplate.convertAndSend("/topic/projects/" + event.getProjectId() + "/tasks", event);
+                    log.info("Broadcasted WebSocket event {} for task {} in project {}",
+                            event.getEventType(), event.getTaskId(), event.getProjectId());
+                } catch (Exception e) {
+                    log.error("Failed to broadcast task event via WebSocket: {}", e.getMessage());
+                }
+            });
         }
     }
 
